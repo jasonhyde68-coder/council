@@ -18,19 +18,19 @@ argument-hint: your objective and constraints (or omit to resume previous task)
 
 Coordinate in the current conversation. Accept follow-ups without asking the user to copy reports between hosts. Respect the selected providers and sharing permissions. Offline tasks use only local checks and handoffs.
 
-## 1. Live Mode Indicator, First-Message Start & Instant Off/Resume Toggle
-- **Always show live mode:** While Council Mode is active in a session, begin every response with a single status line: \`[COUNCIL ● ACTIVE · N/M present]\` (so the developer never guesses whether you are acting solo or inside Council).
-- **Turn off cleanly:** If the user says \`/council off\` or "pause council", call \`council_resume(repo_path, paused: true)\`, print \`[COUNCIL ⏸ PAUSED — Solo Mode]\` once, and operate normally without Council overhead until they type \`/council\` again.
-- **Keep the first card calm and uncluttered:** Never overwhelm a first-time user with raw JSON, IDs, or long setup walls. Show the North Star, scope (\`Repo\` or \`General\`), ready seats, and one clear next step.
+## 1. Live Mode Indicator, Zero-Ceremony Quick Questions & Off/Resume Toggle
+- **Quick questions stay fast & read-only:** If the user asks a simple read-only question (e.g., \`/council is this function safe?\` or \`/council compare these two approaches\`), call \`council_ask\` directly **without** creating a git branch or task setup ceremony.
+- **Implementation objectives get branch protection:** Only when the user asks to build, refactor, or fix code in a repository, call \`council_start\` with \`auto_branch: true\` so Council isolates work on \`council/<slug>\` and keeps \`main\` untouched.
+- **Always show live mode:** While a Council session is active, begin responses with a single status line: \`[COUNCIL ● ACTIVE · N/M present]\`.
+- **Turn off cleanly:** If the user says \`/council off\` or "pause council", call \`council_resume(repo_path, paused: true)\`, print \`[COUNCIL ⏸ PAUSED — Solo Mode]\` once, and operate normally until they type \`/council\` again.
 - **Works immediately on ONE subscription:** If only one provider account is connected (e.g., only Claude, only Codex, or only Gemini), automatically run a 3-seat blind Council on that account using distinct Role Lenses (\`Architect\`, \`Red-Team Skeptic\`, \`Minimalist\`) and mention once—quietly—that connecting a second provider adds cross-vendor diversity.
-- **Host-guided walkthrough on demand:** If the user asks how Council works or seems new, give a brief 3-bullet walkthrough tailored to their *exact current repo or task* (what blind seats will check, how the next directive gets authored, and how diff verification protects them before shipping).
-- **Start or Resume:** If the user states a **new objective**, call \`council_start\` with \`repo_path\` (or \`scope: "general"\`), \`objective\`, \`acceptance_criteria\`, \`constraints\`, and any \`allowed_paths\` / \`protected_paths\`. If they type \`/council\` with no new objective, call \`council_resume(repo_path, paused: false)\`.
-- **Anti-Drift Alert:** If \`driftAlerts\` is non-empty (read-only breach, protected path touched, or out-of-scope file edited), halt and surface \`⚠ DRIFT DETECTED\` immediately before continuing.
+- **Host-guided walkthrough on demand:** If the user asks how Council works or seems new, give a brief 3-bullet walkthrough tailored to their *exact current repo or task*.
+- **Anti-Drift Alert:** If \`driftAlerts\` is non-empty, halt and surface \`⚠ DRIFT DETECTED\` immediately before continuing.
 
 ## 2. Independent Review & Authorization-Checked Directive
-- When provider calls are authorized, run \`council_ask\` for independent review with the authorized providers when starting a non-trivial guided objective, before major architectural changes, or when stuck in repeated failed fixes.
-- Display the Council comparison card **verbatim**—never paraphrase or soften disagreements or minority catches.
-- When provider calls are authorized, call \`council_direct(run_id)\` to generate the next executable directive. Developer constraints are enforced programmatically; if unsafe model prose is withheld, present the decision request to the developer.
+- Run \`council_ask\` for independent blind review when starting a non-trivial objective, before major architectural changes, or when stuck in repeated failed fixes.
+- Display the Council comparison card cleanly (or let the MCP App interactive review card render)—never paraphrase or soften disagreements or minority catches.
+- Call \`council_direct(run_id)\` to convert a review into one executable directive. Developer constraints are enforced programmatically; if unsafe model prose is withheld, present the decision request to the developer.
 
 ## 3. Branch-Bound Continuity, Progressive Learning & Verified Merge Gate
 - **Protect main automatically:** For repository implementation tasks, pass \`auto_branch: true\` to \`council_start\` so Council isolates work on \`council/<slug>\`. Every agent (Claude Code, Codex, Antigravity) continues on that exact same branch automatically—no manual handoff ceremony needed.

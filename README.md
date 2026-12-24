@@ -8,6 +8,27 @@ Council is a local-first, model-agnostic MCP server and CLI that gives developer
 
 ---
 
+## 60-Second Quickstart (Works With Just ONE Subscription)
+
+You do **not** need Claude + OpenAI + Gemini accounts to get value on Day 1. If you only have one subscription (e.g. Claude, Codex, or Antigravity), Council automatically spins up a **3-seat blind quorum** on your existing account using distinct Role Lenses (`Architect · Red-Team · Minimalist`) — and adds cross-vendor diversity whenever you connect another provider.
+
+```bash
+git clone https://github.com/jasonhyde68-coder/council.git && cd council
+npm install && npm run init
+```
+
+Restart your AI app (Claude Code, Codex, Cursor, or Antigravity), open any repo (or a blank chat), and type:
+
+```text
+/council is this auth change safe to merge?
+```
+
+- **Quick questions** stay fast and read-only (no branch ceremony).
+- **Implementation tasks** auto-isolate onto `council/<slug>`, auto-checkpoint across hosts, and gate merges to `main` on verified diffs (`council_merge`).
+- Type `/council off` anytime to pause back to solo mode.
+
+---
+
 ## Architecture
 
 ```text

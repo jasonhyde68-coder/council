@@ -1894,3 +1894,39 @@ test('v0.6.0: Auto task branch, zero-handoff auto-checkpoint, fail-closed verifi
     fs.rmSync(councilHome, { recursive: true, force: true });
   }
 });
+
+test('v0.7.0: MCP App handshake/bridge, 1-minute Review Card view, single-sub safe Add Seat, and portable CLI command', () => {
+  const html = renderInteractiveFlightCard(
+    {
+      view: 'review',
+      snapshot: { repoName: 'demo', branch: 'main', dirtyFiles: [] },
+      effectiveConstraints: ['Read only.'],
+      review: {
+        runId: 'run-demo',
+        respondedCount: 2,
+        totalSeats: 3,
+        doFirst: 'Fix the retry guard first.',
+        onlyOne: [{ id: 'F-01', reviewer: 'Claude', point: 'Timeout resets retry_count.' }],
+        conflicts: [],
+        agree: [{ point: 'Keep API backwards-compatible.' }],
+      },
+    },
+    { claude: { ready: true }, codex: { ready: false }, gemini: { ready: false } }
+  );
+
+  // [F-01] MCP Apps JSON-RPC ui/initialize + tools/call bridge present
+  assert.ok(html.includes('ui/initialize'));
+  assert.ok(html.includes('ui/notifications/initialized'));
+  assert.ok(html.includes("method: 'tools/call'"));
+
+  // 1-Minute Actionable Review Card & Ship Card views present
+  assert.ok(html.includes('id="viewReview"'));
+  assert.ok(html.includes('id="viewShip"'));
+  assert.ok(html.includes('id="fixSelectedBtn"'));
+  assert.ok(html.includes('Fix the retry guard first.'));
+
+  // [F-03] Portable CLI command (never relative `node src/cli.mjs`) & connected-provider-safe Add Seat
+  assert.ok(html.includes("'council start '"));
+  assert.ok(!html.includes("'node src/cli.mjs start '"));
+  assert.ok(html.includes('pickModelsForConnectedProviders'));
+});

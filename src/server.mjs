@@ -101,7 +101,7 @@ function buildAppStructuredContent(state, providers) {
 
 const server = new McpServer({
   name: 'council',
-  version: '0.6.1',
+  version: '0.7.0',
 });
 
 /* MCP App UI Resource (renders live editable Council Flight Card inside Antigravity) */
@@ -390,21 +390,25 @@ server.registerTool(
 );
 
 /* 4. council_ask */
-server.tool(
+server.registerTool(
   'council_ask',
-  'Ask 2-7 blind Council seats (Claude, Codex, Gemini, OpenRouter DeepSeek/Grok/Qwen, or multi-seat lenses) the exact same question in parallel, optionally attaching git diff or specific files, and return one compact comparison card.',
   {
-    question: z.string().min(3).describe('The exact question or decision for the models to evaluate blind.'),
-    context_summary: z.string().optional().describe('Optional 2-4 sentence summary of active context.'),
-    repo_path: z.string().optional().describe('Target repository path (must be within authorized workspace boundary).'),
-    diff_mode: z.enum(['none', 'unstaged', 'staged', 'head']).optional().default('none'),
-    files: z.array(z.string()).optional().default([]),
-    mode: z.enum(['quick', 'deep']).optional().default('quick'),
-    models: z.array(PROVIDER_ENUM).optional(),
-    seats: z.array(SEAT_SCHEMA).min(2).max(7).optional(),
-    quorum: z.number().int().min(2).max(7).optional(),
-    preview: z.boolean().optional().default(false),
-    allow_redact: z.boolean().optional().default(false),
+    description:
+      'Ask 2-7 blind Council seats (Claude, Codex, Gemini, OpenRouter DeepSeek/Grok/Qwen, or multi-seat lenses) the exact same question in parallel, optionally attaching git diff or specific files, and return one compact actionable comparison card.',
+    inputSchema: {
+      question: z.string().min(3).describe('The exact question or decision for the models to evaluate blind.'),
+      context_summary: z.string().optional().describe('Optional 2-4 sentence summary of active context.'),
+      repo_path: z.string().optional().describe('Target repository path (must be within authorized workspace boundary).'),
+      diff_mode: z.enum(['none', 'unstaged', 'staged', 'head']).optional().default('none'),
+      files: z.array(z.string()).optional().default([]),
+      mode: z.enum(['quick', 'deep']).optional().default('quick'),
+      models: z.array(PROVIDER_ENUM).optional(),
+      seats: z.array(SEAT_SCHEMA).min(2).max(7).optional(),
+      quorum: z.number().int().min(2).max(7).optional(),
+      preview: z.boolean().optional().default(false),
+      allow_redact: z.boolean().optional().default(false),
+    },
+    _meta: { ui: { resourceUri: COUNCIL_APP_URI } },
   },
   async (args) => {
     const repo = authorizedRepo(args.repo_path);
@@ -471,7 +475,26 @@ server.tool(
       });
     }
 
-    return { content: [{ type: 'text', text: saved.card }] };
+    return {
+      content: [{ type: 'text', text: saved.card }],
+      structuredContent: {
+        view: 'review',
+        scope: state.task?.scope || 'repo',
+        repoPath: repo,
+        repoName: state.snapshot?.repoName || 'Repo',
+        branch: state.snapshot?.branch || 'main',
+        boundaries: state.effectiveConstraints || [],
+        review: {
+          runId: saved.runId,
+          respondedCount: fan.results.length,
+          totalSeats: (activeSeats || selectedModels).length,
+          doFirst: saved.synthesis?.do_first || '',
+          onlyOne: saved.synthesis?.only_one || [],
+          conflicts: saved.synthesis?.conflicts || [],
+          agree: saved.synthesis?.agree || [],
+        },
+      },
+    };
   }
 );
 
@@ -523,15 +546,19 @@ server.tool(
 );
 
 /* 6. council_verify */
-server.tool(
+server.registerTool(
   'council_verify',
-  'Independently verify actual implementation changes (git diff / files) against the active task objective and requirements using evidence-based dispositions (Satisfied / Failed / Unverified / Not applicable).',
   {
-    repo_path: z.string().optional().describe('Target repository path (must be within authorized workspace boundary).'),
-    diff_mode: z.enum(['unstaged', 'staged', 'head', 'none']).optional().default('head'),
-    files: z.array(z.string()).optional().default([]),
-    models: z.array(z.enum(['claude', 'codex', 'gemini'])).optional(),
-    allow_redact: z.boolean().optional().default(false),
+    description:
+      'Independently verify actual implementation changes (git diff / files) against the active task objective and requirements using evidence-based dispositions (Satisfied / Failed / Unverified / Not applicable).',
+    inputSchema: {
+      repo_path: z.string().optional().describe('Target repository path (must be within authorized workspace boundary).'),
+      diff_mode: z.enum(['unstaged', 'staged', 'head', 'none']).optional().default('head'),
+      files: z.array(z.string()).optional().default([]),
+      models: z.array(PROVIDER_ENUM).optional(),
+      allow_redact: z.boolean().optional().default(false),
+    },
+    _meta: { ui: { resourceUri: COUNCIL_APP_URI } },
   },
   async ({ repo_path, diff_mode, files, models, allow_redact }) => {
     const repo = authorizedRepo(repo_path);
@@ -599,7 +626,17 @@ server.tool(
       preSnapshot
     );
 
-    return { content: [{ type: 'text', text: evaluated.markdown }] };
+    return {
+      content: [{ type: 'text', text: evaluated.markdown }],
+      structuredContent: {
+        view: 'ship',
+        scope: state.task?.scope || 'repo',
+        repoPath: repo,
+        repoName: state.snapshot?.repoName || 'Repo',
+        branch: state.snapshot?.branch || 'main',
+        verification: evaluated.report,
+      },
+    };
   }
 );
 

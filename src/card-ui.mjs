@@ -38,19 +38,13 @@ export const ROLE_LENSES = [
   { value: 'security', label: 'Security Auditor' },
 ];
 
-const EXTRA_SEAT_DEFAULTS = [
-  { id: 'deepseek-r1', provider: 'openrouter', model: 'deepseek/deepseek-r1', reasoningEffort: 'high', roleLens: 'red_team' },
-  { id: 'grok-4', provider: 'openrouter', model: 'x-ai/grok-4', reasoningEffort: 'medium', roleLens: 'architect' },
-  { id: 'claude-sec', provider: 'claude', model: 'anthropic/claude-opus-5.6', reasoningEffort: 'high', roleLens: 'security' },
-  { id: 'gemini-min', provider: 'gemini', model: 'gemini-3.8-flash', reasoningEffort: 'low', roleLens: 'minimalist' },
-];
-
 /**
- * Renders a clean, uncluttered, zero-dependency interactive HTML Council Flight Card.
- * - Progressive disclosure keeps the first card calm and high-retention (3-second start).
- * - Auto-detects connected accounts: even with a single account (e.g. only Claude),
- *   immediately configures a 3-seat blind quorum with Role Lenses and a quiet availability note.
- * - Expands on click to reveal 2-7 dynamic seats, Quorum, Role Lenses, and Boundaries.
+ * Renders a self-contained, zero-CDN interactive MCP App HTML document for Council.
+ * Supports three live views driven by MCP App structuredContent:
+ *   1. 'start'  — Calm First Card (Repo/General, Cross-Host Continue, 2-7 switchable seats, live Ensemble Depth)
+ *   2. 'review' — 1-Minute Actionable Review Card (Do First, checkable minority catches, Agreed/Split, 1-click Fix)
+ *   3. 'ship'   — Confident Merge Card (Verified checklist + Merge to main)
+ * Implements the MCP Apps JSON-RPC handshake (ui/initialize + ui/notifications/initialized + tools/call).
  */
 export function renderInteractiveFlightCard(state = {}, providers = {}, knownWorkspaces = []) {
   const scope = state.task?.scope === 'general' ? 'general' : 'repo';
@@ -69,7 +63,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
       : autoRoster.seats;
   const seats = rawSeats.map((s, i) => ({
     id: s.id || `seat-${i + 1}`,
-    provider: s.provider || s.id || 'openrouter',
+    provider: s.provider || s.id || 'claude',
     model: s.model || 'anthropic/claude-sonnet-5.6',
     reasoningEffort: s.reasoningEffort || 'medium',
     roleLens: s.roleLens || 'neutral',
@@ -98,6 +92,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   }
 
   const initialPayload = JSON.stringify({
+    view: state.view || 'start',
     scope,
     repoPath: currentRepoPath,
     repoName,
@@ -109,7 +104,10 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     recommended,
     autoRosterNote: autoRoster.note,
     autoRosterMode: autoRoster.mode,
+    connectedProviders: autoRoster.connected,
     lastActiveSession: state.lastActiveSession || null,
+    review: state.review || null,
+    verification: state.verification || null,
     seats,
     quorum,
     boundaries,
@@ -117,7 +115,6 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     presets: DEFAULT_PRESETS,
     catalog: MODEL_CATALOG,
     lenses: ROLE_LENSES,
-    extraSeatDefaults: EXTRA_SEAT_DEFAULTS,
     driftAlerts,
   }).replaceAll('<', '\\u003c');
 
@@ -139,6 +136,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     --amber: #f59e0b;
     --green: #34d399;
     --rose: #fb7185;
+    --sky: #38bdf8;
   }
   * { box-sizing: border-box; }
   body { margin: 0; padding: 14px; background: var(--bg); color: var(--text); font-family: var(--font-sans, Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif); line-height: 1.45; }
@@ -152,7 +150,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .btn:hover:not(:disabled) { border-color: var(--amber); color: #fff; }
   .btn:disabled { opacity: .45; cursor: not-allowed; }
   .btn.primary { background: var(--amber); border-color: var(--amber); color: #0b0d12; font-weight: 600; }
-  .btn.primary:hover { filter: brightness(1.08); }
+  .btn.emerald { background: var(--green); border-color: var(--green); color: #0b0d12; font-weight: 600; }
   .btn.danger { padding: 4px 8px; color: var(--rose); border-color: rgba(251,113,133,.3); }
   .section { padding: 14px 16px; border-bottom: 1px solid var(--border); }
   .label { font-family: ui-monospace, monospace; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -164,7 +162,6 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   input:focus, textarea:focus, select:focus { outline: none; border-color: var(--amber); }
   .roster-pill { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 9px 11px; border-radius: 9px; background: var(--panel); border: 1px solid var(--border); margin-top: 10px; }
   .avail-note { font-size: 12px; color: var(--muted); margin-top: 7px; }
-  .avail-note strong { color: var(--green); font-weight: 600; }
   .tiers { display: inline-flex; gap: 5px; flex-wrap: wrap; }
   .tier { cursor: pointer; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--muted); font-size: 11px; font-weight: 600; }
   .tier.active { border-color: var(--amber); background: rgba(245,158,11,.15); color: #fcd34d; }
@@ -179,11 +176,12 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 9px; border-radius: 999px; background: #161c2a; border: 1px solid var(--border); }
   .chip button { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 13px; padding: 0; }
   .drift { background: rgba(251,113,133,.09); border: 1px solid rgba(251,113,133,.35); border-radius: 10px; padding: 10px 12px; font-size: 12px; color: #fecdd3; }
+  .signal-row { display: flex; gap: 10px; align-items: flex-start; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel); margin-top: 7px; font-size: 12px; }
+  .signal-row.catch { border-color: rgba(245,158,11,.4); background: rgba(245,158,11,.08); }
   .footer { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; background: var(--panel); gap: 8px; flex-wrap: wrap; }
   .toast { font-size: 11px; font-family: ui-monospace, monospace; color: var(--green); }
-  @media (max-width: 660px) {
-    .seat-row { grid-template-columns: 1fr 1fr; }
-  }
+  .hidden { display: none !important; }
+  @media (max-width: 660px) { .seat-row { grid-template-columns: 1fr 1fr; } }
 </style>
 </head>
 <body>
@@ -199,97 +197,195 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     </div>
   </div>
 
-  <div id="resumeBanner" class="section" style="display:none;background:rgba(245,158,11,.07);">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-      <div>
-        <div style="font-size:12px;font-weight:600;color:#fde68a;">↻ Continue last Council session?</div>
-        <div id="resumeMeta" class="sub" style="margin-top:2px;"></div>
+  <!-- VIEW 1: START / CONFIGURE -->
+  <div id="viewStart">
+    <div id="resumeBanner" class="section" style="display:none;background:rgba(245,158,11,.07);">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+        <div>
+          <div style="font-size:12px;font-weight:600;color:#fde68a;">↻ Continue last Council session?</div>
+          <div id="resumeMeta" class="sub" style="margin-top:2px;"></div>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button id="continueLastBtn" class="btn primary">Continue</button>
+          <button id="dismissLastBtn" class="btn">Start fresh</button>
+        </div>
       </div>
-      <div style="display:flex;gap:6px;">
-        <button id="continueLastBtn" class="btn primary">Continue</button>
-        <button id="dismissLastBtn" class="btn">Start fresh</button>
+    </div>
+
+    <div id="driftSection" class="section" style="display:${driftAlerts.length > 0 ? 'block' : 'none'};">
+      <div id="driftBox" class="drift"></div>
+    </div>
+
+    <div class="section">
+      <div class="scope-bar">
+        <div class="segmented" role="tablist" aria-label="Workspace scope">
+          <button id="scopeRepoBtn" class="seg-btn ${scope === 'repo' ? 'active' : ''}" data-scope="repo">Repo</button>
+          <button id="scopeGeneralBtn" class="seg-btn ${scope === 'general' ? 'active' : ''}" data-scope="general">General</button>
+        </div>
+        <div id="repoSelectorWrap" style="flex:1;min-width:200px;display:${scope === 'repo' ? 'flex' : 'none'};gap:6px;">
+          <select id="repoSelect" aria-label="Repository selector"></select>
+          <input id="customRepoInput" type="text" placeholder="Custom repo path..." style="display:none;" />
+        </div>
+        <div id="generalPill" class="sub" style="display:${scope === 'general' ? 'block' : 'none'};">
+          General Workspace (strategy, writing, research — no Git repo required)
+        </div>
+      </div>
+
+      <div style="margin-top:12px;">
+        <div class="label"><span>What are we working on?</span><span id="recBadge" style="color:var(--amber);"></span></div>
+        <input id="northStar" type="text" value="${esc(objective)}" placeholder="Describe your goal (e.g., Review my auth refactor or compare two product ideas)" />
+      </div>
+
+      <div class="roster-pill">
+        <div id="rosterSummary" style="font-size:12px;font-weight:600;"></div>
+        <div class="tiers" id="tierButtons">
+          <button class="tier" data-tier="light">Light</button>
+          <button class="tier" data-tier="balanced">Balanced</button>
+          <button class="tier" data-tier="heavy">Heavy</button>
+          <button class="tier" data-tier="local">Local</button>
+        </div>
+      </div>
+      <div id="availNote" class="avail-note"></div>
+
+      <details id="advancedPanel" class="advanced">
+        <summary>▸ Customize seats (2–7), role lenses, quorum &amp; boundaries</summary>
+        <div class="adv-body">
+          <div id="seatList"></div>
+          <div class="quorum-bar">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <button id="addSeatBtn" class="btn">+ Add Seat</button>
+              <span id="seatCountLabel" class="sub"></span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="sub">Quorum:</span>
+              <select id="quorumSelect" style="width:auto;min-width:110px;"></select>
+            </div>
+          </div>
+
+          <div style="margin-top:12px;">
+            <div class="label"><span>Preserved Boundaries</span></div>
+            <div id="boundaryChips" class="chips"></div>
+            <div style="display:flex;gap:8px;margin-top:6px;">
+              <input id="newBoundary" type="text" placeholder="Add boundary (e.g., Read only., Do not touch ios/)" />
+              <button id="addBoundaryBtn" class="btn">+ Add</button>
+            </div>
+          </div>
+
+          <div style="margin-top:12px;">
+            <div class="label"><span>Editable Next Prompt</span></div>
+            <textarea id="nextPrompt" rows="3" placeholder="Editable directive ready to copy or send..."></textarea>
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <div class="footer">
+      <span id="toast" class="toast">Local-first · .env excluded · Secret gate on</span>
+      <div style="display:flex;gap:8px;">
+        <button id="copyCmd" class="btn">Copy CLI Command</button>
+        <button id="copyPrompt" class="btn primary">Start Council</button>
       </div>
     </div>
   </div>
 
-  <div id="driftSection" class="section" style="display:${driftAlerts.length > 0 ? 'block' : 'none'};">
-    <div id="driftBox" class="drift"></div>
+  <!-- VIEW 2: 1-MINUTE ACTIONABLE REVIEW CARD -->
+  <div id="viewReview" class="hidden">
+    <div class="section">
+      <div class="label"><span style="color:var(--amber);">Do This First</span><span id="reviewRunMeta" class="sub"></span></div>
+      <div id="reviewDoFirst" style="font-size:14px;font-weight:600;line-height:1.45;"></div>
+
+      <div id="reviewCatchesWrap" style="margin-top:12px;">
+        <div class="label"><span>Only 1 Caught (Select to include in directive)</span></div>
+        <div id="reviewCatches"></div>
+      </div>
+
+      <div id="reviewConflictsWrap" style="margin-top:12px;">
+        <div class="label"><span>Splits &amp; Disagreements</span></div>
+        <div id="reviewConflicts"></div>
+      </div>
+
+      <div id="reviewAgreeWrap" style="margin-top:12px;">
+        <div class="label"><span>Agreed</span></div>
+        <div id="reviewAgree"></div>
+      </div>
+    </div>
+    <div class="footer">
+      <button id="backToStartBtn" class="btn">← Setup</button>
+      <div style="display:flex;gap:8px;">
+        <button id="copyReviewBtn" class="btn">Copy Summary</button>
+        <button id="fixSelectedBtn" class="btn primary">Generate Directive →</button>
+      </div>
+    </div>
   </div>
 
-  <div class="section">
-    <div class="scope-bar">
-      <div class="segmented" role="tablist" aria-label="Workspace scope">
-        <button id="scopeRepoBtn" class="seg-btn ${scope === 'repo' ? 'active' : ''}" data-scope="repo">Repo</button>
-        <button id="scopeGeneralBtn" class="seg-btn ${scope === 'general' ? 'active' : ''}" data-scope="general">General</button>
-      </div>
-      <div id="repoSelectorWrap" style="flex:1;min-width:200px;display:${scope === 'repo' ? 'flex' : 'none'};gap:6px;">
-        <select id="repoSelect" aria-label="Repository selector"></select>
-        <input id="customRepoInput" type="text" placeholder="Custom repo path..." style="display:none;" />
-      </div>
-      <div id="generalPill" class="sub" style="display:${scope === 'general' ? 'block' : 'none'};">
-        General Workspace (strategy, writing, research — no Git repo required)
-      </div>
+  <!-- VIEW 3: CONFIDENT SHIP / VERIFY CARD -->
+  <div id="viewShip" class="hidden">
+    <div class="section">
+      <div class="label"><span style="color:var(--green);">Verification Report</span><span id="shipMeta" class="sub"></span></div>
+      <div id="shipReqs"></div>
     </div>
-
-    <div style="margin-top:12px;">
-      <div class="label"><span>What are we working on?</span><span id="recBadge" style="color:var(--amber);"></span></div>
-      <input id="northStar" type="text" value="${esc(objective)}" placeholder="Describe your goal (e.g., Review my auth refactor or compare two product ideas)" />
-    </div>
-
-    <div class="roster-pill">
-      <div id="rosterSummary" style="font-size:12px;font-weight:600;"></div>
-      <div class="tiers" id="tierButtons">
-        <button class="tier" data-tier="light">Light</button>
-        <button class="tier" data-tier="balanced">Balanced</button>
-        <button class="tier" data-tier="heavy">Heavy</button>
-        <button class="tier" data-tier="local">Local</button>
-      </div>
-    </div>
-    <div id="availNote" class="avail-note"></div>
-
-    <details id="advancedPanel" class="advanced">
-      <summary>▸ Customize seats (2–7), role lenses, quorum &amp; boundaries</summary>
-      <div class="adv-body">
-        <div id="seatList"></div>
-        <div class="quorum-bar">
-          <div style="display:flex;align-items:center;gap:8px;">
-            <button id="addSeatBtn" class="btn">+ Add Seat</button>
-            <span id="seatCountLabel" class="sub"></span>
-          </div>
-          <div style="display:flex;align-items:center;gap:8px;">
-            <span class="sub">Quorum:</span>
-            <select id="quorumSelect" style="width:auto;min-width:110px;"></select>
-          </div>
-        </div>
-
-        <div style="margin-top:12px;">
-          <div class="label"><span>Preserved Boundaries</span></div>
-          <div id="boundaryChips" class="chips"></div>
-          <div style="display:flex;gap:8px;margin-top:6px;">
-            <input id="newBoundary" type="text" placeholder="Add boundary (e.g., Read only., Do not touch ios/)" />
-            <button id="addBoundaryBtn" class="btn">+ Add</button>
-          </div>
-        </div>
-
-        <div style="margin-top:12px;">
-          <div class="label"><span>Editable Next Prompt</span></div>
-          <textarea id="nextPrompt" rows="3" placeholder="Editable directive ready to copy or send..."></textarea>
-        </div>
-      </div>
-    </details>
-  </div>
-
-  <div class="footer">
-    <span id="toast" class="toast">Ready</span>
-    <div style="display:flex;gap:8px;">
-      <button id="copyCmd" class="btn">Copy CLI Command</button>
-      <button id="copyPrompt" class="btn primary">Start Council</button>
+    <div class="footer">
+      <button id="shipBackBtn" class="btn">← Setup</button>
+      <button id="mergeNowBtn" class="btn emerald">Merge Verified Branch →</button>
     </div>
   </div>
 </div>
 
 <script>
 const state = ${initialPayload};
+
+// --- MCP Apps JSON-RPC 2.0 Host Bridge ---
+let mcpHostReady = false;
+let rpcId = 1;
+const pendingRpc = new Map();
+
+function postToHost(payload) {
+  if (window.parent && window.parent !== window) {
+    window.parent.postMessage(payload, '*');
+    return true;
+  }
+  return false;
+}
+
+function callMcpTool(name, args) {
+  if (!mcpHostReady) return Promise.resolve({ ok: false, standalone: true });
+  return new Promise((resolve) => {
+    const id = rpcId++;
+    const timer = setTimeout(() => {
+      pendingRpc.delete(id);
+      resolve({ ok: false, timeout: true });
+    }, 8000);
+    pendingRpc.set(id, (res) => {
+      clearTimeout(timer);
+      resolve(res);
+    });
+    postToHost({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } });
+  });
+}
+
+// Perform standard MCP Apps ui/initialize handshake on mount
+if (window.parent && window.parent !== window) {
+  const initId = rpcId++;
+  pendingRpc.set(initId, () => {
+    mcpHostReady = true;
+    postToHost({ jsonrpc: '2.0', method: 'ui/notifications/initialized', params: {} });
+  });
+  postToHost({
+    jsonrpc: '2.0',
+    id: initId,
+    method: 'ui/initialize',
+    params: {
+      protocolVersion: '2026-01-26',
+      clientInfo: { name: 'council-flight-card', version: '0.7.0' },
+      capabilities: {},
+    },
+  });
+}
+
+function setToast(msg) {
+  const el = document.getElementById('toast');
+  if (el) el.textContent = msg;
+}
 
 function classifyLocal(text) {
   const t = String(text || '').toLowerCase();
@@ -301,7 +397,7 @@ function classifyLocal(text) {
 
 function providerForModel(model) {
   const found = state.catalog.find((c) => c.value === model);
-  return found ? found.provider : 'openrouter';
+  return found ? found.provider : 'claude';
 }
 
 function computeEnsembleDepth() {
@@ -312,6 +408,102 @@ function computeEnsembleDepth() {
   const tier = avg <= 1.35 ? 'light' : avg >= 2.45 ? 'heavy' : 'balanced';
   const label = tier[0].toUpperCase() + tier.slice(1);
   return { tier, label, estSec };
+}
+
+function pickModelsForConnectedProviders(tierName) {
+  const connected = Array.isArray(state.connectedProviders) && state.connectedProviders.length > 0
+    ? state.connectedProviders
+    : [...new Set(state.seats.map((s) => s.provider))];
+  const lenses = ['architect', 'red_team', 'minimalist'];
+  const effort = tierName === 'light' ? 'low' : tierName === 'heavy' ? 'high' : 'medium';
+  const wantWeight = tierName === 'light' ? 1 : tierName === 'heavy' ? 3 : 2;
+  const result = [];
+  for (let i = 0; i < 3; i++) {
+    const prov = connected[i % connected.length];
+    const candidates = state.catalog.filter((c) => c.provider === prov);
+    candidates.sort((a, b) => Math.abs((a.weight || 2) - wantWeight) - Math.abs((b.weight || 2) - wantWeight));
+    const chosen = candidates[0] || state.catalog[0];
+    result.push({
+      id: prov + '-' + lenses[i],
+      provider: chosen.provider,
+      model: chosen.value,
+      reasoningEffort: effort,
+      roleLens: lenses[i],
+    });
+  }
+  return result;
+}
+
+function renderViewSwitch() {
+  document.getElementById('viewStart').classList.toggle('hidden', state.view !== 'start');
+  document.getElementById('viewReview').classList.toggle('hidden', state.view !== 'review');
+  document.getElementById('viewShip').classList.toggle('hidden', state.view !== 'ship');
+}
+
+function renderReviewView() {
+  const r = state.review;
+  if (!r) return;
+  document.getElementById('reviewRunMeta').textContent =
+    (r.respondedCount || 0) + '/' + (r.totalSeats || 0) + ' blind · run ' + (r.runId || '');
+  document.getElementById('reviewDoFirst').textContent = r.doFirst || 'Review findings below.';
+
+  const catches = Array.isArray(r.onlyOne) ? r.onlyOne : [];
+  document.getElementById('reviewCatchesWrap').style.display = catches.length ? 'block' : 'none';
+  const catchEl = document.getElementById('reviewCatches');
+  catchEl.innerHTML = '';
+  catches.forEach((c, idx) => {
+    const row = document.createElement('label');
+    row.className = 'signal-row catch';
+    row.style.cursor = 'pointer';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = true;
+    cb.dataset.idx = String(idx);
+    cb.style.width = 'auto';
+    const txt = document.createElement('span');
+    txt.textContent = '[' + (c.id || ('F-0' + (idx + 1))) + '] ' + (c.reviewer ? c.reviewer + ': ' : '') + (c.point || '');
+    row.append(cb, txt);
+    catchEl.appendChild(row);
+  });
+
+  const conflicts = Array.isArray(r.conflicts) ? r.conflicts : [];
+  document.getElementById('reviewConflictsWrap').style.display = conflicts.length ? 'block' : 'none';
+  const confEl = document.getElementById('reviewConflicts');
+  confEl.innerHTML = '';
+  conflicts.forEach((c) => {
+    const row = document.createElement('div');
+    row.className = 'signal-row';
+    row.textContent = (c.topic || 'Split') + ' — ' + (c.how_to_settle || '');
+    confEl.appendChild(row);
+  });
+
+  const agree = Array.isArray(r.agree) ? r.agree : [];
+  document.getElementById('reviewAgreeWrap').style.display = agree.length ? 'block' : 'none';
+  const agreeEl = document.getElementById('reviewAgree');
+  agreeEl.innerHTML = '';
+  agree.forEach((a) => {
+    const row = document.createElement('div');
+    row.className = 'signal-row';
+    row.textContent = '✓ ' + (a.point || a);
+    agreeEl.appendChild(row);
+  });
+}
+
+function renderShipView() {
+  const v = state.verification;
+  if (!v) return;
+  const reqs = Array.isArray(v.requirements) ? v.requirements : [];
+  const wrap = document.getElementById('shipReqs');
+  wrap.innerHTML = '';
+  reqs.forEach((req) => {
+    const row = document.createElement('div');
+    row.className = 'signal-row';
+    const icon = req.disposition === 'satisfied' ? '✓ ' : req.disposition === 'failed' ? '✗ ' : '? ';
+    row.textContent = icon + '[' + req.id + '] ' + req.requirement + ' (' + String(req.disposition).toUpperCase() + ')';
+    wrap.appendChild(row);
+  });
+  const regs = (v.demonstrated_regressions || []).length;
+  document.getElementById('shipMeta').textContent = reqs.length + ' requirements · ' + regs + ' regressions';
 }
 
 function renderResumeBanner() {
@@ -380,6 +572,10 @@ function renderRepoSelector() {
 }
 
 function renderAll() {
+  renderViewSwitch();
+  renderReviewView();
+  renderShipView();
+
   const maxQ = Math.max(2, Math.min(7, state.seats.length));
   if (state.quorum > maxQ) state.quorum = maxQ;
   if (state.quorum < 2) state.quorum = 2;
@@ -518,23 +714,32 @@ function syncPrompt() {
     '\\nConstraints: ' + (state.boundaries.join('; ') || 'none');
 }
 
-document.getElementById('continueLastBtn').onclick = () => {
+document.getElementById('continueLastBtn').onclick = async () => {
   const last = state.lastActiveSession;
   if (!last) return;
+  const res = await callMcpTool('council_resume', {
+    scope: last.scope === 'general' ? 'general' : 'repo',
+    repo_path: last.scope === 'general' ? undefined : last.workspacePath,
+    task_id: last.taskId,
+    paused: false,
+  });
   state.scope = last.scope === 'general' ? 'general' : 'repo';
   if (last.workspacePath && last.workspacePath !== '__general__') state.repoPath = last.workspacePath;
   state.objective = last.objective || state.objective;
   document.getElementById('northStar').value = state.objective;
   state.dismissedResume = true;
-  document.getElementById('toast').textContent = 'Resumed last Council session!';
+  setToast(res.ok ? 'Resumed session via Council MCP!' : 'Loaded locally — run /council in chat to sync.');
   renderAll();
 };
+
 document.getElementById('dismissLastBtn').onclick = () => {
   state.dismissedResume = true;
   renderAll();
 };
+
 document.getElementById('scopeRepoBtn').onclick = () => { state.scope = 'repo'; renderAll(); };
 document.getElementById('scopeGeneralBtn').onclick = () => { state.scope = 'general'; renderAll(); };
+
 document.getElementById('repoSelect').onchange = (e) => {
   const customInput = document.getElementById('customRepoInput');
   if (e.target.value === '__custom__') {
@@ -548,6 +753,7 @@ document.getElementById('repoSelect').onchange = (e) => {
     renderAll();
   }
 };
+
 document.getElementById('customRepoInput').onchange = (e) => {
   if (!e.target.value.trim()) return;
   state.repoPath = e.target.value.trim();
@@ -555,15 +761,22 @@ document.getElementById('customRepoInput').onchange = (e) => {
   renderAll();
 };
 
+// [F-03] Single-subscription safe + Add Seat: picks from connected providers first!
 document.getElementById('addSeatBtn').onclick = () => {
   if (state.seats.length >= 7) return;
-  const pick = state.extraSeatDefaults[(state.seats.length - 3 + state.extraSeatDefaults.length) % state.extraSeatDefaults.length];
+  const connected = Array.isArray(state.connectedProviders) && state.connectedProviders.length > 0
+    ? state.connectedProviders
+    : [...new Set(state.seats.map((s) => s.provider))];
+  const nextProvider = connected[state.seats.length % connected.length] || 'claude';
+  const catalogMatch = state.catalog.find((c) => c.provider === nextProvider) || state.catalog[0];
+  const lensOrder = ['security', 'red_team', 'architect', 'minimalist', 'neutral'];
+  const nextLens = lensOrder[state.seats.length % lensOrder.length];
   state.seats.push({
-    id: pick.id + '-' + (state.seats.length + 1),
-    provider: pick.provider,
-    model: pick.model,
-    reasoningEffort: pick.reasoningEffort,
-    roleLens: pick.roleLens,
+    id: nextProvider + '-' + nextLens + '-' + (state.seats.length + 1),
+    provider: catalogMatch.provider,
+    model: catalogMatch.value,
+    reasoningEffort: 'medium',
+    roleLens: nextLens,
   });
   renderAll();
 };
@@ -574,22 +787,35 @@ document.getElementById('quorumSelect').onchange = (e) => {
 };
 
 document.getElementById('northStar').oninput = (e) => { state.objective = e.target.value; renderAll(); };
-document.getElementById('togglePause').onclick = () => { state.paused = !state.paused; renderAll(); };
+
+document.getElementById('togglePause').onclick = async () => {
+  const nextPaused = !state.paused;
+  const res = await callMcpTool('council_resume', {
+    scope: state.scope,
+    repo_path: state.scope === 'general' ? undefined : state.repoPath || undefined,
+    paused: nextPaused,
+  });
+  state.paused = nextPaused;
+  setToast(res.ok ? (nextPaused ? 'Council paused.' : 'Council resumed.') : 'Preview toggled — type /council off in chat to sync.');
+  renderAll();
+};
+
+// [F-03] Tier buttons respect connected providers instead of overwriting single-account rosters
 document.querySelectorAll('.tier').forEach((btn) => {
   btn.onclick = () => {
     state.tier = btn.dataset.tier;
-    if (state.presets[state.tier]?.seats) {
-      state.seats = JSON.parse(JSON.stringify(state.presets[state.tier].seats)).map((s, i) => ({
-        id: s.id || 'seat-' + (i + 1),
-        provider: s.provider || s.id,
-        model: s.model,
-        reasoningEffort: s.reasoningEffort || 'medium',
-        roleLens: s.roleLens || 'neutral',
-      }));
+    if (state.tier === 'local') {
+      state.seats = [
+        { id: 'local-1', provider: 'ollama', model: 'ollama:qwen2.5-coder:32b', reasoningEffort: 'medium', roleLens: 'architect' },
+        { id: 'local-2', provider: 'ollama', model: 'ollama:qwen2.5-coder:32b', reasoningEffort: 'medium', roleLens: 'red_team' },
+      ];
+    } else {
+      state.seats = pickModelsForConnectedProviders(state.tier);
     }
     renderAll();
   };
 });
+
 document.getElementById('addBoundaryBtn').onclick = () => {
   const inp = document.getElementById('newBoundary');
   if (!inp.value.trim()) return;
@@ -597,10 +823,28 @@ document.getElementById('addBoundaryBtn').onclick = () => {
   inp.value = '';
   renderAll();
 };
-document.getElementById('copyPrompt').onclick = () => {
+
+// [F-01] Start Council calls council_start via MCP App bridge when hosted, with clean clipboard fallback
+document.getElementById('copyPrompt').onclick = async () => {
+  if (state.objective.trim().length >= 3) {
+    const res = await callMcpTool('council_start', {
+      objective: state.objective.trim(),
+      scope: state.scope,
+      repo_path: state.scope === 'general' ? undefined : state.repoPath || undefined,
+      seats: state.seats,
+      quorum: state.quorum,
+      constraints: state.boundaries,
+      preset: state.tier,
+    });
+    if (res.ok) {
+      setToast('Council session started!');
+      return;
+    }
+  }
   navigator.clipboard?.writeText(document.getElementById('nextPrompt').value);
-  document.getElementById('toast').textContent = 'Copied Council brief to clipboard!';
+  setToast('Copied Council brief to clipboard (paste into chat).');
 };
+
 function shellQuoteSingle(str) {
   return "'" + String(str ?? '').replaceAll("'", "'\\\\''") + "'";
 }
@@ -609,24 +853,66 @@ document.getElementById('copyCmd').onclick = () => {
   const scopeFlags = state.scope === 'general'
     ? ' --general'
     : (state.repoPath ? ' --repo ' + shellQuoteSingle(state.repoPath) : '');
+  const modelsFlag = [...new Set(state.seats.map((s) => s.provider))].join(',');
   const cmd =
-    'node src/cli.mjs start ' +
-    shellQuoteSingle(state.objective) +
+    'council start ' +
+    shellQuoteSingle(state.objective || 'Review current changes') +
     scopeFlags +
     ' --preset ' + shellQuoteSingle(state.tier) +
+    (modelsFlag ? ' --models ' + shellQuoteSingle(modelsFlag) : '') +
     state.boundaries.map((b) => ' --constraint ' + shellQuoteSingle(b)).join('');
   navigator.clipboard?.writeText(cmd);
-  document.getElementById('toast').textContent = 'Copied shell-safe CLI command!';
+  setToast('Copied portable CLI command!');
 };
 
+document.getElementById('backToStartBtn').onclick = () => { state.view = 'start'; renderAll(); };
+document.getElementById('shipBackBtn').onclick = () => { state.view = 'start'; renderAll(); };
+
+document.getElementById('copyReviewBtn').onclick = () => {
+  navigator.clipboard?.writeText(state.review?.doFirst || '');
+  setToast('Copied review summary.');
+};
+
+document.getElementById('fixSelectedBtn').onclick = async () => {
+  if (state.review?.runId) {
+    const res = await callMcpTool('council_direct', {
+      run_id: state.review.runId,
+      repo_path: state.scope === 'general' ? undefined : state.repoPath || undefined,
+      constraints: state.boundaries,
+    });
+    if (res.ok) {
+      setToast('Directive generated via Council MCP!');
+      return;
+    }
+  }
+  navigator.clipboard?.writeText('Generate directive for run ' + (state.review?.runId || ''));
+  setToast('Copied directive command.');
+};
+
+document.getElementById('mergeNowBtn').onclick = async () => {
+  const res = await callMcpTool('council_merge', {
+    repo_path: state.repoPath || undefined,
+    approved_by_developer: true,
+  });
+  setToast(res.ok ? 'Verified branch merged to main!' : 'Run council_merge(approved_by_developer: true) in chat.');
+};
+
+// Handle MCP Apps JSON-RPC responses & ui/notifications/tool-result
 window.addEventListener('message', (event) => {
   const msg = event.data;
   if (!msg || typeof msg !== 'object') return;
+  if (msg.id && pendingRpc.has(msg.id)) {
+    const cb = pendingRpc.get(msg.id);
+    pendingRpc.delete(msg.id);
+    cb({ ok: !msg.error, result: msg.result, error: msg.error });
+    return;
+  }
   const payload =
     msg.method === 'ui/notifications/tool-result'
       ? msg.params?.structuredContent || msg.params
       : msg.structuredContent;
   if (!payload || typeof payload !== 'object') return;
+  if (payload.view) state.view = payload.view;
   if (payload.scope) state.scope = payload.scope;
   if (payload.repoPath !== undefined) state.repoPath = payload.repoPath;
   if (payload.repoName) state.repoName = payload.repoName;
@@ -641,6 +927,9 @@ window.addEventListener('message', (event) => {
   if (typeof payload.quorum === 'number') state.quorum = payload.quorum;
   if (Array.isArray(payload.boundaries)) state.boundaries = payload.boundaries;
   if (Array.isArray(payload.driftAlerts)) state.driftAlerts = payload.driftAlerts;
+  if (payload.review) state.review = payload.review;
+  if (payload.verification) state.verification = payload.verification;
+  if (payload.lastActiveSession !== undefined) state.lastActiveSession = payload.lastActiveSession;
   renderAll();
 });
 
@@ -650,10 +939,6 @@ renderAll();
 </html>`;
 }
 
-/**
- * Renders the self-contained MCP App HTML document served at ui://council/app.html
- * with MIME type text/html;profile=mcp-app.
- */
 export function renderMcpAppHtml(defaultState = {}, defaultProviders = {}, knownWorkspaces = []) {
   return renderInteractiveFlightCard(defaultState, defaultProviders, knownWorkspaces);
 }

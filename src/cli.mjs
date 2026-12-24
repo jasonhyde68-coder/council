@@ -28,6 +28,7 @@ import {
   resolveAuthorizedWorkspace,
   resumeWorkspaceTask,
   saveTaskVerification,
+  setCouncilPaused,
   setTaskPaused,
   startWorkspaceTask,
 } from './workspace.mjs';
@@ -177,20 +178,22 @@ if (cmd === 'start') {
 }
 
 if (cmd === 'off' || cmd === 'pause') {
-  const state = setTaskPaused({
+  const state = setCouncilPaused({
     repoPath: authorizedRepo,
     paused: true,
     taskId: getFlag(args, '--task', ''),
+    scope: authorizedRepo === '__general__' ? 'general' : 'repo',
   });
   console.log(renderSessionBanner(state, checkProviderStatus()));
   process.exit(0);
 }
 
 if (cmd === 'on') {
-  const state = setTaskPaused({
+  const state = setCouncilPaused({
     repoPath: authorizedRepo,
     paused: false,
     taskId: getFlag(args, '--task', ''),
+    scope: authorizedRepo === '__general__' ? 'general' : 'repo',
   });
   console.log(renderSessionBanner(state, checkProviderStatus()));
   process.exit(0);

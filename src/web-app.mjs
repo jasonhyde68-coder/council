@@ -557,7 +557,14 @@ document.getElementById('pairForm').onsubmit = async (e) => {
               allowedWorkspaces,
               councilHome,
             });
-      publishLive({ owner: args.session_id || null, workspacePath: repo, activity: 'idle', activityMessage: '' });
+      const changedWs = !sameFolder(liveUiState.workspacePath, repo);
+      publishLive({
+        owner: args.session_id || null,
+        workspacePath: repo,
+        activity: 'idle',
+        activityMessage: '',
+        ...(changedWs ? { view: 'start', review: null, directive: null, verification: null, proseMarkdown: '' } : {}),
+      });
       return { structuredContent: buildStructured(state, checkProviderStatus(), { sessionId: args.session_id || '' }) };
     }
 
@@ -579,7 +586,17 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         preset: args.preset || '',
         councilHome,
       });
-      publishLive({ owner: args.session_id || null, workspacePath: repo, view: 'start', activity: 'idle', activityMessage: '' });
+      publishLive({
+        owner: args.session_id || null,
+        workspacePath: repo,
+        view: 'start',
+        activity: 'idle',
+        activityMessage: '',
+        review: null,
+        directive: null,
+        verification: null,
+        proseMarkdown: '',
+      });
       return { structuredContent: buildStructured(state, checkProviderStatus(), { sessionId: args.session_id || '', view: 'start' }) };
     }
 
@@ -618,7 +635,10 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       });
       if (preflight.blocked) throw new Error(preflight.reason);
 
-      const { selectedModels, activeSeats, totalSeats } = preflight;
+      const { selectedModels, activeSeats: resolvedSeats, totalSeats } = preflight;
+      const activeSeats = typeof args.temperature === 'number' && Array.isArray(resolvedSeats)
+        ? resolvedSeats.map((s) => ({ ...s, temperature: s.temperature ?? args.temperature }))
+        : resolvedSeats;
       if (validImages.length > 0) {
         const imgCompat = checkImageCompatibility(activeSeats, providers);
         if (!imgCompat.allSupported) {
@@ -770,6 +790,18 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         targetExecutor: args.target_executor || '',
         allowRedact: Boolean(args.allow_redact),
       });
+      if (state.task?.taskId) {
+        const disposition = out.directive.authorization_withheld ? 'withheld' : 'awaiting_approval';
+        appendTaskDecision(repo, state.task.taskId, {
+          type: 'directive',
+          runId: args.run_id,
+          directiveId: `dir-${args.run_id}`,
+          directiveDisposition: disposition,
+          authorizationWithheld: out.directive.authorization_withheld,
+          targetExecutor: args.target_executor || out.directive.recommended_executor,
+          summary: `Generated ${out.directive.directive_type.toUpperCase()} directive (${disposition}).`,
+        }, councilHome);
+      }
       publishLive({ owner: args.session_id || null, workspacePath: repo, view: 'direct', activity: 'idle', activityMessage: '', directive: out.directive, proseMarkdown: out.markdown });
       return {
         structuredContent: buildStructured(state, checkProviderStatus(), {
@@ -817,7 +849,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         allowedProviders: selectedModels,
       });
       saveTaskVerification(repo, state.task.taskId, { runId: `verify-${Date.now()}`, ...evaluated.report }, councilHome, preSnapshot);
-      publishLive({ view: 'ship', activity: 'idle', activityMessage: '', verification: evaluated.report, proseMarkdown: evaluated.markdown });
+      publishLive({ owner: args.session_id || null, workspacePath: repo, view: 'ship', activity: 'idle', activityMessage: '', verification: evaluated.report, proseMarkdown: evaluated.markdown });
       return {
         structuredContent: buildStructured(state, checkProviderStatus(), {
           view: 'ship',
@@ -829,11 +861,17 @@ document.getElementById('pairForm').onsubmit = async (e) => {
 
     if (name === 'council_reconvene') {
       const op = args.op || 'preview';
+      if (args.run_id) {
+        const targetRun = loadSavedRun(args.run_id);
+        if (targetRun.workspacePath && targetRun.workspacePath !== '__general__') {
+          resolveRepo(targetRun.workspacePath);
+        }
+      }
       if (op === 'preview') {
         return { structuredContent: prepareReconvenePreview({ runId: args.run_id }) };
       }
       if (op === 'run') {
-        const out = await executeReconvene({ runId: args.run_id, approved: Boolean(args.approved) });
+        const out = await executeReconvene({ runId: args.run_id, approved: args.approved === true });
         const totalSeats = (out.results?.length || 0) + (out.failures?.length || 0);
         const reviewPayload = {
           runId: out.runId,
@@ -877,6 +915,12 @@ document.getElementById('pairForm').onsubmit = async (e) => {
 
     if (name === 'council_journal') {
       const op = args.op || 'meta';
+      if (args.run_id && (op === 'star' || op === 'pin' || op === 'export')) {
+        const targetRun = loadSavedRun(args.run_id);
+        if (targetRun.workspacePath && targetRun.workspacePath !== '__general__') {
+          resolveRepo(targetRun.workspacePath);
+        }
+      }
       if (op === 'star') {
         return { structuredContent: toggleRunStar({ runId: args.run_id, councilHome }) };
       }
@@ -972,7 +1016,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         limit: Math.min(40, Math.max(1, Number(args.limit) || 20)),
         workspaceFilter: (wsPath) => {
           if (!wsPath || wsPath === '__general__') return true;
-          if (!trusted || trusted.length === 0) return true;
+          if (!trusted || trusted.length === 0) return false;
           return trusted.some((root) => sameFolder(root, wsPath) || path.resolve(wsPath).toLowerCase().startsWith(path.resolve(root).toLowerCase() + path.sep));
         },
       });
@@ -995,8 +1039,8 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       const res = mergeVerifiedTask({
         repoPath: repo,
         taskId: args.task_id || '',
-        approvedByDeveloper: Boolean(args.approved_by_developer),
-        deleteBranch: Boolean(args.delete_branch),
+        approvedByDeveloper: args.approved_by_developer === true,
+        deleteBranch: args.delete_branch === true,
         councilHome,
       });
       return { structuredContent: { merged: true, ...res } };

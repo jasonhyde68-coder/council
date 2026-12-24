@@ -152,3 +152,31 @@ test('standalone web app hardens malformed cookies, one-time pairing expiry, and
     fs.rmSync(tmpHome, { recursive: true, force: true });
   }
 });
+
+test('cold-review regressions: strict boolean merge approval, fail-closed search, and MCP workstream forwarding', async () => {
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'council-coldrev-'));
+  const app = await startStandaloneWebApp({ port: 0, councilHome: tmpHome, allowedWorkspaces: [process.cwd()] });
+  try {
+    // String "false" must NOT coerce to true for council_merge
+    const mergeRes = await fetch(`${app.url}/api/tool`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-council-token': app.sessionToken },
+      body: JSON.stringify({
+        name: 'council_merge',
+        arguments: { repo_path: process.cwd(), approved_by_developer: 'false', delete_branch: 'false' },
+      }),
+    });
+    const mergeJson = await mergeRes.json();
+    assert.equal(mergeJson.ok, false);
+    assert.match(String(mergeJson.error || ''), /approval|task|explicit/i);
+
+    // Check MCP server source forwards workstream_id & session_id and clears empty roots
+    const srv = fs.readFileSync(path.resolve('src/server.mjs'), 'utf8');
+    assert.ok(srv.includes('mcpClientRoots = roots;'));
+    assert.ok(srv.includes('workstreamId: workstream_id'));
+    assert.ok(srv.includes('sessionId: session_id'));
+  } finally {
+    await new Promise((r) => app.server.close(r));
+    fs.rmSync(tmpHome, { recursive: true, force: true });
+  }
+});

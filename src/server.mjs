@@ -210,10 +210,8 @@ async function refreshMcpRoots() {
   try {
     const res = await server.server.listRoots();
     const roots = (res?.roots || []).map((r) => uriToLocalPath(r.uri)).filter(Boolean);
-    if (roots.length > 0) {
-      mcpClientRoots = roots;
-      publishLiveUi({});
-    }
+    mcpClientRoots = roots;
+    publishLiveUi({});
   } catch {
     // Host does not advertise roots capability; fall back to trustedWorkspaces / cwd
   }
@@ -625,7 +623,7 @@ server.registerTool(
     },
     _meta: AUX_PANE_META,
   },
-  async ({ repo_path, scope, task_id, fallback_to_last_active, paused }) => {
+  async ({ repo_path, workstream_id, session_id, scope, task_id, fallback_to_last_active, paused }) => {
     const isGeneral = scope === 'general';
     const repo = isGeneral ? '__general__' : authorizedRepo(repo_path);
     const effectiveScope = repo === '__general__' ? 'general' : scope || 'repo';
@@ -636,6 +634,8 @@ server.registerTool(
             repoPath: repo,
             scope: effectiveScope,
             taskId: task_id || '',
+            workstreamId: workstream_id || '',
+            sessionId: session_id || '',
             fallbackToLastActive: Boolean(fallback_to_last_active),
             allowedWorkspaces: startupAllowedWorkspaces.length ? startupAllowedWorkspaces : null,
           });
@@ -993,9 +993,14 @@ server.registerTool(
     },
     _meta: AUX_PANE_META,
   },
-  async ({ run_id, repo_path, constraints, target_executor, allow_redact }) => {
+  async ({ run_id, repo_path, workstream_id, session_id, constraints, target_executor, allow_redact }) => {
     const repo = authorizedRepo(repo_path);
-    const state = resumeWorkspaceTask({ repoPath: repo, scope: repo === '__general__' ? 'general' : 'repo' });
+    const state = resumeWorkspaceTask({
+      repoPath: repo,
+      scope: repo === '__general__' ? 'general' : 'repo',
+      workstreamId: workstream_id || '',
+      sessionId: session_id || '',
+    });
     const mergedConstraints = [...new Set([...state.effectiveConstraints, ...(constraints || [])])];
 
     const out = await generateDirective({
@@ -1058,9 +1063,13 @@ server.registerTool(
     },
     _meta: AUX_PANE_META,
   },
-  async ({ repo_path, diff_mode, files, models, allow_redact }) => {
+  async ({ repo_path, workstream_id, session_id, diff_mode, files, models, allow_redact }) => {
     const repo = authorizedRepo(repo_path);
-    const state = resumeWorkspaceTask({ repoPath: repo });
+    const state = resumeWorkspaceTask({
+      repoPath: repo,
+      workstreamId: workstream_id || '',
+      sessionId: session_id || '',
+    });
     if (!state.task) {
       return {
         isError: true,

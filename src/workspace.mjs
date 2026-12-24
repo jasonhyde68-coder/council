@@ -60,8 +60,60 @@ export function workspaceKeyFor(repoPath) {
   return `${base}-${hash}`;
 }
 
-export function getWorkspaceStateDir(repoPath, councilHome = getCouncilHome()) {
+export function getGeneralWorkspaceDir(councilHome = getCouncilHome()) {
+  return path.join(councilHome, 'general');
+}
+
+export function getWorkspaceStateDir(repoPath, councilHome = getCouncilHome(), scope = 'repo') {
+  if (scope === 'general' || repoPath === '__general__') {
+    return getGeneralWorkspaceDir(councilHome);
+  }
   return path.join(councilHome, 'workspaces', workspaceKeyFor(repoPath));
+}
+
+function lastActiveFilePath(councilHome = getCouncilHome()) {
+  return path.join(councilHome, 'last-active.json');
+}
+
+export function recordLastActiveSession(
+  { scope = 'repo', workspacePath = '', taskId, objective = '' },
+  councilHome = getCouncilHome()
+) {
+  if (!taskId) return;
+  fs.mkdirSync(councilHome, { recursive: true });
+  fs.writeFileSync(
+    lastActiveFilePath(councilHome),
+    JSON.stringify(
+      {
+        scope,
+        workspacePath: scope === 'general' ? '__general__' : canonicalPath(workspacePath),
+        taskId,
+        objective,
+        updatedAt: new Date().toISOString(),
+      },
+      null,
+      2
+    )
+  );
+}
+
+export function getLastActiveSession(councilHome = getCouncilHome()) {
+  return readJsonSafe(lastActiveFilePath(councilHome), null);
+}
+
+export function captureGeneralSnapshot(councilHome = getCouncilHome()) {
+  return {
+    repoPath: getGeneralWorkspaceDir(councilHome),
+    repoName: 'General Workspace',
+    branch: 'general',
+    headSha: 'none',
+    dirtyCount: 0,
+    dirtyFiles: [],
+    diffHash: 'general',
+    snapshotComplete: true,
+    incompleteReasons: [],
+    instructions: [],
+  };
 }
 
 function gitSafe(repoPath, args) {
@@ -290,13 +342,50 @@ function assertNoSecrets(values, label, allowRedact = false) {
 }
 
 /* --- Tier 1: Developer Memory (~/.council/developer.json) --- */
+export const DEFAULT_PRESETS = {
+  budget: {
+    label: 'Budget (Fast & Low-Cost)',
+    models: ['claude', 'codex', 'gemini'],
+    mode: 'quick',
+    modelOverrides: {
+      claude: 'anthropic/claude-haiku-4.5',
+      gemini: 'gemini-3.5-flash-lite',
+      codex: 'gpt-4o-mini',
+    },
+  },
+  deep: {
+    label: 'Deep (Flagship)',
+    models: ['claude', 'codex', 'gemini'],
+    mode: 'deep',
+    modelOverrides: {
+      claude: 'anthropic/claude-sonnet-5.6',
+      gemini: 'gemini-4-neon',
+    },
+  },
+  local: {
+    label: 'Local-Only',
+    models: ['codex'],
+    mode: 'quick',
+    modelOverrides: {},
+  },
+};
+
 export function loadDeveloperMemory(councilHome = getCouncilHome()) {
   const file = path.join(councilHome, 'developer.json');
-  return readJsonSafe(file, {
-    defaultProviders: ['claude', 'codex', 'gemini'],
-    defaultMode: 'guided',
-    persistentPreferences: [],
-  });
+  const saved = readJsonSafe(file, {});
+  return {
+    defaultProviders: saved.defaultProviders || ['claude', 'codex', 'gemini'],
+    defaultMode: saved.defaultMode || 'guided',
+    defaultPreset: saved.defaultPreset || 'deep',
+    presets: { ...DEFAULT_PRESETS, ...(saved.presets || {}) },
+    persistentPreferences: saved.persistentPreferences || [],
+  };
+}
+
+export function resolvePreset(presetName, councilHome = getCouncilHome()) {
+  const dev = loadDeveloperMemory(councilHome);
+  const key = presetName || dev.defaultPreset || 'deep';
+  return { name: key, ...(dev.presets[key] || DEFAULT_PRESETS.deep) };
 }
 
 export function saveDeveloperMemory(patch, councilHome = getCouncilHome()) {
@@ -308,10 +397,10 @@ export function saveDeveloperMemory(patch, councilHome = getCouncilHome()) {
 }
 
 /* --- Tier 2: Repository Memory (~/.council/workspaces/<key>/repo.json) --- */
-export function loadRepoMemory(repoPath, councilHome = getCouncilHome()) {
-  const dir = getWorkspaceStateDir(repoPath, councilHome);
+export function loadRepoMemory(repoPath, councilHome = getCouncilHome(), scope = 'repo') {
+  const dir = getWorkspaceStateDir(repoPath, councilHome, scope);
   return readJsonSafe(path.join(dir, 'repo.json'), {
-    repoPath: canonicalPath(repoPath),
+    repoPath: scope === 'general' ? '__general__' : canonicalPath(repoPath),
     conventions: [],
     persistentConstraints: [],
     architecturalDecisions: [],
@@ -320,19 +409,19 @@ export function loadRepoMemory(repoPath, councilHome = getCouncilHome()) {
 
 export function updateRepoMemory(
   repoPath,
-  { persistentConstraints = [], conventions = [], architecturalDecisions = [], allowRedact = false },
+  { persistentConstraints = [], conventions = [], architecturalDecisions = [], allowRedact = false, scope = 'repo' },
   councilHome = getCouncilHome()
 ) {
   const safeConstraints = assertNoSecrets(persistentConstraints, 'repository constraints', allowRedact);
   const safeConventions = assertNoSecrets(conventions, 'repository conventions', allowRedact);
   const safeDecisions = assertNoSecrets(architecturalDecisions, 'architectural decisions', allowRedact);
 
-  const dir = getWorkspaceStateDir(repoPath, councilHome);
+  const dir = getWorkspaceStateDir(repoPath, councilHome, scope);
   fs.mkdirSync(dir, { recursive: true });
-  const current = loadRepoMemory(repoPath, councilHome);
+  const current = loadRepoMemory(repoPath, councilHome, scope);
   const next = {
     ...current,
-    repoPath: canonicalPath(repoPath),
+    repoPath: scope === 'general' ? '__general__' : canonicalPath(repoPath),
     persistentConstraints: [...new Set([...current.persistentConstraints, ...safeConstraints])],
     conventions: [...new Set([...current.conventions, ...safeConventions])],
     architecturalDecisions: [...new Set([...current.architecturalDecisions, ...safeDecisions])],
@@ -342,21 +431,21 @@ export function updateRepoMemory(
   return next;
 }
 
-/* --- Tier 3: Task Memory (~/.council/workspaces/<key>/tasks/<taskId>/) --- */
-function getTaskDir(repoPath, taskId, councilHome = getCouncilHome()) {
-  return path.join(getWorkspaceStateDir(repoPath, councilHome), 'tasks', taskId);
+/* --- Tier 3: Task Memory (~/.council/workspaces/<key>/tasks/<taskId>/ or ~/.council/general/tasks/<taskId>/) --- */
+function getTaskDir(repoPath, taskId, councilHome = getCouncilHome(), scope = 'repo') {
+  return path.join(getWorkspaceStateDir(repoPath, councilHome, scope), 'tasks', taskId);
 }
 
-export function getActiveTaskId(repoPath, councilHome = getCouncilHome()) {
+export function getActiveTaskId(repoPath, councilHome = getCouncilHome(), scope = 'repo') {
   const ptr = readJsonSafe(
-    path.join(getWorkspaceStateDir(repoPath, councilHome), 'active-task.json'),
+    path.join(getWorkspaceStateDir(repoPath, councilHome, scope), 'active-task.json'),
     null
   );
   return ptr?.taskId || null;
 }
 
-export function listWorkspaceTasks(repoPath, councilHome = getCouncilHome()) {
-  const tasksRoot = path.join(getWorkspaceStateDir(repoPath, councilHome), 'tasks');
+export function listWorkspaceTasks(repoPath, councilHome = getCouncilHome(), scope = 'repo') {
+  const tasksRoot = path.join(getWorkspaceStateDir(repoPath, councilHome, scope), 'tasks');
   if (!fs.existsSync(tasksRoot)) return [];
   return fs
     .readdirSync(tasksRoot, { withFileTypes: true })
@@ -366,11 +455,12 @@ export function listWorkspaceTasks(repoPath, councilHome = getCouncilHome()) {
     .sort((a, b) => String(b.startedAt || '').localeCompare(String(a.startedAt || '')));
 }
 
-function writeTaskHandoff(repoPath, taskId, councilHome = getCouncilHome()) {
-  const taskDir = getTaskDir(repoPath, taskId, councilHome);
+function writeTaskHandoff(repoPath, taskId, councilHome = getCouncilHome(), scope = 'repo') {
+  const effectiveScope = scope === 'general' || repoPath === '__general__' ? 'general' : 'repo';
+  const taskDir = getTaskDir(repoPath, taskId, councilHome, effectiveScope);
   const task = readJsonSafe(path.join(taskDir, 'task.json'), null);
   if (!task) return '';
-  const repoMem = loadRepoMemory(repoPath, councilHome);
+  const repoMem = loadRepoMemory(repoPath, councilHome, effectiveScope);
   const decisions = readJsonlSafe(path.join(taskDir, 'decisions.jsonl'));
   const verification = readJsonSafe(path.join(taskDir, 'verification.json'), null);
 
@@ -424,14 +514,16 @@ function writeTaskHandoff(repoPath, taskId, councilHome = getCouncilHome()) {
  * Never modifies tracked files in the target repository.
  */
 export function startWorkspaceTask({
-  repoPath,
+  repoPath = '',
+  scope = 'repo',
   objective,
   acceptanceCriteria = [],
   taskConstraints = [],
   repoConstraints = [],
   allowedPaths = [],
   protectedPaths = [],
-  providers = ['claude', 'codex', 'gemini'],
+  providers = null,
+  preset = '',
   mode = 'guided',
   allowRedact = false,
   councilHome = getCouncilHome(),
@@ -439,6 +531,11 @@ export function startWorkspaceTask({
   if (!objective || !objective.trim()) {
     throw new Error('council_start requires a non-empty objective.');
   }
+  const effectiveScope = scope === 'general' || repoPath === '__general__' ? 'general' : 'repo';
+  const resolvedPreset = resolvePreset(preset, councilHome);
+  const effectiveProviders =
+    Array.isArray(providers) && providers.length > 0 ? providers : resolvedPreset.models;
+
   const [safeObjective] = assertNoSecrets([objective.trim()], 'objective', allowRedact);
   const safeTaskConstraints = assertNoSecrets(taskConstraints, 'task constraints', allowRedact);
   const safeCriteria = assertNoSecrets(acceptanceCriteria, 'acceptance criteria', allowRedact);
@@ -446,13 +543,20 @@ export function startWorkspaceTask({
   const safeProtectedPaths = assertNoSecrets(protectedPaths, 'protected paths', allowRedact);
 
   if (repoConstraints.length > 0) {
-    updateRepoMemory(repoPath, { persistentConstraints: repoConstraints, allowRedact }, councilHome);
+    updateRepoMemory(
+      repoPath,
+      { persistentConstraints: repoConstraints, allowRedact, scope: effectiveScope },
+      councilHome
+    );
   }
 
-  const snapshot = captureRepoSnapshot(repoPath);
+  const snapshot =
+    effectiveScope === 'general'
+      ? captureGeneralSnapshot(councilHome)
+      : captureRepoSnapshot(repoPath);
   const taskId = `task-${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}-${crypto.randomBytes(2).toString('hex')}`;
-  const wsDir = getWorkspaceStateDir(repoPath, councilHome);
-  const taskDir = getTaskDir(repoPath, taskId, councilHome);
+  const wsDir = getWorkspaceStateDir(repoPath, councilHome, effectiveScope);
+  const taskDir = getTaskDir(repoPath, taskId, councilHome, effectiveScope);
   fs.mkdirSync(taskDir, { recursive: true });
 
   const normalizedCriteria = safeCriteria.map((text, idx) => ({
@@ -462,13 +566,15 @@ export function startWorkspaceTask({
 
   const taskRecord = {
     taskId,
-    repoPath: snapshot.repoPath,
+    scope: effectiveScope,
+    repoPath: effectiveScope === 'general' ? '__general__' : snapshot.repoPath,
     objective: safeObjective,
     acceptanceCriteria: normalizedCriteria,
     taskConstraints: [...new Set(safeTaskConstraints)],
     allowedPaths: [...new Set(safeAllowedPaths)],
     protectedPaths: [...new Set(safeProtectedPaths)],
-    allowedProviders: providers,
+    allowedProviders: effectiveProviders,
+    preset: resolvedPreset.name,
     mode,
     paused: false,
     startedAt: new Date().toISOString(),
@@ -484,9 +590,23 @@ export function startWorkspaceTask({
     path.join(wsDir, 'active-task.json'),
     JSON.stringify({ taskId, updatedAt: new Date().toISOString() }, null, 2)
   );
-  appendTaskDecision(repoPath, taskId, { type: 'start', summary: `Started task: ${safeObjective}` }, councilHome);
+  recordLastActiveSession(
+    {
+      scope: effectiveScope,
+      workspacePath: effectiveScope === 'general' ? '__general__' : snapshot.repoPath,
+      taskId,
+      objective: safeObjective,
+    },
+    councilHome
+  );
+  appendTaskDecision(
+    effectiveScope === 'general' ? '__general__' : repoPath,
+    taskId,
+    { type: 'start', summary: `Started task (${effectiveScope}, preset: ${resolvedPreset.name}): ${safeObjective}` },
+    councilHome
+  );
 
-  const repoMem = loadRepoMemory(repoPath, councilHome);
+  const repoMem = loadRepoMemory(repoPath, councilHome, effectiveScope);
   const devMem = loadDeveloperMemory(councilHome);
   return {
     isResume: false,
@@ -499,7 +619,7 @@ export function startWorkspaceTask({
     verification: null,
     staleReasons: [],
     driftAlerts: [],
-    allTasks: listWorkspaceTasks(repoPath, councilHome),
+    allTasks: listWorkspaceTasks(repoPath, councilHome, effectiveScope),
   };
 }
 
@@ -537,19 +657,54 @@ export function setTaskPaused({
  * Detects branch drift and working-tree changes since the task started or was verified.
  */
 export function resumeWorkspaceTask({
-  repoPath,
+  repoPath = '',
+  scope = 'repo',
   taskId = '',
+  fallbackToLastActive = false,
+  allowedWorkspaces = null,
   councilHome = getCouncilHome(),
 }) {
-  const snapshot = captureRepoSnapshot(repoPath);
-  const targetId = taskId || getActiveTaskId(repoPath, councilHome);
-  const repoMem = loadRepoMemory(repoPath, councilHome);
+  let effectiveScope = scope === 'general' || repoPath === '__general__' ? 'general' : 'repo';
+  let effectiveRepo = repoPath;
+  let targetId = taskId || getActiveTaskId(effectiveRepo, councilHome, effectiveScope);
+  let resumedFromGlobal = false;
+
+  // Living Handoff: when invoked from a blank/fresh session with no local task,
+  // seamlessly pick up ~/.council/last-active.json (respecting workspace boundaries).
+  if (!targetId && fallbackToLastActive) {
+    const last = getLastActiveSession(councilHome);
+    if (last?.taskId) {
+      if (last.scope === 'general') {
+        effectiveScope = 'general';
+        effectiveRepo = '__general__';
+        targetId = last.taskId;
+        resumedFromGlobal = true;
+      } else if (last.workspacePath && fs.existsSync(last.workspacePath)) {
+        try {
+          resolveAuthorizedWorkspace(last.workspacePath, allowedWorkspaces);
+          effectiveScope = 'repo';
+          effectiveRepo = last.workspacePath;
+          targetId = last.taskId;
+          resumedFromGlobal = true;
+        } catch {
+          // Last active repo is outside this session's authorized allowlist; do not leak it.
+        }
+      }
+    }
+  }
+
+  const snapshot =
+    effectiveScope === 'general'
+      ? captureGeneralSnapshot(councilHome)
+      : captureRepoSnapshot(effectiveRepo);
+  const repoMem = loadRepoMemory(effectiveRepo, councilHome, effectiveScope);
   const devMem = loadDeveloperMemory(councilHome);
-  const allTasks = listWorkspaceTasks(repoPath, councilHome);
+  const allTasks = listWorkspaceTasks(effectiveRepo, councilHome, effectiveScope);
 
   if (!targetId) {
     return {
       isResume: false,
+      resumedFromGlobal: false,
       task: null,
       repoMemory: repoMem,
       developerMemory: devMem,
@@ -558,37 +713,46 @@ export function resumeWorkspaceTask({
       decisions: [],
       verification: null,
       staleReasons: [],
+      driftAlerts: [],
       allTasks,
     };
   }
 
-  const taskDir = getTaskDir(repoPath, targetId, councilHome);
+  const taskDir = getTaskDir(effectiveRepo, targetId, councilHome, effectiveScope);
   const task = readJsonSafe(path.join(taskDir, 'task.json'), null);
   if (!task) {
     throw new Error(`Task "${targetId}" not found in workspace "${snapshot.repoName}".`);
   }
 
-  // Update active pointer if caller switched back to a historical task
-  const wsDir = getWorkspaceStateDir(repoPath, councilHome);
+  const wsDir = getWorkspaceStateDir(effectiveRepo, councilHome, effectiveScope);
   fs.mkdirSync(wsDir, { recursive: true });
   fs.writeFileSync(
     path.join(wsDir, 'active-task.json'),
     JSON.stringify({ taskId: targetId, updatedAt: new Date().toISOString() }, null, 2)
   );
+  recordLastActiveSession(
+    {
+      scope: effectiveScope,
+      workspacePath: effectiveScope === 'general' ? '__general__' : snapshot.repoPath,
+      taskId: targetId,
+      objective: task.objective,
+    },
+    councilHome
+  );
 
   const decisions = readJsonlSafe(path.join(taskDir, 'decisions.jsonl'));
   const verification = readJsonSafe(path.join(taskDir, 'verification.json'), null);
-  const handoffs = listTaskHandoffs(repoPath, targetId, councilHome);
+  const handoffs = listTaskHandoffs(effectiveRepo, targetId, councilHome);
   const latestHandoff = handoffs.length > 0 ? handoffs[handoffs.length - 1] : null;
-  const approvals = loadTaskApprovals(repoPath, targetId, councilHome);
+  const approvals = loadTaskApprovals(effectiveRepo, targetId, councilHome);
   const staleReasons = [];
 
-  if (task.initialSnapshot?.branch && task.initialSnapshot.branch !== snapshot.branch) {
+  if (effectiveScope === 'repo' && task.initialSnapshot?.branch && task.initialSnapshot.branch !== snapshot.branch) {
     staleReasons.push(
       `Branch changed from "${task.initialSnapshot.branch}" to "${snapshot.branch}".`
     );
   }
-  if (latestHandoff?.rawEvidence?.revision) {
+  if (effectiveScope === 'repo' && latestHandoff?.rawEvidence?.revision) {
     if (latestHandoff.rawEvidence.revision.branch !== snapshot.branch) {
       staleReasons.push(
         `Handoff drift: branch changed since handoff ${latestHandoff.handoffId} (${latestHandoff.rawEvidence.revision.branch} -> ${snapshot.branch}).`
@@ -599,7 +763,7 @@ export function resumeWorkspaceTask({
       );
     }
   }
-  if (verification?.snapshot) {
+  if (effectiveScope === 'repo' && verification?.snapshot) {
     if (verification.snapshot.snapshotComplete === false) {
       staleReasons.push('Verification incomplete: repository snapshot could not hash all untracked files.');
     }
@@ -619,6 +783,7 @@ export function resumeWorkspaceTask({
 
   const baseState = {
     isResume: true,
+    resumedFromGlobal,
     task,
     repoMemory: repoMem,
     developerMemory: devMem,
@@ -632,15 +797,16 @@ export function resumeWorkspaceTask({
     staleReasons,
     allTasks,
   };
-  const driftAlerts = detectSessionDrift(baseState);
+  const driftAlerts = effectiveScope === 'general' ? [] : detectSessionDrift(baseState);
   const nextAction = computeNextAction(baseState, { handoffs, approvals });
   return { ...baseState, driftAlerts, nextAction };
 }
 
 export function appendTaskDecision(repoPath, taskId, entry, councilHome = getCouncilHome()) {
-  const id = taskId || getActiveTaskId(repoPath, councilHome);
+  const scope = repoPath === '__general__' ? 'general' : 'repo';
+  const id = taskId || getActiveTaskId(repoPath, councilHome, scope);
   if (!id) return;
-  const taskDir = getTaskDir(repoPath, id, councilHome);
+  const taskDir = getTaskDir(repoPath, id, councilHome, scope);
   if (!fs.existsSync(taskDir)) return;
   const safeSummary = scanSecrets(String(entry.summary || ''), true).text;
   const line = JSON.stringify({
@@ -649,7 +815,7 @@ export function appendTaskDecision(repoPath, taskId, entry, councilHome = getCou
     summary: safeSummary,
   });
   fs.appendFileSync(path.join(taskDir, 'decisions.jsonl'), line + '\n');
-  writeTaskHandoff(repoPath, id, councilHome);
+  writeTaskHandoff(repoPath, id, councilHome, scope);
 }
 
 export function saveTaskVerification(
@@ -740,12 +906,12 @@ export function renderSessionBanner(state, providers) {
     `### COUNCIL — ${statusTag}`,
     `*One invocation. Multiple minds. One direction.*`,
     '',
-    `- **Project:** ${state.snapshot.repoName} (\`${state.snapshot.branch}\`)`,
+    `- **${state.task?.scope === 'general' ? 'Workspace' : 'Project'}:** ${state.snapshot.repoName} (\`${state.snapshot.branch}\`)${state.resumedFromGlobal ? ' · *Living Handoff recovered*' : ''}`,
   ];
 
   if (state.task) {
-    lines.push(`- **Objective:** ${state.task.objective}`);
-    lines.push(`- **Reviewers:** ${activeReviewers}`);
+    lines.push(`- **North Star:** ${state.task.objective}`);
+    lines.push(`- **Reviewers:** ${activeReviewers}${state.task.preset ? ` · *Tier: ${state.task.preset}*` : ''}`);
   } else {
     lines.push(`- **Reviewers:** ${activeReviewers}`);
     lines.push(`- **Status:** No active task. Start with \`/council <your objective>\` or \`council_start\`.`);

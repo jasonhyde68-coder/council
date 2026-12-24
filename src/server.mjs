@@ -51,8 +51,17 @@ server.tool(
   'council_start',
   'Start a new isolated Council task in an authorized workspace. Establishes objective, acceptance criteria, task constraints, repository persistent boundaries, and operating mode without modifying tracked repo files.',
   {
-    objective: z.string().min(3).describe('The task objective to preserve across the session.'),
-    repo_path: z.string().optional().describe('Target repository path (must be within authorized workspace boundary).'),
+    objective: z.string().min(3).describe('The session North Star / objective to preserve across hosts.'),
+    scope: z
+      .enum(['repo', 'general'])
+      .optional()
+      .default('repo')
+      .describe('Use "repo" for a codebase task, or "general" for non-repo strategy/brainstorming/writing.'),
+    preset: z
+      .string()
+      .optional()
+      .describe('Optional roster/cost tier preset (e.g., "budget", "deep", "local").'),
+    repo_path: z.string().optional().describe('Target repository path (omit when scope is "general").'),
     acceptance_criteria: z
       .array(z.string())
       .optional()
@@ -86,9 +95,11 @@ server.tool(
     allow_redact: z.boolean().optional().default(false),
   },
   async (args) => {
-    const repo = authorizedRepo(args.repo_path);
+    const isGeneral = args.scope === 'general';
+    const repo = isGeneral ? '__general__' : authorizedRepo(args.repo_path);
     const state = startWorkspaceTask({
       repoPath: repo,
+      scope: args.scope || 'repo',
       objective: args.objective,
       acceptanceCriteria: args.acceptance_criteria,
       taskConstraints: args.constraints,
@@ -96,6 +107,7 @@ server.tool(
       allowedPaths: args.allowed_paths,
       protectedPaths: args.protected_paths,
       providers: args.models,
+      preset: args.preset || '',
       mode: args.mode,
       allowRedact: Boolean(args.allow_redact),
     });
@@ -107,25 +119,40 @@ server.tool(
 /* 2. council_resume */
 server.tool(
   'council_resume',
-  'Resume the active task (or switch back to a historical task_id) in an authorized workspace, returning concise summary, latest handoff, revision, evidence references, drift warnings, and structured nextAction.',
+  'Resume the active task (or recover the last active Living Handoff across any host), returning concise Flight Card, latest handoff, drift alerts, and structured nextAction.',
   {
     repo_path: z.string().optional().describe('Target repository path (must be within authorized workspace boundary).'),
+    scope: z.enum(['repo', 'general']).optional().default('repo'),
     task_id: z.string().optional().describe('Optional historical taskId to switch back to.'),
+    fallback_to_last_active: z
+      .boolean()
+      .optional()
+      .default(true)
+      .describe('If no task exists in this folder, seamlessly recover ~/.council/last-active.json.'),
     paused: z
       .boolean()
       .optional()
       .describe('Set true to pause Council into Solo Mode (/council off), or false to resume Council Mode.'),
   },
-  async ({ repo_path, task_id, paused }) => {
-    const repo = authorizedRepo(repo_path);
+  async ({ repo_path, scope, task_id, fallback_to_last_active, paused }) => {
+    const isGeneral = scope === 'general';
+    const repo = isGeneral ? '__general__' : authorizedRepo(repo_path);
     const state =
       typeof paused === 'boolean'
         ? setTaskPaused({ repoPath: repo, paused, taskId: task_id || '' })
-        : resumeWorkspaceTask({ repoPath: repo, taskId: task_id || '' });
+        : resumeWorkspaceTask({
+            repoPath: repo,
+            scope: scope || 'repo',
+            taskId: task_id || '',
+            fallbackToLastActive: Boolean(fallback_to_last_active),
+            allowedWorkspaces: startupAllowedWorkspaces.length ? startupAllowedWorkspaces : null,
+          });
     const providers = checkProviderStatus();
     const banner = renderSessionBanner(state, providers);
     const structured = {
       taskId: state.task?.taskId || null,
+      scope: state.task?.scope || scope || 'repo',
+      resumedFromGlobal: Boolean(state.resumedFromGlobal),
       paused: Boolean(state.task?.paused),
       revision: {
         branch: state.snapshot.branch,

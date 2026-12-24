@@ -12,6 +12,7 @@ import {
   fanOutBlind,
   getActiveCooldown,
   getUnannouncedReturns,
+  recordProviderCooldown,
 } from '../src/providers.mjs';
 import {
   evaluateEvidenceVerification,
@@ -25,11 +26,14 @@ import {
   appendTaskDecision,
   captureRepoSnapshot,
   detectSessionDrift,
+  getLastActiveSession,
   getWorkspaceStateDir,
   enforceProviderCeiling,
   renderSessionBanner,
   resolveAuthorizedWorkspace,
+  resolvePreset,
   resumeWorkspaceTask,
+  saveDeveloperMemory,
   saveTaskVerification,
   setTaskPaused,
   startWorkspaceTask,
@@ -1490,6 +1494,86 @@ test('pause/resume toggle (/council off) and 0ms Anti-Drift Detector catch read-
   } finally {
     fs.rmSync(repoDir, { recursive: true, force: true });
     fs.rmSync(councilHome, { recursive: true, force: true });
+  }
+});
+
+test('General Mode (non-repo), Living Handoff across blank sessions, and customizable Presets', () => {
+  const prevHome = process.env.COUNCIL_HOME;
+  const councilHome = fs.mkdtempSync(path.join(os.tmpdir(), 'council-gen-home-'));
+  const blankDir = fs.mkdtempSync(path.join(os.tmpdir(), 'council-blank-'));
+  process.env.COUNCIL_HOME = councilHome;
+
+  try {
+    // 1. Custom developer preset overrides work cleanly
+    saveDeveloperMemory(
+      {
+        defaultPreset: 'budget',
+        presets: {
+          custom_fast: {
+            label: 'Custom Fast',
+            models: ['claude', 'gemini'],
+            mode: 'quick',
+          },
+        },
+      },
+      councilHome
+    );
+    assert.equal(resolvePreset('', councilHome).name, 'budget');
+    assert.deepEqual(resolvePreset('custom_fast', councilHome).models, ['claude', 'gemini']);
+
+    // 2. General Mode starts a non-repo task cleanly without Git
+    const gen = startWorkspaceTask({
+      scope: 'general',
+      objective: 'Compare pricing tiers for Council v1 launch',
+      taskConstraints: ['Target indie developers under $29/mo.'],
+      preset: 'budget',
+      councilHome,
+    });
+    assert.equal(gen.task.scope, 'general');
+    assert.equal(gen.snapshot.branch, 'general');
+    assert.equal(getLastActiveSession(councilHome)?.taskId, gen.task.taskId);
+
+    // Submit a non-repo handoff cleanly
+    const hoff = submitCompletionHandoff({
+      repoPath: '__general__',
+      taskId: gen.task.taskId,
+      submittedBy: 'Claude',
+      implementationSummary: 'Drafted 3 pricing tiers.',
+      councilHome,
+    });
+    assert.equal(hoff.taskId, gen.task.taskId);
+
+    // 3. Simulate Codex hitting usage cap -> resume from a totally blank directory via Living Handoff!
+    recordProviderCooldown('codex', {
+      resetAtIso: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      resetLabel: '10:50 AM',
+      reason: 'usage limit',
+    });
+
+    const resumed = resumeWorkspaceTask({
+      repoPath: blankDir,
+      fallbackToLastActive: true,
+      allowedWorkspaces: [blankDir],
+      councilHome,
+    });
+    assert.equal(resumed.resumedFromGlobal, true);
+    assert.equal(resumed.task.taskId, gen.task.taskId);
+    assert.equal(resumed.latestHandoff.submittedBy, 'Claude');
+
+    const banner = renderSessionBanner(resumed, {
+      claude: { ready: true },
+      codex: { ready: false, cooldownUntil: '10:50 AM' },
+      gemini: { ready: true },
+    });
+    assert.ok(banner.includes('Living Handoff recovered'));
+    assert.ok(banner.includes('○ Codex (cooldown until 10:50 AM)'));
+    assert.ok(banner.includes('(2/3 present)'));
+    assert.ok(banner.includes('Tier: budget'));
+  } finally {
+    if (prevHome === undefined) delete process.env.COUNCIL_HOME;
+    else process.env.COUNCIL_HOME = prevHome;
+    fs.rmSync(councilHome, { recursive: true, force: true });
+    fs.rmSync(blankDir, { recursive: true, force: true });
   }
 });
 

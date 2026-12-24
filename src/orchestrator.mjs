@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { scanSecrets } from './context.mjs';
 import {
   appendTaskDecision,
+  captureGeneralSnapshot,
   captureRepoSnapshot,
   getCouncilHome,
   getWorkspaceStateDir,
@@ -245,7 +246,10 @@ export function submitCompletionHandoff({
   }
 
   const clean = (v) => scanSecrets(String(v || ''), allowRedact).text;
-  const snapshot = captureRepoSnapshot(repoPath);
+  const isGeneral = repoPath === '__general__' || state.task.scope === 'general';
+  const snapshot = isGeneral
+    ? captureGeneralSnapshot(councilHome)
+    : captureRepoSnapshot(repoPath);
   const handoffId = `hoff-${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}-${crypto.randomBytes(8).toString('hex')}`;
   const record = HandoffRecordSchema.parse({
     schemaVersion: '1.0',

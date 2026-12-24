@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { renderInteractiveFlightCard } from '../src/card-ui.mjs';
 import { buildContextPacket, scanSecrets } from '../src/context.mjs';
 import {
   clearProviderCooldown,
@@ -29,6 +30,7 @@ import {
   getLastActiveSession,
   getWorkspaceStateDir,
   enforceProviderCeiling,
+  recommendCouncilStrength,
   renderSessionBanner,
   resolveAuthorizedWorkspace,
   resolvePreset,
@@ -1575,6 +1577,56 @@ test('General Mode (non-repo), Living Handoff across blank sessions, and customi
     fs.rmSync(councilHome, { recursive: true, force: true });
     fs.rmSync(blankDir, { recursive: true, force: true });
   }
+});
+
+test('0ms Task-Strength Recommender, per-seat model/reasoning propagation, and XSS-safe Interactive Flight Card', async () => {
+  // 1. 0ms strength classification
+  assert.equal(recommendCouncilStrength('Fix button padding and CSS spacing').tier, 'light');
+  assert.equal(recommendCouncilStrength('Refactor user profile API handler').tier, 'balanced');
+  assert.equal(recommendCouncilStrength('Migrate Stripe payment auth and schema').tier, 'heavy');
+  assert.equal(recommendCouncilStrength('Audit confidential air-gapped service').tier, 'local');
+
+  // 2. Per-seat model + reasoningEffort propagation in fanOutBlind
+  const receivedOpts = {};
+  const customCallers = {
+    claude: async (_pkt, opts) => {
+      receivedOpts.claude = opts;
+      return { provider: 'Claude', model: opts.modelOverride, parsed: { verdict: 'ok', bugs_or_risks: [] } };
+    },
+    gemini: async (_pkt, opts) => {
+      receivedOpts.gemini = opts;
+      return { provider: 'Gemini', model: opts.modelOverride, parsed: { verdict: 'ok', bugs_or_risks: [] } };
+    },
+  };
+  const fan = await fanOutBlind('test', ['claude', 'gemini'], 'quick', customCallers, [
+    { id: 'claude', provider: 'claude', model: 'anthropic/claude-opus-5.6', reasoningEffort: 'high' },
+    { id: 'gemini', provider: 'gemini', model: 'gemini-3.5-flash-lite', reasoningEffort: 'low' },
+  ]);
+  assert.equal(fan.results.length, 2);
+  assert.equal(receivedOpts.claude.modelOverride, 'anthropic/claude-opus-5.6');
+  assert.equal(receivedOpts.claude.reasoningEffort, 'high');
+  assert.equal(receivedOpts.gemini.modelOverride, 'gemini-3.5-flash-lite');
+  assert.equal(receivedOpts.gemini.reasoningEffort, 'low');
+
+  // 3. Interactive Flight Card renders safely and escapes XSS payloads
+  const html = renderInteractiveFlightCard(
+    {
+      snapshot: { repoName: 'STOMEL', branch: 'main', dirtyFiles: [] },
+      task: {
+        objective: 'Fix auth <script>alert(1)</script>',
+        preset: 'heavy',
+        paused: false,
+      },
+      effectiveConstraints: ['Do not deploy.'],
+      driftAlerts: [],
+    },
+    { claude: { ready: true }, codex: { ready: true }, gemini: { ready: true } }
+  );
+  assert.ok(html.includes('COUNCIL — Interactive Flight Card'));
+  assert.ok(!html.includes('<script>alert(1)</script>'));
+  assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
+  assert.ok(html.includes('Claude Opus 5.6'));
+  assert.ok(html.includes('Reasoning: '));
 });
 
 test('latest handoff follows append order even when timestamps tie and names sort backwards', () => {

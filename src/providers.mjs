@@ -580,7 +580,8 @@ export async function fanOutBlind(
   packetText,
   selectedModels = ['claude', 'codex', 'gemini'],
   mode = 'quick',
-  customCallers = null
+  customCallers = null,
+  seatConfigs = null
 ) {
   if (process.env.COUNCIL_ACTIVE === '1') {
     throw new Error('Recursion blocked: COUNCIL_ACTIVE=1 detected in environment.');
@@ -595,6 +596,10 @@ export async function fanOutBlind(
     codex: callCodex,
     gemini: callGemini,
   };
+
+  const seatById = new Map(
+    (Array.isArray(seatConfigs) ? seatConfigs : []).map((s) => [s.id || s.provider, s])
+  );
 
   const startedAt = Date.now();
   const controllers = new Map();
@@ -617,14 +622,25 @@ export async function fanOutBlind(
         return;
       }
 
+      const seat = seatById.get(id) || {};
       const ctrl = new AbortController();
       controllers.set(id, ctrl);
       const hardTimer = setTimeout(() => ctrl.abort(), hardTimeoutMs);
       const t0 = Date.now();
       try {
-        const res = await callers[id](packetText, { signal: ctrl.signal, maxTokens });
+        const res = await callers[id](packetText, {
+          signal: ctrl.signal,
+          maxTokens,
+          modelOverride: seat.model || undefined,
+          reasoningEffort: seat.reasoningEffort || undefined,
+        });
         clearTimeout(hardTimer);
-        results.push({ ...res, id, durationMs: Date.now() - t0 });
+        results.push({
+          ...res,
+          id,
+          reasoningEffort: seat.reasoningEffort || undefined,
+          durationMs: Date.now() - t0,
+        });
 
         // 2-of-3 straggler cutoff
         if (results.length >= 2 && selectedModels.length >= 3 && !graceTimer) {

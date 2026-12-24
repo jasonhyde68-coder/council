@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+import fs from 'node:fs';
+import path from 'node:path';
+import { renderInteractiveFlightCard } from './card-ui.mjs';
 import { buildContextPacket, formatPreviewManifest } from './context.mjs';
 import { checkProviderStatus, fanOutBlind } from './providers.mjs';
 import { runInit } from './setup.mjs';
@@ -32,8 +35,9 @@ if (!cmd || cmd === 'help' || cmd === '--help') {
 Usage:
   node src/cli.mjs init
   node src/cli.mjs status [--repo path]
-  node src/cli.mjs start "<objective>" [--repo path] [--req "..."] [--constraint "..."] [--repo-constraint "..."] [--allow-path path] [--protect-path path] [--models claude,codex,gemini] [--mode on_demand|guided|continuous]
+  node src/cli.mjs start "<objective>" [--repo path] [--req "..."] [--constraint "..."] [--repo-constraint "..."] [--allow-path path] [--protect-path path] [--preset auto|light|balanced|heavy|local] [--models claude,codex,gemini] [--mode on_demand|guided|continuous]
   node src/cli.mjs resume [--repo path] [--task <task_id>] [--json]
+  node src/cli.mjs card [--repo path] [--out file.html]
   node src/cli.mjs off [--repo path]
   node src/cli.mjs handoff --by <agent> --summary "<summary>" [--repo path] [--task <id>] [--directive <id>] [--scope "..."] [--file path] [--test-cmd "..."] [--test-exit 0] [--test-out "..."] [--origin agent_supplied|independently_reproduced] [--redact]
   node src/cli.mjs ask "<question>" [--diff unstaged|staged|head] [--file path[:start-end]] [--models claude,codex,gemini] [--repo path] [--mode quick|deep] [--preview] [--redact]
@@ -79,10 +83,22 @@ function parseModelsFlag(list) {
     .filter(Boolean);
 }
 
+if (cmd === 'card') {
+  const state = resumeWorkspaceTask({
+    repoPath: authorizedRepo,
+    fallbackToLastActive: true,
+  });
+  const html = renderInteractiveFlightCard(state, checkProviderStatus());
+  const outPath = getFlag(args, '--out', path.join(authorizedRepo, 'council-card.html'));
+  fs.writeFileSync(outPath, html);
+  console.log(`Interactive Council Flight Card written to: ${outPath}`);
+  process.exit(0);
+}
+
 if (cmd === 'start') {
   const objectiveParts = [];
   for (let i = 0; i < args.length; i++) {
-    if (['--repo', '--req', '--constraint', '--repo-constraint', '--allow-path', '--protect-path', '--mode', '--models'].includes(args[i])) {
+    if (['--repo', '--req', '--constraint', '--repo-constraint', '--allow-path', '--protect-path', '--preset', '--mode', '--models'].includes(args[i])) {
       i++;
     } else if (args[i] !== '--redact') {
       objectiveParts.push(args[i]);
@@ -96,7 +112,8 @@ if (cmd === 'start') {
     repoConstraints: getAllFlags(args, '--repo-constraint'),
     allowedPaths: getAllFlags(args, '--allow-path'),
     protectedPaths: getAllFlags(args, '--protect-path'),
-    providers: parseModelsFlag(args) || ['claude', 'codex', 'gemini'],
+    preset: getFlag(args, '--preset', 'auto'),
+    providers: parseModelsFlag(args) || null,
     mode: getFlag(args, '--mode', 'guided'),
     allowRedact: args.includes('--redact'),
   });

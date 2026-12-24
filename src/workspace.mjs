@@ -343,32 +343,114 @@ function assertNoSecrets(values, label, allowRedact = false) {
 
 /* --- Tier 1: Developer Memory (~/.council/developer.json) --- */
 export const DEFAULT_PRESETS = {
+  light: {
+    label: 'Light (Fast & Low-Cost)',
+    models: ['claude', 'codex', 'gemini'],
+    mode: 'quick',
+    seats: [
+      { id: 'claude', provider: 'claude', model: 'anthropic/claude-haiku-4.5', reasoningEffort: 'low' },
+      { id: 'codex', provider: 'codex', model: 'gpt-4o-mini', reasoningEffort: 'low' },
+      { id: 'gemini', provider: 'gemini', model: 'gemini-3.5-flash-lite', reasoningEffort: 'low' },
+    ],
+  },
   budget: {
     label: 'Budget (Fast & Low-Cost)',
     models: ['claude', 'codex', 'gemini'],
     mode: 'quick',
-    modelOverrides: {
-      claude: 'anthropic/claude-haiku-4.5',
-      gemini: 'gemini-3.5-flash-lite',
-      codex: 'gpt-4o-mini',
-    },
+    seats: [
+      { id: 'claude', provider: 'claude', model: 'anthropic/claude-haiku-4.5', reasoningEffort: 'low' },
+      { id: 'codex', provider: 'codex', model: 'gpt-4o-mini', reasoningEffort: 'low' },
+      { id: 'gemini', provider: 'gemini', model: 'gemini-3.5-flash-lite', reasoningEffort: 'low' },
+    ],
+  },
+  balanced: {
+    label: 'Balanced (Everyday Engineering)',
+    models: ['claude', 'codex', 'gemini'],
+    mode: 'quick',
+    seats: [
+      { id: 'claude', provider: 'claude', model: 'anthropic/claude-sonnet-5.6', reasoningEffort: 'medium' },
+      { id: 'codex', provider: 'codex', model: 'codex-cli', reasoningEffort: 'medium' },
+      { id: 'gemini', provider: 'gemini', model: 'gemini-3.8-flash', reasoningEffort: 'medium' },
+    ],
+  },
+  heavy: {
+    label: 'Heavy (High-Stakes Flagship)',
+    models: ['claude', 'codex', 'gemini'],
+    mode: 'deep',
+    seats: [
+      { id: 'claude', provider: 'claude', model: 'anthropic/claude-opus-5.6', reasoningEffort: 'high' },
+      { id: 'codex', provider: 'codex', model: 'codex-cli', reasoningEffort: 'high' },
+      { id: 'gemini', provider: 'gemini', model: 'gemini-4-neon', reasoningEffort: 'high' },
+    ],
   },
   deep: {
     label: 'Deep (Flagship)',
     models: ['claude', 'codex', 'gemini'],
     mode: 'deep',
-    modelOverrides: {
-      claude: 'anthropic/claude-sonnet-5.6',
-      gemini: 'gemini-4-neon',
-    },
+    seats: [
+      { id: 'claude', provider: 'claude', model: 'anthropic/claude-opus-5.6', reasoningEffort: 'high' },
+      { id: 'codex', provider: 'codex', model: 'codex-cli', reasoningEffort: 'high' },
+      { id: 'gemini', provider: 'gemini', model: 'gemini-4-neon', reasoningEffort: 'high' },
+    ],
   },
   local: {
-    label: 'Local-Only',
+    label: 'Local-Only (Private)',
     models: ['codex'],
     mode: 'quick',
-    modelOverrides: {},
+    seats: [{ id: 'codex', provider: 'codex', model: 'codex-cli', reasoningEffort: 'medium' }],
   },
 };
+
+/**
+ * 0ms Task-Strength Recommender (zero LLM cost).
+ * Suggests light / balanced / heavy / local based on blast radius signals so novices
+ * get an optimal default while advanced users can still customize any seat.
+ */
+export function recommendCouncilStrength(objective = '', { dirtyFiles = [], constraints = [] } = {}) {
+  const text = `${objective} ${dirtyFiles.join(' ')} ${constraints.join(' ')}`.toLowerCase();
+
+  if (/\b(?:air[\s-]*gapped|local[\s-]*only|confidential|no external)\b/i.test(text)) {
+    return {
+      tier: 'local',
+      reason: 'Sensitive boundary detected — restricted to local/approved private seats.',
+      estLatency: '~10s',
+      seats: DEFAULT_PRESETS.local.seats,
+    };
+  }
+
+  if (
+    /\b(?:auth|authentication|passkey|jwt|oauth|payment|billing|stripe|charge|migration|schema|database|security|encrypt|secret|delete|production|deploy|race condition|concurrency|architecture|sync|rollover)\b/i.test(
+      text
+    )
+  ) {
+    return {
+      tier: 'heavy',
+      reason: 'High-stakes or hard-to-reverse domain — maximum reasoning strength recommended.',
+      estLatency: '~20–45s',
+      seats: DEFAULT_PRESETS.heavy.seats,
+    };
+  }
+
+  if (
+    /\b(?:css|style|spacing|padding|margin|color|font|copy|typo|rename|label|button text|readme|comment|docs?)\b/i.test(
+      text
+    )
+  ) {
+    return {
+      tier: 'light',
+      reason: 'Low blast radius — fast ~4s check saves ~95% of token cost.',
+      estLatency: '~4s',
+      seats: DEFAULT_PRESETS.light.seats,
+    };
+  }
+
+  return {
+    tier: 'balanced',
+    reason: 'Standard engineering task — balanced speed and bug-catching depth.',
+    estLatency: '~8–12s',
+    seats: DEFAULT_PRESETS.balanced.seats,
+  };
+}
 
 export function loadDeveloperMemory(councilHome = getCouncilHome()) {
   const file = path.join(councilHome, 'developer.json');
@@ -523,6 +605,7 @@ export function startWorkspaceTask({
   allowedPaths = [],
   protectedPaths = [],
   providers = null,
+  seats = null,
   preset = '',
   mode = 'guided',
   allowRedact = false,
@@ -532,9 +615,17 @@ export function startWorkspaceTask({
     throw new Error('council_start requires a non-empty objective.');
   }
   const effectiveScope = scope === 'general' || repoPath === '__general__' ? 'general' : 'repo';
-  const resolvedPreset = resolvePreset(preset, councilHome);
+  const recommended = recommendCouncilStrength(objective, { constraints: [...repoConstraints, ...taskConstraints] });
+  const chosenPresetName = !preset || preset === 'auto' ? recommended.tier : preset;
+  const resolvedPreset = resolvePreset(chosenPresetName, councilHome);
+  const effectiveSeats =
+    Array.isArray(seats) && seats.length > 0
+      ? seats
+      : resolvedPreset.seats || recommended.seats;
   const effectiveProviders =
-    Array.isArray(providers) && providers.length > 0 ? providers : resolvedPreset.models;
+    Array.isArray(providers) && providers.length > 0
+      ? providers
+      : [...new Set(effectiveSeats.map((s) => s.provider || s.id))];
 
   const [safeObjective] = assertNoSecrets([objective.trim()], 'objective', allowRedact);
   const safeTaskConstraints = assertNoSecrets(taskConstraints, 'task constraints', allowRedact);
@@ -574,7 +665,9 @@ export function startWorkspaceTask({
     allowedPaths: [...new Set(safeAllowedPaths)],
     protectedPaths: [...new Set(safeProtectedPaths)],
     allowedProviders: effectiveProviders,
+    seats: effectiveSeats,
     preset: resolvedPreset.name,
+    strengthRecommendation: recommended,
     mode,
     paused: false,
     startedAt: new Date().toISOString(),
@@ -912,6 +1005,9 @@ export function renderSessionBanner(state, providers) {
   if (state.task) {
     lines.push(`- **North Star:** ${state.task.objective}`);
     lines.push(`- **Reviewers:** ${activeReviewers}${state.task.preset ? ` · *Tier: ${state.task.preset}*` : ''}`);
+    if (state.task.strengthRecommendation?.reason) {
+      lines.push(`- **Suggested Strength:** \`${state.task.strengthRecommendation.tier}\` (${state.task.strengthRecommendation.estLatency}) — *${state.task.strengthRecommendation.reason}*`);
+    }
   } else {
     lines.push(`- **Reviewers:** ${activeReviewers}`);
     lines.push(`- **Status:** No active task. Start with \`/council <your objective>\` or \`council_start\`.`);

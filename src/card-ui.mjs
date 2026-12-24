@@ -1057,12 +1057,34 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .table-chair.tone-codex .chair-bubble::after { border-color:rgba(16,185,129,.55); }
   .table-chair.tone-gemini .chair-bubble { border-color:rgba(139,92,246,.55); box-shadow:0 10px 24px rgba(0,0,0,.38), 0 0 16px rgba(139,92,246,.16); }
   .table-chair.tone-gemini .chair-bubble::after { border-color:rgba(139,92,246,.55); }
-  /* Right-side chairs (Seat 2 & Seat 3) speak inward to the left into the open space between Seat 1 & Seat 2 */
-  .table-slot-1 .chair-bubble, .table-slot-2 .chair-bubble { left:auto; right:calc(100% + 12px); border-radius:20px 20px 6px 20px; }
-  .table-slot-1 .chair-bubble::after, .table-slot-2 .chair-bubble::after { left:auto; right:-7px; border-left:0; border-bottom:0; border-right:1.5px solid inherit; border-top:1.5px solid inherit; transform:rotate(45deg); border-radius:0 3px 0 0; }
+  /* Right-side top chair (Seat 2) speaks inward to the left into the open space between Seat 1 & Seat 2 */
+  .table-slot-1 .chair-bubble { left:auto; right:calc(100% + 12px); border-radius:20px 20px 6px 20px; }
+  .table-slot-1 .chair-bubble::after { left:auto; right:-7px; border-left:0; border-bottom:0; border-right:1.5px solid inherit; border-top:1.5px solid inherit; transform:rotate(45deg); border-radius:0 3px 0 0; }
+  /* Middle flank chairs (Seat 3 & Seat 6) speak gently upward into the open gap above them so they never cross the chat box */
+  .table-slot-2 .chair-bubble, .table-slot-5 .chair-bubble { top:auto; bottom:calc(100% + 10px); left:50%; right:auto; transform:translateX(-50%) scale(.92); border-radius:18px; }
+  .table-slot-2 .chair-bubble.visible, .table-slot-5 .chair-bubble.visible { transform:translateX(-50%) scale(1); }
+  .table-slot-2 .chair-bubble::after, .table-slot-5 .chair-bubble::after { top:auto; bottom:-6px; left:50%; right:auto; transform:translateX(-50%) rotate(45deg); border-left:0; border-top:0; border-right:1.5px solid rgba(255,255,255,.16); border-bottom:1.5px solid rgba(255,255,255,.16); }
   /* Bottom chairs (Seat 4 & Seat 5) speak gently outward */
   .table-slot-3 .chair-bubble { top:50%; left:calc(100% + 10px); }
   .table-slot-4 .chair-bubble { top:50%; left:auto; right:calc(100% + 10px); border-radius:20px 20px 6px 20px; }
+  .silence-pill { border-radius:999px !important; border:1px solid rgba(255,255,255,.22) !important; background:var(--card) !important; color:var(--fg) !important; padding:4px 11px !important; font-size:11.5px !important; font-weight:600 !important; letter-spacing:.01em; }
+  .silence-pill:hover { border-color:var(--accent) !important; background:var(--soft) !important; }
+  body.calm-mode .silence-pill { border-color:rgba(217,119,6,.65) !important; background:rgba(217,119,6,.16) !important; color:#fef3c7 !important; }
+  .seat-card.just-added { border-color:var(--accent) !important; box-shadow:0 0 0 2px rgba(217,119,6,.35), 0 0 20px rgba(217,119,6,.18) !important; }
+  /* SPATIAL 7-CHAIR TABLE MAP INSIDE MODELS & SEATS */
+  .seat-grid.table-map { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); grid-template-areas:"s7 s1 s2" "s6 mid s3" "s5 mid s4"; gap:10px; align-items:stretch; }
+  .seat-slot-0 { grid-area:s1; }
+  .seat-slot-1 { grid-area:s2; }
+  .seat-slot-2 { grid-area:s3; }
+  .seat-slot-3 { grid-area:s4; }
+  .seat-slot-4 { grid-area:s5; }
+  .seat-slot-5 { grid-area:s6; }
+  .seat-slot-6 { grid-area:s7; }
+  .seat-map-center { grid-area:mid; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:14px 10px; border-radius:16px; background:radial-gradient(ellipse at 50% 45%, rgba(217,119,6,.12), rgba(20,21,24,.88) 75%); border:1.5px solid rgba(217,119,6,.34); min-height:110px; gap:4px; }
+  .seat-card.vacant-slot { border-style:dashed; border-color:rgba(156,163,175,.3); background:rgba(20,21,24,.35); display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:92px; cursor:pointer; color:var(--muted); gap:4px; transition:.15s; }
+  .seat-card.vacant-slot:hover { border-color:var(--accent); color:var(--fg); background:rgba(217,119,6,.07); }
+  .seat-card.orch-card { border-color:rgba(245,158,11,.6); }
+  @media (max-width: 720px) { .seat-grid.table-map { display:grid; grid-template-columns:1fr; grid-template-areas:none; } .seat-grid.table-map > * { grid-area:auto !important; } }
   @keyframes mascotBlink { 0%,44%,48%,100% { transform:scaleY(1); } 46% { transform:scaleY(.12); } }
   @keyframes mascotBreathe { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-1.5px); } }
   @keyframes mascotSparkBob { 0%,100% { transform:translateY(0) rotate(0deg); } 35% { transform:translateY(-2.5px) rotate(-2deg); } 70% { transform:translateY(-1px) rotate(2deg); } }
@@ -1079,7 +1101,16 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   @keyframes mascotCheer { 0%,100% { transform:translateY(0) scale(1); } 45% { transform:translateY(-4px) scale(1.06); } }
   @keyframes mascotGrump { 0%,78%,100% { transform:translateX(0); } 82% { transform:translateX(-2px) rotate(-3deg); } 88% { transform:translateX(2px) rotate(3deg); } 94% { transform:translateX(-1.5px); } }
   @keyframes mascotTilt { 0%,100% { transform:rotate(0deg); } 50% { transform:rotate(-5deg); } }
-  .mind-mascot-mini { width:20px; height:20px; display:inline-block; vertical-align:middle; margin-right:3px; }
+  .mind-mascot-mini { width:24px; height:24px; display:inline-block; vertical-align:middle; margin-right:4px; }
+  .chair-mascot { width:48px; height:52px; overflow:visible; display:block; margin-bottom:2px; }
+  /* SHAKE & CONFESS MINI-SCENE (when a seat drops out or hits a limit) */
+  .confess-scene { display:flex; align-items:center; gap:10px; margin-top:6px; padding:8px 10px; border-radius:11px; background:rgba(20,21,24,.55); border:1px solid rgba(244,63,94,.28); flex-wrap:wrap; }
+  .confess-stage { display:inline-flex; align-items:center; gap:2px; flex-shrink:0; }
+  .confess-shaker { width:38px; height:40px; animation:shakerNudge 1.2s ease-in-out infinite; }
+  .confess-culprit { width:38px; height:40px; animation:culpritShake .35s ease-in-out infinite; }
+  .confess-bubble { flex:1; min-width:160px; padding:7px 11px; border-radius:14px 14px 14px 4px; background:#1e222b; border:1px solid rgba(244,63,94,.42); font-size:12px; color:var(--fg); line-height:1.38; }
+  @keyframes shakerNudge { 0%,100% { transform:translateX(0); } 50% { transform:translateX(4px) rotate(4deg); } }
+  @keyframes culpritShake { 0%,100% { transform:translateX(0) rotate(0deg); } 25% { transform:translateX(-3px) rotate(-6deg); } 75% { transform:translateX(3px) rotate(6deg); } }
   @keyframes mascotWalkIn {
     0% { transform:translate(var(--walk-dx, 0px), var(--walk-dy, -26px)) scale(.9); opacity:.25; }
     65% { transform:translate(0px, -4px) scale(1.03); opacity:1; }
@@ -1453,7 +1484,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
           <span class="council-table-title">The Council Table</span>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <span id="councilTableSub" class="council-table-sub">Write on the table · drag any model to rearrange (Seat 1 = Orchestrator)</span>
-            <button id="calmModeToggleBtn" type="button" class="btn ghost" style="padding:2px 8px;font-size:11px;" title="Silence all table animations and idle speech bubbles for distraction-free focus">Silence table</button>
+            <button id="calmModeToggleBtn" type="button" class="btn silence-pill" title="Silence all table animations and idle speech bubbles for distraction-free focus">Silence table</button>
           </div>
         </div>
         <div id="councilTableStage" class="council-table-stage">
@@ -1553,7 +1584,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
             <div id="cliSignInBtns" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"></div>
           </div>
 
-          <div id="seatList" class="seat-grid"></div>
+          <div id="seatList" class="seat-grid table-map"></div>
           <div id="planBurnNotice" class="plan-burn-notice hidden" role="status" aria-live="polite"></div>
 
           <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:8px;flex-wrap:wrap;">
@@ -2897,13 +2928,25 @@ function renderReviewView() {
       h.textContent = cert.singleVoice ? 'Why only 1 seat responded:' : 'Why not all seated members responded:';
       whyEl.appendChild(h);
       if (missing.length > 0) {
+        const chairOneProv = (state.seats && state.seats[0]?.provider) || 'claude';
         missing.forEach((m) => {
-          const line = document.createElement('div');
-          line.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:4px;';
-          const txt = document.createElement('span');
+          const scene = document.createElement('div');
+          scene.className = 'confess-scene';
+          const stageWrap = document.createElement('span');
+          stageWrap.className = 'confess-stage';
           const prettySeat = String(m.seat || 'Seat').replace(/^[a-z]/, (c) => c.toUpperCase());
-          txt.textContent = '• ' + prettySeat + ': ' + m.reason;
-          line.appendChild(txt);
+          if (typeof buildMascotSvg === 'function') {
+            const shaker = document.createElement('span');
+            shaker.className = 'confess-shaker';
+            shaker.innerHTML = buildMascotSvg(chairOneProv, 'high', 'irritated', 0);
+            const culprit = document.createElement('span');
+            culprit.className = 'confess-culprit';
+            culprit.innerHTML = buildMascotSvg(m.provider || m.seat, 'low', 'irritated', 2);
+            stageWrap.append(shaker, culprit);
+          }
+          const bubble = document.createElement('div');
+          bubble.className = 'confess-bubble';
+          bubble.innerHTML = '<strong>' + prettySeat + ' confesses:</strong> “Okay, okay! ' + String(m.reason || 'I did not answer.').replace(/</g, '&lt;') + '”';
           const actions = document.createElement('span');
           actions.style.cssText = 'display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;';
           if (m.actionUrl && String(m.actionUrl).indexOf('https://') === 0) {
@@ -2927,8 +2970,8 @@ function renderReviewView() {
             if (typeof openModelsConfigurator === 'function') openModelsConfigurator(m.provider || '');
           };
           actions.appendChild(swapBtn);
-          line.appendChild(actions);
-          whyEl.appendChild(line);
+          scene.append(stageWrap, bubble, actions);
+          whyEl.appendChild(scene);
         });
       } else {
         const line = document.createElement('div');
@@ -3456,14 +3499,42 @@ function renderAll() {
 
   const seatList = document.getElementById('seatList');
   seatList.innerHTML = '';
-  state.seats.forEach((seat, idx) => {
+
+  const centerTable = document.createElement('div');
+  centerTable.className = 'seat-map-center';
+  centerTable.innerHTML = '<div style="font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--fg);">Council Table</div>'
+    + '<div class="sub" style="font-size:11.5px;">' + state.seats.length + ' of 7 chairs filled</div>'
+    + '<div class="sub" style="font-size:10.5px;">Top center = ★ Orchestrator</div>';
+  seatList.appendChild(centerTable);
+
+  for (let idx = 0; idx < 7; idx++) {
+    const seat = state.seats[idx] || null;
+    if (!seat) {
+      const vac = document.createElement('button');
+      vac.type = 'button';
+      vac.className = 'seat-card vacant-slot seat-slot-' + idx;
+      vac.innerHTML = '<strong style="font-size:12px;">+ Fill Chair ' + (idx + 1) + '</strong><span class="sub" style="font-size:11px;">Vacant</span>';
+      vac.onclick = () => {
+        const addBtn = document.getElementById('addSeatBtn');
+        if (addBtn && state.seats.length < 7) addBtn.click();
+      };
+      seatList.appendChild(vac);
+      continue;
+    }
     const card = document.createElement('div');
-    card.className = 'seat-card';
+    card.className = 'seat-card seat-slot-' + idx + (idx === 0 ? ' orch-card' : '');
 
     const head = document.createElement('div');
     head.className = 'seat-card-head';
     const title = document.createElement('span');
-    title.textContent = 'Seat ' + (idx + 1) + ' · ' + seat.provider;
+    title.style.cssText = 'display:inline-flex;align-items:center;gap:5px;';
+    if (typeof buildMascotSvg === 'function') {
+      const mini = document.createElement('span');
+      mini.className = 'mind-mascot-mini';
+      mini.innerHTML = buildMascotSvg(seat.provider, seat.reasoningEffort || 'medium', 'calm', idx);
+      title.appendChild(mini);
+    }
+    title.appendChild(document.createTextNode((idx === 0 ? '★ Seat 1 · Orchestrator' : 'Seat ' + (idx + 1) + ' · Filled')));
     const rm = document.createElement('button');
     rm.className = 'btn danger';
     rm.textContent = '×';
@@ -3501,6 +3572,7 @@ function renderAll() {
     selModel.onchange = () => {
       state.seats[idx].model = selModel.value;
       state.seats[idx].provider = providerForModel(selModel.value);
+      state.seatsDirty = true;
       renderAll();
     };
 
@@ -3531,12 +3603,13 @@ function renderAll() {
     selEff.onchange = () => {
       state.seats[idx].reasoningEffort = selEff.value;
       syncPrompt();
+      if (typeof renderCouncilTable === 'function') renderCouncilTable();
     };
 
     subRow.append(selLens, selEff);
     card.append(head, selModel, subRow);
     seatList.appendChild(card);
-  });
+  }
 
   document.getElementById('addSeatBtn').disabled = state.seats.length >= 7;
   document.getElementById('seatCountLabel').textContent = state.seats.length + ' of 7 seats active';
@@ -4119,7 +4192,18 @@ document.getElementById('addSeatBtn').onclick = () => {
     roleLens: nextLens,
     temperature: state.temperature ?? 0.2,
   });
+  state.lastAddedSeatIdx = state.seats.length - 1;
   renderAll();
+  setTimeout(() => {
+    const cards = document.querySelectorAll('#seatList .seat-card');
+    const target = cards[state.lastAddedSeatIdx];
+    if (target) {
+      target.classList.add('just-added');
+      target.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+      target.querySelector('select')?.focus();
+      setTimeout(() => target.classList.remove('just-added'), 3200);
+    }
+  }, 40);
 };
 
 document.getElementById('quorumSelect').onchange = (e) => { state.quorum = Number(e.target.value) || 2; renderAll(); };
@@ -4400,111 +4484,162 @@ function replaceUnavailableSeat(providerId) {
 
 let prevTableSeatSigs = [];
 let prevTableEfforts = [];
-function buildMascotSvg(provider, effort = 'medium', mood = 'calm') {
+let mascotUidSeq = 1;
+function buildMascotSvg(provider, effort = 'medium', mood = 'calm', seatIndex = 0) {
   const id = String(provider || '').toLowerCase();
   const lvl = String(effort || 'medium').toLowerCase();
   const m = String(mood || 'calm').toLowerCase();
   const isBuff = lvl === 'high';
   const isSlim = lvl === 'low';
-  const color = id.includes('claude') ? '#d97706'
-    : id.includes('codex') || id.includes('openai') ? '#10b981'
-    : id.includes('gemini') ? '#8b5cf6'
-    : id.includes('deepseek') ? '#38bdf8'
-    : id.includes('grok') ? '#e5e7eb'
-    : id.includes('qwen') ? '#ec4899'
-    : '#f59e0b';
+  const uid = 'mc' + (mascotUidSeq++);
 
-  let head = '';
-  if (id.includes('claude')) {
-    head = '<g stroke="' + color + '" stroke-width="2.4" stroke-linecap="round">'
-      + '<line x1="18" y1="4" x2="18" y2="20"/>'
-      + '<line x1="10" y1="12" x2="26" y2="12"/>'
-      + '<line x1="12.3" y1="6.3" x2="23.7" y2="17.7"/>'
-      + '<line x1="23.7" y1="6.3" x2="12.3" y2="17.7"/>'
-      + '</g>'
-      + '<circle cx="18" cy="12" r="5.8" fill="' + color + '"/>';
-  } else if (id.includes('codex') || id.includes('openai')) {
-    head = '<polygon points="18,4 25,8 25,16 18,20 11,16 11,8" fill="' + color + '" fill-opacity=".22" stroke="' + color + '" stroke-width="2"/>'
-      + '<circle cx="18" cy="12" r="4.6" fill="' + color + '"/>';
-  } else if (id.includes('gemini')) {
-    head = '<path d="M18 3 Q19.5 10.5 27 12 Q19.5 13.5 18 21 Q16.5 13.5 9 12 Q16.5 10.5 18 3 Z" fill="' + color + '"/>';
-  } else if (id.includes('deepseek')) {
-    head = '<circle cx="18" cy="12" r="7.5" fill="' + color + '" fill-opacity=".22" stroke="' + color + '" stroke-width="2"/>'
-      + '<path d="M13 13 Q15.5 9 18 13 T23 13" fill="none" stroke="' + color + '" stroke-width="2" stroke-linecap="round"/>';
+  // Model outfit palette (each character wears the assigned model's logo & colors as clothes)
+  const palette = id.includes('claude')
+    ? { hi: '#fbbf24', mid: '#d97706', lo: '#92400e', suit: '#b45309', emblem: 'claude' }
+    : id.includes('codex') || id.includes('openai')
+      ? { hi: '#34d399', mid: '#10b981', lo: '#065f46', suit: '#047857', emblem: 'codex' }
+      : id.includes('gemini')
+        ? { hi: '#c4b5fd', mid: '#8b5cf6', lo: '#4c1d95', suit: '#6d28d9', emblem: 'gemini' }
+        : id.includes('deepseek')
+          ? { hi: '#7dd3fc', mid: '#0ea5e9', lo: '#075985', suit: '#0369a1', emblem: 'deepseek' }
+          : id.includes('grok')
+            ? { hi: '#f3f4f6', mid: '#9ca3af', lo: '#374151', suit: '#4b5563', emblem: 'grok' }
+            : id.includes('qwen')
+              ? { hi: '#f9a8d4', mid: '#ec4899', lo: '#831843', suit: '#be185d', emblem: 'qwen' }
+              : { hi: '#fde68a', mid: '#f59e0b', lo: '#78350f', suit: '#b45309', emblem: 'other' };
+
+  // 7 distinct sculpted character silhouettes (one per chair 0..6) wearing the model's outfit!
+  const charTone = [
+    { skinHi: '#fef3c7', skinMid: '#f5c78e', skinLo: '#c08448' }, // Seat 1
+    { skinHi: '#d1fae5', skinMid: '#6ee7b7', skinLo: '#059669' }, // Seat 2
+    { skinHi: '#ede9fe', skinMid: '#c4b5fd', skinLo: '#7c3aed' }, // Seat 3
+    { skinHi: '#e0f2fe', skinMid: '#7dd3fc', skinLo: '#0284c7' }, // Seat 4
+    { skinHi: '#fce7f3', skinMid: '#f9a8d4', skinLo: '#db2777' }, // Seat 5
+    { skinHi: '#f3f4f6', skinMid: '#d1d5db', skinLo: '#6b7280' }, // Seat 6
+    { skinHi: '#ffedd5', skinMid: '#fdba74', skinLo: '#ea580c' }, // Seat 7
+  ][Math.abs(Number(seatIndex) || 0) % 7];
+
+  const defs = '<defs>'
+    + '<radialGradient id="' + uid + 'h" cx="35%" cy="28%" r="72%">'
+    + '<stop offset="0%" stop-color="' + palette.hi + '"/>'
+    + '<stop offset="58%" stop-color="' + palette.mid + '"/>'
+    + '<stop offset="100%" stop-color="' + palette.lo + '"/>'
+    + '</radialGradient>'
+    + '<radialGradient id="' + uid + 'b" cx="35%" cy="25%" r="75%">'
+    + '<stop offset="0%" stop-color="' + charTone.skinHi + '"/>'
+    + '<stop offset="55%" stop-color="' + charTone.skinMid + '"/>'
+    + '<stop offset="100%" stop-color="' + charTone.skinLo + '"/>'
+    + '</radialGradient>'
+    + '<linearGradient id="' + uid + 's" x1="0%" y1="0%" x2="100%" y2="100%">'
+    + '<stop offset="0%" stop-color="' + palette.hi + '"/>'
+    + '<stop offset="50%" stop-color="' + palette.suit + '"/>'
+    + '<stop offset="100%" stop-color="' + palette.lo + '"/>'
+    + '</linearGradient>'
+    + '</defs>';
+
+  // 7 distinct sculpted character head shapes (matching the matte-ceramic concept sheet!)
+  const idx = Math.abs(Number(seatIndex) || 0) % 7;
+  let headShape = '';
+  if (idx === 0 || palette.emblem === 'claude' && idx === 0) {
+    // Sculpted sunburst-crown head
+    headShape = '<path d="M24 5 L27.5 10.5 L34 8.5 L33.5 15 L39.5 18 L35 23 L38 29 L31.5 29.5 L29.5 35 L24 31.5 L18.5 35 L16.5 29.5 L10 29 L13 23 L8.5 18 L14.5 15 L14 8.5 L20.5 10.5 Z" fill="url(#' + uid + 'h)"/>';
+  } else if (idx === 1) {
+    // Sculpted bevelled hexagon head
+    headShape = '<path d="M24 7 L36 13.5 Q37.5 14.5 37.5 16.5 L37.5 26.5 Q37.5 28.5 36 29.5 L24 35.5 L12 29.5 Q10.5 28.5 10.5 26.5 L10.5 16.5 Q10.5 14.5 12 13.5 Z" fill="url(#' + uid + 'h)"/>';
+  } else if (idx === 2) {
+    // Sculpted iridescent four-point star head
+    headShape = '<path d="M24 5 Q28 16 39 20 Q28 24 24 36 Q20 24 9 20 Q20 16 24 5 Z" fill="url(#' + uid + 'h)"/>';
+  } else if (idx === 3) {
+    // Sculpted rounded cube-visor head
+    headShape = '<rect x="11" y="8" width="26" height="25" rx="9" fill="url(#' + uid + 'h)"/>';
+  } else if (idx === 4) {
+    // Sculpted soft dome-bot head with ear nubs
+    headShape = '<circle cx="11" cy="20" r="3.5" fill="url(#' + uid + 'h)"/><circle cx="37" cy="20" r="3.5" fill="url(#' + uid + 'h)"/><ellipse cx="24" cy="20" rx="13" ry="12.5" fill="url(#' + uid + 'h)"/>';
+  } else if (idx === 5) {
+    // Sculpted faceted diamond-crest head
+    headShape = '<polygon points="24,6 37,16 33,32 15,32 11,16" fill="url(#' + uid + 'h)"/>';
   } else {
-    head = '<circle cx="18" cy="12" r="7.5" fill="' + color + '" fill-opacity=".22" stroke="' + color + '" stroke-width="2"/>'
-      + '<circle cx="18" cy="12" r="3.4" fill="' + color + '"/>';
+    // Sculpted smooth capsule-crown head
+    headShape = '<rect x="12" y="7" width="24" height="26" rx="12" fill="url(#' + uid + 'h)"/>';
   }
 
-  // Expressive face reflecting live session mood
+  // Glossy eyes with crisp white catchlights + expressive moods
   let face = '';
   let moodFX = '';
   if (m === 'excited') {
-    face = '<path class="m-eye" d="M14.4 11.4 Q15.8 9.8 17.1 11.4" fill="none" stroke="#141518" stroke-width="1.35" stroke-linecap="round"/>'
-      + '<path class="m-eye" d="M18.9 11.4 Q20.2 9.8 21.6 11.4" fill="none" stroke="#141518" stroke-width="1.35" stroke-linecap="round"/>'
-      + '<path d="M15.6 13.6 Q18 16 20.4 13.6" fill="none" stroke="#141518" stroke-width="1.3" stroke-linecap="round"/>';
-    moodFX = '<g stroke="#fbbf24" stroke-width="1.2" stroke-linecap="round"><line x1="6" y1="5" x2="8.5" y2="7"/><line x1="30" y1="5" x2="27.5" y2="7"/></g>';
+    face = '<path class="m-eye" d="M16.8 20 Q19.2 16.8 21.6 20" fill="none" stroke="#141518" stroke-width="2.1" stroke-linecap="round"/>'
+      + '<path class="m-eye" d="M26.4 20 Q28.8 16.8 31.2 20" fill="none" stroke="#141518" stroke-width="2.1" stroke-linecap="round"/>'
+      + '<path d="M20.5 23.8 Q24 27.8 27.5 23.8 Z" fill="#141518"/>';
+    moodFX = '<g fill="#fbbf24"><path d="M8 7 L9 10 L12 11 L9 12 L8 15 L7 12 L4 11 L7 10 Z"/><path d="M40 6 L40.8 8.5 L43 9.2 L40.8 10 L40 12.5 L39.2 10 L37 9.2 L39.2 8.5 Z"/></g>';
   } else if (m === 'irritated') {
-    face = '<line x1="14.2" y1="9.6" x2="17.2" y2="10.8" stroke="#141518" stroke-width="1.3" stroke-linecap="round"/>'
-      + '<line x1="21.8" y1="9.6" x2="18.8" y2="10.8" stroke="#141518" stroke-width="1.3" stroke-linecap="round"/>'
-      + '<circle class="m-eye" cx="15.8" cy="12" r="1.05" fill="#141518"/>'
-      + '<circle class="m-eye" cx="20.2" cy="12" r="1.05" fill="#141518"/>'
-      + '<path d="M15.8 15.2 Q18 13.6 20.2 15.2" fill="none" stroke="#141518" stroke-width="1.25" stroke-linecap="round"/>';
-    moodFX = '<path d="M27.5 6.5 L30.5 4.5 M28.5 8.5 L31.5 7.5" stroke="#f43f5e" stroke-width="1.3" stroke-linecap="round"/>';
+    face = '<ellipse class="m-eye" cx="19.2" cy="20.5" rx="2.7" ry="3.1" fill="#fff"/><circle cx="19.5" cy="20.8" r="1.7" fill="#141518"/><circle cx="18.9" cy="19.9" r=".65" fill="#fff"/>'
+      + '<ellipse class="m-eye" cx="28.8" cy="20.5" rx="2.7" ry="3.1" fill="#fff"/><circle cx="28.5" cy="20.8" r="1.7" fill="#141518"/><circle cx="27.9" cy="19.9" r=".65" fill="#fff"/>'
+      + '<line x1="15.8" y1="16.2" x2="22" y2="18.4" stroke="#141518" stroke-width="2" stroke-linecap="round"/>'
+      + '<line x1="32.2" y1="16.2" x2="26" y2="18.4" stroke="#141518" stroke-width="2" stroke-linecap="round"/>'
+      + '<path d="M21 26.2 Q24 23.8 27 26.2" fill="none" stroke="#141518" stroke-width="1.8" stroke-linecap="round"/>';
+    moodFX = '<path d="M38 9 Q41 6 43 9 Q45 10 43 13 Q41 14 39 12" fill="none" stroke="#f43f5e" stroke-width="1.6" stroke-linecap="round"/>';
   } else if (m === 'skeptical') {
-    face = '<line x1="14.3" y1="10.1" x2="17.1" y2="10.1" stroke="#141518" stroke-width="1.15" stroke-linecap="round"/>'
-      + '<path d="M18.9 9.7 Q20.3 8.7 21.7 9.9" fill="none" stroke="#141518" stroke-width="1.15" stroke-linecap="round"/>'
-      + '<circle class="m-eye" cx="15.8" cy="11.8" r="1.1" fill="#141518"/>'
-      + '<circle class="m-eye" cx="20.2" cy="11.8" r="1.1" fill="#141518"/>'
-      + '<line x1="16" y1="14.4" x2="20" y2="14" stroke="#141518" stroke-width="1.2" stroke-linecap="round"/>';
+    face = '<ellipse class="m-eye" cx="19.2" cy="20.2" rx="2.7" ry="3.1" fill="#fff"/><circle cx="20.1" cy="20.2" r="1.7" fill="#141518"/><circle cx="19.4" cy="19.3" r=".65" fill="#fff"/>'
+      + '<ellipse class="m-eye" cx="28.8" cy="20.2" rx="2.7" ry="2.5" fill="#fff"/><circle cx="29.6" cy="20.2" r="1.6" fill="#141518"/><circle cx="29" cy="19.5" r=".6" fill="#fff"/>'
+      + '<line x1="16" y1="16.6" x2="22" y2="16.6" stroke="#141518" stroke-width="1.6" stroke-linecap="round"/>'
+      + '<path d="M26 16 Q29 14.2 32 16.4" fill="none" stroke="#141518" stroke-width="1.7" stroke-linecap="round"/>'
+      + '<path d="M21.5 25.5 Q24.5 24.4 27 25.2" fill="none" stroke="#141518" stroke-width="1.6" stroke-linecap="round"/>';
   } else if (m === 'focused') {
-    face = '<line x1="14.5" y1="10" x2="17" y2="10.5" stroke="#141518" stroke-width="1.15" stroke-linecap="round"/>'
-      + '<line x1="21.5" y1="10" x2="19" y2="10.5" stroke="#141518" stroke-width="1.15" stroke-linecap="round"/>'
-      + '<circle class="m-eye" cx="15.8" cy="11.9" r="1.15" fill="#141518"/>'
-      + '<circle class="m-eye" cx="20.2" cy="11.9" r="1.15" fill="#141518"/>'
-      + '<line x1="16.5" y1="14.4" x2="19.5" y2="14.4" stroke="#141518" stroke-width="1.15" stroke-linecap="round"/>';
+    face = '<ellipse class="m-eye" cx="19.2" cy="20.2" rx="2.7" ry="3" fill="#fff"/><circle cx="19.2" cy="20.4" r="1.7" fill="#141518"/><circle cx="18.6" cy="19.5" r=".65" fill="#fff"/>'
+      + '<ellipse class="m-eye" cx="28.8" cy="20.2" rx="2.7" ry="3" fill="#fff"/><circle cx="28.8" cy="20.4" r="1.7" fill="#141518"/><circle cx="28.2" cy="19.5" r=".65" fill="#fff"/>'
+      + '<line x1="16.2" y1="16.4" x2="21.6" y2="17.2" stroke="#141518" stroke-width="1.6" stroke-linecap="round"/>'
+      + '<line x1="31.8" y1="16.4" x2="26.4" y2="17.2" stroke="#141518" stroke-width="1.6" stroke-linecap="round"/>'
+      + '<line x1="21.5" y1="25.2" x2="26.5" y2="25.2" stroke="#141518" stroke-width="1.6" stroke-linecap="round"/>';
   } else {
-    face = '<circle class="m-eye" cx="15.8" cy="11.5" r="1.15" fill="#141518"/>'
-      + '<circle class="m-eye" cx="20.2" cy="11.5" r="1.15" fill="#141518"/>'
-      + '<path d="M16.2 14 Q18 15.2 19.8 14" fill="none" stroke="#141518" stroke-width="1.15" stroke-linecap="round"/>';
+    face = '<ellipse class="m-eye" cx="19.2" cy="20" rx="2.8" ry="3.3" fill="#fff"/><circle cx="19.2" cy="20.2" r="1.8" fill="#141518"/><circle cx="18.5" cy="19.2" r=".75" fill="#fff"/>'
+      + '<ellipse class="m-eye" cx="28.8" cy="20" rx="2.8" ry="3.3" fill="#fff"/><circle cx="28.8" cy="20.2" r="1.8" fill="#141518"/><circle cx="28.1" cy="19.2" r=".75" fill="#fff"/>'
+      + '<path d="M21 24.8 Q24 27 27 24.8" fill="none" stroke="#141518" stroke-width="1.7" stroke-linecap="round"/>';
   }
 
-  // Build scales with thinking level: slim (low), balanced (medium), buff (high)
-  const limbStroke = isBuff ? '3.4' : isSlim ? '1.55' : '2.1';
-  const torso = isBuff
-    ? '<path d="M11 19 L25 19 L22.5 26 L13.5 26 Z" fill="' + color + '" fill-opacity=".28" stroke="' + color + '" stroke-width="1.6" stroke-linejoin="round"/>'
-    : '';
+  // Model logo worn on the character's chest outfit!
+  let chestLogo = '';
+  if (palette.emblem === 'claude') {
+    chestLogo = '<g stroke="#fef3c7" stroke-width="1.15" stroke-linecap="round"><line x1="24" y1="36.5" x2="24" y2="42.5"/><line x1="21" y1="39.5" x2="27" y2="39.5"/><line x1="21.8" y1="37.3" x2="26.2" y2="41.7"/><line x1="26.2" y1="37.3" x2="21.8" y2="41.7"/></g>';
+  } else if (palette.emblem === 'codex') {
+    chestLogo = '<polygon points="24,36.2 27,37.8 27,41.2 24,42.8 21,41.2 21,37.8" fill="none" stroke="#ecfdf5" stroke-width="1.2"/>';
+  } else if (palette.emblem === 'gemini') {
+    chestLogo = '<path d="M24 36 Q25 39 27.5 39.5 Q25 40 24 43 Q23 40 20.5 39.5 Q23 39 24 36 Z" fill="#f5f3ff"/>';
+  } else {
+    chestLogo = '<circle cx="24" cy="39.5" r="2.6" fill="none" stroke="#fff" stroke-width="1.2"/>';
+  }
+
+  // Sculpted rounded body + capsule limbs wearing the model outfit (scales slim / balanced / BUFF!)
+  const bodyW = isBuff ? 22 : isSlim ? 13 : 16;
+  const bodyX = 24 - bodyW / 2;
+  const torso = '<rect x="' + bodyX + '" y="33" width="' + bodyW + '" height="13.5" rx="' + (isBuff ? 6.5 : 6) + '" fill="url(#' + uid + 's)"/>';
+  const armStroke = isBuff ? '5.2' : isSlim ? '2.8' : '3.8';
   const arms = isBuff
-    ? '<path class="m-arm-l" d="M11 19.5 Q6 19 5.5 14.5 Q5.3 12.8 7.5 13"/>'
-      + '<path class="m-arm-r" d="M25 19.5 Q30 19 30.5 14.5 Q30.7 12.8 28.5 13"/>'
-    : isSlim
-      ? '<path class="m-arm-l" d="M13 18 L9 22.5"/>'
-        + '<path class="m-arm-r" d="M23 18 L27 22.5"/>'
-      : '<path class="m-arm-l" d="M12.5 17.5 L7.5 23"/>'
-        + '<path class="m-arm-r" d="M23.5 17.5 L28.5 23"/>';
-  const legs = isBuff
-    ? '<path class="m-leg-l" d="M14.5 25.5 L12.2 32 L9.5 32.5"/>'
-      + '<path class="m-leg-r" d="M21.5 25.5 L23.8 32 L26.5 32.5"/>'
-    : '<path class="m-leg-l" d="M15 20.5 L13 31.5 L10.5 32"/>'
-      + '<path class="m-leg-r" d="M21 20.5 L23 31.5 L25.5 32"/>';
-  const aura = isBuff
-    ? '<circle cx="18" cy="12" r="10.2" fill="none" stroke="' + color + '" stroke-width="1" stroke-dasharray="2.5 2.5" opacity=".55"/>'
+    ? '<path class="m-arm-l" d="M13 36 Q7 35 6.5 29 Q6.5 27 9.5 27.5" stroke="url(#' + uid + 'h)" stroke-width="' + armStroke + '" stroke-linecap="round" fill="none"/>'
+      + '<path class="m-arm-r" d="M35 36 Q41 35 41.5 29 Q41.5 27 38.5 27.5" stroke="url(#' + uid + 'h)" stroke-width="' + armStroke + '" stroke-linecap="round" fill="none"/>'
+    : '<path class="m-arm-l" d="M' + (bodyX + 1) + ' 36.5 Q' + (bodyX - 4) + ' 39 ' + (bodyX - 5) + ' 43.5" stroke="url(#' + uid + 'h)" stroke-width="' + armStroke + '" stroke-linecap="round" fill="none"/>'
+      + '<path class="m-arm-r" d="M' + (bodyX + bodyW - 1) + ' 36.5 Q' + (bodyX + bodyW + 4) + ' 39 ' + (bodyX + bodyW + 5) + ' 43.5" stroke="url(#' + uid + 'h)" stroke-width="' + armStroke + '" stroke-linecap="round" fill="none"/>';
+  const legStroke = isBuff ? '4.6' : isSlim ? '3.1' : '3.8';
+  const legs = '<path class="m-leg-l" d="M20 45 L19 51.5 L16.5 52" stroke="url(#' + uid + 'h)" stroke-width="' + legStroke + '" stroke-linecap="round" stroke-linejoin="round" fill="none"/>'
+    + '<path class="m-leg-r" d="M28 45 L29 51.5 L31.5 52" stroke="url(#' + uid + 'h)" stroke-width="' + legStroke + '" stroke-linecap="round" stroke-linejoin="round" fill="none"/>';
+
+  const halo = isBuff
+    ? '<ellipse cx="24" cy="3.2" rx="9" ry="2.2" fill="none" stroke="#fde68a" stroke-width="1.6" opacity=".88"/>'
+    : '';
+  const laptopProp = (palette.emblem === 'codex')
+    ? '<g class="m-laptop"><rect x="29" y="37" width="13" height="7.5" rx="1.5" fill="#1e293b" stroke="' + palette.hi + '" stroke-width="1.1"/><circle cx="35.5" cy="40.7" r="1.2" fill="' + palette.hi + '"/></g>'
     : '';
 
-  const laptopProp = (id.includes('codex') || id.includes('openai'))
-    ? '<g class="m-laptop"><rect x="11" y="23.5" width="14" height="5.5" rx="1.2" fill="#0f172a" stroke="' + color + '" stroke-width="1.1"/><line x1="13.5" y1="26" x2="21.5" y2="26" stroke="' + color + '" stroke-width="1" stroke-linecap="round" opacity=".8"/></g>'
-    : '';
-
-  return '<svg class="chair-mascot" viewBox="0 0 36 38" aria-hidden="true">'
-    + aura
-    + moodFX
-    + head
-    + face
-    + torso
-    + '<g stroke="' + color + '" stroke-width="' + limbStroke + '" stroke-linecap="round" stroke-linejoin="round" fill="none">'
-    + arms
+  return '<svg class="chair-mascot" viewBox="0 0 48 55" aria-hidden="true">'
+    + defs
+    + '<ellipse cx="24" cy="53" rx="12" ry="2" fill="rgba(0,0,0,.38)"/>'
+    + halo
     + legs
-    + '</g>'
+    + arms
+    + torso
+    + chestLogo
+    + headShape
+    + face
+    + moodFX
     + laptopProp
     + '</svg>';
 }
@@ -4648,7 +4783,7 @@ function renderCouncilTable() {
       }
 
       const mascotWrap = document.createElement('span');
-      mascotWrap.innerHTML = buildMascotSvg(id, effort, seatMood);
+      mascotWrap.innerHTML = buildMascotSvg(id, effort, seatMood, i);
 
       const nameEl = document.createElement('span');
       nameEl.className = 'chair-name';
@@ -4656,7 +4791,7 @@ function renderCouncilTable() {
 
       const stEl = document.createElement('span');
       stEl.className = 'chair-status';
-      stEl.textContent = inCooldown ? 'At limit' : isDone ? 'Finished' : isSpeaking ? 'Speaking…' : effort === 'high' ? 'Deep · Seat ' + (i + 1) : effort === 'low' ? 'Fast · Seat ' + (i + 1) : 'Seat ' + (i + 1);
+      stEl.textContent = inCooldown ? 'At limit' : isDone ? 'Finished' : isSpeaking ? 'Speaking…' : effort === 'high' ? 'Seat ' + (i + 1) + ' · Deep' : effort === 'low' ? 'Seat ' + (i + 1) + ' · Fast' : 'Seat ' + (i + 1) + ' · Filled';
 
       const isPlanSeat = String(seat.model || '').includes('-cli') || info.billingType === 'plan' || (id === 'codex' && /cli/i.test(String(info.transport || '')));
       const billEl = document.createElement('span');

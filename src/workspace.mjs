@@ -981,6 +981,47 @@ function slugifyObjective(text) {
     .slice(0, 32) || 'task';
 }
 
+export function detectChildGitRepos(dirPath) {
+  if (!dirPath || dirPath === '__general__') return [];
+  try {
+    const resolved = canonicalPath(dirPath);
+    if (gitSafe(resolved, ['rev-parse', '--is-inside-work-tree']) === 'true') return [];
+    const entries = fs.readdirSync(resolved, { withFileTypes: true });
+    const repos = [];
+    for (const ent of entries) {
+      if (!ent.isDirectory() || ent.name.startsWith('.') || ent.name === 'node_modules') continue;
+      const childPath = path.join(resolved, ent.name);
+      if (fs.existsSync(path.join(childPath, '.git'))) {
+        repos.push({ name: ent.name, path: canonicalPath(childPath) });
+      }
+    }
+    return repos.sort((a, b) => a.name.localeCompare(b.name));
+  } catch {
+    return [];
+  }
+}
+
+function countWorkspaceSessions(repoPath, councilHome = getCouncilHome(), scope = 'repo') {
+  const dir = path.join(councilHome, 'sessions');
+  if (!fs.existsSync(dir)) return 0;
+  const targetKey = scope === 'general' ? '__general__' : workspaceKeyFor(repoPath, councilHome);
+  let count = 0;
+  try {
+    for (const name of fs.readdirSync(dir)) {
+      if (!name.endsWith('.json')) continue;
+      const sess = readJsonSafe(path.join(dir, name), null);
+      if (!sess || !sess.workstreamId) continue;
+      const sessKey = sess.scope === 'general' || sess.repoPath === '__general__'
+        ? '__general__'
+        : (sess.repoPath ? workspaceKeyFor(sess.repoPath, councilHome) : '');
+      if (sessKey === targetKey) count += 1;
+    }
+  } catch {
+    return 0;
+  }
+  return count;
+}
+
 function createTaskBranch(repoPath, objective, taskId) {
   const resolved = canonicalPath(repoPath);
   const baseBranch = gitSafe(resolved, ['rev-parse', '--abbrev-ref', 'HEAD']);
@@ -988,14 +1029,20 @@ function createTaskBranch(repoPath, objective, taskId) {
   if (!baseBranch || !headSha) {
     return {
       created: false,
+      verified: false,
+      worktreeCreated: false,
+      worktreePath: '',
       baseBranch: 'no-git',
       taskBranch: '',
-      reason: `"${path.basename(resolved)}" is not a Git repository (select a Git repo or track without a branch).`,
+      reason: `"${path.basename(resolved)}" is not a Git repository (select a Git repo or save task only).`,
     };
   }
   if (baseBranch === 'HEAD') {
     return {
       created: false,
+      verified: false,
+      worktreeCreated: false,
+      worktreePath: '',
       baseBranch: 'HEAD',
       taskBranch: '',
       reason: 'Repository is in detached HEAD state; checkout a branch first.',
@@ -1003,13 +1050,110 @@ function createTaskBranch(repoPath, objective, taskId) {
   }
   const suffix = String(taskId).slice(-4);
   const branchName = `council/${slugifyObjective(objective)}-${suffix}`;
-  execFileSync('git', ['checkout', '-b', branchName], {
-    cwd: resolved,
-    encoding: 'utf8',
-    windowsHide: true,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  return { created: true, baseBranch, taskBranch: branchName, reason: '' };
+  try {
+    execFileSync('git', ['checkout', '-b', branchName], {
+      cwd: resolved,
+      encoding: 'utf8',
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } catch (err) {
+    return {
+      created: false,
+      verified: false,
+      worktreeCreated: false,
+      worktreePath: '',
+      baseBranch,
+      taskBranch: '',
+      reason: `Could not create branch "${branchName}": ${err?.message || 'git checkout failed'}`,
+    };
+  }
+  const verifiedBranch = gitSafe(resolved, ['rev-parse', '--abbrev-ref', 'HEAD']);
+  if (verifiedBranch !== branchName) {
+    return {
+      created: false,
+      verified: false,
+      worktreeCreated: false,
+      worktreePath: '',
+      baseBranch,
+      taskBranch: '',
+      reason: `Branch "${branchName}" could not be verified as active (HEAD is "${verifiedBranch || 'unknown'}").`,
+    };
+  }
+  return { created: true, verified: true, worktreeCreated: false, worktreePath: '', baseBranch, taskBranch: branchName, reason: '' };
+}
+
+function createTaskWorktree(repoPath, objective, taskId) {
+  const resolved = canonicalPath(repoPath);
+  const baseBranch = gitSafe(resolved, ['rev-parse', '--abbrev-ref', 'HEAD']);
+  const headSha = gitSafe(resolved, ['rev-parse', '--short', 'HEAD']);
+  if (!baseBranch || !headSha) {
+    return {
+      created: false,
+      verified: false,
+      worktreeCreated: false,
+      worktreePath: '',
+      baseBranch: 'no-git',
+      taskBranch: '',
+      reason: `"${path.basename(resolved)}" is not a Git repository (select a Git repo or save task only).`,
+    };
+  }
+  if (baseBranch === 'HEAD') {
+    return {
+      created: false,
+      verified: false,
+      worktreeCreated: false,
+      worktreePath: '',
+      baseBranch: 'HEAD',
+      taskBranch: '',
+      reason: 'Repository is in detached HEAD state; checkout a branch first.',
+    };
+  }
+  const suffix = String(taskId).slice(-4);
+  const slug = slugifyObjective(objective);
+  const branchName = `council/${slug}-${suffix}`;
+  const wtRoot = path.join(path.dirname(resolved), '.council-worktrees');
+  const wtPath = path.join(wtRoot, `${path.basename(resolved)}-${slug}-${suffix}`);
+  fs.mkdirSync(wtRoot, { recursive: true });
+  try {
+    execFileSync('git', ['worktree', 'add', '-b', branchName, wtPath], {
+      cwd: resolved,
+      encoding: 'utf8',
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } catch (err) {
+    return {
+      created: false,
+      verified: false,
+      worktreeCreated: false,
+      worktreePath: '',
+      baseBranch,
+      taskBranch: '',
+      reason: `Could not create isolated worktree: ${err?.message || 'git worktree add failed'}`,
+    };
+  }
+  const verifiedBranch = fs.existsSync(wtPath) ? gitSafe(wtPath, ['rev-parse', '--abbrev-ref', 'HEAD']) : '';
+  if (verifiedBranch !== branchName) {
+    return {
+      created: false,
+      verified: false,
+      worktreeCreated: false,
+      worktreePath: '',
+      baseBranch,
+      taskBranch: '',
+      reason: `Worktree at "${wtPath}" could not be verified on branch "${branchName}".`,
+    };
+  }
+  return {
+    created: true,
+    verified: true,
+    worktreeCreated: true,
+    worktreePath: canonicalPath(wtPath),
+    baseBranch,
+    taskBranch: branchName,
+    reason: '',
+  };
 }
 
 export function updateRepoMemory(
@@ -1132,6 +1276,7 @@ export function startWorkspaceTask({
   seats = null,
   quorum = null,
   autoBranch = false,
+  trackingMode = '',
   preset = '',
   mode = 'guided',
   allowRedact = false,
@@ -1168,11 +1313,19 @@ export function startWorkspaceTask({
   }
 
   const taskId = `task-${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}-${crypto.randomBytes(2).toString('hex')}`;
+  const effectiveTrackingMode =
+    trackingMode === 'worktree' || trackingMode === 'branch' || trackingMode === 'task'
+      ? trackingMode
+      : autoBranch
+        ? 'branch'
+        : 'task';
 
-  // Optional automatic isolated task branch (council/<slug>-<id>) so main stays clean until verified merge
-  let branchInfo = { created: false, baseBranch: '', taskBranch: '' };
-  if (effectiveScope === 'repo' && autoBranch) {
+  // Optional automatic isolated task branch or worktree (never claimed until verified)
+  let branchInfo = { created: false, verified: false, worktreeCreated: false, worktreePath: '', baseBranch: '', taskBranch: '', reason: '' };
+  if (effectiveScope === 'repo' && effectiveTrackingMode === 'branch') {
     branchInfo = createTaskBranch(repoPath, safeObjective, taskId);
+  } else if (effectiveScope === 'repo' && effectiveTrackingMode === 'worktree') {
+    branchInfo = createTaskWorktree(repoPath, safeObjective, taskId);
   }
 
   // Progressive learning: record each task constraint so recurring boundaries auto-promote to repo memory
@@ -1205,10 +1358,17 @@ export function startWorkspaceTask({
     repoPath: effectiveScope === 'general' ? '__general__' : snapshot.repoPath,
     baseBranch: branchInfo.created ? branchInfo.baseBranch : snapshot.branch,
     taskBranch: branchInfo.created ? branchInfo.taskBranch : null,
+    trackingMode: effectiveTrackingMode,
+    worktreePath: branchInfo.worktreeCreated ? branchInfo.worktreePath : null,
     branchStatus: {
-      requested: Boolean(autoBranch),
+      mode: effectiveTrackingMode,
+      requested: effectiveTrackingMode === 'branch' || effectiveTrackingMode === 'worktree',
       created: Boolean(branchInfo.created),
+      verified: Boolean(branchInfo.verified),
       branchName: branchInfo.created ? branchInfo.taskBranch : null,
+      worktreeCreated: Boolean(branchInfo.worktreeCreated),
+      worktreePath: branchInfo.worktreeCreated ? branchInfo.worktreePath : null,
+      childRepos: !branchInfo.created && effectiveScope === 'repo' ? detectChildGitRepos(repoPath) : [],
       reason: branchInfo.reason || '',
     },
     objective: safeObjective,
@@ -1382,6 +1542,7 @@ export function resumeWorkspaceTask({
   let effectiveScope = scope === 'general' || repoPath === '__general__' ? 'general' : 'repo';
   let effectiveRepo = repoPath;
   let targetId = workstreamId || taskId || '';
+  let ambiguousOwnership = false;
   if (!targetId && sessionId) {
     const sess = getSessionWorkstream(sessionId, councilHome);
     if (sess) {
@@ -1390,7 +1551,13 @@ export function resumeWorkspaceTask({
     // When a sessionId is explicitly provided and unbound, do NOT silently fall back
     // to another client's workspace-global active-task.json!
   } else if (!targetId) {
-    targetId = getActiveTaskId(effectiveRepo, councilHome, effectiveScope);
+    if (countWorkspaceSessions(effectiveRepo, councilHome, effectiveScope) >= 2) {
+      // Multiple concurrent sessions exist in this workspace: hold ambiguous writes unassigned
+      // rather than silently routing to the last globally active task.
+      ambiguousOwnership = true;
+    } else {
+      targetId = getActiveTaskId(effectiveRepo, councilHome, effectiveScope);
+    }
   }
   let resumedFromGlobal = false;
 
@@ -1430,6 +1597,7 @@ export function resumeWorkspaceTask({
     return {
       isResume: false,
       resumedFromGlobal: false,
+      ambiguousOwnership,
       paused: Boolean(devMem.paused),
       detailLevel: devMem.detailLevel,
       task: null,

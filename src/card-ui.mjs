@@ -210,6 +210,13 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     repoPath: currentRepoPath,
     repoName,
     branch,
+    taskId: state.task?.taskId || null,
+    workstreamId: state.task?.workstreamId || state.task?.taskId || null,
+    trackingMode: state.task?.trackingMode || null,
+    worktreePath: state.task?.worktreePath || null,
+    branchStatus: state.task?.branchStatus || null,
+    childRepos: Array.isArray(state.childRepos) ? state.childRepos : [],
+    ambiguousOwnership: Boolean(state.ambiguousOwnership),
     knownWorkspaces: workspaceOptions,
     recentRuns: Array.isArray(state.recentRuns) ? state.recentRuns : [],
     paused,
@@ -476,6 +483,8 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .activity-bar { display: flex; align-items: center; gap: 9px; padding: 8px 20px; background: var(--soft); border-bottom: 1px solid var(--line); font-size: 12.5px; color: var(--accent); font-weight: 500; }
   .late-notice { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 20px; background: var(--card); border-bottom: 1px solid var(--line); font-size: 12.5px; color: var(--fg); }
   .late-notice-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+  .tracking-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 6px 20px; background: var(--side); border-bottom: 1px solid var(--line); font-size: 11.5px; color: var(--muted); }
+  .tracking-strip strong { color: var(--fg); font-weight: 600; }
   .pulse-dot { width: 8px; height: 8px; border-radius: 999px; background: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
   @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.8); } }
 
@@ -1018,6 +1027,9 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
       </div>
     </div>
 
+    <!-- PERSISTENT TRUTHFUL TRACKING STATUS STRIP -->
+    <div id="trackingStatusStrip" class="tracking-strip hidden"></div>
+
     <!-- PAUSED / SOLO MODE VIEW -->
     <div id="pausedView" class="stage hidden" style="text-align:center;padding-top:64px;">
       <svg class="mark-hero" style="width:52px;height:44px;color:var(--muted);opacity:.6;" aria-hidden="true"><use href="#mark"/></svg>
@@ -1109,7 +1121,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
             <option value="variance">3× Same Model</option>
           </select>
           <span class="spacer"></span>
-          <button id="trackSessionBtn" class="btn ghost" title="Isolates edits on a dedicated council/<slug> branch until independently verified">Track branch</button>
+          <button id="trackSessionBtn" class="btn ghost" title="Save task, create a branch, or create an isolated worktree (shows exact effects first)">Track work</button>
           <button id="copyPrompt" class="btn primary" title="Run a one-shot blind review (Ctrl+Enter)">
             <span id="askBtnText">Ask Council</span>
             <svg class="ico" viewBox="0 0 24 24"><path d="M7 17L17 7M9 7h8v8"/></svg>
@@ -2339,6 +2351,7 @@ function renderAll() {
   renderDrift();
   renderRepoSelector();
   if (typeof renderLateReviewNotice === 'function') renderLateReviewNotice();
+  if (typeof renderTrackingStatusStrip === 'function') renderTrackingStatusStrip();
   if (typeof persistTabState === 'function') persistTabState();
 
   const maxQ = Math.max(2, Math.min(7, state.seats.length));
@@ -2966,36 +2979,197 @@ document.getElementById('copyPrompt').onclick = async () => {
   setToast('Copied /council command.');
 };
 
+function renderTrackingStatusStrip() {
+  const strip = document.getElementById('trackingStatusStrip');
+  if (!strip) return;
+  const hasTask = Boolean(state.taskId || state.workstreamId);
+  const hasAmbiguity = Boolean(state.ambiguousOwnership);
+  if (!hasTask && !hasAmbiguity) {
+    strip.classList.add('hidden');
+    strip.innerHTML = '';
+    return;
+  }
+  strip.innerHTML = '';
+  const addItem = (label, value) => {
+    const s = document.createElement('span');
+    const b = document.createElement('strong');
+    b.textContent = label + ': ';
+    s.append(b, document.createTextNode(value));
+    strip.appendChild(s);
+  };
+  if (hasAmbiguity && !hasTask) {
+    addItem('Tracking', 'Multiple sessions active — unassigned until you pick or start a task');
+  } else {
+    const obj = state.savedObjective || state.objective || 'Tracked task';
+    addItem('Task', obj.length > 48 ? obj.slice(0, 47) + '…' : obj);
+    addItem('Workspace', state.scope === 'general' ? 'General' : (state.repoName || 'Repository'));
+    const bs = state.branchStatus;
+    if (bs && bs.worktreeCreated && bs.verified && bs.branchName) {
+      addItem('Worktree', bs.branchName + ' (' + (bs.worktreePath || 'verified') + ')');
+    } else if (bs && bs.created && bs.verified && bs.branchName) {
+      addItem('Branch', bs.branchName + ' (verified)');
+    } else if (state.scope === 'repo' && state.branch && state.branch !== 'no-git') {
+      addItem('Branch', state.branch + ' (task-only, no new branch)');
+    } else {
+      addItem('Git', 'Task-only (no branch)');
+    }
+  }
+  strip.classList.remove('hidden');
+}
+
+function openTrackWorkDialog(objective) {
+  return new Promise((resolve) => {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'context-check';
+    const isGitRepo = state.scope === 'repo' && state.branch && state.branch !== 'no-git' && state.branch !== 'general';
+    const childRepos = Array.isArray(state.childRepos) ? state.childRepos : [];
+    let selectedMode = 'task';
+    let selectedRepo = state.repoPath || '';
+
+    const h = document.createElement('h3');
+    h.style.margin = '0 0 8px';
+    h.textContent = 'Track this work';
+    const intro = document.createElement('p');
+    intro.className = 'sub';
+    intro.style.margin = '0 0 12px';
+    intro.textContent = 'Choose what Council should change before anything runs:';
+
+    const form = document.createElement('div');
+    form.style.cssText = 'display:flex;flex-direction:column;gap:8px;margin-bottom:12px;';
+
+    if (!isGitRepo && childRepos.length > 0) {
+      const pickerWrap = document.createElement('div');
+      pickerWrap.style.cssText = 'padding:8px 10px;border-radius:8px;background:var(--side);border:1px solid var(--line);';
+      const lbl = document.createElement('div');
+      lbl.style.cssText = 'font-size:12px;font-weight:600;margin-bottom:6px;';
+      lbl.textContent = 'This folder contains multiple repositories. Pick one or track task-only:';
+      const sel = document.createElement('select');
+      sel.style.width = '100%';
+      const optNone = document.createElement('option');
+      optNone.value = '';
+      optNone.textContent = 'Keep parent folder (task-only tracking)';
+      sel.appendChild(optNone);
+      childRepos.forEach((cr) => {
+        const opt = document.createElement('option');
+        opt.value = cr.path;
+        opt.textContent = cr.name;
+        sel.appendChild(opt);
+      });
+      sel.onchange = () => {
+        selectedRepo = sel.value || state.repoPath || '';
+        const canGit = Boolean(sel.value);
+        branchRadio.disabled = !canGit;
+        worktreeRadio.disabled = !canGit;
+        if (!canGit && selectedMode !== 'task') {
+          selectedMode = 'task';
+          taskRadio.checked = true;
+        }
+      };
+      pickerWrap.append(lbl, sel);
+      form.appendChild(pickerWrap);
+    }
+
+    const addOption = (modeVal, title, desc, disabled = false) => {
+      const lbl = document.createElement('label');
+      lbl.style.cssText = 'display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-radius:8px;border:1px solid var(--line);cursor:' + (disabled ? 'not-allowed' : 'pointer') + ';opacity:' + (disabled ? '.55' : '1') + ';';
+      const radio = document.createElement('input');
+      radio.type = 'radio';
+      radio.name = 'trackMode';
+      radio.value = modeVal;
+      radio.checked = modeVal === selectedMode;
+      radio.disabled = disabled;
+      radio.onchange = () => { if (radio.checked) selectedMode = modeVal; };
+      const body = document.createElement('div');
+      const strong = document.createElement('div');
+      strong.style.cssText = 'font-weight:600;font-size:12.5px;';
+      strong.textContent = title;
+      const small = document.createElement('div');
+      small.className = 'sub';
+      small.style.fontSize = '11.5px';
+      small.textContent = desc;
+      body.append(strong, small);
+      lbl.append(radio, body);
+      form.appendChild(lbl);
+      return radio;
+    };
+
+    const taskRadio = addOption('task', 'Save task only', 'Saves your objective and progress locally. Makes zero Git changes.');
+    const branchRadio = addOption('branch', 'Create branch', 'Saves your objective and switches this repository to a new isolated branch.', !isGitRepo);
+    const worktreeRadio = addOption('worktree', 'Create isolated worktree', 'Saves your objective and creates a separate folder with its own branch, leaving your current checkout untouched.', !isGitRepo);
+
+    const footer = document.createElement('footer');
+    const cancelBtn = document.createElement('button');
+    cancelBtn.className = 'btn ghost';
+    cancelBtn.textContent = 'Cancel';
+    cancelBtn.onclick = () => { dialog.close(); resolve(null); };
+    const okBtn = document.createElement('button');
+    okBtn.className = 'btn primary';
+    okBtn.textContent = 'Start tracking';
+    okBtn.onclick = () => {
+      dialog.close();
+      resolve({ trackingMode: selectedMode, repoPath: selectedRepo });
+    };
+    footer.append(cancelBtn, okBtn);
+    dialog.append(h, intro, form, footer);
+    document.body.append(dialog);
+    dialog.onclose = () => dialog.remove();
+    dialog.showModal();
+  });
+}
+
 document.getElementById('trackSessionBtn').onclick = async () => {
   if (folderLoading) return;
   const q = state.objective.trim();
-  if (q.length >= 3) {
-    const res = await callMcpTool('council_start', {
-      objective: q,
-      scope: state.scope,
-      repo_path: state.scope === 'general' ? undefined : state.repoPath || undefined,
-      session_id: sessionForFolder(),
-      seats: state.seats,
-      quorum: state.quorum,
-      constraints: state.boundaries,
-      preset: state.tier === 'variance' ? 'balanced' : state.tier,
-      auto_branch: state.scope === 'repo',
-    });
-    if (res.ok) {
-      const bs = res.result?.structuredContent?.branchStatus;
-      if (bs && bs.created && bs.branchName) {
-        setToast('Workstream started on branch ' + bs.branchName + '.');
-      } else if (bs && bs.requested && !bs.created) {
-        setToast('Workstream started (no Git branch: ' + (bs.reason || 'not a Git repo') + ')');
-      } else {
-        setToast('Workstream started.');
-      }
-      return;
-    }
+  if (q.length < 3) {
+    setToast('Enter an objective first before tracking work.');
+    document.getElementById('northStar')?.focus();
+    return;
   }
-  const cmd = '/council start ' + (q || '<your objective>');
-  navigator.clipboard?.writeText(cmd);
-  setToast('Copied "' + cmd.slice(0, 36) + '"');
+  if (!mcpHostReady) {
+    setToast('Tracking requires an active Council connection.');
+    return;
+  }
+  const choice = await openTrackWorkDialog(q);
+  if (!choice) return;
+  const targetRepo = state.scope === 'general' ? undefined : (choice.repoPath || state.repoPath || undefined);
+  const res = await callMcpTool('council_start', {
+    objective: q,
+    scope: state.scope,
+    repo_path: targetRepo,
+    session_id: sessionForFolder(choice.repoPath || ''),
+    seats: state.seats,
+    quorum: state.quorum,
+    constraints: state.boundaries,
+    preset: state.tier === 'variance' ? 'balanced' : state.tier,
+    tracking_mode: choice.trackingMode,
+    auto_branch: choice.trackingMode === 'branch',
+  });
+  if (!res.ok) {
+    setToast(res.error || 'Could not start tracking.');
+    return;
+  }
+  const sc = res.result?.structuredContent || {};
+  Object.assign(state, {
+    taskId: sc.taskId || null,
+    workstreamId: sc.workstreamId || null,
+    trackingMode: sc.trackingMode || choice.trackingMode,
+    worktreePath: sc.worktreePath || null,
+    branchStatus: sc.branchStatus || null,
+    branch: sc.branch || state.branch,
+    savedObjective: q,
+    ambiguousOwnership: false,
+  });
+  const bs = sc.branchStatus;
+  if (bs && bs.worktreeCreated && bs.verified && bs.branchName) {
+    setToast('Task saved with verified worktree on ' + bs.branchName + '.');
+  } else if (bs && bs.created && bs.verified && bs.branchName) {
+    setToast('Task saved on verified branch ' + bs.branchName + '.');
+  } else if (bs && bs.requested && !bs.verified) {
+    setToast('Task saved without branch: ' + (bs.reason || 'branch could not be verified.'));
+  } else {
+    setToast('Task saved (no Git changes).');
+  }
+  renderAll();
 };
 
 function shellQuoteSingle(str) {
@@ -3178,6 +3352,13 @@ function applyStructuredPayload(payload, { autoSwitchView = false } = {}) {
   if (payload.repoPath !== undefined) state.repoPath = payload.repoPath;
   if (payload.repoName) state.repoName = payload.repoName;
   if (payload.branch) state.branch = payload.branch;
+  if (payload.taskId !== undefined) state.taskId = payload.taskId;
+  if (payload.workstreamId !== undefined) state.workstreamId = payload.workstreamId;
+  if (payload.trackingMode !== undefined) state.trackingMode = payload.trackingMode;
+  if (payload.worktreePath !== undefined) state.worktreePath = payload.worktreePath;
+  if (payload.branchStatus !== undefined) state.branchStatus = payload.branchStatus;
+  if (Array.isArray(payload.childRepos)) state.childRepos = payload.childRepos;
+  if (typeof payload.ambiguousOwnership === 'boolean') state.ambiguousOwnership = payload.ambiguousOwnership;
   if (Array.isArray(payload.knownWorkspaces)) state.knownWorkspaces = payload.knownWorkspaces;
   if (Array.isArray(payload.recentRuns)) state.recentRuns = payload.recentRuns;
   if (typeof payload.objective === 'string' && payload.objective) state.savedObjective = payload.objective;

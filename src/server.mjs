@@ -524,6 +524,10 @@ server.registerTool(
         .optional()
         .default(false)
         .describe('When true in a Git repo, automatically creates and checks out an isolated council/<slug> task branch so main stays untouched until verified merge.'),
+      tracking_mode: z
+        .enum(['task', 'branch', 'worktree'])
+        .optional()
+        .describe('Explicit tracking mode: save task only, create a branch, or create an isolated worktree.'),
       mode: z.enum(['on_demand', 'guided', 'continuous']).optional().default('guided'),
       allow_redact: z.boolean().optional().default(false),
     },
@@ -548,6 +552,7 @@ server.registerTool(
       seats: args.seats || null,
       quorum: args.quorum ?? null,
       autoBranch: Boolean(args.auto_branch),
+      trackingMode: args.tracking_mode || (args.auto_branch ? 'branch' : 'task'),
       preset: args.preset || '',
       mode: args.mode,
       allowRedact: Boolean(args.allow_redact),

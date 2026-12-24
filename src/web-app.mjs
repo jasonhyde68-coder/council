@@ -18,6 +18,7 @@ import { getUsageSummary } from './usage.mjs';
 import {
   appendTaskDecision,
   captureRepoSnapshot,
+  detectChildGitRepos,
   enforceProviderCeiling,
   getCouncilHome,
   getLastActiveSession,
@@ -127,7 +128,11 @@ export function startStandaloneWebApp({
       liveProgress: canShareLive ? liveUiState.liveProgress : null,
       taskId: state.task?.taskId || null,
       workstreamId: state.task?.workstreamId || state.task?.taskId || null,
+      trackingMode: state.task?.trackingMode || null,
+      worktreePath: state.task?.worktreePath || null,
       branchStatus: state.task?.branchStatus || null,
+      childRepos: !isGeneral && state.snapshot?.branch === 'no-git' ? detectChildGitRepos(targetRepo) : [],
+      ambiguousOwnership: Boolean(state.ambiguousOwnership),
       scope: isGeneral ? 'general' : state.task?.scope || 'repo',
       repoPath: isGeneral ? '' : state.snapshot?.repoPath || '',
       repoName: state.snapshot?.repoName || 'General Workspace',
@@ -185,6 +190,13 @@ export function startStandaloneWebApp({
           repoPath: scope === 'general' ? '' : repo,
           repoName: local.snapshot.repoName,
           branch: local.snapshot.branch,
+          childRepos: scope === 'repo' && local.snapshot.branch === 'no-git' ? detectChildGitRepos(repo) : [],
+          taskId: local.task?.taskId || null,
+          workstreamId: local.task?.workstreamId || local.task?.taskId || null,
+          trackingMode: local.task?.trackingMode || null,
+          worktreePath: local.task?.worktreePath || null,
+          branchStatus: local.task?.branchStatus || null,
+          ambiguousOwnership: Boolean(local.ambiguousOwnership),
           driftAlerts: local.driftAlerts || [],
           boundaries: local.effectiveConstraints || [],
           review,
@@ -379,11 +391,12 @@ export function startStandaloneWebApp({
         seats: args.seats || null,
         quorum: args.quorum ?? null,
         autoBranch: Boolean(args.auto_branch),
+        trackingMode: args.tracking_mode || (args.auto_branch ? 'branch' : 'task'),
         preset: args.preset || '',
         councilHome,
       });
-      publishLive({ view: 'start', activity: 'idle', activityMessage: '' });
-      return { structuredContent: buildStructured(state, checkProviderStatus(), { view: 'start' }) };
+      publishLive({ owner: args.session_id || null, workspacePath: repo, view: 'start', activity: 'idle', activityMessage: '' });
+      return { structuredContent: buildStructured(state, checkProviderStatus(), { sessionId: args.session_id || '', view: 'start' }) };
     }
 
     if (name === 'council_ask') {

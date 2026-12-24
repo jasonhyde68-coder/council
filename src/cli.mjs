@@ -153,10 +153,22 @@ if (cmd === 'start') {
     preset: getFlag(args, '--preset', 'auto'),
     providers: parseModelsFlag(args) || null,
     autoBranch: args.includes('--branch'),
+    trackingMode: getFlag(args, '--tracking-mode', args.includes('--worktree') ? 'worktree' : (args.includes('--branch') ? 'branch' : 'task')),
+    sessionId: getFlag(args, '--session-id', ''),
     mode: getFlag(args, '--mode', 'guided'),
     allowRedact: args.includes('--redact'),
   });
-  console.log(renderSessionBanner(state, checkProviderStatus()));
+  if (args.includes('--json')) {
+    console.log(JSON.stringify({
+      taskId: state.task?.taskId || null,
+      workstreamId: state.task?.workstreamId || state.task?.taskId || null,
+      trackingMode: state.task?.trackingMode || 'task',
+      branchStatus: state.task?.branchStatus || null,
+      worktreePath: state.task?.worktreePath || null,
+    }, null, 2));
+  } else {
+    console.log(renderSessionBanner(state, checkProviderStatus()));
+  }
   process.exit(0);
 }
 
@@ -184,6 +196,8 @@ if (cmd === 'resume') {
   const state = resumeWorkspaceTask({
     repoPath: authorizedRepo,
     taskId: getFlag(args, '--task', ''),
+    workstreamId: getFlag(args, '--workstream-id', ''),
+    sessionId: getFlag(args, '--session-id', ''),
   });
   const providers = checkProviderStatus();
   if (args.includes('--json')) {
@@ -191,6 +205,10 @@ if (cmd === 'resume') {
       JSON.stringify(
         {
           taskId: state.task?.taskId || null,
+          workstreamId: state.task?.workstreamId || state.task?.taskId || null,
+          trackingMode: state.task?.trackingMode || null,
+          branchStatus: state.task?.branchStatus || null,
+          ambiguousOwnership: Boolean(state.ambiguousOwnership),
           paused: Boolean(state.task?.paused),
           effectiveConstraints: state.effectiveConstraints || [],
           allowedProviders: state.task?.allowedProviders || null,
@@ -212,7 +230,11 @@ if (cmd === 'resume') {
 }
 
 if (cmd === 'handoff') {
-  const active = resumeWorkspaceTask({ repoPath: authorizedRepo });
+  const active = resumeWorkspaceTask({
+    repoPath: authorizedRepo,
+    workstreamId: getFlag(args, '--workstream-id', ''),
+    sessionId: getFlag(args, '--session-id', ''),
+  });
   const explicitTask = getFlag(args, '--task', '');
   const resolvedTaskId = explicitTask || active.task?.taskId || '';
   if (!resolvedTaskId) {

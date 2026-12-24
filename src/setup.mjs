@@ -16,7 +16,7 @@ argument-hint: your objective and constraints (or omit to resume previous task)
 
 > **Rule:** Invoke once. Preserve intent. Consult when necessary. Verify before completion.
 
-The user invoked \`/council\`.
+Coordinate in the current conversation. Accept follow-ups without asking the user to copy reports between hosts. Respect the selected providers and sharing permissions. Offline tasks use only local checks and handoffs.
 
 ## 1. First-Message Start or Cross-Agent Resume
 - If the user states a **new objective**, call \`council_start\` with \`repo_path\`, \`objective\`, any explicit \`acceptance_criteria\`, and verbatim \`constraints\` (default \`mode: "guided"\`; use \`mode: "on_demand"\` if they only want occasional reviews).
@@ -24,9 +24,9 @@ The user invoked \`/council\`.
 - Display the returned session banner concisely.
 
 ## 2. Independent Review & Authorization-Checked Directive
-- Run \`council_ask\` for blind 3-brain review when starting a non-trivial objective, before major architectural changes, or when stuck in repeated failed fixes.
+- When provider calls are authorized, run \`council_ask\` for independent review with the authorized providers when starting a non-trivial guided objective, before major architectural changes, or when stuck in repeated failed fixes.
 - Display the Council comparison card **verbatim**—never paraphrase or soften disagreements or minority catches.
-- Call \`council_direct(run_id)\` to generate the next executable directive. Developer constraints are enforced programmatically; if unsafe model prose is withheld, present the decision request to the developer.
+- When provider calls are authorized, call \`council_direct(run_id)\` to generate the next executable directive. Developer constraints are enforced programmatically; if unsafe model prose is withheld, present the decision request to the developer.
 
 ## 3. Cross-Agent Handoff & Evidence-Based Verification
 - When you finish an implementation pass, call \`council_handoff\` with changed files, revision context, test command/exit/output (\`evidence_origin: "agent_supplied"\`), and a brief summary so another coding host can pick up the work without pasting conversations.

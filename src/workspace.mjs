@@ -604,12 +604,125 @@ export function saveDeveloperMemory(patch, councilHome = getCouncilHome()) {
 /* --- Tier 2: Repository Memory (~/.council/workspaces/<key>/repo.json) --- */
 export function loadRepoMemory(repoPath, councilHome = getCouncilHome(), scope = 'repo') {
   const dir = getWorkspaceStateDir(repoPath, councilHome, scope);
-  return readJsonSafe(path.join(dir, 'repo.json'), {
-    repoPath: scope === 'general' ? '__general__' : canonicalPath(repoPath),
-    conventions: [],
-    persistentConstraints: [],
-    architecturalDecisions: [],
+  const raw = readJsonSafe(path.join(dir, 'repo.json'), {});
+  return {
+    repoPath: raw.repoPath || (scope === 'general' ? '__general__' : canonicalPath(repoPath)),
+    conventions: Array.isArray(raw.conventions) ? raw.conventions : [],
+    persistentConstraints: Array.isArray(raw.persistentConstraints) ? raw.persistentConstraints : [],
+    architecturalDecisions: Array.isArray(raw.architecturalDecisions) ? raw.architecturalDecisions : [],
+    learnedGuardrails: Array.isArray(raw.learnedGuardrails) ? raw.learnedGuardrails : [],
+    seatAlignment: raw.seatAlignment && typeof raw.seatAlignment === 'object' ? raw.seatAlignment : {},
+    updatedAt: raw.updatedAt || null,
+  };
+}
+
+/**
+ * Progressive Workspace Learning:
+ * - Tracks recurring task constraints / bug patterns; once seen 2+ times, promotes
+ *   them into persistentConstraints so future tasks inherit them automatically.
+ * - Tracks per-seat/lens alignment scores (verified catches & clean approvals) so
+ *   Council learns which roster ships fastest in this specific repository.
+ */
+export function recordLearningSignal(
+  repoPath,
+  { kind = 'guardrail', pattern = '', seat = '', lens = 'neutral', outcome = 'positive', allowRedact = false, scope = 'repo' } = {},
+  councilHome = getCouncilHome()
+) {
+  const dir = getWorkspaceStateDir(repoPath, councilHome, scope);
+  fs.mkdirSync(dir, { recursive: true });
+  const current = loadRepoMemory(repoPath, councilHome, scope);
+  let promotedNow = false;
+
+  if (kind === 'guardrail' && pattern && String(pattern).trim()) {
+    const [safePattern] = assertNoSecrets([String(pattern).trim()], 'learned guardrail', allowRedact);
+    const key = safePattern.toLowerCase();
+    const existing = current.learnedGuardrails.find((g) => g.pattern.toLowerCase() === key);
+    if (existing) {
+      existing.hits = (existing.hits || 1) + 1;
+      existing.lastSeen = new Date().toISOString();
+      if (existing.hits >= 2 && !existing.promoted) {
+        existing.promoted = true;
+        promotedNow = true;
+        if (!current.persistentConstraints.includes(safePattern)) {
+          current.persistentConstraints.push(safePattern);
+        }
+      }
+    } else {
+      current.learnedGuardrails.push({
+        pattern: safePattern,
+        hits: 1,
+        promoted: false,
+        lastSeen: new Date().toISOString(),
+      });
+    }
+  }
+
+  if (kind === 'seat_alignment' && seat) {
+    const seatKey = `${String(seat).toLowerCase()}:${String(lens || 'neutral').toLowerCase()}`;
+    const entry = current.seatAlignment[seatKey] || {
+      seat: String(seat).toLowerCase(),
+      lens: String(lens || 'neutral').toLowerCase(),
+      catches: 0,
+      approvals: 0,
+      editsNeeded: 0,
+      score: 0,
+    };
+    if (outcome === 'catch') {
+      entry.catches += 1;
+      entry.score += 3;
+    } else if (outcome === 'approval' || outcome === 'positive') {
+      entry.approvals += 1;
+      entry.score += 2;
+    } else if (outcome === 'edit_needed') {
+      entry.editsNeeded += 1;
+      entry.score = Math.max(0, entry.score - 1);
+    }
+    entry.lastSeen = new Date().toISOString();
+    current.seatAlignment[seatKey] = entry;
+  }
+
+  current.updatedAt = new Date().toISOString();
+  fs.writeFileSync(path.join(dir, 'repo.json'), JSON.stringify(current, null, 2));
+  return { memory: current, promotedNow };
+}
+
+export function getProgressiveSummary(repoPath, councilHome = getCouncilHome(), scope = 'repo') {
+  const mem = loadRepoMemory(repoPath, councilHome, scope);
+  const promotedGuardrails = mem.learnedGuardrails.filter((g) => g.promoted).map((g) => g.pattern);
+  const topAlignedSeats = Object.values(mem.seatAlignment)
+    .sort((a, b) => (b.score || 0) - (a.score || 0))
+    .slice(0, 5);
+  return {
+    promotedGuardrails,
+    trackedGuardrailCount: mem.learnedGuardrails.length,
+    topAlignedSeats,
+  };
+}
+
+function slugifyObjective(text) {
+  return String(text || 'task')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32) || 'task';
+}
+
+function createTaskBranch(repoPath, objective, taskId) {
+  const resolved = canonicalPath(repoPath);
+  const baseBranch = gitSafe(resolved, ['rev-parse', '--abbrev-ref', 'HEAD']);
+  const headSha = gitSafe(resolved, ['rev-parse', '--short', 'HEAD']);
+  if (!baseBranch || !headSha || baseBranch === 'HEAD') {
+    return { created: false, baseBranch: baseBranch || 'no-git', taskBranch: baseBranch || 'no-git' };
+  }
+  const suffix = String(taskId).slice(-4);
+  const branchName = `council/${slugifyObjective(objective)}-${suffix}`;
+  execFileSync('git', ['checkout', '-b', branchName], {
+    cwd: resolved,
+    encoding: 'utf8',
+    windowsHide: true,
+    stdio: ['ignore', 'pipe', 'pipe'],
   });
+  return { created: true, baseBranch, taskBranch: branchName };
 }
 
 export function updateRepoMemory(
@@ -730,6 +843,7 @@ export function startWorkspaceTask({
   providers = null,
   seats = null,
   quorum = null,
+  autoBranch = false,
   preset = '',
   mode = 'guided',
   allowRedact = false,
@@ -765,11 +879,27 @@ export function startWorkspaceTask({
     );
   }
 
+  const taskId = `task-${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}-${crypto.randomBytes(2).toString('hex')}`;
+
+  // Optional automatic isolated task branch (council/<slug>-<id>) so main stays clean until verified merge
+  let branchInfo = { created: false, baseBranch: '', taskBranch: '' };
+  if (effectiveScope === 'repo' && autoBranch) {
+    branchInfo = createTaskBranch(repoPath, safeObjective, taskId);
+  }
+
+  // Progressive learning: record each task constraint so recurring boundaries auto-promote to repo memory
+  for (const c of safeTaskConstraints) {
+    recordLearningSignal(
+      repoPath,
+      { kind: 'guardrail', pattern: c, allowRedact, scope: effectiveScope },
+      councilHome
+    );
+  }
+
   const snapshot =
     effectiveScope === 'general'
       ? captureGeneralSnapshot(councilHome)
       : captureRepoSnapshot(repoPath);
-  const taskId = `task-${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}-${crypto.randomBytes(2).toString('hex')}`;
   const wsDir = getWorkspaceStateDir(repoPath, councilHome, effectiveScope);
   const taskDir = getTaskDir(repoPath, taskId, councilHome, effectiveScope);
   fs.mkdirSync(taskDir, { recursive: true });
@@ -783,6 +913,8 @@ export function startWorkspaceTask({
     taskId,
     scope: effectiveScope,
     repoPath: effectiveScope === 'general' ? '__general__' : snapshot.repoPath,
+    baseBranch: branchInfo.created ? branchInfo.baseBranch : snapshot.branch,
+    taskBranch: branchInfo.created ? branchInfo.taskBranch : null,
     objective: safeObjective,
     acceptanceCriteria: normalizedCriteria,
     taskConstraints: [...new Set(safeTaskConstraints)],
@@ -962,6 +1094,25 @@ export function resumeWorkspaceTask({
   );
 
   const decisions = readJsonlSafe(path.join(taskDir, 'decisions.jsonl'));
+  // Zero-friction auto-checkpoint: when working tree changes on the active task branch
+  // across sessions/IDEs, record the live state automatically without requiring a manual handoff.
+  if (effectiveScope === 'repo' && snapshot.diffHash) {
+    const lastCheckpoint = [...decisions].reverse().find((d) => d.type === 'auto_checkpoint');
+    const baselineHash = lastCheckpoint?.diffHash || task.initialSnapshot?.diffHash || '';
+    if (baselineHash && snapshot.diffHash !== baselineHash) {
+      const cp = {
+        type: 'auto_checkpoint',
+        branch: snapshot.branch,
+        headSha: snapshot.headSha,
+        diffHash: snapshot.diffHash,
+        dirtyCount: snapshot.dirtyCount,
+        dirtyFiles: snapshot.dirtyFiles.slice(0, 12),
+        summary: `Auto-checkpoint on ${snapshot.branch} (${snapshot.dirtyCount} changed file${snapshot.dirtyCount === 1 ? '' : 's'}).`,
+      };
+      appendTaskDecision(effectiveRepo, targetId, cp, councilHome);
+      decisions.push({ timestamp: new Date().toISOString(), ...cp });
+    }
+  }
   const verification = readJsonSafe(path.join(taskDir, 'verification.json'), null);
   const handoffs = listTaskHandoffs(effectiveRepo, targetId, councilHome);
   const latestHandoff = handoffs.length > 0 ? handoffs[handoffs.length - 1] : null;
@@ -1087,6 +1238,123 @@ export function saveTaskVerification(
     councilHome
   );
   return full;
+}
+
+/**
+ * Fail-closed Verified Merge Gate:
+ * Merges a Council task branch back into its base branch ONLY when:
+ * 1. Developer explicitly approved (`approvedByDeveloper: true`)
+ * 2. Task has a dedicated `taskBranch` distinct from `baseBranch`
+ * 3. Working tree is clean (no uncommitted edits that could be lost)
+ * 4. Fresh verification exists with 0 failed, 0 unverified, 0 demonstrated regressions, and 0 high drift alerts
+ */
+export function mergeVerifiedTask({
+  repoPath,
+  taskId = '',
+  approvedByDeveloper = false,
+  deleteBranch = false,
+  councilHome = getCouncilHome(),
+}) {
+  if (!approvedByDeveloper) {
+    throw new Error('Merge gate blocked: explicit developer approval (approved_by_developer: true) is required.');
+  }
+  const state = resumeWorkspaceTask({ repoPath, taskId, councilHome });
+  if (!state.task) {
+    throw new Error('Merge gate blocked: no active task found in this workspace.');
+  }
+  const { task, snapshot, verification, staleReasons, driftAlerts } = state;
+  if (!task.taskBranch || !task.baseBranch || task.taskBranch === task.baseBranch) {
+    throw new Error(
+      `Merge gate blocked: task "${task.taskId}" does not have a dedicated task branch (current: ${snapshot.branch}). Start with auto_branch: true.`
+    );
+  }
+  if (snapshot.branch !== task.taskBranch) {
+    throw new Error(
+      `Merge gate blocked: repository is on "${snapshot.branch}", expected task branch "${task.taskBranch}".`
+    );
+  }
+  if (snapshot.dirtyCount > 0) {
+    throw new Error(
+      `Merge gate blocked: working tree has ${snapshot.dirtyCount} uncommitted change(s). Commit on "${task.taskBranch}" and re-verify before merging.`
+    );
+  }
+  if (!verification) {
+    throw new Error('Merge gate blocked: no independent verification recorded. Run council_verify first.');
+  }
+  if ((staleReasons && staleReasons.length > 0) || verification.changedDuringVerification) {
+    throw new Error(
+      `Merge gate blocked: verification is stale (${staleReasons?.join('; ') || 'repo changed during verification'}). Re-run council_verify.`
+    );
+  }
+  const reqs = verification.requirements || [];
+  const failed = reqs.filter((r) => r.disposition === 'failed');
+  const unverified = reqs.filter((r) => r.disposition === 'unverified');
+  const regressions = verification.demonstrated_regressions || [];
+  const highDrift = (driftAlerts || []).filter((a) => a.severity === 'high');
+
+  if (failed.length > 0 || unverified.length > 0 || regressions.length > 0 || highDrift.length > 0) {
+    throw new Error(
+      `Merge gate blocked: ${failed.length} failed, ${unverified.length} unverified, ${regressions.length} demonstrated regression(s), ${highDrift.length} high drift alert(s).`
+    );
+  }
+
+  const resolved = canonicalPath(repoPath);
+  execFileSync('git', ['checkout', task.baseBranch], {
+    cwd: resolved,
+    encoding: 'utf8',
+    windowsHide: true,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  execFileSync(
+    'git',
+    ['merge', '--no-ff', task.taskBranch, '-m', `council: merge ${task.taskBranch} (verified)`],
+    {
+      cwd: resolved,
+      encoding: 'utf8',
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }
+  );
+  const mergeSha = gitSafe(resolved, ['rev-parse', '--short', 'HEAD']);
+  if (deleteBranch) {
+    execFileSync('git', ['branch', '-d', task.taskBranch], {
+      cwd: resolved,
+      encoding: 'utf8',
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  }
+
+  appendTaskDecision(
+    repoPath,
+    task.taskId,
+    {
+      type: 'merge',
+      baseBranch: task.baseBranch,
+      taskBranch: task.taskBranch,
+      mergeSha,
+      summary: `Verified merge of ${task.taskBranch} into ${task.baseBranch} (${mergeSha}).`,
+    },
+    councilHome
+  );
+
+  // Progressive learning: reward participating seats for a verified clean merge
+  for (const s of task.seats || []) {
+    recordLearningSignal(
+      repoPath,
+      { kind: 'seat_alignment', seat: s.provider || s.id, lens: s.roleLens || 'neutral', outcome: 'approval' },
+      councilHome
+    );
+  }
+
+  return {
+    merged: true,
+    taskId: task.taskId,
+    taskBranch: task.taskBranch,
+    baseBranch: task.baseBranch,
+    mergeSha,
+    deletedBranch: Boolean(deleteBranch),
+  };
 }
 
 export function renderSessionBanner(state, providers) {

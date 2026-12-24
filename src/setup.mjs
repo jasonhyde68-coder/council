@@ -32,11 +32,11 @@ Coordinate in the current conversation. Accept follow-ups without asking the use
 - Display the Council comparison card **verbatim**—never paraphrase or soften disagreements or minority catches.
 - When provider calls are authorized, call \`council_direct(run_id)\` to generate the next executable directive. Developer constraints are enforced programmatically; if unsafe model prose is withheld, present the decision request to the developer.
 
-## 3. Cross-Agent Handoff & Evidence-Based Verification
-- When you finish an implementation pass, call \`council_handoff\` with changed files, revision context, test command/exit/output (\`evidence_origin: "agent_supplied"\`), and a brief summary so another coding host can pick up the work without pasting conversations.
-- When resuming in a different host via \`/council\` (\`council_resume\`), inspect the returned \`latestHandoff\`, check for any drift warnings, and verify the actual changed files on disk (never take agent claims at face value).
-- When external verification is authorized, before declaring a task complete or merging, call \`council_verify\` against the actual \`git diff\` / files.
-- Consensus is NOT correctness: surface \`Failed\`, \`Unverified\`, and \`Independent Concerns\` honestly alongside any \`Satisfied\` requirements.
+## 3. Branch-Bound Continuity, Progressive Learning & Verified Merge Gate
+- **Protect main automatically:** For repository implementation tasks, pass \`auto_branch: true\` to \`council_start\` so Council isolates work on \`council/<slug>\`. Every agent (Claude Code, Codex, Antigravity) continues on that exact same branch automatically—no manual handoff ceremony needed.
+- **Auto-checkpoints:** Every time \`council_resume\` runs across any host, Council automatically checkpoints working-tree changes and carries forward promoted repository guardrails so round-tripping drops every session.
+- **Verified Merge Gate:** Before merging back to \`main\`, run \`council_verify\` against the actual diff. Only after verification passes with 0 failures and 0 demonstrated regressions—and with explicit developer approval—call \`council_merge(approved_by_developer: true)\`.
+- **Consensus is NOT correctness:** surface \`Failed\`, \`Unverified\`, and \`Independent Concerns\` honestly alongside any \`Satisfied\` requirements.
 
 ## Fallback (if MCP tools are not yet loaded)
 Run \`node "${path.resolve(import.meta.dirname, 'cli.mjs').replaceAll('\\', '/')}" resume --json\` from the authorized project directory. Use start, status or handoff as appropriate. Check evidence locally and summarize the next action here. A handoff never grants permission to merge.

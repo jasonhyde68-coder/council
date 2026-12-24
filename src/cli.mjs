@@ -19,6 +19,7 @@ import {
   appendTaskDecision,
   captureRepoSnapshot,
   enforceProviderCeiling,
+  mergeVerifiedTask,
   renderSessionBanner,
   resolveAuthorizedWorkspace,
   resumeWorkspaceTask,
@@ -35,8 +36,9 @@ if (!cmd || cmd === 'help' || cmd === '--help') {
 Usage:
   node src/cli.mjs init
   node src/cli.mjs status [--repo path]
-  node src/cli.mjs start "<objective>" [--repo path] [--req "..."] [--constraint "..."] [--repo-constraint "..."] [--allow-path path] [--protect-path path] [--preset auto|light|balanced|heavy|local] [--models claude,codex,gemini] [--mode on_demand|guided|continuous]
+  node src/cli.mjs start "<objective>" [--repo path] [--branch] [--req "..."] [--constraint "..."] [--repo-constraint "..."] [--allow-path path] [--protect-path path] [--preset auto|light|balanced|heavy|local] [--models claude,codex,gemini] [--mode on_demand|guided|continuous]
   node src/cli.mjs resume [--repo path] [--task <task_id>] [--json]
+  node src/cli.mjs merge [--repo path] [--approve] [--delete-branch]
   node src/cli.mjs card [--repo path] [--out file.html]
   node src/cli.mjs off [--repo path]
   node src/cli.mjs handoff --by <agent> --summary "<summary>" [--repo path] [--task <id>] [--directive <id>] [--scope "..."] [--file path] [--test-cmd "..."] [--test-exit 0] [--test-out "..."] [--origin agent_supplied|independently_reproduced] [--redact]
@@ -95,12 +97,23 @@ if (cmd === 'card') {
   process.exit(0);
 }
 
+if (cmd === 'merge') {
+  const res = mergeVerifiedTask({
+    repoPath: authorizedRepo,
+    taskId: getFlag(args, '--task', ''),
+    approvedByDeveloper: args.includes('--approve'),
+    deleteBranch: args.includes('--delete-branch'),
+  });
+  console.log(`Merged ${res.taskBranch} -> ${res.baseBranch} (${res.mergeSha})`);
+  process.exit(0);
+}
+
 if (cmd === 'start') {
   const objectiveParts = [];
   for (let i = 0; i < args.length; i++) {
     if (['--repo', '--req', '--constraint', '--repo-constraint', '--allow-path', '--protect-path', '--preset', '--mode', '--models'].includes(args[i])) {
       i++;
-    } else if (args[i] !== '--redact') {
+    } else if (args[i] !== '--redact' && args[i] !== '--branch') {
       objectiveParts.push(args[i]);
     }
   }
@@ -114,6 +127,7 @@ if (cmd === 'start') {
     protectedPaths: getAllFlags(args, '--protect-path'),
     preset: getFlag(args, '--preset', 'auto'),
     providers: parseModelsFlag(args) || null,
+    autoBranch: args.includes('--branch'),
     mode: getFlag(args, '--mode', 'guided'),
     allowRedact: args.includes('--redact'),
   });

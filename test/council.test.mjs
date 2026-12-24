@@ -29,10 +29,13 @@ import {
   captureRepoSnapshot,
   detectSessionDrift,
   getLastActiveSession,
+  getProgressiveSummary,
   getWorkspaceStateDir,
   enforceProviderCeiling,
   listKnownWorkspaces,
+  mergeVerifiedTask,
   recommendCouncilStrength,
+  recordLearningSignal,
   renderSessionBanner,
   resolveAuthorizedWorkspace,
   resolvePreset,
@@ -472,6 +475,7 @@ test('provider ceiling & live MCP stdio + CLI entry points enforce authorization
         'council_direct',
         'council_handoff',
         'council_inspect',
+        'council_merge',
         'council_resume',
         'council_start',
         'council_status',
@@ -1771,6 +1775,121 @@ test('v0.5.0: Single-account auto-roster, 5-seat dynamic quorum with role lenses
     assert.ok(Array.isArray(statusOut.structuredContent.knownWorkspaces));
   } finally {
     await client.close().catch(() => {});
+    fs.rmSync(repoDir, { recursive: true, force: true });
+    fs.rmSync(councilHome, { recursive: true, force: true });
+  }
+});
+
+test('v0.6.0: Auto task branch, zero-handoff auto-checkpoint, fail-closed verified merge gate, and progressive guardrail promotion', () => {
+  const repoDir = initTempGitRepo('council-v060-');
+  const councilHome = fs.mkdtempSync(path.join(os.tmpdir(), 'council-v060-home-'));
+  try {
+    const baseBranch = captureRepoSnapshot(repoDir).branch;
+
+    // 1. Start task with autoBranch: true -> isolates work on council/<slug>-<id>
+    const started = startWorkspaceTask({
+      repoPath: repoDir,
+      objective: 'Add retry guard without migrations',
+      acceptanceCriteria: ['charge() handles retries safely'],
+      taskConstraints: ['No database migrations.'],
+      autoBranch: true,
+      councilHome,
+    });
+    assert.ok(started.task.taskBranch.startsWith('council/add-retry-guard'));
+    assert.equal(started.task.baseBranch, baseBranch);
+    assert.equal(captureRepoSnapshot(repoDir).branch, started.task.taskBranch);
+
+    // 2. Edit a file on the task branch -> resume in another host auto-checkpoints without manual handoff!
+    fs.writeFileSync(path.join(repoDir, 'app.js'), 'export function charge(id) { return id ? 1 : 0; }\n');
+    const resumed = resumeWorkspaceTask({ repoPath: repoDir, councilHome });
+    assert.ok(
+      resumed.decisions.some((d) => d.type === 'auto_checkpoint' && d.dirtyFiles?.includes('app.js')),
+      'Expected zero-handoff auto_checkpoint decision to be recorded'
+    );
+
+    // 3. Merge gate MUST fail closed without developer approval, with dirty files, or without verification
+    assert.throws(
+      () => mergeVerifiedTask({ repoPath: repoDir, approvedByDeveloper: false, councilHome }),
+      /explicit developer approval/
+    );
+    assert.throws(
+      () => mergeVerifiedTask({ repoPath: repoDir, approvedByDeveloper: true, councilHome }),
+      /uncommitted change/
+    );
+
+    // Commit on task branch -> still blocked because no verification yet
+    execFileSync('git', ['add', 'app.js'], { cwd: repoDir, stdio: 'ignore', windowsHide: true });
+    execFileSync('git', ['commit', '-m', 'Add retry guard'], { cwd: repoDir, stdio: 'ignore', windowsHide: true });
+    assert.throws(
+      () => mergeVerifiedTask({ repoPath: repoDir, approvedByDeveloper: true, councilHome }),
+      /no independent verification/
+    );
+
+    // 4. Record clean verification -> mergeVerifiedTask succeeds and merges back into baseBranch
+    saveTaskVerification(
+      repoDir,
+      started.task.taskId,
+      {
+        runId: 'ver-clean',
+        requirements: [
+          {
+            id: 'REQ-01',
+            requirement: 'charge() handles retries safely',
+            disposition: 'satisfied',
+            evidence: 'Committed in app.js',
+            justification: '',
+          },
+        ],
+        demonstrated_regressions: [],
+        suspected_regressions: [],
+        independent_concerns: [],
+        reviewer_agreement: ['All seats satisfied'],
+        reviewer_disagreement: [],
+      },
+      councilHome
+    );
+
+    const merged = mergeVerifiedTask({
+      repoPath: repoDir,
+      approvedByDeveloper: true,
+      deleteBranch: true,
+      councilHome,
+    });
+    assert.equal(merged.merged, true);
+    assert.equal(merged.baseBranch, baseBranch);
+    assert.equal(captureRepoSnapshot(repoDir).branch, baseBranch);
+
+    // 5. Progressive Workspace Learning:
+    // "No database migrations." was hit once in Task 1; hitting it a 2nd time in Task 2 promotes it automatically!
+    const t2 = startWorkspaceTask({
+      repoPath: repoDir,
+      objective: 'Polish checkout flow',
+      taskConstraints: ['No database migrations.'],
+      councilHome,
+    });
+    assert.ok(t2.repoMemory.persistentConstraints.includes('No database migrations.'));
+
+    // Task 3 with NO taskConstraints now inherits the promoted guardrail automatically!
+    const t3 = startWorkspaceTask({
+      repoPath: repoDir,
+      objective: 'Add receipt email copy',
+      councilHome,
+    });
+    assert.ok(
+      t3.effectiveConstraints.includes('No database migrations.'),
+      'Expected promoted guardrail to be automatically inherited by future tasks'
+    );
+
+    // Seat alignment tracking rewards verified catches & clean merges
+    recordLearningSignal(
+      repoDir,
+      { kind: 'seat_alignment', seat: 'claude', lens: 'red_team', outcome: 'catch' },
+      councilHome
+    );
+    const prog = getProgressiveSummary(repoDir, councilHome);
+    assert.ok(prog.promotedGuardrails.includes('No database migrations.'));
+    assert.ok(prog.topAlignedSeats.length > 0);
+  } finally {
     fs.rmSync(repoDir, { recursive: true, force: true });
     fs.rmSync(councilHome, { recursive: true, force: true });
   }

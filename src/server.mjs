@@ -18,7 +18,9 @@ import {
   appendTaskDecision,
   captureRepoSnapshot,
   enforceProviderCeiling,
+  getProgressiveSummary,
   listKnownWorkspaces,
+  mergeVerifiedTask,
   renderSessionBanner,
   resolveAuthorizedWorkspace,
   resumeWorkspaceTask,
@@ -98,7 +100,7 @@ function buildAppStructuredContent(state, providers) {
 
 const server = new McpServer({
   name: 'council',
-  version: '0.5.0',
+  version: '0.6.0',
 });
 
 /* MCP App UI Resource (renders live editable Council Flight Card inside Antigravity) */
@@ -195,6 +197,11 @@ server.registerTool(
         .max(7)
         .optional()
         .describe('Minimum number of seats required to form quorum (2-7).'),
+      auto_branch: z
+        .boolean()
+        .optional()
+        .default(false)
+        .describe('When true in a Git repo, automatically creates and checks out an isolated council/<slug> task branch so main stays untouched until verified merge.'),
       mode: z.enum(['on_demand', 'guided', 'continuous']).optional().default('guided'),
       allow_redact: z.boolean().optional().default(false),
     },
@@ -215,6 +222,7 @@ server.registerTool(
       providers: args.seats?.length ? [...new Set(args.seats.map((s) => s.provider))] : args.models,
       seats: args.seats || null,
       quorum: args.quorum ?? null,
+      autoBranch: Boolean(args.auto_branch),
       preset: args.preset || '',
       mode: args.mode,
       allowRedact: Boolean(args.allow_redact),
@@ -619,6 +627,47 @@ server.tool(
     ];
 
     return { content: [{ type: 'text', text: lines.join('\n') }] };
+  }
+);
+
+/* 8. council_merge */
+server.tool(
+  'council_merge',
+  'Fail-closed verified merge gate: merges a Council task branch (council/<slug>) back into its base branch ONLY after fresh independent verification passes with 0 failures, 0 unverified requirements, 0 demonstrated regressions, clean working tree, and explicit developer approval.',
+  {
+    repo_path: z.string().optional().describe('Target repository path (must be within authorized workspace boundary).'),
+    task_id: z.string().optional().describe('Optional taskId (defaults to active task).'),
+    approved_by_developer: z
+      .boolean()
+      .describe('Must be explicitly true to authorize merging the verified task branch into baseBranch.'),
+    delete_branch: z
+      .boolean()
+      .optional()
+      .default(false)
+      .describe('Optionally delete the task branch after a clean verified merge.'),
+  },
+  async ({ repo_path, task_id, approved_by_developer, delete_branch }) => {
+    const repo = authorizedRepo(repo_path);
+    const res = mergeVerifiedTask({
+      repoPath: repo,
+      taskId: task_id || '',
+      approvedByDeveloper: Boolean(approved_by_developer),
+      deleteBranch: Boolean(delete_branch),
+    });
+    const learned = getProgressiveSummary(repo);
+    return {
+      content: [
+        {
+          type: 'text',
+          text: [
+            `### Council Verified Merge Complete — \`${res.mergeSha}\``,
+            `- **Branch:** \`${res.taskBranch}\` → \`${res.baseBranch}\``,
+            `- **Task:** \`${res.taskId}\``,
+            `- **Promoted Repo Guardrails:** ${learned.promotedGuardrails.length}`,
+          ].join('\n'),
+        },
+      ],
+    };
   }
 );
 

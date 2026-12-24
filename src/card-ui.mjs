@@ -312,6 +312,14 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
         <div class="label"><span>Agreed</span></div>
         <div id="reviewAgree"></div>
       </div>
+
+      <details id="rawSeatsPanel" class="advanced" style="margin-top:12px;">
+        <summary id="rawSeatsSummary">▸ Inspect raw seat answers (no smoothing)</summary>
+        <div class="adv-body">
+          <div id="rawSeatTabs" class="tiers" style="margin-bottom:8px;"></div>
+          <pre id="rawSeatBody" style="margin:0;padding:10px;border-radius:8px;background:var(--panel);border:1px solid var(--border);font-size:11px;white-space:pre-wrap;word-break:break-word;max-height:260px;overflow:auto;"></pre>
+        </div>
+      </details>
     </div>
     <div class="footer">
       <button id="backToStartBtn" class="btn">← Setup</button>
@@ -497,6 +505,44 @@ function renderReviewView() {
     row.textContent = '✓ ' + (a.point || a);
     agreeEl.appendChild(row);
   });
+
+  const rawSeats = Array.isArray(r.rawSeats) ? r.rawSeats : [];
+  const rawPanel = document.getElementById('rawSeatsPanel');
+  rawPanel.style.display = rawSeats.length ? 'block' : 'none';
+  if (rawSeats.length) {
+    const summaryLabels = rawSeats
+      .map((s) => (s.provider || s.id) + ' · ' + ((s.durationMs || 0) / 1000).toFixed(1) + 's')
+      .join(' | ');
+    document.getElementById('rawSeatsSummary').textContent = '▸ Inspect raw seat answers (' + summaryLabels + ')';
+    const tabs = document.getElementById('rawSeatTabs');
+    const body = document.getElementById('rawSeatBody');
+    tabs.innerHTML = '';
+    const activeIdx = typeof state.activeRawSeatIdx === 'number' && state.activeRawSeatIdx < rawSeats.length
+      ? state.activeRawSeatIdx
+      : 0;
+    rawSeats.forEach((s, i) => {
+      const btn = document.createElement('button');
+      btn.className = 'tier' + (i === activeIdx ? ' active' : '');
+      btn.textContent = (s.provider || s.id) + (s.roleLens && s.roleLens !== 'neutral' ? ' [' + s.roleLens + ']' : '');
+      btn.onclick = () => { state.activeRawSeatIdx = i; renderReviewView(); };
+      tabs.appendChild(btn);
+    });
+    const cur = rawSeats[activeIdx];
+    const p = cur.parsed || {};
+    const lines = [
+      'Model: ' + (cur.model || 'unknown') + '  (' + ((cur.durationMs || 0) / 1000).toFixed(1) + 's)',
+      'Verdict: ' + (p.verdict || '(none)'),
+      '',
+      'Key Points:',
+      ...(Array.isArray(p.key_points) && p.key_points.length ? p.key_points.map((k) => '  • ' + k) : ['  (none)']),
+      '',
+      'Bugs / Risks:',
+      ...(Array.isArray(p.bugs_or_risks) && p.bugs_or_risks.length
+        ? p.bugs_or_risks.map((b) => '  • [' + String(b.severity || 'med').toUpperCase() + '] ' + (b.location ? b.location + ' — ' : '') + (b.issue || ''))
+        : ['  (none)']),
+    ];
+    body.textContent = lines.join('\n');
+  }
 }
 
 function renderShipView() {

@@ -103,7 +103,7 @@ function buildAppStructuredContent(state, providers) {
 
 const server = new McpServer({
   name: 'council',
-  version: '0.7.1',
+  version: '0.7.2',
 });
 
 /* MCP App UI Resource (renders live editable Council Flight Card inside Antigravity) */
@@ -494,6 +494,14 @@ server.registerTool(
           onlyOne: saved.synthesis?.only_one || [],
           conflicts: saved.synthesis?.conflicts || [],
           agree: saved.synthesis?.agree || [],
+          rawSeats: fan.results.map((r) => ({
+            id: r.id,
+            provider: r.provider,
+            model: r.model,
+            roleLens: r.roleLens || 'neutral',
+            durationMs: r.durationMs || 0,
+            parsed: r.parsed || {},
+          })),
         },
       },
     };

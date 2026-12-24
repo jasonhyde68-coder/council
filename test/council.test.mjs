@@ -1984,3 +1984,49 @@ test('v0.7.1: Real-time usage ledger, pre-flight cost estimator, soft quota warn
     fs.rmSync(councilHome, { recursive: true, force: true });
   }
 });
+
+test('v0.7.2: Review Card includes collapsed 1-click Inspect Raw Seat Answers drawer (no trust-me-bro smoothing)', () => {
+  const html = renderInteractiveFlightCard(
+    {
+      view: 'review',
+      snapshot: { repoName: 'demo', branch: 'main', dirtyFiles: [] },
+      review: {
+        runId: 'run-raw',
+        respondedCount: 2,
+        totalSeats: 2,
+        doFirst: 'Verify timeout handling.',
+        onlyOne: [],
+        conflicts: [],
+        agree: [],
+        rawSeats: [
+          {
+            id: 'claude',
+            provider: 'Claude',
+            model: 'anthropic/claude-sonnet-5.6',
+            roleLens: 'red_team',
+            durationMs: 8200,
+            parsed: {
+              verdict: 'Verbatim Claude verdict',
+              key_points: ['Point A'],
+              bugs_or_risks: [{ severity: 'high', location: 'app.js:10', issue: 'Reset bug' }],
+            },
+          },
+          {
+            id: 'gemini',
+            provider: 'Gemini',
+            model: 'gemini-3.8-flash',
+            roleLens: 'architect',
+            durationMs: 6400,
+            parsed: { verdict: 'Verbatim Gemini verdict', key_points: [], bugs_or_risks: [] },
+          },
+        ],
+      },
+    },
+    { claude: { ready: true }, gemini: { ready: true } }
+  );
+  assert.ok(html.includes('<details id="rawSeatsPanel"'));
+  assert.ok(!html.includes('<details id="rawSeatsPanel" open'));
+  assert.ok(html.includes('id="rawSeatTabs"'));
+  assert.ok(html.includes('Verbatim Claude verdict'));
+  assert.ok(html.includes('Verbatim Gemini verdict'));
+});

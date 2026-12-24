@@ -4,7 +4,7 @@ import http from 'node:http';
 import { execFile, execFileSync } from 'node:child_process';
 import { renderInteractiveFlightCard } from './card-ui.mjs';
 import { buildContextPacket, isExcludedPath, loadCouncilIgnore } from './context.mjs';
-import { buildVarianceSeats, checkProviderStatus, fanOutBlind } from './providers.mjs';
+import { buildVarianceSeats, checkImageCompatibility, checkProviderStatus, fanOutBlind, validateImages } from './providers.mjs';
 import {
   evaluateEvidenceVerification,
   generateDirective,
@@ -424,15 +424,25 @@ export function startStandaloneWebApp({
       if (typeof args.temperature === 'number' && Array.isArray(requestedSeats)) {
         requestedSeats = requestedSeats.map((s) => ({ ...s, temperature: s.temperature ?? args.temperature }));
       }
+      const validImages = validateImages(args.images || []);
+      const providers = checkProviderStatus();
       const preflight = resolveAskPreflight({
         state,
         requestedModels: args.models,
         requestedSeats,
-        providers: checkProviderStatus(),
+        providers,
       });
       if (preflight.blocked) throw new Error(preflight.reason);
 
       const { selectedModels, activeSeats, totalSeats } = preflight;
+      if (validImages.length > 0) {
+        const imgCompat = checkImageCompatibility(activeSeats, providers);
+        if (!imgCompat.allSupported) {
+          throw new Error(
+            `Screenshots cannot be sent to all selected reviewers (${imgCompat.warnings.join(' ')}). Remove the screenshot or switch to vision-capable reviewers before sending.`
+          );
+        }
+      }
       if (args.parent_run_id && args.context_summary) {
         const parent = loadSavedRun(args.parent_run_id);
         if (!sameFolder(repo, parent.workspacePath) || !parent.allowedProviders?.length) {
@@ -457,6 +467,9 @@ export function startStandaloneWebApp({
         throw new Error(`BLOCKED BY SECRET GATE: Detected ${found}.`);
       }
 
+      if (validImages.length > 0) {
+        packet.manifest.images = validImages.map((img) => ({ name: img.name, mimeType: img.mimeType, sizeBytes: img.sizeBytes }));
+      }
       publishLive({ owner: args.session_id || null, workspacePath: repo, activity: 'reviewing', activityMessage: `Consulting ${totalSeats} blind seats...` });
       const fan = await fanOutBlind(
         packet.text,
@@ -465,7 +478,8 @@ export function startStandaloneWebApp({
         null,
         activeSeats,
         args.quorum ?? null,
-        (prog) => publishLive({ owner: args.session_id || null, workspacePath: repo, activity: 'reviewing', liveProgress: prog })
+        (prog) => publishLive({ owner: args.session_id || null, workspacePath: repo, activity: 'reviewing', liveProgress: prog }),
+        validImages
       );
       if (fan.results.length === 0) {
         publishLive({ owner: args.session_id || null, workspacePath: repo, activity: 'idle', activityMessage: '', liveProgress: null });

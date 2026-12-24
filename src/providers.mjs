@@ -349,10 +349,78 @@ export function checkProviderStatus() {
   };
 }
 
+const ALLOWED_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_IMAGES_PER_RUN = 4;
+
+export function validateImages(images = []) {
+  if (!Array.isArray(images) || images.length === 0) return [];
+  if (images.length > MAX_IMAGES_PER_RUN) {
+    throw new Error(`At most ${MAX_IMAGES_PER_RUN} screenshots can be attached per review.`);
+  }
+  return images.map((img, idx) => {
+    const mimeType = String(img?.mimeType || '').toLowerCase().trim();
+    if (!ALLOWED_IMAGE_MIMES.has(mimeType)) {
+      throw new Error(`Unsupported image type "${mimeType || 'unknown'}" (use PNG, JPEG, WebP, or GIF).`);
+    }
+    const raw = String(img?.dataBase64 || '').replace(/^data:[^;]+;base64,/i, '').replace(/\s+/g, '');
+    if (!raw || !/^[A-Za-z0-9+/=]+$/.test(raw)) {
+      throw new Error(`Image #${idx + 1} has invalid base64 data.`);
+    }
+    const approxBytes = Math.floor((raw.length * 3) / 4);
+    if (approxBytes > MAX_IMAGE_BYTES) {
+      throw new Error(`Image "${img?.name || `#${idx + 1}`}" exceeds the 5 MB limit.`);
+    }
+    return {
+      name: String(img?.name || `screenshot-${idx + 1}.${mimeType.split('/')[1]}`).slice(0, 120),
+      mimeType,
+      dataBase64: raw,
+      sizeBytes: approxBytes,
+    };
+  });
+}
+
+export function checkImageCompatibility(seats = [], providers = {}) {
+  const supportedSeats = [];
+  const unsupportedSeats = [];
+  for (const seat of seats) {
+    const providerKey = String(seat.provider || seat.providerKey || seat.id || '').toLowerCase();
+    const model = String(seat.model || '').toLowerCase();
+    const transport = String(providers?.[providerKey]?.transport || '');
+    const isCodexCli = providerKey === 'codex' && (model === 'codex-cli' || /cli/i.test(transport));
+    const isVisionProvider = providerKey === 'claude' || providerKey === 'gemini' || (providerKey === 'codex' && !isCodexCli) || providerKey === 'openrouter';
+    if (isVisionProvider) {
+      supportedSeats.push({
+        id: seat.id || seat.seatKey || providerKey,
+        provider: providerKey,
+        label: seat.label || seat.seatLabel || (providerKey[0].toUpperCase() + providerKey.slice(1)),
+        model: seat.model || providers?.[providerKey]?.model || '',
+      });
+    } else {
+      unsupportedSeats.push({
+        id: seat.id || seat.seatKey || providerKey,
+        provider: providerKey,
+        label: seat.label || seat.seatLabel || (providerKey[0].toUpperCase() + providerKey.slice(1)),
+        model: seat.model || providers?.[providerKey]?.model || '',
+        reason: isCodexCli
+          ? 'Local Codex CLI does not accept inline screenshots'
+          : 'Selected reviewer does not support inline screenshots',
+      });
+    }
+  }
+  return {
+    allSupported: unsupportedSeats.length === 0,
+    supportedSeats,
+    unsupportedSeats,
+    warnings: unsupportedSeats.map((s) => `${s.label}: ${s.reason}.`),
+  };
+}
+
 export async function callClaude(
   packetText,
-  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, maxTokens = 900, modelOverride, reasoningEffort, temperature } = {}
+  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, maxTokens = 900, modelOverride, reasoningEffort, temperature, images = [] } = {}
 ) {
+  const validImages = validateImages(images);
   const temp = typeof temperature === 'number' && Number.isFinite(temperature)
     ? Math.max(0, Math.min(1, temperature))
     : 0.2;
@@ -366,6 +434,15 @@ export async function callClaude(
         ? [process.env.COUNCIL_CLAUDE_MODEL]
         : ['anthropic/claude-sonnet-5.6', 'anthropic/claude-opus-5.6'];
     let lastOrErr = '';
+    const orUserContent = validImages.length > 0
+      ? [
+          { type: 'text', text: packetText },
+          ...validImages.map((img) => ({
+            type: 'image_url',
+            image_url: { url: `data:${img.mimeType};base64,${img.dataBase64}` },
+          })),
+        ]
+      : packetText;
     for (const model of orModels) {
       const body = {
         model,
@@ -373,7 +450,7 @@ export async function callClaude(
         temperature: temp,
         messages: [
           { role: 'system', content: systemPrompt },
-          { role: 'user', content: packetText },
+          { role: 'user', content: orUserContent },
         ],
       };
       if (reasoningEffort) body.reasoning = { effort: reasoningEffort };
@@ -421,7 +498,18 @@ export async function callClaude(
         max_tokens: maxTokens,
         temperature: temp,
         system: systemPrompt,
-        messages: [{ role: 'user', content: packetText }],
+        messages: [{
+          role: 'user',
+          content: validImages.length > 0
+            ? [
+                { type: 'text', text: packetText },
+                ...validImages.map((img) => ({
+                  type: 'image',
+                  source: { type: 'base64', media_type: img.mimeType, data: img.dataBase64 },
+                })),
+              ]
+            : packetText,
+        }],
       }),
     });
 
@@ -515,18 +603,27 @@ async function callCodexCli(
 
 export async function callCodex(
   packetText,
-  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, maxTokens = 900, modelOverride, reasoningEffort, temperature } = {}
+  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, maxTokens = 900, modelOverride, reasoningEffort, temperature, images = [] } = {}
 ) {
+  const validImages = validateImages(images);
   const temp = typeof temperature === 'number' && Number.isFinite(temperature)
     ? Math.max(0, Math.min(1.5, temperature))
     : 0.2;
   const localExe = findLocalCodexExe();
   if (process.env.COUNCIL_CODEX_MODE !== 'api' && localExe && (!modelOverride || modelOverride === 'codex-cli')) {
+    if (validImages.length > 0) {
+      throw new Error('Local Codex CLI cannot receive inline screenshots — remove screenshots or exclude Codex CLI before sending.');
+    }
     return callCodexCli(packetText, { signal, systemPrompt, modelOverride, reasoningEffort });
   }
   const apiKey = resolveSecretKey(['OPENAI_API_KEY']);
   if (!apiKey) {
-    if (localExe) return callCodexCli(packetText, { signal, systemPrompt, modelOverride, reasoningEffort });
+    if (localExe) {
+      if (validImages.length > 0) {
+        throw new Error('Local Codex CLI cannot receive inline screenshots — remove screenshots or exclude Codex CLI before sending.');
+      }
+      return callCodexCli(packetText, { signal, systemPrompt, modelOverride, reasoningEffort });
+    }
     throw new Error('Codex CLI not found and OPENAI_API_KEY not set');
   }
 
@@ -552,7 +649,18 @@ export async function callCodex(
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: systemPrompt },
-          { role: 'user', content: packetText },
+          {
+            role: 'user',
+            content: validImages.length > 0
+              ? [
+                  { type: 'text', text: packetText },
+                  ...validImages.map((img) => ({
+                    type: 'image_url',
+                    image_url: { url: `data:${img.mimeType};base64,${img.dataBase64}` },
+                  })),
+                ]
+              : packetText,
+          },
         ],
       }),
     });
@@ -572,8 +680,9 @@ export async function callCodex(
 
 export async function callGemini(
   packetText,
-  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, maxTokens = 1024, modelOverride, reasoningEffort, temperature } = {}
+  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, maxTokens = 1024, modelOverride, reasoningEffort, temperature, images = [] } = {}
 ) {
+  const validImages = validateImages(images);
   const temp = typeof temperature === 'number' && Number.isFinite(temperature)
     ? Math.max(0, Math.min(1.5, temperature))
     : 0.2;
@@ -609,7 +718,13 @@ export async function callGemini(
         },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: systemPrompt }] },
-          contents: [{ role: 'user', parts: [{ text: packetText }] }],
+          contents: [{
+            role: 'user',
+            parts: [
+              { text: packetText },
+              ...validImages.map((img) => ({ inlineData: { mimeType: img.mimeType, data: img.dataBase64 } })),
+            ],
+          }],
           generationConfig: genConfig,
         }),
       }
@@ -723,8 +838,10 @@ export async function fanOutBlind(
   customCallers = null,
   seatConfigs = null,
   quorum = null,
-  onProgress = null
+  onProgress = null,
+  images = []
 ) {
+  const validImages = validateImages(images);
   if (process.env.COUNCIL_ACTIVE === '1') {
     throw new Error('Recursion blocked: COUNCIL_ACTIVE=1 detected in environment.');
   }
@@ -868,6 +985,7 @@ export async function fanOutBlind(
           temperature: seat.temperature,
           roleLens: seat.roleLens,
           label: seat.seatLabel,
+          images: validImages,
         });
         clearTimeout(hardTimer);
         const durationMs = Date.now() - t0;
@@ -879,6 +997,7 @@ export async function fanOutBlind(
           roleLens: seat.roleLens,
           reasoningEffort: seat.reasoningEffort || undefined,
           temperature: seat.temperature,
+          imagesDelivered: validImages.length,
           durationMs,
         });
         emitProgress(seat.seatKey, 'complete', durationMs);

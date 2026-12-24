@@ -223,6 +223,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     detailLevel,
     surface,
     attachDiff: false,
+    attachedImages: [],
     uncheckedCatches: {},
     temperature: 0.2,
     objective: '',
@@ -891,6 +892,19 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .companion-card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px; }
   .companion-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
   .companion-recent { display:flex; flex-direction:column; gap:4px; margin-top:8px; }
+  .ctx-wrap { position:relative; }
+  .ctx-menu { position:absolute; bottom:calc(100% + 6px); left:0; min-width:240px; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:6px; box-shadow:0 8px 24px rgba(0,0,0,.28); z-index:40; display:flex; flex-direction:column; gap:4px; }
+  .ctx-item { display:flex; flex-direction:column; align-items:flex-start; gap:2px; width:100%; text-align:left; padding:7px 9px; border-radius:7px; border:0; background:transparent; color:var(--fg); cursor:pointer; font-size:12.5px; }
+  .ctx-item:hover { background:var(--soft); }
+  .ctx-item small { color:var(--muted); font-size:11px; }
+  .ctx-chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; align-items:center; }
+  .ctx-chip { display:inline-flex; align-items:center; gap:6px; padding:4px 8px; border-radius:8px; background:var(--side); border:1px solid var(--line); font-size:11.5px; color:var(--fg); }
+  .ctx-chip img { width:26px; height:26px; object-fit:cover; border-radius:4px; border:1px solid var(--line); }
+  .ctx-chip button { border:0; background:transparent; color:var(--muted); cursor:pointer; padding:0 2px; font-size:13px; line-height:1; }
+  .ctx-chip button:hover { color:var(--fg); }
+  .img-compat { margin-top:8px; padding:7px 10px; border-radius:8px; font-size:11.5px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; background:var(--side); border:1px solid var(--line); color:var(--muted); }
+  .img-compat.warn { border-color:var(--amber, #d97706); color:var(--fg); }
+  .composer.drag-over { outline:2px dashed var(--accent); outline-offset:2px; }
 </style>
 </head>
 <body class="dark" data-surface="${surface}">
@@ -1110,10 +1124,23 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
       <div id="composerCard" class="composer ${surface === 'companion' ? 'companion-collapsed' : ''}">
         <textarea id="northStar" rows="3" placeholder="Ask a question, compare approaches, or describe a decision…"></textarea>
         <div class="composer-bar">
-          <button id="attachDiffBtn" class="btn ghost" title="Attach your current uncommitted git changes">
-            <svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-            <span id="attachDiffLabel">Add diff</span>
-          </button>
+          <div class="ctx-wrap">
+            <button id="attachDiffBtn" class="btn ghost" title="Add code changes or screenshots to this review">
+              <svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+              <span id="attachDiffLabel">Add context</span>
+            </button>
+            <div id="contextMenu" class="ctx-menu hidden" role="menu">
+              <button id="ctxCodeChangesBtn" class="ctx-item" role="menuitem">
+                <span>Current code changes</span>
+                <small>Uncommitted changes since the last commit (preview before sending)</small>
+              </button>
+              <button id="ctxAddScreenshotBtn" class="ctx-item" role="menuitem">
+                <span>Add screenshot</span>
+                <small>Choose PNG, JPEG, WebP, or GIF (or paste / drag-and-drop)</small>
+              </button>
+            </div>
+            <input id="imageFileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple class="hidden" />
+          </div>
           <select id="depthSelect" aria-label="Review depth" style="border:0;background:transparent;color:var(--muted);font-weight:500;">
             <option value="light">Fast (~4s)</option>
             <option value="balanced" selected>Balanced (~12s)</option>
@@ -1130,6 +1157,8 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
         <div id="diffManifestChip" class="diff-manifest hidden">
           <span id="diffManifestText"></span>
         </div>
+        <div id="contextChipsBar" class="ctx-chips hidden"></div>
+        <div id="imageCompatNotice" class="img-compat hidden" role="status" aria-live="polite"></div>
       </div>
 
       <!-- Quiet Meta Row: Clickable Reviewer Avatars + Cost + Contextual Continue Review -->
@@ -2291,10 +2320,13 @@ function renderRepoSelector() {
   document.getElementById('repoSelectorWrap').style.display = state.scope === 'repo' ? 'flex' : 'none';
   document.getElementById('generalPill').style.display = state.scope === 'general' ? 'inline' : 'none';
   const diffBtn = document.getElementById('attachDiffBtn');
-  diffBtn.classList.toggle('hidden', state.scope !== 'repo');
-  diffBtn.classList.toggle('attached', Boolean(state.attachDiff));
-  document.getElementById('attachDiffLabel').textContent = state.attachDiff ? 'Diff attached' : 'Add diff';
+  diffBtn.classList.remove('hidden');
+  const hasCtx = Boolean((state.scope === 'repo' && state.attachDiff) || (state.attachedImages && state.attachedImages.length > 0));
+  diffBtn.classList.toggle('attached', hasCtx);
+  document.getElementById('ctxCodeChangesBtn')?.classList.toggle('hidden', state.scope !== 'repo');
+  document.getElementById('attachDiffLabel').textContent = hasCtx ? 'Context added' : 'Add context';
   document.getElementById('trackSessionBtn')?.classList.toggle('hidden', state.scope !== 'repo');
+  if (typeof renderContextAttachments === 'function') renderContextAttachments();
 
   const manifestChip = document.getElementById('diffManifestChip');
   const manifestText = document.getElementById('diffManifestText');
@@ -2676,7 +2708,19 @@ document.getElementById('continueLastBtn').onclick = async () => {
 document.getElementById('dismissLastBtn').onclick = () => { state.dismissedResume = true; renderAll(); };
 document.getElementById('scopeRepoBtn').onclick = () => { if (standaloneCfg && lastRepo) return selectFolder(lastRepo); state.scope = 'repo'; renderAll(); };
 document.getElementById('scopeGeneralBtn').onclick = () => { if (standaloneCfg) return selectFolder('__general__'); state.scope = 'general'; state.attachDiff = false; renderAll(); };
-document.getElementById('attachDiffBtn').onclick = async () => {
+document.getElementById('attachDiffBtn').onclick = (e) => {
+  e.stopPropagation();
+  document.getElementById('contextMenu')?.classList.toggle('hidden');
+};
+document.addEventListener('click', (e) => {
+  const ctxMenu = document.getElementById('contextMenu');
+  if (ctxMenu && !ctxMenu.classList.contains('hidden') && !e.target.closest('.ctx-wrap')) {
+    ctxMenu.classList.add('hidden');
+  }
+});
+
+async function toggleCodeChangesContext() {
+  document.getElementById('contextMenu')?.classList.add('hidden');
   const revision = folderRevision;
   state.attachDiff = !state.attachDiff;
   state.diffManifest = null;
@@ -2685,7 +2729,7 @@ document.getElementById('attachDiffBtn').onclick = async () => {
     const res = await callMcpTool('council_preview', {
       repo_path: state.repoPath || undefined,
       diff_mode: 'head',
-      question: state.objective.trim() || 'Preview diff',
+      question: state.objective.trim() || 'Preview current code changes',
     });
     if (res.ok && res.result?.structuredContent) {
       if (revision !== folderRevision || !state.attachDiff) return;
@@ -2693,7 +2737,172 @@ document.getElementById('attachDiffBtn').onclick = async () => {
       renderAll();
     }
   }
-};
+}
+document.getElementById('ctxCodeChangesBtn')?.addEventListener('click', toggleCodeChangesContext);
+document.getElementById('ctxAddScreenshotBtn')?.addEventListener('click', () => {
+  document.getElementById('contextMenu')?.classList.add('hidden');
+  document.getElementById('imageFileInput')?.click();
+});
+
+function getClientImageCompatibility() {
+  const unsupported = [];
+  const supported = [];
+  (state.seats || []).forEach((s) => {
+    const p = String(s.provider || '').toLowerCase();
+    const m = String(s.model || '').toLowerCase();
+    const transport = String(state.providers?.[p]?.transport || '');
+    const isCodexCli = p === 'codex' && (m === 'codex-cli' || /cli/i.test(transport));
+    const ok = p === 'claude' || p === 'gemini' || (p === 'codex' && !isCodexCli) || p === 'openrouter';
+    const lbl = s.label || (p ? p[0].toUpperCase() + p.slice(1) : 'Seat');
+    if (ok) supported.push({ seat: s, label: lbl });
+    else unsupported.push({ seat: s, label: lbl, reason: isCodexCli ? 'Local Codex CLI cannot view screenshots' : 'No screenshot support' });
+  });
+  return { allSupported: unsupported.length === 0, supported, unsupported };
+}
+
+function renderContextAttachments() {
+  const bar = document.getElementById('contextChipsBar');
+  const compatEl = document.getElementById('imageCompatNotice');
+  if (!bar) return;
+  bar.innerHTML = '';
+  const imgs = Array.isArray(state.attachedImages) ? state.attachedImages : [];
+  const hasCode = state.scope === 'repo' && Boolean(state.attachDiff);
+  if (!hasCode && imgs.length === 0) {
+    bar.classList.add('hidden');
+    if (compatEl) compatEl.classList.add('hidden');
+    return;
+  }
+  if (hasCode) {
+    const chip = document.createElement('span');
+    chip.className = 'ctx-chip';
+    const m = state.diffManifest;
+    const summary = m
+      ? 'Current code changes (' + (m.diffHunks || 0) + ' hunks, ' + (m.excludedFiles?.length || 0) + ' excluded, ' + (m.secretCount || 0) + ' secrets)'
+      : 'Current code changes (since last commit)';
+    const txt = document.createElement('span');
+    txt.textContent = summary;
+    const rm = document.createElement('button');
+    rm.type = 'button';
+    rm.setAttribute('aria-label', 'Remove current code changes');
+    rm.textContent = '×';
+    rm.onclick = () => {
+      state.attachDiff = false;
+      state.diffManifest = null;
+      renderAll();
+    };
+    chip.append(txt, rm);
+    bar.appendChild(chip);
+  }
+  imgs.forEach((img, idx) => {
+    const chip = document.createElement('span');
+    chip.className = 'ctx-chip';
+    const thumb = document.createElement('img');
+    thumb.src = 'data:' + img.mimeType + ';base64,' + img.dataBase64;
+    thumb.alt = img.name || 'Screenshot';
+    const txt = document.createElement('span');
+    txt.textContent = img.name || ('Screenshot ' + (idx + 1));
+    const rm = document.createElement('button');
+    rm.type = 'button';
+    rm.setAttribute('aria-label', 'Remove ' + (img.name || 'screenshot'));
+    rm.textContent = '×';
+    rm.onclick = () => {
+      state.attachedImages.splice(idx, 1);
+      renderAll();
+    };
+    chip.append(thumb, txt, rm);
+    bar.appendChild(chip);
+  });
+  bar.classList.remove('hidden');
+
+  if (compatEl) {
+    if (imgs.length === 0) {
+      compatEl.classList.add('hidden');
+    } else {
+      const compat = getClientImageCompatibility();
+      compatEl.innerHTML = '';
+      compatEl.classList.toggle('warn', !compat.allSupported);
+      const msg = document.createElement('span');
+      if (compat.allSupported) {
+        msg.textContent = 'Screenshots will be sent to: ' + compat.supported.map((s) => s.label).join(', ');
+        compatEl.appendChild(msg);
+      } else {
+        msg.textContent = 'Cannot send screenshots to: ' + compat.unsupported.map((s) => s.label + ' (' + s.reason + ')').join('; ') + '.';
+        compatEl.appendChild(msg);
+        if (compat.supported.length >= 2) {
+          const fixBtn = document.createElement('button');
+          fixBtn.type = 'button';
+          fixBtn.className = 'btn';
+          fixBtn.style.cssText = 'padding:3px 8px;font-size:11px;';
+          fixBtn.textContent = 'Use vision-capable reviewers only';
+          fixBtn.onclick = () => {
+            state.seats = compat.supported.map((s) => s.seat);
+            renderAll();
+          };
+          compatEl.appendChild(fixBtn);
+        }
+      }
+      compatEl.classList.remove('hidden');
+    }
+  }
+}
+
+function addImageFiles(fileList) {
+  const allowed = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+  const files = Array.from(fileList || []);
+  if (!state.attachedImages) state.attachedImages = [];
+  files.forEach((file) => {
+    if (!allowed.includes(file.type)) {
+      setToast('Unsupported image type: ' + (file.type || file.name));
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setToast(file.name + ' exceeds the 5 MB screenshot limit.');
+      return;
+    }
+    if (state.attachedImages.length >= 4) {
+      setToast('At most 4 screenshots can be attached per review.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      const b64 = result.split(',')[1] || '';
+      if (!b64) return;
+      state.attachedImages.push({ name: file.name || 'pasted-screenshot.png', mimeType: file.type, dataBase64: b64, sizeBytes: file.size });
+      renderAll();
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+document.getElementById('imageFileInput')?.addEventListener('change', (e) => {
+  addImageFiles(e.target.files);
+  e.target.value = '';
+});
+document.getElementById('northStar')?.addEventListener('paste', (e) => {
+  const items = Array.from(e.clipboardData?.items || []);
+  const imgFiles = items.filter((it) => it.kind === 'file' && it.type.startsWith('image/')).map((it) => it.getAsFile()).filter(Boolean);
+  if (imgFiles.length > 0) {
+    e.preventDefault();
+    addImageFiles(imgFiles);
+  }
+});
+const composerDropEl = document.getElementById('composerCard');
+composerDropEl?.addEventListener('dragover', (e) => {
+  if (Array.from(e.dataTransfer?.types || []).includes('Files')) {
+    e.preventDefault();
+    composerDropEl.classList.add('drag-over');
+  }
+});
+composerDropEl?.addEventListener('dragleave', () => composerDropEl.classList.remove('drag-over'));
+composerDropEl?.addEventListener('drop', (e) => {
+  composerDropEl.classList.remove('drag-over');
+  const imgFiles = Array.from(e.dataTransfer?.files || []).filter((f) => f.type.startsWith('image/'));
+  if (imgFiles.length > 0) {
+    e.preventDefault();
+    addImageFiles(imgFiles);
+  }
+});
 document.getElementById('depthSelect').onchange = (e) => applyDepthTier(e.target.value);
 document.getElementById('variancePresetBtn').onclick = () => applyDepthTier('variance');
 
@@ -2928,6 +3137,7 @@ document.getElementById('copyPrompt').onclick = async () => {
         parent_run_id: state.parentRunId || undefined,
         ...(standaloneCfg ? {context_summary:previousRecommendation()} : {}),
         diff_mode: state.scope === 'repo' && state.attachDiff ? 'head' : 'none',
+        images: Array.isArray(state.attachedImages) && state.attachedImages.length > 0 ? state.attachedImages : undefined,
         ...(standaloneCfg ? { scope: state.scope, ...context } : {}),
         seats: state.seats,
         temperature: state.temperature,

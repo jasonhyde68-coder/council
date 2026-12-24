@@ -18,16 +18,18 @@ function esc(str) {
 }
 
 export const MODEL_CATALOG = [
-  { group: 'Claude', provider: 'claude', value: 'anthropic/claude-opus-5.6', label: 'Claude Opus 5.6 (Flagship)', weight: 3, secs: 24 },
-  { group: 'Claude', provider: 'claude', value: 'anthropic/claude-sonnet-5.6', label: 'Claude Sonnet 5.6 (Balanced)', weight: 2, secs: 11 },
-  { group: 'Claude', provider: 'claude', value: 'anthropic/claude-haiku-4.5', label: 'Claude Haiku 4.5 (Fast/Light)', weight: 1, secs: 4 },
+  { group: 'Claude', provider: 'claude', value: 'claude-cli', label: 'Claude CLI (Claude Plan)', weight: 2.5, secs: 14 },
+  { group: 'Claude', provider: 'claude', value: 'anthropic/claude-opus-5.6', label: 'Claude Opus 5.6 (API · Flagship)', weight: 3, secs: 24 },
+  { group: 'Claude', provider: 'claude', value: 'anthropic/claude-sonnet-5.6', label: 'Claude Sonnet 5.6 (API · Balanced)', weight: 2, secs: 11 },
+  { group: 'Claude', provider: 'claude', value: 'anthropic/claude-haiku-4.5', label: 'Claude Haiku 4.5 (API · Fast)', weight: 1, secs: 4 },
   { group: 'OpenAI / Codex', provider: 'codex', value: 'codex-cli', label: 'Codex CLI (ChatGPT Plan)', weight: 2.5, secs: 14 },
   { group: 'OpenAI / Codex', provider: 'codex', value: 'gpt-4.1', label: 'GPT-4.1 (API)', weight: 2.5, secs: 14 },
-  { group: 'OpenAI / Codex', provider: 'codex', value: 'gpt-4o-mini', label: 'GPT-4o Mini (Fast/Light)', weight: 1, secs: 4 },
-  { group: 'Gemini', provider: 'gemini', value: 'gemini-4-neon', label: 'Gemini 4 Neon (Flagship)', weight: 3, secs: 22 },
-  { group: 'Gemini', provider: 'gemini', value: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (Balanced)', weight: 2, secs: 9 },
-  { group: 'Gemini', provider: 'gemini', value: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (Fast/Light)', weight: 1, secs: 3 },
-  { group: 'OpenRouter', provider: 'openrouter', value: 'deepseek/deepseek-r1', label: 'DeepSeek R1 (OpenRouter)', weight: 3, secs: 26 },
+  { group: 'OpenAI / Codex', provider: 'codex', value: 'gpt-4o-mini', label: 'GPT-4o Mini (API · Fast)', weight: 1, secs: 4 },
+  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli', label: 'Gemini CLI (Google Account)', weight: 2, secs: 12 },
+  { group: 'Gemini', provider: 'gemini', value: 'gemini-4-neon', label: 'Gemini 4 Neon (API · Flagship)', weight: 3, secs: 22 },
+  { group: 'Gemini', provider: 'gemini', value: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (API · Balanced)', weight: 2, secs: 9 },
+  { group: 'Gemini', provider: 'gemini', value: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (API · Fast)', weight: 1, secs: 3 },
+  { group: 'OpenRouter', provider: 'openrouter', value: 'deepseek/deepseek-r1', label: 'DeepSeek R1 (API · OpenRouter)', weight: 3, secs: 26 },
   { group: 'OpenRouter', provider: 'openrouter', value: 'x-ai/grok-4', label: 'Grok 4 (OpenRouter)', weight: 2.5, secs: 15 },
   { group: 'OpenRouter', provider: 'openrouter', value: 'qwen/qwen-2.5-coder-32b-instruct', label: 'Qwen 2.5 Coder 32B (OpenRouter)', weight: 2, secs: 10 },
   { group: 'Local', provider: 'ollama', value: 'ollama:qwen2.5-coder:32b', label: 'Ollama Qwen 2.5 Coder (Local)', weight: 2, secs: 12 },
@@ -969,6 +971,9 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .table-chair.drag-over { border-color:var(--accent) !important; box-shadow:0 0 0 3px rgba(217,119,6,.45) !important; transform:scale(1.04); z-index:7; }
   .table-chair.dragging { opacity:.45; }
   .chair-crown { font-size:9.5px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:#fbbf24; background:rgba(245,158,11,.14); border:1px solid rgba(245,158,11,.35); border-radius:999px; padding:1px 6px; margin-bottom:1px; white-space:nowrap; }
+  .chair-billing { font-size:9.5px; font-weight:600; border-radius:999px; padding:1px 6px; margin-top:1px; white-space:nowrap; }
+  .chair-billing.plan { color:var(--green); background:rgba(16,185,129,.12); border:1px solid rgba(16,185,129,.3); }
+  .chair-billing.api { color:#fbbf24; background:rgba(245,158,11,.12); border:1px solid rgba(245,158,11,.3); }
   .table-chair.vacant { cursor:pointer; background:rgba(20,21,24,.55); border-style:dashed; border-color:rgba(156,163,175,.34); color:var(--muted); box-shadow:none; width:88px; padding:6px 6px; }
   .table-chair.vacant:hover { border-color:var(--accent); color:var(--fg); background:rgba(217,119,6,.08); }
   @media (max-width: 780px) {
@@ -3376,7 +3381,21 @@ function renderAll() {
     state.catalog.forEach((item) => {
       const opt = document.createElement('option');
       opt.value = item.value;
-      opt.textContent = item.label;
+      const pInfo = (state.providers || {})[item.provider] || {};
+      const isCli = String(item.value || '').endsWith('-cli');
+      let tag = '';
+      if (isCli) {
+        tag = pInfo.cliAvailable ? '✓ Ready · Plan — ' : 'Install CLI — ';
+      } else if (pInfo.cooldownUntil) {
+        tag = 'At limit — ';
+      } else if (pInfo.ready && pInfo.billingType !== 'plan') {
+        tag = '✓ Ready · API — ';
+      } else if (pInfo.ready) {
+        tag = '✓ Ready — ';
+      } else {
+        tag = 'Needs key — ';
+      }
+      opt.textContent = tag + item.label;
       if (item.value === seat.model) opt.selected = true;
       selModel.appendChild(opt);
     });
@@ -3698,11 +3717,11 @@ function getClientImageCompatibility() {
     const p = String(s.provider || '').toLowerCase();
     const m = String(s.model || '').toLowerCase();
     const transport = String(state.providers?.[p]?.transport || '');
-    const isCodexCli = p === 'codex' && (m === 'codex-cli' || /cli/i.test(transport));
-    const ok = p === 'claude' || p === 'gemini' || (p === 'codex' && !isCodexCli) || p === 'openrouter';
+    const isLocalCli = m.endsWith('-cli') || (p === 'codex' && /cli/i.test(transport));
+    const ok = !isLocalCli && (p === 'claude' || p === 'gemini' || p === 'codex' || p === 'openrouter');
     const lbl = s.label || (p ? p[0].toUpperCase() + p.slice(1) : 'Seat');
     if (ok) supported.push({ seat: s, label: lbl });
-    else unsupported.push({ seat: s, label: lbl, reason: isCodexCli ? 'Local Codex CLI cannot view screenshots' : 'No screenshot support' });
+    else unsupported.push({ seat: s, label: lbl, reason: isLocalCli ? 'Local CLI seat cannot view screenshots' : 'No screenshot support' });
   });
   return { allSupported: unsupported.length === 0, supported, unsupported };
 }
@@ -4380,7 +4399,16 @@ function renderCouncilTable() {
       const stEl = document.createElement('span');
       stEl.className = 'chair-status';
       stEl.textContent = inCooldown ? 'At limit' : isDone ? 'Finished' : isSpeaking ? 'Speaking…' : effort === 'high' ? 'Deep · Seat ' + (i + 1) : effort === 'low' ? 'Fast · Seat ' + (i + 1) : 'Seat ' + (i + 1);
-      btn.append(mascotWrap, nameEl, stEl);
+
+      const isPlanSeat = String(seat.model || '').endsWith('-cli') || info.billingType === 'plan' || (id === 'codex' && /cli/i.test(String(info.transport || '')));
+      const billEl = document.createElement('span');
+      billEl.className = 'chair-billing ' + (isPlanSeat ? 'plan' : 'api');
+      billEl.textContent = isPlanSeat ? 'Plan · $0' : 'API · pay/use';
+      billEl.title = isPlanSeat
+        ? (info.billingLabel || 'Uses your local CLI subscription plan ($0 extra API cost)')
+        : (info.billingLabel || 'Pay-per-use API key');
+
+      btn.append(mascotWrap, nameEl, stEl, billEl);
     } else {
       btn.className = 'table-chair vacant';
       btn.title = 'Empty chair ' + (i + 1) + ' — click to add a member';

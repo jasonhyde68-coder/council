@@ -92,6 +92,30 @@ export function resolveSecretKey(names) {
   return '';
 }
 
+function findLocalCliOnPath(binName) {
+  try {
+    const cmd = process.platform === 'win32' ? 'where.exe' : 'which';
+    const found = execFileSync(cmd, [binName], {
+      encoding: 'utf8',
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+      .split(/\r?\n/)[0]
+      ?.trim();
+    return found && fs.existsSync(found) ? found : '';
+  } catch {
+    return '';
+  }
+}
+
+export function findLocalClaudeExe() {
+  return findLocalCliOnPath('claude');
+}
+
+export function findLocalGeminiExe() {
+  return findLocalCliOnPath('gemini');
+}
+
 export function findLocalCodexExe() {
   if (process.platform === 'win32') {
     try {
@@ -110,19 +134,7 @@ export function findLocalCodexExe() {
       // fall through to PATH check
     }
   }
-  try {
-    const cmd = process.platform === 'win32' ? 'where.exe' : 'which';
-    const found = execFileSync(cmd, ['codex'], {
-      encoding: 'utf8',
-      windowsHide: true,
-      stdio: ['ignore', 'pipe', 'ignore'],
-    })
-      .split(/\r?\n/)[0]
-      ?.trim();
-    return found && fs.existsSync(found) ? found : '';
-  } catch {
-    return '';
-  }
+  return findLocalCliOnPath('codex');
 }
 
 export function parseJsonLoose(raw) {
@@ -365,12 +377,24 @@ export function describeAskCost({ seats = null, selectedModels = [], providers =
 export function checkProviderStatus() {
   const claudeKey = Boolean(resolveSecretKey(['ANTHROPIC_API_KEY']));
   const openrouterKey = Boolean(resolveSecretKey(['OPENROUTER_API_KEY']));
+  const claudeExe = findLocalClaudeExe();
+  const claudePreferCli = process.env.COUNCIL_CLAUDE_MODE === 'cli';
+  const claudeApiOnly = process.env.COUNCIL_CLAUDE_MODE === 'api';
+  const claudeUsesCli = !claudeApiOnly && Boolean(claudeExe) && (claudePreferCli || (!claudeKey && !openrouterKey));
+  const claudeUsable = claudeApiOnly ? (claudeKey || openrouterKey) : (claudeKey || openrouterKey || Boolean(claudeExe));
+
   const openaiKey = Boolean(resolveSecretKey(['OPENAI_API_KEY']));
   const codexExe = findLocalCodexExe();
   const codexApiOnly = process.env.COUNCIL_CODEX_MODE === 'api';
   const codexUsesLocalCli = !codexApiOnly && Boolean(codexExe);
   const codexUsable = codexApiOnly ? openaiKey : Boolean(codexExe) || openaiKey;
+
   const geminiKey = Boolean(resolveSecretKey(['GEMINI_API_KEY', 'GOOGLE_API_KEY']));
+  const geminiExe = findLocalGeminiExe();
+  const geminiPreferCli = process.env.COUNCIL_GEMINI_MODE === 'cli';
+  const geminiApiOnly = process.env.COUNCIL_GEMINI_MODE === 'api';
+  const geminiUsesCli = !geminiApiOnly && Boolean(geminiExe) && (geminiPreferCli || !geminiKey);
+  const geminiUsable = geminiApiOnly ? geminiKey : (geminiKey || Boolean(geminiExe));
 
   const cdClaude = getActiveCooldown('claude');
   const cdCodex = getActiveCooldown('codex');
@@ -380,21 +404,32 @@ export function checkProviderStatus() {
 
   return {
     claude: {
-      ready: (claudeKey || openrouterKey) && !cdClaude,
+      ready: claudeUsable && !cdClaude,
       cooldownUntil: cdClaude?.resetLabel || null,
       limitNote: cdClaude ? describeLimit(cdClaude) : null,
       justReturned: Boolean(returnedById.claude),
       previousResetLabel: returnedById.claude?.previousResetLabel || null,
+      cliAvailable: Boolean(claudeExe),
+      billingType: claudeUsesCli ? 'plan' : (claudeKey || openrouterKey) ? 'api' : 'none',
+      billingLabel: claudeUsesCli
+        ? 'Plan (Claude CLI)'
+        : claudeKey
+          ? 'API (Anthropic)'
+          : openrouterKey
+            ? 'API (OpenRouter)'
+            : 'Not configured',
       transport: cdClaude
         ? `cooldown until ${cdClaude.resetLabel}`
-        : claudeKey
-          ? 'Anthropic Messages API'
-          : openrouterKey
-            ? 'OpenRouter (Anthropic Claude)'
-            : 'missing ANTHROPIC_API_KEY or OPENROUTER_API_KEY',
+        : claudeUsesCli
+          ? 'Local Claude Code CLI (Plan)'
+          : claudeKey
+            ? 'Anthropic Messages API'
+            : openrouterKey
+              ? 'OpenRouter (Anthropic Claude)'
+              : 'missing ANTHROPIC_API_KEY, OPENROUTER_API_KEY, or claude CLI',
       model:
         process.env.COUNCIL_CLAUDE_MODEL ||
-        (claudeKey ? 'claude-sonnet-4-6' : 'anthropic/claude-sonnet-5.6'),
+        (claudeUsesCli ? 'claude-cli' : claudeKey ? 'claude-sonnet-4-6' : 'anthropic/claude-sonnet-5.6'),
     },
     codex: {
       ready: codexUsable && !cdCodex,
@@ -402,6 +437,13 @@ export function checkProviderStatus() {
       limitNote: cdCodex ? describeLimit(cdCodex) : null,
       justReturned: Boolean(returnedById.codex),
       previousResetLabel: returnedById.codex?.previousResetLabel || null,
+      cliAvailable: Boolean(codexExe),
+      billingType: codexUsesLocalCli ? 'plan' : openaiKey ? 'api' : 'none',
+      billingLabel: codexUsesLocalCli
+        ? 'Plan (Codex CLI)'
+        : openaiKey
+          ? 'API (OpenAI)'
+          : 'Not configured',
       transport: cdCodex
         ? `cooldown until ${cdCodex.resetLabel}`
         : codexUsesLocalCli
@@ -414,17 +456,26 @@ export function checkProviderStatus() {
       model: process.env.COUNCIL_OPENAI_MODEL || (codexUsesLocalCli ? 'ChatGPT app default' : 'gpt-4.1'),
     },
     gemini: {
-      ready: geminiKey && !cdGemini,
+      ready: geminiUsable && !cdGemini,
       cooldownUntil: cdGemini?.resetLabel || null,
       limitNote: cdGemini ? describeLimit(cdGemini) : null,
       justReturned: Boolean(returnedById.gemini),
       previousResetLabel: returnedById.gemini?.previousResetLabel || null,
+      cliAvailable: Boolean(geminiExe),
+      billingType: geminiUsesCli ? 'plan' : geminiKey ? 'api' : 'none',
+      billingLabel: geminiUsesCli
+        ? 'Plan (Gemini CLI)'
+        : geminiKey
+          ? 'API (AI Studio)'
+          : 'Not configured',
       transport: cdGemini
         ? `cooldown until ${cdGemini.resetLabel}`
-        : geminiKey
-          ? 'Gemini REST API'
-          : 'missing GEMINI_API_KEY',
-      model: process.env.COUNCIL_GEMINI_MODEL || 'gemini-4-neon (fallback: gemini-3.8-flash)',
+        : geminiUsesCli
+          ? 'Local Gemini CLI (Google Account)'
+          : geminiKey
+            ? 'Gemini REST API'
+            : 'missing GEMINI_API_KEY or gemini CLI',
+      model: process.env.COUNCIL_GEMINI_MODEL || (geminiUsesCli ? 'gemini-cli' : 'gemini-4-neon (fallback: gemini-3.8-flash)'),
     },
   };
 }
@@ -551,18 +602,106 @@ export function checkImageCompatibility(seats = [], providers = {}) {
   };
 }
 
+async function callClaudeCli(
+  packetText,
+  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT } = {}
+) {
+  const exe = findLocalClaudeExe();
+  if (!exe) throw new Error('Claude Code CLI (`claude`) not found. Install it or set ANTHROPIC_API_KEY.');
+  const room = fs.mkdtempSync(path.join(os.tmpdir(), 'council-claude-'));
+  const fullPrompt = `${systemPrompt}\n\n${packetText}`;
+  return new Promise((resolve, reject) => {
+    const child = spawn(exe, ['-p', '--output-format', 'text'], {
+      cwd: room,
+      windowsHide: true,
+      env: { ...process.env, COUNCIL_ACTIVE: '1' },
+    });
+    const onAbort = () => { child.kill(); reject(new Error('Claude CLI timed out')); };
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (d) => (stdout += d));
+    child.stderr.on('data', (d) => (stderr += d));
+    child.on('error', (err) => { fs.rmSync(room, { recursive: true, force: true }); reject(err); });
+    child.on('close', (code) => {
+      if (signal) signal.removeEventListener('abort', onAbort);
+      fs.rmSync(room, { recursive: true, force: true });
+      const text = stdout.trim();
+      if (code || !text) return reject(new Error(`Claude CLI failed (${code}): ${stderr.slice(-240)}`));
+      try {
+        resolve({ provider: 'Claude', model: 'claude-cli', rawText: text, parsed: parseJsonLoose(text), usage: null, billing: 'subscription' });
+      } catch (e) {
+        reject(e);
+      }
+    });
+    child.stdin.end(fullPrompt);
+  });
+}
+
+async function callGeminiCli(
+  packetText,
+  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT } = {}
+) {
+  const exe = findLocalGeminiExe();
+  if (!exe) throw new Error('Gemini CLI (`gemini`) not found. Install it or set GEMINI_API_KEY.');
+  const room = fs.mkdtempSync(path.join(os.tmpdir(), 'council-gemini-'));
+  const fullPrompt = `${systemPrompt}\n\n${packetText}`;
+  return new Promise((resolve, reject) => {
+    const child = spawn(exe, ['-p', ''], {
+      cwd: room,
+      windowsHide: true,
+      env: { ...process.env, COUNCIL_ACTIVE: '1' },
+    });
+    const onAbort = () => { child.kill(); reject(new Error('Gemini CLI timed out')); };
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (d) => (stdout += d));
+    child.stderr.on('data', (d) => (stderr += d));
+    child.on('error', (err) => { fs.rmSync(room, { recursive: true, force: true }); reject(err); });
+    child.on('close', (code) => {
+      if (signal) signal.removeEventListener('abort', onAbort);
+      fs.rmSync(room, { recursive: true, force: true });
+      const text = stdout.trim();
+      if (code || !text) return reject(new Error(`Gemini CLI failed (${code}): ${stderr.slice(-240)}`));
+      try {
+        resolve({ provider: 'Gemini', model: 'gemini-cli', rawText: text, parsed: parseJsonLoose(text), usage: null, billing: 'subscription' });
+      } catch (e) {
+        reject(e);
+      }
+    });
+    child.stdin.end(fullPrompt);
+  });
+}
+
 export async function callClaude(
   packetText,
   { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, maxTokens = 900, modelOverride, reasoningEffort, temperature, images = [] } = {}
 ) {
   const validImages = validateImages(images);
+  const claudeExe = findLocalClaudeExe();
+  const wantsClaudeCli = modelOverride === 'claude-cli' || (process.env.COUNCIL_CLAUDE_MODE === 'cli' && Boolean(claudeExe));
+  if (wantsClaudeCli) {
+    if (validImages.length > 0) {
+      throw new Error('Local Claude CLI cannot receive inline screenshots — remove screenshots or use an API Claude model.');
+    }
+    return callClaudeCli(packetText, { signal, systemPrompt });
+  }
   const temp = typeof temperature === 'number' && Number.isFinite(temperature)
     ? Math.max(0, Math.min(1, temperature))
     : 0.2;
   const apiKey = resolveSecretKey(['ANTHROPIC_API_KEY']);
   if (!apiKey) {
     const orKey = resolveSecretKey(['OPENROUTER_API_KEY']);
-    if (!orKey) throw new Error('ANTHROPIC_API_KEY (or OPENROUTER_API_KEY) not found');
+    if (!orKey) {
+      if (process.env.COUNCIL_CLAUDE_MODE !== 'api' && claudeExe) {
+        if (validImages.length > 0) {
+          throw new Error('Local Claude CLI cannot receive inline screenshots — remove screenshots or set ANTHROPIC_API_KEY.');
+        }
+        return callClaudeCli(packetText, { signal, systemPrompt });
+      }
+      throw new Error('ANTHROPIC_API_KEY (or OPENROUTER_API_KEY / claude CLI) not found');
+    }
     const orModels = modelOverride
       ? [modelOverride]
       : process.env.COUNCIL_CLAUDE_MODEL
@@ -818,11 +957,27 @@ export async function callGemini(
   { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, maxTokens = 1024, modelOverride, reasoningEffort, temperature, images = [] } = {}
 ) {
   const validImages = validateImages(images);
+  const geminiExe = findLocalGeminiExe();
+  const wantsGeminiCli = modelOverride === 'gemini-cli' || (process.env.COUNCIL_GEMINI_MODE === 'cli' && Boolean(geminiExe));
+  if (wantsGeminiCli) {
+    if (validImages.length > 0) {
+      throw new Error('Local Gemini CLI cannot receive inline screenshots — remove screenshots or use a Gemini API model.');
+    }
+    return callGeminiCli(packetText, { signal, systemPrompt });
+  }
   const temp = typeof temperature === 'number' && Number.isFinite(temperature)
     ? Math.max(0, Math.min(1.5, temperature))
     : 0.2;
   const apiKey = resolveSecretKey(['GEMINI_API_KEY', 'GOOGLE_API_KEY']);
-  if (!apiKey) throw new Error('GEMINI_API_KEY not found');
+  if (!apiKey) {
+    if (process.env.COUNCIL_GEMINI_MODE !== 'api' && geminiExe) {
+      if (validImages.length > 0) {
+        throw new Error('Local Gemini CLI cannot receive inline screenshots — remove screenshots or set GEMINI_API_KEY.');
+      }
+      return callGeminiCli(packetText, { signal, systemPrompt });
+    }
+    throw new Error('GEMINI_API_KEY (or gemini CLI) not found');
+  }
 
   const models = modelOverride
     ? [modelOverride]

@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { computeActionCertainty, renderDecisionBrief } from '../src/synthesizer.mjs';
-import { renderInteractiveFlightCard, renderMcpAppHtml } from '../src/card-ui.mjs';
+import { renderInteractiveFlightCard, renderMcpAppHtml, MODEL_CATALOG } from '../src/card-ui.mjs';
+import { checkProviderStatus } from '../src/providers.mjs';
 import { startStandaloneWebApp } from '../src/web-app.mjs';
 
 test('computeActionCertainty flags single-voice responses and explains why seats are missing', () => {
@@ -86,6 +87,14 @@ test('UI renders 7-chair Council Table, consensus-first hero, clickable Send, an
     assert.ok(html.includes('id="certaintyWhyBox"'));
     assert.ok(html.includes('id="sendNextActionBtn"'));
     assert.ok(html.includes('id="guidedSecondaryDetails"'));
+    assert.ok(html.includes('chair-billing'));
+  }
+  assert.ok(MODEL_CATALOG.some((m) => m.value === 'claude-cli'));
+  assert.ok(MODEL_CATALOG.some((m) => m.value === 'gemini-cli'));
+  const status = checkProviderStatus();
+  for (const key of ['claude', 'codex', 'gemini']) {
+    assert.ok(['plan', 'api', 'none'].includes(status[key].billingType));
+    assert.equal(typeof status[key].billingLabel, 'string');
   }
   assert.ok(companionHtml.includes('id="companionLivePill"'));
   assert.ok(companionHtml.includes('companion-recent-btn'));

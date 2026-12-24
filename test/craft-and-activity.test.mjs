@@ -1,0 +1,90 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { runInNewContext } from 'node:vm';
+import { renderInteractiveFlightCard } from '../src/card-ui.mjs';
+
+test('three-ring logo has symmetric bounds, reduced-motion guard, focus-visible styles, and narrow-screen rules', () => {
+  const html = renderInteractiveFlightCard();
+  const script = html.split('<script>')[1].split('</script>')[0];
+  assert.doesNotThrow(() => new Function(script));
+
+  assert.match(html, /<symbol id="mark" viewBox="0 0 80 74">/);
+  assert.match(html, /<circle cx="40" cy="38" r="3\.4" fill="currentColor"\/>/);
+  assert.match(html, /<circle class="core-dot" cx="40" cy="38" r="3\.4" fill="var\(--accent\)"\/>/);
+  assert.match(html, /@media \(prefers-reduced-motion: reduce\)/);
+  assert.match(html, /:focus-visible/);
+  assert.match(html, /@media \(max-width: 520px\)/);
+  assert.match(html, /id="srAnnouncer"[^>]*aria-live="polite"/);
+  assert.match(html, /id="activityDrawer"/);
+  assert.match(html, /id="activityBtn"/);
+});
+
+test('Activity feed deduplicates notifications, keeps persistent warnings on clear, and supports dismissal', () => {
+  const html = renderInteractiveFlightCard();
+  const script = html.split('<script>')[1].split('</script>')[0];
+  const code = script.slice(
+    script.indexOf('function announceAccessible('),
+    script.indexOf('function toggleRail(')
+  );
+
+  const els = {};
+  const makeEl = () => {
+    const classes = new Set(['hidden']);
+    return {
+      style: {},
+      children: [],
+      textContent: '',
+      className: '',
+      attrs: {},
+      classList: {
+        toggle(c, f) {
+          const on = f === undefined ? !classes.has(c) : Boolean(f);
+          if (on) classes.add(c); else classes.delete(c);
+          return on;
+        },
+        contains(c) { return classes.has(c); },
+      },
+      setAttribute(k, v) { this.attrs[k] = v; },
+      addEventListener(ev, fn) { this['on' + ev] = fn; },
+      append(...items) { this.children.push(...items); },
+      appendChild(item) { this.children.push(item); return item; },
+      set innerHTML(v) { if (v === '') this.children = []; },
+    };
+  };
+
+  const state = { activityLog: [], activityUnread: 0 };
+  const announced = [];
+  const api = runInNewContext(code + '\n({ recordActivity, renderActivityFeed, setToast })', {
+    state,
+    document: {
+      getElementById: (id) => (els[id] ??= makeEl()),
+      createElement: () => makeEl(),
+    },
+    setTimeout: (fn) => {
+      fn();
+      if (els.srAnnouncer?.textContent) announced.push(els.srAnnouncer.textContent);
+    },
+  });
+
+  // Deduplication: same notice twice creates 1 entry with count 2
+  api.setToast('Review complete.');
+  api.setToast('Review complete.');
+  assert.equal(state.activityLog.length, 1);
+  assert.equal(state.activityLog[0].count, 2);
+  assert.equal(state.activityUnread, 1);
+
+  // Persistent warning stays even when Clear is clicked
+  api.setToast('Codex unavailable (cooldown until 3:52 PM).');
+  assert.equal(state.activityLog.length, 2);
+  assert.equal(state.activityLog[0].persistent, true);
+  assert.ok(announced.some((t) => t.includes('Codex unavailable')));
+
+  els.clearActivityBtn.onclick();
+  assert.equal(state.activityLog.length, 1);
+  assert.match(state.activityLog[0].title, /Codex unavailable/);
+
+  // Opening Activity drawer resets unread badge
+  els.activityBtn.onclick();
+  assert.equal(state.activityUnread, 0);
+  assert.equal(els.activityBadge.classList.contains('hidden'), true);
+});

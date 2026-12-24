@@ -224,6 +224,8 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     surface,
     attachDiff: false,
     attachedImages: [],
+    activityLog: [],
+    activityUnread: 0,
     uncheckedCatches: {},
     temperature: 0.2,
     objective: '',
@@ -905,13 +907,30 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .img-compat { margin-top:8px; padding:7px 10px; border-radius:8px; font-size:11.5px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; background:var(--side); border:1px solid var(--line); color:var(--muted); }
   .img-compat.warn { border-color:var(--amber, #d97706); color:var(--fg); }
   .composer.drag-over { outline:2px dashed var(--accent); outline-offset:2px; }
+  .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+  button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .activity-drawer { background:var(--card); border-bottom:1px solid var(--line); padding:10px 20px; max-height:240px; overflow:auto; }
+  .activity-drawer-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; font-size:12px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; }
+  .activity-item { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; padding:6px 8px; border-radius:8px; background:var(--side); border:1px solid var(--line); margin-bottom:5px; font-size:12px; }
+  .activity-item.persistent { border-left:3px solid var(--accent); }
+  .activity-badge { display:inline-flex; align-items:center; justify-content:center; min-width:16px; height:16px; padding:0 4px; border-radius:999px; background:var(--accent); color:#fff; font-size:10px; font-weight:700; margin-left:4px; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration:0.001ms !important; animation-iteration-count:1 !important; transition-duration:0.001ms !important; }
+  }
+  @media (max-width: 520px) {
+    header.topbar { flex-wrap:wrap; gap:6px; padding:8px 10px; }
+    .top-left, .top-right { flex-wrap:wrap; gap:5px; max-width:100%; }
+    #modeBadge { max-width:100%; overflow:hidden; text-overflow:ellipsis; }
+    .composer-bar { flex-wrap:wrap; gap:6px; }
+    .workspace { max-width:100vw; overflow-x:hidden; }
+  }
 </style>
 </head>
 <body class="dark" data-surface="${surface}">
-<!-- Inline SVG Symbol: 3 intersecting rings converging into 1 center -->
+<!-- Inline SVG Symbol: 3 intersecting rings with exact 3-fold symmetry around (40,38) -->
 <svg style="display:none" aria-hidden="true">
   <defs>
-    <symbol id="mark" viewBox="0 0 80 70">
+    <symbol id="mark" viewBox="0 0 80 74">
       <g fill="none" stroke="currentColor" stroke-width="2">
         <g id="loop">
           <ellipse cx="40" cy="23" rx="18" ry="21"/>
@@ -920,10 +939,11 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
         <use href="#loop" transform="rotate(120 40 38)"/>
         <use href="#loop" transform="rotate(240 40 38)"/>
       </g>
-      <circle cx="40" cy="36" r="3.4" fill="currentColor"/>
+      <circle cx="40" cy="38" r="3.4" fill="currentColor"/>
     </symbol>
   </defs>
 </svg>
+<div id="srAnnouncer" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
 <div class="app">
   <div id="railBackdrop" class="rail-backdrop"></div>
@@ -991,6 +1011,10 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
           <span class="dot-live"></span>
           <span id="modeBadgeText">${paused ? 'Off' : 'Configured: Claude · Codex · Gemini'}</span>
         </button>
+        <button id="activityBtn" class="btn ghost" aria-label="Activity notifications" aria-expanded="false" title="Activity log &amp; notifications" style="padding:5px 8px;font-size:12px;">
+          <span>Activity</span>
+          <span id="activityBadge" class="activity-badge hidden">0</span>
+        </button>
         <div class="prefs-wrap">
           <button id="prefsBtn" class="btn ghost" aria-label="Preferences" title="Preferences (Theme, Prose, Pause)" style="padding:5px 8px;">
             <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -1043,6 +1067,15 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
 
     <!-- PERSISTENT TRUTHFUL TRACKING STATUS STRIP -->
     <div id="trackingStatusStrip" class="tracking-strip hidden"></div>
+
+    <!-- PERSISTENT DEDUPLICATED ACTIVITY FEED -->
+    <section id="activityDrawer" class="activity-drawer hidden" role="region" aria-label="Activity log">
+      <div class="activity-drawer-head">
+        <span>Activity</span>
+        <button id="clearActivityBtn" class="btn ghost" style="padding:2px 7px;font-size:11px;">Clear</button>
+      </div>
+      <div id="activityLogList"></div>
+    </section>
 
     <!-- PAUSED / SOLO MODE VIEW -->
     <div id="pausedView" class="stage hidden" style="text-align:center;padding-top:64px;">
@@ -1104,7 +1137,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
               </g>
             </g>
           </g>
-          <circle class="core-dot" cx="40" cy="36" r="3.4" fill="var(--accent)"/>
+          <circle class="core-dot" cx="40" cy="38" r="3.4" fill="var(--accent)"/>
         </svg>
         <div id="chamberTitle" class="chamber-title">Council is reviewing</div>
         <div id="chamberList" class="chamber-list"></div>
@@ -1451,9 +1484,113 @@ if (window.parent && window.parent !== window) {
   });
 }
 
+function announceAccessible(text) {
+  const sr = document.getElementById('srAnnouncer');
+  if (!sr || !text) return;
+  sr.textContent = '';
+  setTimeout(() => { sr.textContent = String(text); }, 10);
+}
+
+function recordActivity({ kind = 'info', title = '', detail = '', persistent = false, key = '' } = {}) {
+  if (!title) return;
+  if (!Array.isArray(state.activityLog)) state.activityLog = [];
+  const dedupeKey = key || (kind + ':' + title);
+  const existing = state.activityLog.find((item) => item.key === dedupeKey);
+  if (existing) {
+    existing.count = (existing.count || 1) + 1;
+    existing.detail = detail || existing.detail;
+    existing.at = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  } else {
+    state.activityLog.unshift({
+      id: 'act-' + Math.random().toString(36).slice(2, 8),
+      key: dedupeKey,
+      kind,
+      title,
+      detail,
+      persistent: Boolean(persistent),
+      count: 1,
+      at: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    });
+    if (state.activityLog.length > 40) state.activityLog.length = 40;
+    const drawer = document.getElementById('activityDrawer');
+    if (!drawer || drawer.classList.contains('hidden')) {
+      state.activityUnread = (state.activityUnread || 0) + 1;
+    }
+  }
+  announceAccessible(title + (detail ? '. ' + detail : ''));
+  renderActivityFeed();
+}
+
+function renderActivityFeed() {
+  const badge = document.getElementById('activityBadge');
+  const list = document.getElementById('activityLogList');
+  const unread = Number(state.activityUnread || 0);
+  if (badge) {
+    badge.textContent = String(unread);
+    badge.classList.toggle('hidden', unread <= 0);
+  }
+  if (!list) return;
+  list.innerHTML = '';
+  const items = Array.isArray(state.activityLog) ? state.activityLog : [];
+  if (items.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'sub';
+    empty.textContent = 'No notifications yet.';
+    list.appendChild(empty);
+    return;
+  }
+  items.forEach((item) => {
+    const row = document.createElement('div');
+    row.className = 'activity-item' + (item.persistent ? ' persistent' : '');
+    const body = document.createElement('div');
+    const head = document.createElement('div');
+    head.style.fontWeight = '600';
+    head.textContent = item.title + (item.count > 1 ? ' (×' + item.count + ')' : '') + ' · ' + item.at;
+    body.appendChild(head);
+    if (item.detail) {
+      const d = document.createElement('div');
+      d.className = 'sub';
+      d.textContent = item.detail;
+      body.appendChild(d);
+    }
+    const dismiss = document.createElement('button');
+    dismiss.type = 'button';
+    dismiss.className = 'btn ghost';
+    dismiss.style.cssText = 'padding:1px 5px;font-size:12px;';
+    dismiss.setAttribute('aria-label', 'Dismiss ' + item.title);
+    dismiss.textContent = '×';
+    dismiss.onclick = () => {
+      state.activityLog = state.activityLog.filter((x) => x.id !== item.id);
+      renderActivityFeed();
+    };
+    row.append(body, dismiss);
+    list.appendChild(row);
+  });
+}
+
+document.getElementById('activityBtn')?.addEventListener('click', () => {
+  const drawer = document.getElementById('activityDrawer');
+  if (!drawer) return;
+  const open = !drawer.classList.toggle('hidden');
+  document.getElementById('activityBtn')?.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (open) {
+    state.activityUnread = 0;
+    renderActivityFeed();
+  }
+});
+document.getElementById('clearActivityBtn')?.addEventListener('click', () => {
+  state.activityLog = (state.activityLog || []).filter((x) => x.persistent);
+  state.activityUnread = 0;
+  renderActivityFeed();
+});
+
 function setToast(msg) {
   const el = document.getElementById('toast');
   if (el) el.textContent = msg;
+  if (msg && typeof recordActivity === 'function') {
+    const isWarn = /fail|error|unavailable|cooldown|cannot|limit|conflict|without branch/i.test(String(msg));
+    recordActivity({ kind: isWarn ? 'warning' : 'notice', title: String(msg), persistent: isWarn });
+  }
 }
 
 function toggleRail(open) {

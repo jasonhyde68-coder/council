@@ -953,6 +953,9 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .match-callout-item { margin-bottom:6px; line-height:1.45; }
   .match-callout-item:last-child { margin-bottom:0; }
   .match-callout-sec { font-weight:600; color:var(--fg); margin-right:5px; }
+  .adv-footer { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-top:14px; padding-top:12px; border-top:1px solid var(--line); }
+  @keyframes pillFlash { 0% { box-shadow:0 0 0 0 rgba(52, 211, 153, .7); } 100% { box-shadow:0 0 0 10px rgba(52, 211, 153, 0); } }
+  .pill-seat.just-activated { animation:pillFlash .65s ease-out; }
   .pulse-head { display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:12.5px; font-weight:600; color:var(--fg); }
   .pulse-state { font-size:11px; font-weight:500; color:var(--green); }
   .pulse-card.warn .pulse-state { color:var(--amber, #d97706); }
@@ -1319,6 +1322,10 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
               <button id="copyCmd" class="btn" style="font-size:12px;">Copy CLI Command</button>
             </div>
             <textarea id="nextPrompt" rows="2" class="hidden"></textarea>
+          </div>
+          <div class="adv-footer">
+            <span id="seatApplyStatus" class="sub">Active roster ready</span>
+            <button id="applySeatsBtn" type="button" class="btn primary" style="font-size:12.5px;">Apply &amp; Activate Roster</button>
           </div>
         </div>
       </details>
@@ -1754,27 +1761,42 @@ function applyDepthTier(t) {
   renderAll();
 }
 
+function formatActiveRosterSummary() {
+  const counts = {};
+  (state.seats || []).forEach((s) => {
+    const p = String(s.provider || 'seat').toLowerCase();
+    counts[p] = (counts[p] || 0) + 1;
+  });
+  return Object.entries(counts)
+    .map(([p, n]) => (p[0].toUpperCase() + p.slice(1)) + (n > 1 ? ' ×' + n : ''))
+    .join(' · ');
+}
+
 function renderProviderAvatars() {
   const wrap = document.getElementById('providerAvatars');
   if (!wrap) return;
   wrap.innerHTML = '';
   const stack = document.createElement('span');
   stack.className = 'avatar-stack';
-  const labels = [];
   const map = state.providers || {};
-  ['claude', 'codex', 'gemini'].forEach((id) => {
+  const seats = Array.isArray(state.seats) && state.seats.length > 0 ? state.seats : [];
+  seats.forEach((seat) => {
+    const id = String(seat.provider || 'seat').toLowerCase();
     const info = map[id] || {};
     const badge = document.createElement('i');
     badge.textContent = id[0].toUpperCase();
-    if (info.ready) badge.className = 'seat-' + id;
-    badge.title = info.transport || id;
+    if (info.ready !== false) badge.className = 'seat-' + id;
+    badge.title = (seat.model || id) + (info.limitNote ? ' (' + info.limitNote + ')' : '');
     stack.appendChild(badge);
-    const name = id[0].toUpperCase() + id.slice(1);
-    labels.push(info.cooldownUntil ? name + ' (at its limit)' : name);
   });
   const txt = document.createElement('span');
-  txt.textContent = labels.join(' · ');
+  txt.textContent = formatActiveRosterSummary() || 'No seats configured';
   wrap.append(stack, txt);
+
+  const statusEl = document.getElementById('seatApplyStatus');
+  if (statusEl) {
+    statusEl.textContent = 'Live roster: ' + (formatActiveRosterSummary() || 'None') + ' (' + seats.length + ' seat' + (seats.length === 1 ? '' : 's') + ')';
+  }
 }
 
 // Keep unsent text in this tab only. Never reuse another folder's prompt or evidence.
@@ -2792,7 +2814,7 @@ function renderAll() {
   const badge = document.getElementById('modeBadge');
   badge.className = 'pill-seat' + (state.paused ? ' paused' : '');
   const seatNames = [...new Set(state.seats.map((s) => (s.provider || 'seat')[0].toUpperCase() + (s.provider || 'seat').slice(1)))];
-  document.getElementById('modeBadgeText').textContent = state.paused ? 'Paused' : 'Configured: ' + seatNames.join(' · ');
+  document.getElementById('modeBadgeText').textContent = state.paused ? 'Paused' : 'Configured: ' + (formatActiveRosterSummary() || seatNames.join(' · '));
   document.getElementById('togglePause').textContent = state.paused ? 'Turn On' : 'Pause';
 
   const compStatus = document.getElementById('companionStatusText');
@@ -3017,6 +3039,20 @@ document.getElementById('closeModelsBtn')?.addEventListener('click', () => {
   if (panel) panel.open = false;
   document.getElementById('modeBadge')?.setAttribute('aria-expanded', 'false');
   syncPulseGridVisibility();
+});
+document.getElementById('applySeatsBtn')?.addEventListener('click', () => {
+  const panel = document.getElementById('advancedPanel');
+  if (panel) panel.open = false;
+  const badge = document.getElementById('modeBadge');
+  if (badge) {
+    badge.setAttribute('aria-expanded', 'false');
+    badge.classList.remove('just-activated');
+    void badge.offsetWidth;
+    badge.classList.add('just-activated');
+  }
+  syncPulseGridVisibility();
+  renderAll();
+  setToast('Council roster active: ' + formatActiveRosterSummary() + '.');
 });
 document.getElementById('advancedPanel')?.addEventListener('toggle', syncPulseGridVisibility);
 
@@ -3656,32 +3692,25 @@ function renderMemberPulseGrid() {
   const provs = state.providers || {};
   const byProv = state.usage?.today?.byProvider || {};
   const softCapUsd = Number(state.usage?.softDailyCapUsd || 5);
-  const activeSeats = Array.isArray(state.seats) ? state.seats : [];
-  const seatCounts = {};
-  activeSeats.forEach((s) => {
-    const p = String(s.provider || '').toLowerCase();
-    if (p) seatCounts[p] = (seatCounts[p] || 0) + 1;
-  });
-  const ids = [...new Set([
-    ...activeSeats.map((s) => String(s.provider || '').toLowerCase()).filter(Boolean),
-    ...Object.keys(provs).filter((k) => provs[k]?.ready || provs[k]?.cooldownUntil),
-  ])];
-  if (ids.length === 0) ids.push('claude', 'codex', 'gemini');
+  const activeSeats = Array.isArray(state.seats) && state.seats.length > 0 ? state.seats : [];
   grid.innerHTML = '';
 
-  ids.forEach((id) => {
+  activeSeats.forEach((seat, idx) => {
+    const id = String(seat.provider || 'seat').toLowerCase();
     const info = provs[id] || {};
     const u = byProv[id] || { calls: 0, totalTokens: 0, costUsd: 0, billing: id === 'codex' ? 'subscription' : 'api', rateLimit: null };
-    const name = id[0].toUpperCase() + id.slice(1);
+    const catalogMatch = (state.catalog || []).find((c) => c.value === seat.model);
+    const displayName = catalogMatch
+      ? catalogMatch.label.replace(/\s*\([^)]*\)\s*$/, '')
+      : (seat.label || (id[0].toUpperCase() + id.slice(1)));
     const inCooldown = Boolean(info.cooldownUntil);
-    const isUnavailable = inCooldown || !info.ready;
-    const heldSeats = seatCounts[id] || 0;
+    const isUnavailable = inCooldown || info.ready === false;
     const rl = u.rateLimit && typeof u.rateLimit.pctRemaining === 'number' ? u.rateLimit : null;
     const isApi = u.billing === 'api' || (id !== 'codex' && u.billing !== 'subscription');
     const spendPct = isApi && softCapUsd > 0 ? Math.min(100, Math.round(((u.costUsd || 0) / softCapUsd) * 100)) : null;
 
     let cardClass = 'pulse-card';
-    let stateLabel = info.ready ? 'Ready' : 'Not configured';
+    let stateLabel = info.ready !== false ? 'Ready' : 'Not configured';
     if (inCooldown) {
       cardClass += ' cooldown';
       stateLabel = 'At its limit';
@@ -3699,21 +3728,23 @@ function renderMemberPulseGrid() {
     card.className = cardClass;
     card.setAttribute('role', 'button');
     card.setAttribute('tabindex', '0');
-    card.title = 'Click to configure ' + name + ' seat';
-    const openForMember = () => openModelsConfigurator(id);
-    card.onclick = openForMember;
-    card.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openForMember(); } };
+    card.title = 'Click to configure Seat ' + (idx + 1) + ' (' + displayName + ')';
+    const openForSeat = () => {
+      openModelsConfigurator(id);
+      const seatCards = document.querySelectorAll('#seatList .seat-card');
+      if (seatCards[idx]) seatCards[idx].querySelector('select')?.focus();
+    };
+    card.onclick = openForSeat;
+    card.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openForSeat(); } };
 
     const head = document.createElement('div');
     head.className = 'pulse-head';
     const left = document.createElement('span');
-    left.textContent = name;
-    if (heldSeats > 1) {
-      const cnt = document.createElement('span');
-      cnt.className = 'pulse-seat-count';
-      cnt.textContent = '×' + heldSeats + ' seats';
-      left.appendChild(cnt);
-    }
+    left.textContent = displayName;
+    const seatTag = document.createElement('span');
+    seatTag.className = 'pulse-seat-count';
+    seatTag.textContent = 'Seat ' + (idx + 1);
+    left.appendChild(seatTag);
     const sEl = document.createElement('span');
     sEl.className = 'pulse-state';
     sEl.textContent = stateLabel;
@@ -3762,7 +3793,7 @@ function renderMemberPulseGrid() {
     }
 
     card.append(metric, sub);
-    if (isUnavailable && heldSeats > 0) {
+    if (isUnavailable) {
       const swapBtn = document.createElement('button');
       swapBtn.type = 'button';
       swapBtn.className = 'pulse-swap-btn';

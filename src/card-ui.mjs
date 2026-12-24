@@ -2140,7 +2140,7 @@ function renderConvergenceChamber() {
     dot.style.borderRadius = '999px';
     const tone = seatToneClass(s.provider || s.label);
     dot.style.background = tone === 'claude' ? 'var(--seat-claude)' : tone === 'codex' ? 'var(--seat-codex)' : 'var(--seat-gemini)';
-    left.append(dot, document.createTextNode(s.label || s.provider));
+    left.append(dot, document.createTextNode(String(s.label || s.provider).replace(/^[a-z]/, (c) => c.toUpperCase())));
 
     const right = document.createElement('span');
     right.className = 'chamber-status' + (s.status === 'complete' ? ' done' : '');
@@ -3684,7 +3684,7 @@ function renderMemberPulseGrid() {
     let stateLabel = info.ready ? 'Ready' : 'Not configured';
     if (inCooldown) {
       cardClass += ' cooldown';
-      stateLabel = 'Cooldown until ' + info.cooldownUntil;
+      stateLabel = 'At its limit';
     } else if (rl && rl.pctRemaining <= 25) {
       cardClass += ' warn';
       stateLabel = rl.pctRemaining + '% left';
@@ -3734,7 +3734,7 @@ function renderMemberPulseGrid() {
       fill.style.width = '100%';
       track.appendChild(fill);
       card.appendChild(track);
-      metric.textContent = 'Paused until ' + info.cooldownUntil;
+      metric.textContent = info.limitNote || 'Paused until ' + info.cooldownUntil;
       sub.textContent = (u.calls || 0) + ' calls today · ' + tokLabel;
     } else if (rl) {
       const track = document.createElement('div');
@@ -4205,6 +4205,7 @@ function applyStructuredPayload(payload, { autoSwitchView = false } = {}) {
   if (Array.isArray(payload.knownWorkspaces)) state.knownWorkspaces = payload.knownWorkspaces;
   if (Array.isArray(payload.recentRuns)) state.recentRuns = payload.recentRuns;
   if (payload.providers && Object.keys(payload.providers).length) state.providers = payload.providers;
+  if (payload.usage) state.usage = payload.usage;
   if (payload.usageOneLiner) {
     state.usageOneLiner = payload.usageOneLiner;
     document.getElementById('railUsage').textContent = payload.usageOneLiner;

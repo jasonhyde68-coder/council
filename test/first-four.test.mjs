@@ -257,6 +257,7 @@ test('what was sent is described in plain words, and today\'s total refreshes af
   const badge = (manifest) => renderDecisionBrief({ runId: 'r', results: [], synthesis: {}, manifest }).provenanceBadge;
   assert.equal(badge({ includedFiles: ['a.mjs'], diffMode: 'head', diffHunks: 2 }), 'Reviewers were sent 1 file and 2 code changes');
   assert.equal(badge({ includedFiles: [], diffMode: 'head', diffHunks: 1 }), 'Reviewers were sent 1 code change');
+  assert.match(renderInteractiveFlightCard(), /if \(payload\.usage\) state\.usage = payload\.usage/, 'the member cards refresh too');
   assert.match(renderInteractiveFlightCard(), /getElementById\('railUsage'\)\.textContent = payload\.usageOneLiner/);
 });
 
@@ -282,7 +283,7 @@ test('repeats: a serious finding two models share is listed once, under both nam
   assert.deepEqual(saved.synthesis.agree[4].covers, ['F-01', 'F-02']);
   assert.match(saved.card, /\[F-01, F-02\] \[HIGH\] A timeout can lead to duplicate charges/, 'shown even though it is fifth');
   const [first] = saved.decisionBrief.topRisks;
-  assert.deepEqual([first.point, first.reviewers, first.severity], ['A timeout can lead to duplicate charges', ['Claude', 'Gemini'], 'high']);
+  assert.deepEqual([first.point, [...first.reviewers].sort(), first.severity], ['A timeout can lead to duplicate charges', ['Claude', 'Gemini'], 'high']);
 });
 
 test('repeats: a serious finding is put back whenever the comparison does not really cover it', async (t) => {

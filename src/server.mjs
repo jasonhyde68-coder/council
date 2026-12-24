@@ -18,6 +18,7 @@ import {
   appendTaskDecision,
   captureRepoSnapshot,
   enforceProviderCeiling,
+  listKnownWorkspaces,
   renderSessionBanner,
   resolveAuthorizedWorkspace,
   resumeWorkspaceTask,
@@ -25,6 +26,7 @@ import {
   setTaskPaused,
   startWorkspaceTask,
 } from './workspace.mjs';
+import { renderMcpAppHtml } from './card-ui.mjs';
 
 // Parse optional startup --workspace <dir> allowlist flags
 const startupAllowedWorkspaces = [];
@@ -41,58 +43,162 @@ function authorizedRepo(repoPath) {
   );
 }
 
-const server = new McpServer({
-  name: 'council',
-  version: '0.2.0',
+const COUNCIL_APP_URI = 'ui://council/app.html';
+const PROVIDER_ENUM = z.enum(['claude', 'codex', 'gemini', 'openrouter', 'deepseek', 'grok', 'qwen']);
+const SEAT_SCHEMA = z.object({
+  id: z.string().min(1),
+  label: z.string().optional(),
+  provider: z.string().min(1),
+  model: z.string().min(1),
+  reasoningEffort: z.enum(['low', 'medium', 'high']).optional().default('medium'),
+  roleLens: z.enum(['neutral', 'architect', 'red_team', 'minimalist', 'security']).optional().default('neutral'),
 });
 
-/* 1. council_start */
-server.tool(
-  'council_start',
-  'Start a new isolated Council task in an authorized workspace. Establishes objective, acceptance criteria, task constraints, repository persistent boundaries, and operating mode without modifying tracked repo files.',
+function buildAppStructuredContent(state, providers) {
+  return {
+    taskId: state.task?.taskId || null,
+    scope: state.task?.scope || 'repo',
+    repoPath: state.task?.scope === 'general' ? '' : state.snapshot?.repoPath || '',
+    repoName: state.snapshot?.repoName || 'General Workspace',
+    branch: state.snapshot?.branch || 'general',
+    knownWorkspaces: listKnownWorkspaces(),
+    resumedFromGlobal: Boolean(state.resumedFromGlobal),
+    paused: Boolean(state.task?.paused),
+    objective: state.task?.objective || '',
+    tier: state.task?.preset || state.task?.strengthRecommendation?.tier || 'balanced',
+    seats: state.task?.seats || [],
+    quorum: state.task?.quorum || 2,
+    boundaries: state.effectiveConstraints || [],
+    providers,
+    revision: {
+      branch: state.snapshot.branch,
+      headSha: state.snapshot.headSha,
+      diffHash: state.snapshot.diffHash,
+      snapshotComplete: state.snapshot.snapshotComplete !== false,
+    },
+    driftAlerts: state.driftAlerts || [],
+    latestHandoff: state.latestHandoff
+      ? {
+          handoffId: state.latestHandoff.handoffId,
+          submittedBy: state.latestHandoff.submittedBy,
+          directiveId: state.latestHandoff.directiveId || null,
+          evidenceOrigin: state.latestHandoff.rawEvidence?.evidenceOrigin || 'agent_supplied',
+          changedFiles: state.latestHandoff.rawEvidence?.changedFiles || [],
+          revision: state.latestHandoff.rawEvidence?.revision || null,
+          testCommand: state.latestHandoff.rawEvidence?.testCommand || '',
+          testExitCode: state.latestHandoff.rawEvidence?.testExitCode ?? null,
+          implementationSummary: state.latestHandoff.agentClaims?.implementationSummary || '',
+          evidenceRef: state.latestHandoff._path || null,
+        }
+      : null,
+    staleReasons: state.staleReasons || [],
+    nextAction: state.nextAction || computeNextAction(state),
+  };
+}
+
+const server = new McpServer({
+  name: 'council',
+  version: '0.5.0',
+});
+
+/* MCP App UI Resource (renders live editable Council Flight Card inside Antigravity) */
+server.registerResource(
+  'council-flight-card',
+  COUNCIL_APP_URI,
   {
-    objective: z.string().min(3).describe('The session North Star / objective to preserve across hosts.'),
-    scope: z
-      .enum(['repo', 'general'])
-      .optional()
-      .default('repo')
-      .describe('Use "repo" for a codebase task, or "general" for non-repo strategy/brainstorming/writing.'),
-    preset: z
-      .string()
-      .optional()
-      .describe('Optional roster/cost tier preset (e.g., "budget", "deep", "local").'),
-    repo_path: z.string().optional().describe('Target repository path (omit when scope is "general").'),
-    acceptance_criteria: z
-      .array(z.string())
-      .optional()
-      .default([])
-      .describe('Measurable requirements (assigned stable IDs REQ-01, REQ-02, ...).'),
-    constraints: z
-      .array(z.string())
-      .optional()
-      .default([])
-      .describe('Task-specific temporary constraints (e.g., "Read only.", "Do not deploy.").'),
-    repo_constraints: z
-      .array(z.string())
-      .optional()
-      .default([])
-      .describe('Persistent repository-level boundaries inherited by future tasks in this repo.'),
-    allowed_paths: z
-      .array(z.string())
-      .optional()
-      .default([])
-      .describe('Optional relative paths/directories allowed for edits; edits outside trigger drift alerts.'),
-    protected_paths: z
-      .array(z.string())
-      .optional()
-      .default([])
-      .describe('Optional relative paths/directories that must never be modified during this task.'),
-    models: z
-      .array(z.enum(['claude', 'codex', 'gemini']))
-      .optional()
-      .default(['claude', 'codex', 'gemini']),
-    mode: z.enum(['on_demand', 'guided', 'continuous']).optional().default('guided'),
-    allow_redact: z.boolean().optional().default(false),
+    title: 'Council Interactive Flight Card',
+    description: 'Editable Council session card with [Repo | General] switcher, Repo Selector, 2-7 dynamic seats, Quorum, and Role Lenses.',
+    mimeType: 'text/html;profile=mcp-app',
+  },
+  async () => {
+    const providers = checkProviderStatus();
+    let state = { snapshot: { repoName: 'General Workspace', branch: 'general', dirtyFiles: [] }, effectiveConstraints: [] };
+    try {
+      const repo = authorizedRepo('');
+      state = resumeWorkspaceTask({
+        repoPath: repo,
+        fallbackToLastActive: true,
+        allowedWorkspaces: startupAllowedWorkspaces.length ? startupAllowedWorkspaces : null,
+      });
+    } catch {
+      // Fall back to clean default state
+    }
+    return {
+      contents: [
+        {
+          uri: COUNCIL_APP_URI,
+          mimeType: 'text/html;profile=mcp-app',
+          text: renderMcpAppHtml(state, providers, listKnownWorkspaces()),
+        },
+      ],
+    };
+  }
+);
+
+/* 1. council_start */
+server.registerTool(
+  'council_start',
+  {
+    description:
+      'Start a new isolated Council task in an authorized workspace. Establishes objective, acceptance criteria, task constraints, repository persistent boundaries, 2-7 dynamic seats, quorum, and operating mode without modifying tracked repo files.',
+    inputSchema: {
+      objective: z.string().min(3).describe('The session North Star / objective to preserve across hosts.'),
+      scope: z
+        .enum(['repo', 'general'])
+        .optional()
+        .default('repo')
+        .describe('Use "repo" for a codebase task, or "general" for non-repo strategy/brainstorming/writing.'),
+      preset: z
+        .string()
+        .optional()
+        .describe('Optional roster/cost tier preset (e.g., "light", "balanced", "heavy", "local").'),
+      repo_path: z.string().optional().describe('Target repository path (omit when scope is "general").'),
+      acceptance_criteria: z
+        .array(z.string())
+        .optional()
+        .default([])
+        .describe('Measurable requirements (assigned stable IDs REQ-01, REQ-02, ...).'),
+      constraints: z
+        .array(z.string())
+        .optional()
+        .default([])
+        .describe('Task-specific temporary constraints (e.g., "Read only.", "Do not deploy.").'),
+      repo_constraints: z
+        .array(z.string())
+        .optional()
+        .default([])
+        .describe('Persistent repository-level boundaries inherited by future tasks in this repo.'),
+      allowed_paths: z
+        .array(z.string())
+        .optional()
+        .default([])
+        .describe('Optional relative paths/directories allowed for edits; edits outside trigger drift alerts.'),
+      protected_paths: z
+        .array(z.string())
+        .optional()
+        .default([])
+        .describe('Optional relative paths/directories that must never be modified during this task.'),
+      models: z
+        .array(PROVIDER_ENUM)
+        .optional()
+        .default(['claude', 'codex', 'gemini']),
+      seats: z
+        .array(SEAT_SCHEMA)
+        .min(2)
+        .max(7)
+        .optional()
+        .describe('Optional custom 2-7 seat roster with per-seat model, reasoningEffort, and roleLens.'),
+      quorum: z
+        .number()
+        .int()
+        .min(2)
+        .max(7)
+        .optional()
+        .describe('Minimum number of seats required to form quorum (2-7).'),
+      mode: z.enum(['on_demand', 'guided', 'continuous']).optional().default('guided'),
+      allow_redact: z.boolean().optional().default(false),
+    },
+    _meta: { ui: { resourceUri: COUNCIL_APP_URI } },
   },
   async (args) => {
     const isGeneral = args.scope === 'general';
@@ -106,33 +212,42 @@ server.tool(
       repoConstraints: args.repo_constraints,
       allowedPaths: args.allowed_paths,
       protectedPaths: args.protected_paths,
-      providers: args.models,
+      providers: args.seats?.length ? [...new Set(args.seats.map((s) => s.provider))] : args.models,
+      seats: args.seats || null,
+      quorum: args.quorum ?? null,
       preset: args.preset || '',
       mode: args.mode,
       allowRedact: Boolean(args.allow_redact),
     });
     const providers = checkProviderStatus();
-    return { content: [{ type: 'text', text: renderSessionBanner(state, providers) }] };
+    return {
+      content: [{ type: 'text', text: renderSessionBanner(state, providers) }],
+      structuredContent: buildAppStructuredContent(state, providers),
+    };
   }
 );
 
 /* 2. council_resume */
-server.tool(
+server.registerTool(
   'council_resume',
-  'Resume the active task (or recover the last active Living Handoff across any host), returning concise Flight Card, latest handoff, drift alerts, and structured nextAction.',
   {
-    repo_path: z.string().optional().describe('Target repository path (must be within authorized workspace boundary).'),
-    scope: z.enum(['repo', 'general']).optional().default('repo'),
-    task_id: z.string().optional().describe('Optional historical taskId to switch back to.'),
-    fallback_to_last_active: z
-      .boolean()
-      .optional()
-      .default(true)
-      .describe('If no task exists in this folder, seamlessly recover ~/.council/last-active.json.'),
-    paused: z
-      .boolean()
-      .optional()
-      .describe('Set true to pause Council into Solo Mode (/council off), or false to resume Council Mode.'),
+    description:
+      'Resume the active task (or recover the last active Living Handoff across any host), returning concise Flight Card, latest handoff, drift alerts, and structured nextAction.',
+    inputSchema: {
+      repo_path: z.string().optional().describe('Target repository path (must be within authorized workspace boundary).'),
+      scope: z.enum(['repo', 'general']).optional().default('repo'),
+      task_id: z.string().optional().describe('Optional historical taskId to switch back to.'),
+      fallback_to_last_active: z
+        .boolean()
+        .optional()
+        .default(true)
+        .describe('If no task exists in this folder, seamlessly recover ~/.council/last-active.json.'),
+      paused: z
+        .boolean()
+        .optional()
+        .describe('Set true to pause Council into Solo Mode (/council off), or false to resume Council Mode.'),
+    },
+    _meta: { ui: { resourceUri: COUNCIL_APP_URI } },
   },
   async ({ repo_path, scope, task_id, fallback_to_last_active, paused }) => {
     const isGeneral = scope === 'general';
@@ -149,35 +264,7 @@ server.tool(
           });
     const providers = checkProviderStatus();
     const banner = renderSessionBanner(state, providers);
-    const structured = {
-      taskId: state.task?.taskId || null,
-      scope: state.task?.scope || scope || 'repo',
-      resumedFromGlobal: Boolean(state.resumedFromGlobal),
-      paused: Boolean(state.task?.paused),
-      revision: {
-        branch: state.snapshot.branch,
-        headSha: state.snapshot.headSha,
-        diffHash: state.snapshot.diffHash,
-        snapshotComplete: state.snapshot.snapshotComplete !== false,
-      },
-      driftAlerts: state.driftAlerts || [],
-      latestHandoff: state.latestHandoff
-        ? {
-            handoffId: state.latestHandoff.handoffId,
-            submittedBy: state.latestHandoff.submittedBy,
-            directiveId: state.latestHandoff.directiveId || null,
-            evidenceOrigin: state.latestHandoff.rawEvidence?.evidenceOrigin || 'agent_supplied',
-            changedFiles: state.latestHandoff.rawEvidence?.changedFiles || [],
-            revision: state.latestHandoff.rawEvidence?.revision || null,
-            testCommand: state.latestHandoff.rawEvidence?.testCommand || '',
-            testExitCode: state.latestHandoff.rawEvidence?.testExitCode ?? null,
-            implementationSummary: state.latestHandoff.agentClaims?.implementationSummary || '',
-            evidenceRef: state.latestHandoff._path || null,
-          }
-        : null,
-      staleReasons: state.staleReasons,
-      nextAction: state.nextAction || computeNextAction(state),
-    };
+    const structured = buildAppStructuredContent(state, providers);
     return {
       content: [
         {
@@ -185,6 +272,7 @@ server.tool(
           text: `${banner}\n\n\`\`\`json\n${JSON.stringify(structured, null, 2)}\n\`\`\``,
         },
       ],
+      structuredContent: structured,
     };
   }
 );
@@ -258,24 +346,40 @@ server.tool(
 );
 
 /* 3. council_status */
-server.tool(
+server.registerTool(
   'council_status',
-  'Report Council provider readiness, active workspace task state, preserved boundaries, and verification staleness.',
   {
-    repo_path: z.string().optional().describe('Optional workspace path within authorized boundary.'),
+    description:
+      'Report Council provider readiness, active workspace task state, preserved boundaries, and verification staleness.',
+    inputSchema: {
+      repo_path: z.string().optional().describe('Optional workspace path within authorized boundary.'),
+    },
+    _meta: {
+      ui: { resourceUri: COUNCIL_APP_URI },
+      'com.google.antigravity/ui': {
+        entrypoints: [{ type: 'aux_pane', title: 'Council' }],
+      },
+    },
   },
-  async ({ repo_path }) => {
+  async ({ repo_path } = {}) => {
     const repo = authorizedRepo(repo_path);
-    const state = resumeWorkspaceTask({ repoPath: repo });
+    const state = resumeWorkspaceTask({
+      repoPath: repo,
+      fallbackToLastActive: true,
+      allowedWorkspaces: startupAllowedWorkspaces.length ? startupAllowedWorkspaces : null,
+    });
     const providers = checkProviderStatus();
-    return { content: [{ type: 'text', text: renderSessionBanner(state, providers) }] };
+    return {
+      content: [{ type: 'text', text: renderSessionBanner(state, providers) }],
+      structuredContent: buildAppStructuredContent(state, providers),
+    };
   }
 );
 
 /* 4. council_ask */
 server.tool(
   'council_ask',
-  'Ask Claude, Codex, and Gemini the exact same question blind in parallel, optionally attaching git diff or specific files, and return one compact comparison card.',
+  'Ask 2-7 blind Council seats (Claude, Codex, Gemini, OpenRouter DeepSeek/Grok/Qwen, or multi-seat lenses) the exact same question in parallel, optionally attaching git diff or specific files, and return one compact comparison card.',
   {
     question: z.string().min(3).describe('The exact question or decision for the models to evaluate blind.'),
     context_summary: z.string().optional().describe('Optional 2-4 sentence summary of active context.'),
@@ -283,15 +387,20 @@ server.tool(
     diff_mode: z.enum(['none', 'unstaged', 'staged', 'head']).optional().default('none'),
     files: z.array(z.string()).optional().default([]),
     mode: z.enum(['quick', 'deep']).optional().default('quick'),
-    models: z.array(z.enum(['claude', 'codex', 'gemini'])).optional(),
+    models: z.array(PROVIDER_ENUM).optional(),
+    seats: z.array(SEAT_SCHEMA).min(2).max(7).optional(),
+    quorum: z.number().int().min(2).max(7).optional(),
     preview: z.boolean().optional().default(false),
     allow_redact: z.boolean().optional().default(false),
   },
   async (args) => {
     const repo = authorizedRepo(args.repo_path);
     const state = resumeWorkspaceTask({ repoPath: repo });
+    const requestedProviders = args.seats?.length
+      ? [...new Set(args.seats.map((s) => s.provider))]
+      : args.models;
     const selectedModels = enforceProviderCeiling(
-      args.models,
+      requestedProviders,
       state.task?.allowedProviders
     );
 
@@ -322,7 +431,9 @@ server.tool(
       };
     }
 
-    const fan = await fanOutBlind(packet.text, selectedModels, args.mode, null, state.task?.seats || null);
+    const activeSeats = args.seats || state.task?.seats || null;
+    const quorum = args.quorum ?? state.task?.quorum ?? null;
+    const fan = await fanOutBlind(packet.text, selectedModels, args.mode, null, activeSeats, quorum);
     if (fan.results.length === 0) {
       const errs = fan.failures.map((f) => `- ${f.id}: ${f.error}`).join('\n');
       return { isError: true, content: [{ type: 'text', text: `All Council models failed:\n${errs}` }] };

@@ -101,6 +101,32 @@ export function getLastActiveSession(councilHome = getCouncilHome()) {
   return readJsonSafe(lastActiveFilePath(councilHome), null);
 }
 
+/**
+ * Lists known repositories tracked under ~/.council/workspaces/ so interactive
+ * UI cards can offer a real Repo Selector dropdown.
+ */
+export function listKnownWorkspaces(councilHome = getCouncilHome()) {
+  const wsRoot = path.join(councilHome, 'workspaces');
+  if (!fs.existsSync(wsRoot)) return [];
+  const seen = new Set();
+  const list = [];
+  for (const entry of fs.readdirSync(wsRoot, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const dir = path.join(wsRoot, entry.name);
+    let repoPath = readJsonSafe(path.join(dir, 'repo.json'), null)?.repoPath || '';
+    if (!repoPath) {
+      const activeId = readJsonSafe(path.join(dir, 'active-task.json'), null)?.taskId;
+      if (activeId) {
+        repoPath = readJsonSafe(path.join(dir, 'tasks', activeId, 'task.json'), null)?.repoPath || '';
+      }
+    }
+    if (!repoPath || repoPath === '__general__' || seen.has(repoPath)) continue;
+    seen.add(repoPath);
+    list.push({ name: path.basename(repoPath), path: repoPath });
+  }
+  return list.sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export function captureGeneralSnapshot(councilHome = getCouncilHome()) {
   return {
     repoPath: getGeneralWorkspaceDir(councilHome),
@@ -134,13 +160,13 @@ function gitSafe(repoPath, args) {
  * Individual calls may narrow participation, never expand beyond the task's ceiling.
  */
 export function enforceProviderCeiling(requestedModels, taskCeiling) {
-  const ceiling =
-    Array.isArray(taskCeiling) && taskCeiling.length > 0
-      ? taskCeiling
-      : ['claude', 'codex', 'gemini'];
+  const hasExplicitCeiling = Array.isArray(taskCeiling) && taskCeiling.length > 0;
+  const ceiling = hasExplicitCeiling
+    ? taskCeiling
+    : ['claude', 'codex', 'gemini', 'openrouter', 'deepseek', 'grok', 'qwen'];
 
   if (!Array.isArray(requestedModels) || requestedModels.length === 0) {
-    return [...ceiling];
+    return hasExplicitCeiling ? [...taskCeiling] : ['claude', 'codex', 'gemini'];
   }
 
   const unauthorized = requestedModels.filter((m) => !ceiling.includes(m));
@@ -458,6 +484,97 @@ export function recommendCouncilStrength(objective = '', { dirtyFiles = [], cons
   };
 }
 
+const SINGLE_ACCOUNT_SEATS = {
+  claude: [
+    { id: 'claude-architect', provider: 'claude', model: 'anthropic/claude-opus-5.6', reasoningEffort: 'high', roleLens: 'architect' },
+    { id: 'claude-redteam', provider: 'claude', model: 'anthropic/claude-sonnet-5.6', reasoningEffort: 'medium', roleLens: 'red_team' },
+    { id: 'claude-minimalist', provider: 'claude', model: 'anthropic/claude-haiku-4.5', reasoningEffort: 'low', roleLens: 'minimalist' },
+  ],
+  codex: [
+    { id: 'codex-architect', provider: 'codex', model: 'codex-cli', reasoningEffort: 'high', roleLens: 'architect' },
+    { id: 'codex-redteam', provider: 'codex', model: 'codex-cli', reasoningEffort: 'medium', roleLens: 'red_team' },
+    { id: 'codex-minimalist', provider: 'codex', model: 'gpt-4o-mini', reasoningEffort: 'low', roleLens: 'minimalist' },
+  ],
+  gemini: [
+    { id: 'gemini-architect', provider: 'gemini', model: 'gemini-4-neon', reasoningEffort: 'high', roleLens: 'architect' },
+    { id: 'gemini-redteam', provider: 'gemini', model: 'gemini-3.8-flash', reasoningEffort: 'medium', roleLens: 'red_team' },
+    { id: 'gemini-minimalist', provider: 'gemini', model: 'gemini-3.5-flash-lite', reasoningEffort: 'low', roleLens: 'minimalist' },
+  ],
+  openrouter: [
+    { id: 'or-architect', provider: 'openrouter', model: 'deepseek/deepseek-r1', reasoningEffort: 'high', roleLens: 'architect' },
+    { id: 'or-redteam', provider: 'openrouter', model: 'x-ai/grok-4', reasoningEffort: 'medium', roleLens: 'red_team' },
+    { id: 'or-minimalist', provider: 'openrouter', model: 'qwen/qwen-2.5-coder-32b-instruct', reasoningEffort: 'low', roleLens: 'minimalist' },
+  ],
+};
+
+/**
+ * Auto-detects available accounts so a developer with even ONE provider account
+ * (e.g. only Claude) immediately gets a working 3-seat blind Council with distinct
+ * Role Lenses and a quiet 1-line note on optional cross-vendor upgrades.
+ */
+export function buildAutoRoster(providers = {}, tier = 'balanced') {
+  const core = ['claude', 'codex', 'gemini', 'openrouter'];
+  const ready = core.filter((p) => providers[p]?.ready && !providers[p]?.cooldownUntil);
+  const missing = ['claude', 'codex', 'gemini'].filter((p) => !ready.includes(p));
+  const title = (p) => (p === 'openrouter' ? 'OpenRouter' : p[0].toUpperCase() + p.slice(1));
+
+  if (ready.length === 0) {
+    return {
+      mode: 'none',
+      connected: [],
+      missing,
+      seats: DEFAULT_PRESETS[tier]?.seats || DEFAULT_PRESETS.balanced.seats,
+      note: 'Connect any 1 account (Claude, Codex, Gemini, or OpenRouter) to run a 3-seat blind Council.',
+    };
+  }
+
+  if (ready.length === 1) {
+    const solo = ready[0];
+    const seats = SINGLE_ACCOUNT_SEATS[solo] || SINGLE_ACCOUNT_SEATS.claude;
+    return {
+      mode: 'single_account',
+      connected: ready,
+      missing,
+      seats,
+      note: `Ready on your ${title(solo)} account (3 blind seats: Architect · Red-Team · Minimalist). Add ${missing.map(title).join(' or ')} anytime for cross-vendor review.`,
+    };
+  }
+
+  if (ready.length === 2) {
+    const presetSeats = DEFAULT_PRESETS[tier]?.seats || DEFAULT_PRESETS.balanced.seats;
+    const active = ready.map((p) => {
+      const match = presetSeats.find((s) => s.provider === p);
+      return match
+        ? { ...match, roleLens: 'neutral' }
+        : { id: p, provider: p, model: SINGLE_ACCOUNT_SEATS[p][0].model, reasoningEffort: 'medium', roleLens: 'neutral' };
+    });
+    const bonusProvider = ready[0];
+    const bonusSeat = {
+      ...SINGLE_ACCOUNT_SEATS[bonusProvider][1],
+      id: `${bonusProvider}-redteam`,
+    };
+    return {
+      mode: 'dual_account',
+      connected: ready,
+      missing,
+      seats: [...active, bonusSeat],
+      note: `Using ${ready.map(title).join(' + ')} with a 3rd Red-Team seat on ${title(bonusProvider)}. Add ${missing.map(title).join(' or ')} anytime.`,
+    };
+  }
+
+  const presetSeats = (DEFAULT_PRESETS[tier]?.seats || DEFAULT_PRESETS.balanced.seats).map((s) => ({
+    ...s,
+    roleLens: s.roleLens || 'neutral',
+  }));
+  return {
+    mode: 'multi_vendor',
+    connected: ready,
+    missing,
+    seats: presetSeats,
+    note: `${ready.length} providers connected (${ready.map(title).join(' · ')}) — full cross-vendor blind review active.`,
+  };
+}
+
 export function loadDeveloperMemory(councilHome = getCouncilHome()) {
   const file = path.join(councilHome, 'developer.json');
   const saved = readJsonSafe(file, {});
@@ -612,6 +729,7 @@ export function startWorkspaceTask({
   protectedPaths = [],
   providers = null,
   seats = null,
+  quorum = null,
   preset = '',
   mode = 'guided',
   allowRedact = false,
@@ -672,6 +790,10 @@ export function startWorkspaceTask({
     protectedPaths: [...new Set(safeProtectedPaths)],
     allowedProviders: effectiveProviders,
     seats: effectiveSeats,
+    quorum:
+      typeof quorum === 'number' && quorum >= 2
+        ? Math.min(7, Math.max(2, Math.floor(quorum)))
+        : Math.min(effectiveSeats.length || 2, Math.max(2, Math.ceil((effectiveSeats.length || 3) * 0.6))),
     preset: resolvedPreset.name,
     strengthRecommendation: recommended,
     mode,

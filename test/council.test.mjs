@@ -25,11 +25,13 @@ import {
 } from '../src/synthesizer.mjs';
 import {
   appendTaskDecision,
+  buildAutoRoster,
   captureRepoSnapshot,
   detectSessionDrift,
   getLastActiveSession,
   getWorkspaceStateDir,
   enforceProviderCeiling,
+  listKnownWorkspaces,
   recommendCouncilStrength,
   renderSessionBanner,
   resolveAuthorizedWorkspace,
@@ -1676,4 +1678,100 @@ test('approved label alone cannot authorize a directive', () => {
     assert.equal(computeNextAction(state,{approvals}).action,'request_human_decision');
   }
   assert.equal(computeNextAction(state,{approvals:[valid]}).action,'execute_directive');
+});
+
+test('v0.5.0: Single-account auto-roster, 5-seat dynamic quorum with role lenses, and MCP App UI resource', async () => {
+  // 1. Single-account auto-detection (e.g. user only has Claude -> instant 3-seat blind quorum!)
+  const soloClaude = buildAutoRoster({
+    claude: { ready: true },
+    codex: { ready: false },
+    gemini: { ready: false },
+  });
+  assert.equal(soloClaude.mode, 'single_account');
+  assert.equal(soloClaude.seats.length, 3);
+  assert.ok(soloClaude.seats.every((s) => s.provider === 'claude'));
+  assert.deepEqual(
+    soloClaude.seats.map((s) => s.roleLens),
+    ['architect', 'red_team', 'minimalist']
+  );
+  assert.ok(soloClaude.note.includes('Claude'));
+  assert.ok(soloClaude.note.includes('Architect'));
+
+  // Card rendered for a single-account user keeps advanced controls collapsed (<details>) and shows availability note
+  const soloHtml = renderInteractiveFlightCard(
+    { snapshot: { repoName: 'demo-app', branch: 'main', dirtyFiles: [] }, effectiveConstraints: [] },
+    { claude: { ready: true }, codex: { ready: false }, gemini: { ready: false } },
+    [{ name: 'demo-app', path: '/tmp/demo-app' }]
+  );
+  assert.ok(soloHtml.includes('id="scopeRepoBtn"'));
+  assert.ok(soloHtml.includes('id="scopeGeneralBtn"'));
+  assert.ok(soloHtml.includes('<details id="advancedPanel"'));
+  assert.ok(!soloHtml.includes('<details id="advancedPanel" open'));
+  assert.ok(soloHtml.includes('Ready on your Claude account'));
+
+  // 2. Dynamic 5-seat fan-out with Quorum (3 of 5) and Role Lenses
+  const seenLenses = [];
+  const customCallers = {
+    claude: async (_pkt, opts) => {
+      seenLenses.push({ provider: 'claude', lens: opts.roleLens });
+      return { provider: 'Claude', model: opts.modelOverride, parsed: { verdict: 'ok', bugs_or_risks: [] } };
+    },
+    gemini: async (_pkt, opts) => {
+      seenLenses.push({ provider: 'gemini', lens: opts.roleLens });
+      return { provider: 'Gemini', model: opts.modelOverride, parsed: { verdict: 'ok', bugs_or_risks: [] } };
+    },
+    openrouter: async (_pkt, opts) => {
+      seenLenses.push({ provider: 'openrouter', lens: opts.roleLens });
+      return { provider: 'OpenRouter', model: opts.modelOverride, parsed: { verdict: 'ok', bugs_or_risks: [] } };
+    },
+  };
+  const fiveSeats = [
+    { id: 's1', provider: 'claude', model: 'anthropic/claude-opus-5.6', reasoningEffort: 'high', roleLens: 'architect' },
+    { id: 's2', provider: 'claude', model: 'anthropic/claude-sonnet-5.6', reasoningEffort: 'medium', roleLens: 'red_team' },
+    { id: 's3', provider: 'gemini', model: 'gemini-3.8-flash', reasoningEffort: 'medium', roleLens: 'minimalist' },
+    { id: 's4', provider: 'openrouter', model: 'deepseek/deepseek-r1', reasoningEffort: 'high', roleLens: 'security' },
+    { id: 's5', provider: 'openrouter', model: 'x-ai/grok-4', reasoningEffort: 'medium', roleLens: 'neutral' },
+  ];
+  const fan = await fanOutBlind('Evaluate auth flow', ['claude', 'gemini', 'openrouter'], 'quick', customCallers, fiveSeats, 3);
+  assert.equal(fan.results.length, 5);
+  assert.equal(fan.quorumTarget, 3);
+  assert.equal(fan.quorumMet, true);
+  assert.deepEqual(
+    seenLenses.map((x) => x.lens).sort(),
+    ['architect', 'minimalist', 'neutral', 'red_team', 'security']
+  );
+
+  // 3. MCP stdio server exposes ui://council/app.html (text/html;profile=mcp-app) and structuredContent
+  const repoDir = initTempGitRepo('council-mcp-app-');
+  const councilHome = fs.mkdtempSync(path.join(os.tmpdir(), 'council-mcp-app-home-'));
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [path.resolve('src/server.mjs'), '--workspace', repoDir],
+    env: { ...process.env, COUNCIL_HOME: councilHome },
+  });
+  const client = new Client({ name: 'council-v050-test', version: '0.5.0' });
+  try {
+    await client.connect(transport);
+    const { resources } = await client.listResources();
+    const appRes = resources.find((r) => r.uri === 'ui://council/app.html');
+    assert.ok(appRes, 'Expected ui://council/app.html MCP App resource to be registered');
+    assert.equal(appRes.mimeType, 'text/html;profile=mcp-app');
+
+    const readRes = await client.readResource({ uri: 'ui://council/app.html' });
+    const html = readRes.contents[0]?.text || '';
+    assert.equal(readRes.contents[0]?.mimeType, 'text/html;profile=mcp-app');
+    assert.ok(html.includes('COUNCIL — Interactive Flight Card'));
+    assert.ok(html.includes('id="scopeRepoBtn"'));
+    assert.ok(html.includes('id="scopeGeneralBtn"'));
+    assert.ok(html.includes('id="quorumSelect"'));
+
+    const statusOut = await client.callTool({ name: 'council_status', arguments: { repo_path: repoDir } });
+    assert.ok(statusOut.structuredContent, 'Expected council_status to return structuredContent for MCP App');
+    assert.equal(statusOut.structuredContent.scope, 'repo');
+    assert.ok(Array.isArray(statusOut.structuredContent.knownWorkspaces));
+  } finally {
+    await client.close().catch(() => {});
+    fs.rmSync(repoDir, { recursive: true, force: true });
+    fs.rmSync(councilHome, { recursive: true, force: true });
+  }
 });

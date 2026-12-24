@@ -1151,6 +1151,120 @@ export function listRecentRuns({ limit = 15, runsDir = getDefaultRunsDir() } = {
     .slice(0, limit);
 }
 
+function extractSnippet(text, terms, maxLen = 150) {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return '';
+  const lower = clean.toLowerCase();
+  let hitIdx = -1;
+  for (const t of terms) {
+    const idx = lower.indexOf(t);
+    if (idx >= 0 && (hitIdx < 0 || idx < hitIdx)) hitIdx = idx;
+  }
+  if (hitIdx < 0) return clean.slice(0, maxLen);
+  const start = Math.max(0, hitIdx - 42);
+  const end = Math.min(clean.length, start + maxLen);
+  return (start > 0 ? '…' : '') + clean.slice(start, end).trim() + (end < clean.length ? '…' : '');
+}
+
+/**
+ * Local literal + multi-term search across saved Council reviews (questions, recommendations,
+ * agreements, disagreements, unique catches, and raw reviewer answers). Zero cloud calls.
+ */
+export function searchSavedRuns({
+  query = '',
+  limit = 20,
+  runsDir = getDefaultRunsDir(),
+  workspaceFilter = null,
+} = {}) {
+  const q = String(query || '').trim().toLowerCase();
+  if (!q || !fs.existsSync(runsDir)) return [];
+  const terms = q.split(/\s+/).filter(Boolean);
+  const entries = fs.readdirSync(runsDir, { withFileTypes: true }).filter((d) => d.isDirectory());
+  const matches = [];
+
+  for (const ent of entries) {
+    const file = path.join(runsDir, ent.name, 'run.json');
+    if (!fs.existsSync(file)) continue;
+    try {
+      const r = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (typeof workspaceFilter === 'function' && !workspaceFilter(r.workspacePath || '')) continue;
+      const fields = [];
+      if (r.question) fields.push({ section: 'Question', text: r.question });
+      if (r.synthesis?.do_first) fields.push({ section: 'Recommendation', text: r.synthesis.do_first });
+      (r.synthesis?.only_one || []).forEach((o) => {
+        if (o?.point) fields.push({ section: `Catch (${o.reviewer || 'Reviewer'})`, text: o.point });
+      });
+      (r.synthesis?.conflicts || []).forEach((c) => {
+        const txt = [c?.topic, c?.settle_check || c?.how_to_settle].filter(Boolean).join(' — ');
+        if (txt) fields.push({ section: 'Disagreement', text: txt });
+      });
+      (r.synthesis?.agree || []).forEach((a) => {
+        const txt = typeof a === 'string' ? a : a?.point;
+        if (txt) fields.push({ section: 'Agreement', text: txt });
+      });
+      (r.results || []).forEach((seat) => {
+        const who = seat.seatLabel || seat.provider || 'Reviewer';
+        const p = seat.parsed || {};
+        if (p.verdict) fields.push({ section: `${who} verdict`, text: p.verdict });
+        (p.key_points || []).forEach((kp) => {
+          if (kp) fields.push({ section: `${who} note`, text: String(kp) });
+        });
+        (p.bugs_or_risks || []).forEach((b) => {
+          const txt = [b?.location, b?.issue].filter(Boolean).join(' — ');
+          if (txt) fields.push({ section: `${who} finding`, text: txt });
+        });
+      });
+
+      const snippets = [];
+      let score = 0;
+      const combinedLower = fields.map((f) => f.text).join(' ').toLowerCase();
+      const allTermsHit = terms.every((t) => combinedLower.includes(t));
+      const anyTermHit = terms.some((t) => combinedLower.includes(t));
+      if (!anyTermHit) continue;
+
+      if (combinedLower.includes(q)) score += 6;
+      if (allTermsHit) score += 3;
+
+      for (const f of fields) {
+        const fl = f.text.toLowerCase();
+        const exact = fl.includes(q);
+        const termHits = terms.filter((t) => fl.includes(t)).length;
+        if (exact || termHits > 0) {
+          score += exact ? 3 : termHits;
+          if (snippets.length < 4) {
+            const sn = extractSnippet(f.text, terms);
+            if (sn && !snippets.some((s) => s.text === sn)) {
+              snippets.push({ section: f.section, text: sn });
+            }
+          }
+        }
+      }
+
+      if (snippets.length > 0) {
+        const total = (r.results?.length || 0) + (r.failures?.length || 0);
+        matches.push({
+          runId: r.runId || ent.name,
+          createdAt: r.createdAt || '',
+          title: makeShortRunTitle(r.question, r.synthesis?.do_first || r.runId),
+          question: String(r.question || '').slice(0, 120),
+          workspacePath: r.workspacePath || '',
+          repoName: r.workspacePath && r.workspacePath !== '__general__' ? path.basename(r.workspacePath) : 'General',
+          respondedCount: r.results?.length || 0,
+          totalSeats: total || r.results?.length || 0,
+          score,
+          snippets,
+        });
+      }
+    } catch {
+      // skip malformed run files
+    }
+  }
+
+  return matches
+    .sort((a, b) => b.score - a.score || String(b.createdAt).localeCompare(String(a.createdAt)))
+    .slice(0, limit);
+}
+
 export function loadSavedRun(runId, { runsDir = getDefaultRunsDir(), workspacePath = '' } = {}) {
   if (!/^[a-zA-Z0-9_-]{6,40}$/.test(runId)) throw new Error('Invalid run_id format.');
   const file = path.join(runsDir, runId, 'run.json');

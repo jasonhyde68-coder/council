@@ -227,6 +227,11 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     surface,
     attachDiff: false,
     attachedImages: [],
+    activityLog: [],
+    activityUnread: 0,
+    searchQuery: '',
+    searchMatches: null,
+    activeSearchMatch: null,
     uncheckedCatches: {},
     temperature: 0.2,
     objective: '',
@@ -923,13 +928,60 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .img-compat { margin-top:8px; padding:7px 10px; border-radius:8px; font-size:11.5px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; background:var(--side); border:1px solid var(--line); color:var(--muted); }
   .img-compat.warn { border-color:var(--amber, #d97706); color:var(--fg); }
   .composer.drag-over { outline:2px dashed var(--accent); outline-offset:2px; }
+  .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+  button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .activity-drawer { background:var(--card); border-bottom:1px solid var(--line); padding:10px 20px; max-height:240px; overflow:auto; }
+  .activity-drawer-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; font-size:12px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; }
+  .activity-item { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; padding:6px 8px; border-radius:8px; background:var(--side); border:1px solid var(--line); margin-bottom:5px; font-size:12px; }
+  .activity-item.persistent { border-left:3px solid var(--accent); }
+  .activity-badge { display:inline-flex; align-items:center; justify-content:center; min-width:16px; height:16px; padding:0 4px; border-radius:999px; background:var(--accent); color:#fff; font-size:10px; font-weight:700; margin-left:4px; }
+  .member-pulse-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(195px, 1fr)); gap:10px; margin-top:16px; }
+  .pulse-card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:11px 12px; text-align:left; cursor:pointer; transition:.15s; display:flex; flex-direction:column; gap:6px; width:100%; }
+  .pulse-card:hover { border-color:var(--accent); }
+  .pulse-card.warn { border-color:var(--amber, #d97706); }
+  .pulse-card.cooldown { border-color:var(--rose); }
+  .pulse-seat-count { font-size:10.5px; font-weight:600; padding:1px 6px; border-radius:999px; background:var(--side); border:1px solid var(--line); color:var(--muted); margin-left:5px; }
+  .pulse-swap-btn { margin-top:2px; align-self:flex-start; padding:3px 8px; font-size:11px; border-radius:7px; border:1px solid var(--line); background:var(--side); color:var(--fg); cursor:pointer; }
+  .pulse-swap-btn:hover { border-color:var(--accent); color:var(--accent); }
+  .rail-search-wrap { padding:4px 8px 6px; }
+  .rail-search-wrap input { width:100%; font-size:12px; padding:5px 8px; border-radius:8px; background:var(--card); border:1px solid var(--line); color:var(--fg); }
+  .rail-btn.search-hit { border-left:2px solid var(--accent); background:var(--soft); }
+  .rail-snippet { font-size:11px; color:var(--muted); line-height:1.35; margin-top:3px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .match-hl { background:rgba(217, 119, 6, 0.28); color:var(--fg); border-radius:3px; padding:0 2px; font-weight:600; }
+  .match-callout { margin:0 0 14px; padding:11px 12px; border-radius:10px; background:var(--side); border:1px solid var(--accent); font-size:12.5px; }
+  .match-callout-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px; font-size:11.5px; font-weight:600; color:var(--accent); text-transform:uppercase; letter-spacing:.05em; }
+  .match-callout-item { margin-bottom:6px; line-height:1.45; }
+  .match-callout-item:last-child { margin-bottom:0; }
+  .match-callout-sec { font-weight:600; color:var(--fg); margin-right:5px; }
+  .pulse-head { display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:12.5px; font-weight:600; color:var(--fg); }
+  .pulse-state { font-size:11px; font-weight:500; color:var(--green); }
+  .pulse-card.warn .pulse-state { color:var(--amber, #d97706); }
+  .pulse-card.cooldown .pulse-state { color:var(--rose); }
+  .pulse-track { width:100%; height:6px; border-radius:999px; background:var(--side); overflow:hidden; border:1px solid var(--line); }
+  .pulse-fill { height:100%; border-radius:999px; background:var(--accent); transition:width .35s ease; }
+  .pulse-card.warn .pulse-fill { background:var(--amber, #d97706); }
+  .pulse-card.cooldown .pulse-fill { background:var(--rose); }
+  .pulse-metric { font-size:11.5px; color:var(--fg); display:flex; justify-content:space-between; gap:6px; }
+  .pulse-sub { font-size:11px; color:var(--muted); line-height:1.35; }
+  body[data-surface="companion"] #memberPulseGrid { display:none !important; }
+  @media (max-width: 720px) { .member-pulse-grid { grid-template-columns:1fr; } }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration:0.001ms !important; animation-iteration-count:1 !important; transition-duration:0.001ms !important; }
+  }
+  @media (max-width: 520px) {
+    header.topbar { flex-wrap:wrap; gap:6px; padding:8px 10px; }
+    .top-left, .top-right { flex-wrap:wrap; gap:5px; max-width:100%; }
+    #modeBadge { max-width:100%; overflow:hidden; text-overflow:ellipsis; }
+    .composer-bar { flex-wrap:wrap; gap:6px; }
+    .workspace { max-width:100vw; overflow-x:hidden; }
+  }
 </style>
 </head>
 <body class="dark" data-surface="${surface}">
-<!-- Inline SVG Symbol: 3 intersecting rings converging into 1 center -->
+<!-- Inline SVG Symbol: 3 intersecting rings with exact 3-fold symmetry around (40,38) -->
 <svg style="display:none" aria-hidden="true">
   <defs>
-    <symbol id="mark" viewBox="0 0 80 70">
+    <symbol id="mark" viewBox="0 0 80 74">
       <g fill="none" stroke="currentColor" stroke-width="2">
         <g id="loop">
           <ellipse cx="40" cy="23" rx="18" ry="21"/>
@@ -938,10 +990,11 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
         <use href="#loop" transform="rotate(120 40 38)"/>
         <use href="#loop" transform="rotate(240 40 38)"/>
       </g>
-      <circle cx="40" cy="36" r="3.4" fill="currentColor"/>
+      <circle cx="40" cy="38" r="3.4" fill="currentColor"/>
     </symbol>
   </defs>
 </svg>
+<div id="srAnnouncer" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
 <div class="app">
   <div id="railBackdrop" class="rail-backdrop"></div>
@@ -964,6 +1017,9 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     <div id="railWorkspaces"></div>
 
     <div class="rail-section">Recent reviews</div>
+    <div class="rail-search-wrap">
+      <input id="railSearchInput" type="search" placeholder="Search reviews… (Ctrl+K)" aria-label="Search recent reviews" />
+    </div>
     <div id="railHistory"></div>
 
     <div class="rail-spacer"></div>
@@ -1008,6 +1064,10 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
         <button id="modeBadge" class="pill-seat ${paused ? 'paused' : ''}" title="Configured reviewers — click to configure models, seats, and variance">
           <span class="dot-live"></span>
           <span id="modeBadgeText">${paused ? 'Off' : 'Configured: Claude · Codex · Gemini'}</span>
+        </button>
+        <button id="activityBtn" class="btn ghost" aria-label="Activity notifications" aria-expanded="false" title="Activity log &amp; notifications" style="padding:5px 8px;font-size:12px;">
+          <span>Activity</span>
+          <span id="activityBadge" class="activity-badge hidden">0</span>
         </button>
         <div class="prefs-wrap">
           <button id="prefsBtn" class="btn ghost" aria-label="Preferences" title="Preferences (Theme, Prose, Pause)" style="padding:5px 8px;">
@@ -1061,6 +1121,15 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
 
     <!-- PERSISTENT TRUTHFUL TRACKING STATUS STRIP -->
     <div id="trackingStatusStrip" class="tracking-strip hidden"></div>
+
+    <!-- PERSISTENT DEDUPLICATED ACTIVITY FEED -->
+    <section id="activityDrawer" class="activity-drawer hidden" role="region" aria-label="Activity log">
+      <div class="activity-drawer-head">
+        <span>Activity</span>
+        <button id="clearActivityBtn" class="btn ghost" style="padding:2px 7px;font-size:11px;">Clear</button>
+      </div>
+      <div id="activityLogList"></div>
+    </section>
 
     <!-- PAUSED / SOLO MODE VIEW -->
     <div id="pausedView" class="stage hidden" style="text-align:center;padding-top:64px;">
@@ -1122,7 +1191,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
               </g>
             </g>
           </g>
-          <circle class="core-dot" cx="40" cy="36" r="3.4" fill="var(--accent)"/>
+          <circle class="core-dot" cx="40" cy="38" r="3.4" fill="var(--accent)"/>
         </svg>
         <div id="chamberTitle" class="chamber-title">Council is reviewing</div>
         <div id="chamberList" class="chamber-list"></div>
@@ -1197,6 +1266,9 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
       <div id="expectBox" class="expect-note"></div>
       <div id="availNote" class="sub" style="margin-top:6px;padding:0 4px;"></div>
 
+      <!-- HONEST MEMBER PULSE & USAGE BARS (real headers / real spend vs soft cap / real cooldowns; never faked %) -->
+      <section id="memberPulseGrid" class="member-pulse-grid" aria-label="Council member usage and status"></section>
+
       <!-- COLLAPSIBLE MODELS & SEATS CONFIGURATOR (opened via reviewer avatars or header pill) -->
       <details id="advancedPanel" class="advanced">
         <summary style="display:none;">Models &amp; Seats</summary>
@@ -1211,6 +1283,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
                 <option value="0.7">0.7 Variance</option>
                 <option value="1.0">1.0 Explore</option>
               </select>
+              <button id="closeModelsBtn" type="button" class="btn ghost" aria-label="Close model selector" title="Close model selector" style="padding:3px 7px;font-size:13px;">×</button>
             </div>
           </div>
 
@@ -1255,6 +1328,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     <div id="viewReview" class="hidden" style="display:flex;flex-direction:column;flex:1;">
       <div class="stage" style="padding-bottom:18px;">
         <div class="verdict-card">
+          <div id="reviewMatchCallout" class="match-callout hidden"></div>
           <details id="reviewQuestion" style="margin-bottom:16px;overflow-wrap:anywhere"><summary style="cursor:pointer" id="questionTitle"></summary><div id="questionBody" style="white-space:pre-wrap;max-height:180px;overflow:auto;margin-top:10px"></div></details>
           <div id="convergenceStrip" class="convergence-strip"></div>
           <div id="participantBreakdown" class="participant-strip hidden"></div>
@@ -1471,9 +1545,113 @@ if (window.parent && window.parent !== window) {
   });
 }
 
+function announceAccessible(text) {
+  const sr = document.getElementById('srAnnouncer');
+  if (!sr || !text) return;
+  sr.textContent = '';
+  setTimeout(() => { sr.textContent = String(text); }, 10);
+}
+
+function recordActivity({ kind = 'info', title = '', detail = '', persistent = false, key = '' } = {}) {
+  if (!title) return;
+  if (!Array.isArray(state.activityLog)) state.activityLog = [];
+  const dedupeKey = key || (kind + ':' + title);
+  const existing = state.activityLog.find((item) => item.key === dedupeKey);
+  if (existing) {
+    existing.count = (existing.count || 1) + 1;
+    existing.detail = detail || existing.detail;
+    existing.at = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  } else {
+    state.activityLog.unshift({
+      id: 'act-' + Math.random().toString(36).slice(2, 8),
+      key: dedupeKey,
+      kind,
+      title,
+      detail,
+      persistent: Boolean(persistent),
+      count: 1,
+      at: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    });
+    if (state.activityLog.length > 40) state.activityLog.length = 40;
+    const drawer = document.getElementById('activityDrawer');
+    if (!drawer || drawer.classList.contains('hidden')) {
+      state.activityUnread = (state.activityUnread || 0) + 1;
+    }
+  }
+  announceAccessible(title + (detail ? '. ' + detail : ''));
+  renderActivityFeed();
+}
+
+function renderActivityFeed() {
+  const badge = document.getElementById('activityBadge');
+  const list = document.getElementById('activityLogList');
+  const unread = Number(state.activityUnread || 0);
+  if (badge) {
+    badge.textContent = String(unread);
+    badge.classList.toggle('hidden', unread <= 0);
+  }
+  if (!list) return;
+  list.innerHTML = '';
+  const items = Array.isArray(state.activityLog) ? state.activityLog : [];
+  if (items.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'sub';
+    empty.textContent = 'No notifications yet.';
+    list.appendChild(empty);
+    return;
+  }
+  items.forEach((item) => {
+    const row = document.createElement('div');
+    row.className = 'activity-item' + (item.persistent ? ' persistent' : '');
+    const body = document.createElement('div');
+    const head = document.createElement('div');
+    head.style.fontWeight = '600';
+    head.textContent = item.title + (item.count > 1 ? ' (×' + item.count + ')' : '') + ' · ' + item.at;
+    body.appendChild(head);
+    if (item.detail) {
+      const d = document.createElement('div');
+      d.className = 'sub';
+      d.textContent = item.detail;
+      body.appendChild(d);
+    }
+    const dismiss = document.createElement('button');
+    dismiss.type = 'button';
+    dismiss.className = 'btn ghost';
+    dismiss.style.cssText = 'padding:1px 5px;font-size:12px;';
+    dismiss.setAttribute('aria-label', 'Dismiss ' + item.title);
+    dismiss.textContent = '×';
+    dismiss.onclick = () => {
+      state.activityLog = state.activityLog.filter((x) => x.id !== item.id);
+      renderActivityFeed();
+    };
+    row.append(body, dismiss);
+    list.appendChild(row);
+  });
+}
+
+document.getElementById('activityBtn')?.addEventListener('click', () => {
+  const drawer = document.getElementById('activityDrawer');
+  if (!drawer) return;
+  const open = !drawer.classList.toggle('hidden');
+  document.getElementById('activityBtn')?.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (open) {
+    state.activityUnread = 0;
+    renderActivityFeed();
+  }
+});
+document.getElementById('clearActivityBtn')?.addEventListener('click', () => {
+  state.activityLog = (state.activityLog || []).filter((x) => x.persistent);
+  state.activityUnread = 0;
+  renderActivityFeed();
+});
+
 function setToast(msg) {
   const el = document.getElementById('toast');
   if (el) el.textContent = msg;
+  if (msg && typeof recordActivity === 'function') {
+    const isWarn = /fail|error|unavailable|cooldown|cannot|limit|conflict|without branch/i.test(String(msg));
+    recordActivity({ kind: isWarn ? 'warning' : 'notice', title: String(msg), persistent: isWarn });
+  }
 }
 
 function toggleRail(open) {
@@ -1689,10 +1867,74 @@ async function selectFolder(path, runId='', transferDraft=false) {
   renderAll();
 }
 
-async function openHistoricalRun(runId) {
+function appendHighlightedText(parent, text, query) {
+  const str = String(text || '');
+  const terms = String(query || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!terms.length) {
+    parent.appendChild(document.createTextNode(str));
+    return;
+  }
+  const escaped = terms.map((t) => t.replace(/[.*+?^\\x24{}()|[\\]\\\\]/g, '\\\\$&')).sort((a, b) => b.length - a.length);
+  const re = new RegExp('(' + escaped.join('|') + ')', 'gi');
+  str.split(re).forEach((part) => {
+    if (!part) return;
+    if (terms.includes(part.toLowerCase())) {
+      const m = document.createElement('mark');
+      m.className = 'match-hl';
+      m.textContent = part;
+      parent.appendChild(m);
+    } else {
+      parent.appendChild(document.createTextNode(part));
+    }
+  });
+}
+
+function renderReviewMatchCallout(r) {
+  const box = document.getElementById('reviewMatchCallout');
+  if (!box) return;
+  const active = state.activeSearchMatch;
+  if (!r || !active || active.runId !== r.runId || !active.query || !Array.isArray(active.snippets) || active.snippets.length === 0) {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return;
+  }
+  box.innerHTML = '';
+  const head = document.createElement('div');
+  head.className = 'match-callout-head';
+  const title = document.createElement('span');
+  title.textContent = 'Matched "' + active.query + '" in this review';
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'btn ghost';
+  close.style.cssText = 'padding:1px 6px;font-size:12px;';
+  close.setAttribute('aria-label', 'Dismiss search highlight');
+  close.textContent = '×';
+  close.onclick = () => {
+    state.activeSearchMatch = null;
+    renderReviewMatchCallout(state.review);
+  };
+  head.append(title, close);
+  box.appendChild(head);
+
+  active.snippets.forEach((sn) => {
+    const row = document.createElement('div');
+    row.className = 'match-callout-item';
+    const sec = document.createElement('span');
+    sec.className = 'match-callout-sec';
+    sec.textContent = sn.section + ':';
+    row.appendChild(sec);
+    appendHighlightedText(row, sn.text, active.query);
+    box.appendChild(row);
+  });
+  box.classList.remove('hidden');
+}
+
+async function openHistoricalRun(runId, searchMatch = null) {
+  state.activeSearchMatch = searchMatch;
   if (standaloneCfg) {
-    const run = state.recentRuns.find(r => r.runId === runId);
-    if (run?.workspacePath) return selectFolder(run.workspacePath,runId);
+    const run = (Array.isArray(state.searchMatches) ? state.searchMatches : []).find((r) => r.runId === runId)
+      || state.recentRuns.find((r) => r.runId === runId);
+    if (run?.workspacePath) return selectFolder(run.workspacePath, runId);
     return setToast('Cannot identify this review’s workspace.');
   }
   toggleRail(false);
@@ -1754,8 +1996,12 @@ function renderRailAndRecent() {
     wsEl.appendChild(genBtn);
   }
 
-  // Real Recent Reviews in left rail + main Ask page
-  const runs = Array.isArray(state.recentRuns) ? state.recentRuns : [];
+  // Real Recent Reviews (or highlighted search results) in left rail
+  const q = String(state.searchQuery || '').trim();
+  const isSearching = q.length > 0;
+  const runs = isSearching && Array.isArray(state.searchMatches)
+    ? state.searchMatches
+    : (Array.isArray(state.recentRuns) ? state.recentRuns : []);
   const railHist = document.getElementById('railHistory');
   if (railHist) {
     railHist.innerHTML = '';
@@ -1763,24 +2009,36 @@ function renderRailAndRecent() {
       const empty = document.createElement('div');
       empty.className = 'sub';
       empty.style.padding = '4px 9px';
-      empty.textContent = 'No saved reviews yet';
+      empty.textContent = isSearching ? 'No matching reviews for "' + q + '"' : 'No saved reviews yet';
       railHist.appendChild(empty);
     } else {
-      runs.slice(0, 8).forEach((r) => {
+      runs.slice(0, isSearching ? 15 : 8).forEach((r) => {
         const btn = document.createElement('button');
-        btn.className = 'rail-btn' + (state.view === 'review' && state.review?.runId === r.runId ? ' active' : '');
+        btn.className = 'rail-btn'
+          + (state.view === 'review' && state.review?.runId === r.runId ? ' active' : '')
+          + (isSearching ? ' search-hit' : '');
         const wrap = document.createElement('div');
         wrap.className = 'rail-run';
         const t = document.createElement('span');
         t.className = 'rail-run-title';
-        t.textContent = r.title || r.question || r.runId;
+        if (isSearching) appendHighlightedText(t, r.title || r.question || r.runId, q);
+        else t.textContent = r.title || r.question || r.runId;
         t.title = r.question || r.runId;
         const m = document.createElement('span');
         m.className = 'rail-run-meta';
         m.textContent = r.repoName + ' · ' + r.respondedCount + '/' + r.totalSeats;
         wrap.append(t, m);
+        if (isSearching && Array.isArray(r.snippets) && r.snippets.length > 0) {
+          const sn = document.createElement('div');
+          sn.className = 'rail-snippet';
+          appendHighlightedText(sn, r.snippets[0].section + ': ' + r.snippets[0].text, q);
+          wrap.appendChild(sn);
+        }
         btn.appendChild(wrap);
-        btn.onclick = () => openHistoricalRun(r.runId);
+        btn.onclick = () => openHistoricalRun(
+          r.runId,
+          isSearching ? { runId: r.runId, query: q, snippets: r.snippets || [] } : null
+        );
         railHist.appendChild(btn);
       });
     }
@@ -2165,6 +2423,7 @@ function renderReviewView() {
 
   renderParticipantBreakdown(r, isDev);
   renderDeveloperMeta(r, isDev);
+  if (typeof renderReviewMatchCallout === 'function') renderReviewMatchCallout(r);
 
   // 3-Mind Convergence Visual Strip
   const convEl = document.getElementById('convergenceStrip');
@@ -2523,6 +2782,7 @@ function renderAll() {
   renderRepoSelector();
   if (typeof renderLateReviewNotice === 'function') renderLateReviewNotice();
   if (typeof renderTrackingStatusStrip === 'function') renderTrackingStatusStrip();
+  if (typeof renderMemberPulseGrid === 'function') renderMemberPulseGrid();
   if (typeof persistTabState === 'function') persistTabState();
 
   const maxQ = Math.max(2, Math.min(7, state.seats.length));
@@ -2724,18 +2984,41 @@ function syncPrompt() {
   if (invokeEl) invokeEl.textContent = buildInvokeCommand();
 }
 
-function openModelsConfigurator() {
+function openModelsConfigurator(focusProvider = '') {
+  const panel = document.getElementById('advancedPanel');
+  const providerKey = typeof focusProvider === 'string' ? focusProvider.toLowerCase() : '';
+  if (!providerKey && panel && state.view === 'start' && !state.proseMode && !state.paused && panel.open) {
+    panel.open = false;
+    document.getElementById('modeBadge')?.setAttribute('aria-expanded', 'false');
+    syncPulseGridVisibility();
+    return;
+  }
   if (state.paused) toggleCouncilPaused(false);
   state.proseMode = false;
   state.view = 'start';
   toggleRail(false);
   renderAll();
-  const panel = document.getElementById('advancedPanel');
   if (panel) {
     panel.open = true;
+    document.getElementById('modeBadge')?.setAttribute('aria-expanded', 'true');
+    syncPulseGridVisibility();
     panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (providerKey) {
+      const idx = (state.seats || []).findIndex((s) => String(s.provider || '').toLowerCase() === providerKey);
+      const seatCards = document.querySelectorAll('#seatList .seat-card');
+      if (idx >= 0 && seatCards[idx]) {
+        seatCards[idx].querySelector('select')?.focus();
+      }
+    }
   }
 }
+document.getElementById('closeModelsBtn')?.addEventListener('click', () => {
+  const panel = document.getElementById('advancedPanel');
+  if (panel) panel.open = false;
+  document.getElementById('modeBadge')?.setAttribute('aria-expanded', 'false');
+  syncPulseGridVisibility();
+});
+document.getElementById('advancedPanel')?.addEventListener('toggle', syncPulseGridVisibility);
 
 // --- Event Listeners ---
 document.getElementById('openRailBtn').onclick = () => toggleRail(true);
@@ -2801,9 +3084,9 @@ document.getElementById('clearFollowUpBtn').onclick = () => {
   }
   renderAll();
 };
-document.getElementById('railModelsBtn').onclick = openModelsConfigurator;
-document.getElementById('modeBadge').onclick = openModelsConfigurator;
-document.getElementById('reviewerMetaBtn').onclick = openModelsConfigurator;
+document.getElementById('railModelsBtn').onclick = () => openModelsConfigurator();
+document.getElementById('modeBadge').onclick = () => openModelsConfigurator();
+document.getElementById('reviewerMetaBtn').onclick = () => openModelsConfigurator();
 document.getElementById('themeBtn').onclick = toggleTheme;
 document.getElementById('railThemeBtn').onclick = toggleTheme;
 document.getElementById('prefsBtn').onclick = (e) => {
@@ -3334,6 +3617,166 @@ document.getElementById('copyPrompt').onclick = async () => {
   setToast('Copied /council command.');
 };
 
+function syncPulseGridVisibility() {
+  const grid = document.getElementById('memberPulseGrid');
+  const panel = document.getElementById('advancedPanel');
+  if (!grid) return;
+  const hide = Boolean(panel && panel.open);
+  grid.classList.toggle('hidden', hide);
+}
+
+function replaceUnavailableSeat(providerId) {
+  const seats = Array.isArray(state.seats) ? state.seats : [];
+  const idx = seats.findIndex((s) => String(s.provider || '').toLowerCase() === providerId);
+  if (idx < 0) return false;
+  const provs = state.providers || {};
+  const readyAlt = Object.entries(provs).find(([k, info]) => k !== providerId && info && info.ready && !info.cooldownUntil)?.[0];
+  if (!readyAlt) {
+    setToast('No other ready reviewer available to swap in.');
+    return false;
+  }
+  const match = (state.catalog || []).find((c) => c.provider === readyAlt) || { provider: readyAlt, value: provs[readyAlt]?.model || readyAlt };
+  seats[idx] = {
+    ...seats[idx],
+    id: readyAlt + '-swap-' + (idx + 1),
+    provider: match.provider,
+    model: match.value,
+  };
+  const oldName = providerId[0].toUpperCase() + providerId.slice(1);
+  const newName = readyAlt[0].toUpperCase() + readyAlt.slice(1);
+  setToast('Replaced ' + oldName + ' seat with ' + newName + '.');
+  renderAll();
+  return true;
+}
+
+function renderMemberPulseGrid() {
+  const grid = document.getElementById('memberPulseGrid');
+  if (!grid) return;
+  syncPulseGridVisibility();
+  const provs = state.providers || {};
+  const byProv = state.usage?.today?.byProvider || {};
+  const softCapUsd = Number(state.usage?.softDailyCapUsd || 5);
+  const activeSeats = Array.isArray(state.seats) ? state.seats : [];
+  const seatCounts = {};
+  activeSeats.forEach((s) => {
+    const p = String(s.provider || '').toLowerCase();
+    if (p) seatCounts[p] = (seatCounts[p] || 0) + 1;
+  });
+  const ids = [...new Set([
+    ...activeSeats.map((s) => String(s.provider || '').toLowerCase()).filter(Boolean),
+    ...Object.keys(provs).filter((k) => provs[k]?.ready || provs[k]?.cooldownUntil),
+  ])];
+  if (ids.length === 0) ids.push('claude', 'codex', 'gemini');
+  grid.innerHTML = '';
+
+  ids.forEach((id) => {
+    const info = provs[id] || {};
+    const u = byProv[id] || { calls: 0, totalTokens: 0, costUsd: 0, billing: id === 'codex' ? 'subscription' : 'api', rateLimit: null };
+    const name = id[0].toUpperCase() + id.slice(1);
+    const inCooldown = Boolean(info.cooldownUntil);
+    const isUnavailable = inCooldown || !info.ready;
+    const heldSeats = seatCounts[id] || 0;
+    const rl = u.rateLimit && typeof u.rateLimit.pctRemaining === 'number' ? u.rateLimit : null;
+    const isApi = u.billing === 'api' || (id !== 'codex' && u.billing !== 'subscription');
+    const spendPct = isApi && softCapUsd > 0 ? Math.min(100, Math.round(((u.costUsd || 0) / softCapUsd) * 100)) : null;
+
+    let cardClass = 'pulse-card';
+    let stateLabel = info.ready ? 'Ready' : 'Not configured';
+    if (inCooldown) {
+      cardClass += ' cooldown';
+      stateLabel = 'Cooldown until ' + info.cooldownUntil;
+    } else if (rl && rl.pctRemaining <= 25) {
+      cardClass += ' warn';
+      stateLabel = rl.pctRemaining + '% left';
+    } else if (spendPct !== null && spendPct >= 75) {
+      cardClass += ' warn';
+      stateLabel = 'Near soft cap';
+    } else if (info.justReturned) {
+      stateLabel = 'Returned';
+    }
+
+    const card = document.createElement('div');
+    card.className = cardClass;
+    card.setAttribute('role', 'button');
+    card.setAttribute('tabindex', '0');
+    card.title = 'Click to configure ' + name + ' seat';
+    const openForMember = () => openModelsConfigurator(id);
+    card.onclick = openForMember;
+    card.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openForMember(); } };
+
+    const head = document.createElement('div');
+    head.className = 'pulse-head';
+    const left = document.createElement('span');
+    left.textContent = name;
+    if (heldSeats > 1) {
+      const cnt = document.createElement('span');
+      cnt.className = 'pulse-seat-count';
+      cnt.textContent = '×' + heldSeats + ' seats';
+      left.appendChild(cnt);
+    }
+    const sEl = document.createElement('span');
+    sEl.className = 'pulse-state';
+    sEl.textContent = stateLabel;
+    head.append(left, sEl);
+    card.appendChild(head);
+
+    const metric = document.createElement('div');
+    metric.className = 'pulse-metric';
+    const sub = document.createElement('div');
+    sub.className = 'pulse-sub';
+    const tokLabel = (u.totalTokens || 0) >= 1000 ? ((u.totalTokens / 1000).toFixed(1) + 'k tok') : ((u.totalTokens || 0) + ' tok');
+
+    if (inCooldown) {
+      const track = document.createElement('div');
+      track.className = 'pulse-track';
+      const fill = document.createElement('div');
+      fill.className = 'pulse-fill';
+      fill.style.width = '100%';
+      track.appendChild(fill);
+      card.appendChild(track);
+      metric.textContent = 'Paused until ' + info.cooldownUntil;
+      sub.textContent = (u.calls || 0) + ' calls today · ' + tokLabel;
+    } else if (rl) {
+      const track = document.createElement('div');
+      track.className = 'pulse-track';
+      const fill = document.createElement('div');
+      fill.className = 'pulse-fill';
+      fill.style.width = rl.pctRemaining + '%';
+      track.appendChild(fill);
+      card.appendChild(track);
+      metric.textContent = rl.pctRemaining + '% ' + (rl.unit || 'quota') + ' left (provider header)';
+      sub.textContent = (u.calls || 0) + ' calls · ' + tokLabel + (rl.reset ? ' · resets ' + rl.reset : '');
+    } else if (isApi) {
+      const track = document.createElement('div');
+      track.className = 'pulse-track';
+      const fill = document.createElement('div');
+      fill.className = 'pulse-fill';
+      fill.style.width = Math.max(u.costUsd > 0 ? 4 : 0, spendPct || 0) + '%';
+      track.appendChild(fill);
+      card.appendChild(track);
+      metric.textContent = '$' + Number(u.costUsd || 0).toFixed(2) + ' / $' + softCapUsd.toFixed(2) + ' soft cap';
+      sub.textContent = (u.calls || 0) + ' calls · ' + tokLabel + ' · Provider does not report % quota';
+    } else {
+      metric.textContent = (u.calls || 0) + ' calls today · ' + tokLabel;
+      sub.textContent = 'Subscription plan · Provider does not report % quota';
+    }
+
+    card.append(metric, sub);
+    if (isUnavailable && heldSeats > 0) {
+      const swapBtn = document.createElement('button');
+      swapBtn.type = 'button';
+      swapBtn.className = 'pulse-swap-btn';
+      swapBtn.textContent = 'Replace seat';
+      swapBtn.onclick = (e) => {
+        e.stopPropagation();
+        replaceUnavailableSeat(id);
+      };
+      card.appendChild(swapBtn);
+    }
+    grid.appendChild(card);
+  });
+}
+
 function renderTrackingStatusStrip() {
   const strip = document.getElementById('trackingStatusStrip');
   if (!strip) return;
@@ -3654,12 +4097,57 @@ document.getElementById('shortcutsModal')?.addEventListener('click', (e) => {
   if (e.target.id === 'shortcutsModal') toggleShortcutsModal(false);
 });
 
+let railSearchTimer = null;
+let railSearchSeq = 0;
+document.getElementById('railSearchInput')?.addEventListener('input', (e) => {
+  const val = String(e.target.value || '');
+  state.searchQuery = val.trim();
+  clearTimeout(railSearchTimer);
+  if (!state.searchQuery) {
+    state.searchMatches = null;
+    state.activeSearchMatch = null;
+    renderRailAndRecent();
+    renderReviewMatchCallout(state.review);
+    return;
+  }
+  const seq = ++railSearchSeq;
+  railSearchTimer = setTimeout(async () => {
+    if (mcpHostReady) {
+      const res = await callMcpTool('council_search_runs', { query: state.searchQuery, limit: 20 });
+      if (seq !== railSearchSeq) return;
+      if (res.ok && res.result?.structuredContent) {
+        state.searchMatches = res.result.structuredContent.matches || [];
+        renderRailAndRecent();
+        return;
+      }
+    }
+    const ql = state.searchQuery.toLowerCase();
+    state.searchMatches = (state.recentRuns || [])
+      .filter((r) => [r.title, r.question, r.doFirst, r.repoName].join(' ').toLowerCase().includes(ql))
+      .map((r) => ({ ...r, snippets: [{ section: 'Summary', text: r.doFirst || r.question || r.title }] }));
+    renderRailAndRecent();
+  }, 140);
+});
+
 // Keyboard shortcuts (obey exact same disabled/paused guards as buttons!)
 document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    toggleRail(true);
+    const inp = document.getElementById('railSearchInput');
+    if (inp) { inp.focus(); inp.select(); }
+    return;
+  }
   if (e.key === 'Escape') {
     toggleRail(false);
     toggleShortcutsModal(false);
     document.getElementById('prefsMenu')?.classList.add('hidden');
+    const panel = document.getElementById('advancedPanel');
+    if (panel && panel.open) {
+      panel.open = false;
+      document.getElementById('modeBadge')?.setAttribute('aria-expanded', 'false');
+      syncPulseGridVisibility();
+    }
   }
   const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
   if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey && e.key === '?') {

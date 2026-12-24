@@ -202,6 +202,7 @@ export function recordProviderUsage(
     durationMs = 0,
     billing = null,
     rateLimitRemaining = null,
+    rateLimit = null,
     now = new Date(),
   },
   councilHome = null
@@ -254,6 +255,12 @@ export function recordProviderUsage(
   if (rateLimitRemaining !== null && rateLimitRemaining !== undefined) {
     prov.rateLimitRemaining = rateLimitRemaining;
   }
+  if (rateLimit && typeof rateLimit === 'object') {
+    prov.rateLimit = { ...rateLimit, capturedAt: now.toISOString() };
+    if (typeof rateLimit.remaining === 'number') {
+      prov.rateLimitRemaining = rateLimit.remaining;
+    }
+  }
   prov.lastCallAt = now.toISOString();
 
   writeLedger(ledger, councilHome);
@@ -273,9 +280,11 @@ export function getUsageSummary(councilHome = null, now = new Date()) {
       );
     }
   }
+  const softDailyCapUsd = Number(process.env.COUNCIL_SOFT_DAILY_CAP_USD || 5);
   return {
     date: day,
     today,
+    softDailyCapUsd: Number.isFinite(softDailyCapUsd) && softDailyCapUsd > 0 ? softDailyCapUsd : 5,
     softWarnings,
   };
 }

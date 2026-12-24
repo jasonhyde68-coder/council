@@ -11,9 +11,19 @@ import {
   listRecentRuns,
   loadSavedRun,
   renderDecisionBrief,
+  searchSavedRuns,
   synthesizeAndSave,
 } from './synthesizer.mjs';
 import { computeNextAction } from './orchestrator.mjs';
+import {
+  captureIdea,
+  loadIdeasInbox,
+  loadShiplist,
+  searchWorkspaceMemory,
+  updateIdeaStatus,
+  upsertShiplistItem,
+  whereWereWe,
+} from './shiplist.mjs';
 import { formatUsageOneLiner, getUsageSummary } from './usage.mjs';
 import {
   appendTaskDecision,
@@ -636,6 +646,71 @@ export function startStandaloneWebApp({
           verification: evaluated.report,
           proseMarkdown: evaluated.markdown,
         }),
+      };
+    }
+
+    if (name === 'council_shiplist') {
+      const repo = args.scope === 'general' ? '__general__' : resolveRepo(args.repo_path);
+      const scope = repo === '__general__' ? 'general' : 'repo';
+      if (args.op === 'upsert') {
+        const item = upsertShiplistItem({ ...args, repoPath: repo, scope, councilHome });
+        return { structuredContent: { item, shiplist: loadShiplist(repo, councilHome, scope) } };
+      }
+      return { structuredContent: { shiplist: loadShiplist(repo, councilHome, scope) } };
+    }
+
+    if (name === 'council_ideas') {
+      const repo = args.scope === 'general' ? '__general__' : resolveRepo(args.repo_path);
+      const scope = repo === '__general__' ? 'general' : 'repo';
+      if (args.op === 'capture') {
+        const idea = captureIdea({ ...args, repoPath: repo, scope, councilHome });
+        return { structuredContent: { idea, inbox: loadIdeasInbox(repo, councilHome, scope) } };
+      }
+      if (args.op === 'update') {
+        const idea = updateIdeaStatus({ ...args, repoPath: repo, scope, councilHome });
+        return { structuredContent: { idea, inbox: loadIdeasInbox(repo, councilHome, scope) } };
+      }
+      return { structuredContent: { inbox: loadIdeasInbox(repo, councilHome, scope) } };
+    }
+
+    if (name === 'council_where_were_we') {
+      const repo = args.scope === 'general' ? '__general__' : resolveRepo(args.repo_path);
+      const scope = repo === '__general__' ? 'general' : 'repo';
+      return {
+        structuredContent: whereWereWe({
+          repoPath: repo,
+          scope,
+          sessionId: args.session_id || '',
+          workstreamId: args.workstream_id || '',
+          councilHome,
+        }),
+      };
+    }
+
+    if (name === 'council_search_runs') {
+      const trusted = Array.isArray(allowedWorkspaces) && allowedWorkspaces.length
+        ? allowedWorkspaces
+        : loadTrustedWorkspaces(councilHome);
+      const matches = searchSavedRuns({
+        query: args.query || '',
+        limit: Math.min(40, Math.max(1, Number(args.limit) || 20)),
+        workspaceFilter: (wsPath) => {
+          if (!wsPath || wsPath === '__general__') return true;
+          if (!trusted || trusted.length === 0) return true;
+          return trusted.some((root) => sameFolder(root, wsPath) || path.resolve(wsPath).toLowerCase().startsWith(path.resolve(root).toLowerCase() + path.sep));
+        },
+      });
+      return { structuredContent: { query: String(args.query || ''), matches } };
+    }
+
+    if (name === 'council_search') {
+      const repo = args.scope === 'general' ? '__general__' : resolveRepo(args.repo_path);
+      const scope = repo === '__general__' ? 'general' : 'repo';
+      return {
+        structuredContent: {
+          query: args.query || '',
+          matches: searchWorkspaceMemory({ repoPath: repo, scope, query: args.query || '', councilHome }),
+        },
       };
     }
 

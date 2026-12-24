@@ -578,9 +578,24 @@ export function saveTaskVerification(
 }
 
 export function renderSessionBanner(state, providers) {
-  const activeReviewers = (state.task?.allowedProviders || Object.keys(providers))
-    .map((n) => n[0].toUpperCase() + n.slice(1))
-    .join(' · ');
+  const memberIds = state.task?.allowedProviders || Object.keys(providers);
+  const memberStatuses = memberIds.map((n) => {
+    const info = providers[n] || {};
+    const label = n[0].toUpperCase() + n.slice(1);
+    if (info.cooldownUntil) return `○ ${label} (cooldown until ${info.cooldownUntil})`;
+    if (info.ready === false) return `○ ${label} (unavailable)`;
+    return `● ${label}`;
+  });
+  const activeCount = memberIds.filter((n) => providers[n]?.ready !== false && !providers[n]?.cooldownUntil).length;
+  const activeReviewers = `${memberStatuses.join(' · ')} (${activeCount}/${memberIds.length} present)`;
+
+  const returnedNotices = memberIds
+    .filter((n) => providers[n]?.justReturned)
+    .map((n) => {
+      const label = n[0].toUpperCase() + n.slice(1);
+      const prev = providers[n]?.previousResetLabel;
+      return `✓ ${label} has returned to Council${prev ? ` (cooldown ended ${prev})` : ''}.`;
+    });
 
   const statusTag = state.task ? (state.isResume ? '↻ RESUMED' : '● ACTIVE') : '○ READY';
   const lines = [
@@ -596,6 +611,10 @@ export function renderSessionBanner(state, providers) {
   } else {
     lines.push(`- **Reviewers:** ${activeReviewers}`);
     lines.push(`- **Status:** No active task. Start with \`/council <your objective>\` or \`council_start\`.`);
+  }
+
+  if (returnedNotices.length > 0) {
+    lines.push('', `**Presence Update**`, ...returnedNotices.map((r) => `- ${r}`));
   }
 
   if (state.effectiveConstraints.length > 0) {

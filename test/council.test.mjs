@@ -6,7 +6,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { buildContextPacket, scanSecrets } from '../src/context.mjs';
-import { fanOutBlind } from '../src/providers.mjs';
+import {
+  clearProviderCooldown,
+  detectQuotaLimit,
+  fanOutBlind,
+  getActiveCooldown,
+  getUnannouncedReturns,
+} from '../src/providers.mjs';
 import {
   evaluateEvidenceVerification,
   generateDirective,
@@ -1363,6 +1369,81 @@ test('Step 2 Acceptance: two independent MCP processes + CLI pickup + determinis
   } finally {
     fs.rmSync(repoDir, { recursive: true, force: true });
     fs.rmSync(councilHome, { recursive: true, force: true });
+  }
+});
+
+test('quota/usage-limit detection parks provider in cooldown and degrades cleanly to 2/3 quorum without wasted retries', async () => {
+  const prevHome = process.env.COUNCIL_HOME;
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'council-cd-home-'));
+  process.env.COUNCIL_HOME = tmpHome;
+
+  try {
+    const parsed = detectQuotaLimit("You've hit your usage limit. Try again at 10:50 AM.");
+    assert.ok(parsed?.isQuota);
+    assert.equal(parsed.resetLabel, '10:50 AM');
+
+    let codexCalls = 0;
+    const mockCallers = {
+      claude: async () => ({ provider: 'Claude', model: 'mock', parsed: { verdict: 'ok', bugs_or_risks: [] } }),
+      gemini: async () => ({ provider: 'Gemini', model: 'mock', parsed: { verdict: 'ok', bugs_or_risks: [] } }),
+      codex: async () => {
+        codexCalls += 1;
+        throw new Error("You're out of usage until 10:50 AM.");
+      },
+    };
+
+    // Run 1: Codex hits usage limit -> parked in cooldown, Claude + Gemini succeed (2/3 quorum)
+    const run1 = await fanOutBlind('test packet', ['claude', 'codex', 'gemini'], 'quick', mockCallers);
+    assert.equal(run1.results.length, 2);
+    assert.equal(run1.failures.length, 1);
+    assert.equal(run1.failures[0].isQuota, true);
+    assert.ok(run1.failures[0].error.includes('10:50 AM'));
+    assert.equal(codexCalls, 1);
+    assert.ok(getActiveCooldown('codex'));
+
+    // Run 2: Codex is skipped immediately in 0ms (codexCalls stays 1!)
+    const run2 = await fanOutBlind('test packet 2', ['claude', 'codex', 'gemini'], 'quick', mockCallers);
+    assert.equal(run2.results.length, 2);
+    assert.equal(codexCalls, 1, 'Codex should be skipped while on cooldown!');
+    assert.ok(run2.failures[0].error.includes('on cooldown until 10:50 AM'));
+
+    // Clearing cooldown (or expiry) announces Codex's return once so the user is never in limbo
+    clearProviderCooldown('codex');
+    assert.equal(getActiveCooldown('codex'), null);
+    const returns1 = getUnannouncedReturns(Date.now(), { consume: true });
+    assert.equal(returns1.length, 1);
+    assert.equal(returns1[0].name, 'Codex');
+    assert.equal(returns1[0].previousResetLabel, '10:50 AM');
+
+    // Second check after consumption does not repeat the notice
+    assert.equal(getUnannouncedReturns(Date.now(), { consume: true }).length, 0);
+
+    // Banner clearly displays who is present, who is on cooldown, and return announcements
+    const bannerCooldown = renderSessionBanner(
+      { snapshot: { repoName: 'demo', branch: 'main' }, task: null, effectiveConstraints: [], staleReasons: [] },
+      {
+        claude: { ready: true },
+        codex: { ready: false, cooldownUntil: '10:50 AM' },
+        gemini: { ready: true },
+      }
+    );
+    assert.ok(bannerCooldown.includes('○ Codex (cooldown until 10:50 AM)'));
+    assert.ok(bannerCooldown.includes('(2/3 present)'));
+
+    const bannerReturned = renderSessionBanner(
+      { snapshot: { repoName: 'demo', branch: 'main' }, task: null, effectiveConstraints: [], staleReasons: [] },
+      {
+        claude: { ready: true },
+        codex: { ready: true, justReturned: true, previousResetLabel: '10:50 AM' },
+        gemini: { ready: true },
+      }
+    );
+    assert.ok(bannerReturned.includes('✓ Codex has returned to Council (cooldown ended 10:50 AM)'));
+    assert.ok(bannerReturned.includes('(3/3 present)'));
+  } finally {
+    if (prevHome === undefined) delete process.env.COUNCIL_HOME;
+    else process.env.COUNCIL_HOME = prevHome;
+    fs.rmSync(tmpHome, { recursive: true, force: true });
   }
 });
 

@@ -131,6 +131,146 @@ export function validateReview(raw) {
   return ReviewSchema.parse(obj);
 }
 
+const DEFAULT_COOLDOWN_MS = 15 * 60 * 1000;
+
+function cooldownsFilePath() {
+  const home = process.env.COUNCIL_HOME || path.join(os.homedir(), '.council');
+  return path.join(home, 'cooldowns.json');
+}
+
+function readCooldowns() {
+  const file = cooldownsFilePath();
+  if (!fs.existsSync(file)) return {};
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+function writeCooldowns(map) {
+  const file = cooldownsFilePath();
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(map, null, 2));
+}
+
+/**
+ * Detects usage/rate/quota limits from provider error text and extracts any reset time.
+ */
+export function detectQuotaLimit(errorText, now = new Date()) {
+  const text = String(errorText || '');
+  const isQuota =
+    /\b429\b|usage limit|out of usage|rate[\s-]*limit|quota\s*exceeded|insufficient_quota|too many requests/i.test(
+      text
+    );
+  if (!isQuota) return null;
+
+  const timeMatch = text.match(/(?:until|at)\s+(\d{1,2}:\d{2}\s*(?:AM|PM)?)/i);
+  let resetAt = new Date(now.getTime() + DEFAULT_COOLDOWN_MS);
+  let resetLabel = '15m cooldown';
+
+  if (timeMatch?.[1]) {
+    resetLabel = timeMatch[1].trim();
+    const parts = resetLabel.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+    if (parts) {
+      let h = Number(parts[1]);
+      const m = Number(parts[2]);
+      const ampm = parts[3]?.toUpperCase();
+      if (ampm === 'PM' && h < 12) h += 12;
+      if (ampm === 'AM' && h === 12) h = 0;
+      const candidate = new Date(now);
+      candidate.setHours(h, m, 0, 0);
+      if (candidate.getTime() <= now.getTime()) {
+        candidate.setDate(candidate.getDate() + 1);
+      }
+      resetAt = candidate;
+    }
+  }
+
+  return {
+    isQuota: true,
+    resetAtIso: resetAt.toISOString(),
+    resetLabel,
+    reason: text.slice(0, 160),
+  };
+}
+
+export function recordProviderCooldown(providerId, info) {
+  const map = readCooldowns();
+  const key = providerId.toLowerCase();
+  if (!map._returns) map._returns = {};
+  delete map._returns[key];
+  map[key] = {
+    resetAtIso: info.resetAtIso,
+    resetLabel: info.resetLabel,
+    reason: info.reason || 'usage limit',
+    recordedAt: new Date().toISOString(),
+  };
+  writeCooldowns(map);
+}
+
+export function getActiveCooldown(providerId, nowMs = Date.now()) {
+  const key = providerId.toLowerCase();
+  const map = readCooldowns();
+  const entry = map[key];
+  if (!entry) return null;
+  const resetMs = Date.parse(entry.resetAtIso);
+  if (!Number.isFinite(resetMs) || nowMs >= resetMs) {
+    // Transition to returned notice so the user is explicitly told when the member comes back
+    if (!map._returns) map._returns = {};
+    map._returns[key] = {
+      previousResetLabel: entry.resetLabel,
+      returnedAtIso: new Date(nowMs).toISOString(),
+      announced: false,
+    };
+    delete map[key];
+    writeCooldowns(map);
+    return null;
+  }
+  return entry;
+}
+
+export function getUnannouncedReturns(nowMs = Date.now(), { consume = false } = {}) {
+  // Check all 3 providers first so any newly expired cooldown transitions to _returns
+  for (const id of ['claude', 'codex', 'gemini']) {
+    getActiveCooldown(id, nowMs);
+  }
+  const map = readCooldowns();
+  const returns = map._returns || {};
+  const list = [];
+  for (const [id, info] of Object.entries(returns)) {
+    if (info && !info.announced) {
+      list.push({
+        id,
+        name: id[0].toUpperCase() + id.slice(1),
+        previousResetLabel: info.previousResetLabel,
+        returnedAtIso: info.returnedAtIso,
+      });
+      if (consume) info.announced = true;
+    }
+  }
+  if (consume && list.length > 0) {
+    map._returns = returns;
+    writeCooldowns(map);
+  }
+  return list;
+}
+
+export function clearProviderCooldown(providerId) {
+  const map = readCooldowns();
+  const key = providerId.toLowerCase();
+  if (map[key]) {
+    if (!map._returns) map._returns = {};
+    map._returns[key] = {
+      previousResetLabel: map[key].resetLabel,
+      returnedAtIso: new Date().toISOString(),
+      announced: false,
+    };
+    delete map[key];
+    writeCooldowns(map);
+  }
+}
+
 export function checkProviderStatus() {
   const claudeKey = Boolean(resolveSecretKey(['ANTHROPIC_API_KEY']));
   const openrouterKey = Boolean(resolveSecretKey(['OPENROUTER_API_KEY']));
@@ -138,22 +278,37 @@ export function checkProviderStatus() {
   const codexExe = findLocalCodexExe();
   const geminiKey = Boolean(resolveSecretKey(['GEMINI_API_KEY', 'GOOGLE_API_KEY']));
 
+  const cdClaude = getActiveCooldown('claude');
+  const cdCodex = getActiveCooldown('codex');
+  const cdGemini = getActiveCooldown('gemini');
+  const returned = getUnannouncedReturns();
+  const returnedById = Object.fromEntries(returned.map((r) => [r.id, r]));
+
   return {
     claude: {
-      ready: claudeKey || openrouterKey,
-      transport: claudeKey
-        ? 'Anthropic Messages API'
-        : openrouterKey
-          ? 'OpenRouter (Anthropic Claude)'
-          : 'missing ANTHROPIC_API_KEY or OPENROUTER_API_KEY',
+      ready: (claudeKey || openrouterKey) && !cdClaude,
+      cooldownUntil: cdClaude?.resetLabel || null,
+      justReturned: Boolean(returnedById.claude),
+      previousResetLabel: returnedById.claude?.previousResetLabel || null,
+      transport: cdClaude
+        ? `cooldown until ${cdClaude.resetLabel}`
+        : claudeKey
+          ? 'Anthropic Messages API'
+          : openrouterKey
+            ? 'OpenRouter (Anthropic Claude)'
+            : 'missing ANTHROPIC_API_KEY or OPENROUTER_API_KEY',
       model:
         process.env.COUNCIL_CLAUDE_MODEL ||
         (claudeKey ? 'claude-sonnet-5-6' : 'anthropic/claude-sonnet-5.6'),
     },
     codex: {
-      ready: Boolean(codexExe) || openaiKey,
-      transport:
-        process.env.COUNCIL_CODEX_MODE !== 'api' && codexExe
+      ready: (Boolean(codexExe) || openaiKey) && !cdCodex,
+      cooldownUntil: cdCodex?.resetLabel || null,
+      justReturned: Boolean(returnedById.codex),
+      previousResetLabel: returnedById.codex?.previousResetLabel || null,
+      transport: cdCodex
+        ? `cooldown until ${cdCodex.resetLabel}`
+        : process.env.COUNCIL_CODEX_MODE !== 'api' && codexExe
           ? 'Local ChatGPT Codex CLI'
           : openaiKey
             ? 'OpenAI API'
@@ -161,8 +316,15 @@ export function checkProviderStatus() {
       model: process.env.COUNCIL_OPENAI_MODEL || (codexExe ? 'ChatGPT app default' : 'gpt-4.1'),
     },
     gemini: {
-      ready: geminiKey,
-      transport: geminiKey ? 'Gemini REST API' : 'missing GEMINI_API_KEY',
+      ready: geminiKey && !cdGemini,
+      cooldownUntil: cdGemini?.resetLabel || null,
+      justReturned: Boolean(returnedById.gemini),
+      previousResetLabel: returnedById.gemini?.previousResetLabel || null,
+      transport: cdGemini
+        ? `cooldown until ${cdGemini.resetLabel}`
+        : geminiKey
+          ? 'Gemini REST API'
+          : 'missing GEMINI_API_KEY',
       model: process.env.COUNCIL_GEMINI_MODEL || 'gemini-4-neon (fallback: gemini-3.8-flash)',
     },
   };
@@ -414,7 +576,12 @@ export async function callGemini(packetText, { signal, systemPrompt = REVIEWER_S
  * Parallel blind fan-out with 2-of-3 straggler cutoff.
  * Once 2 models succeed, the 3rd gets a short grace window (default 15s) before clean abort.
  */
-export async function fanOutBlind(packetText, selectedModels = ['claude', 'codex', 'gemini'], mode = 'quick') {
+export async function fanOutBlind(
+  packetText,
+  selectedModels = ['claude', 'codex', 'gemini'],
+  mode = 'quick',
+  customCallers = null
+) {
   if (process.env.COUNCIL_ACTIVE === '1') {
     throw new Error('Recursion blocked: COUNCIL_ACTIVE=1 detected in environment.');
   }
@@ -423,7 +590,7 @@ export async function fanOutBlind(packetText, selectedModels = ['claude', 'codex
   const stragglerGraceMs = mode === 'deep' ? 25000 : 12000;
   const maxTokens = mode === 'deep' ? 1800 : 800;
 
-  const callers = {
+  const callers = customCallers || {
     claude: callClaude,
     codex: callCodex,
     gemini: callGemini,
@@ -438,6 +605,18 @@ export async function fanOutBlind(packetText, selectedModels = ['claude', 'codex
   const promises = selectedModels
     .filter((m) => callers[m])
     .map(async (id) => {
+      // Skip providers currently on quota/usage-limit cooldown (0ms, no wasted retry)
+      const activeCooldown = getActiveCooldown(id);
+      if (activeCooldown) {
+        failures.push({
+          id,
+          error: `on cooldown until ${activeCooldown.resetLabel}`,
+          isQuota: true,
+          durationMs: 0,
+        });
+        return;
+      }
+
       const ctrl = new AbortController();
       controllers.set(id, ctrl);
       const hardTimer = setTimeout(() => ctrl.abort(), hardTimeoutMs);
@@ -460,7 +639,18 @@ export async function fanOutBlind(packetText, selectedModels = ['claude', 'codex
       } catch (err) {
         clearTimeout(hardTimer);
         const msg = err?.name === 'AbortError' ? `timed out` : err?.message ?? String(err);
-        failures.push({ id, error: msg, durationMs: Date.now() - t0 });
+        const quota = detectQuotaLimit(msg);
+        if (quota) {
+          recordProviderCooldown(id, quota);
+          failures.push({
+            id,
+            error: `usage limit reached (cooldown until ${quota.resetLabel})`,
+            isQuota: true,
+            durationMs: Date.now() - t0,
+          });
+        } else {
+          failures.push({ id, error: msg, durationMs: Date.now() - t0 });
+        }
       }
     });
 

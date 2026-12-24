@@ -1,8 +1,29 @@
 {
   "name": "council-mcp",
-  "version": "0.1.0",
-  "description": "Universal local MCP server for blind 3-model (Claude + Codex + Gemini) repo reviews and brainstorming.",
+  "version": "0.2.0",
+  "description": "One invocation. Multiple minds. One direction. Local-first MCP server and CLI for blind multi-model peer review, authorization-checked directives, evidence-based verification, and cross-agent continuity.",
+  "license": "MIT",
   "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "files": [
+    "src/",
+    "README.md",
+    "CASE_STUDY.md",
+    "SECURITY.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "mcp",
+    "ai-agents",
+    "code-review",
+    "claude",
+    "codex",
+    "gemini",
+    "multi-model",
+    "devtools"
+  ],
   "bin": {
     "council-mcp": "./src/server.mjs",
     "council": "./src/cli.mjs"

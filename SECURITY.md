@@ -1,0 +1,15 @@
+# Security & Privacy Policy
+
+Council is designed as a **local-first, fail-closed** developer tool.
+
+## Data & Privacy Guarantees
+- **No central Council backend:** All orchestration, context packaging, secret scanning, and task records run locally on your machine.
+- **Zero-touch repositories:** Private session state is stored outside target repositories under `~/.council/` (overridable via `COUNCIL_HOME`), so read-only sessions never modify tracked files or `.gitignore`.
+- **Fail-closed secret gate:** `.env*`, `*.pem`, `*.key`, credentials, lockfiles, and `.councilignore` patterns are excluded by default. Regex secret scanning runs on questions, attached diffs/files, directive inputs, and handoff fields (`test_command`, `scope`, paths), blocking outbound transmission unless `allow_redact: true` is explicitly passed.
+- **Canonical workspace & symlink containment:** File reads and saved-run lookups are validated against canonical `realpathSync` boundaries and startup `--workspace` / `COUNCIL_ALLOWED_WORKSPACES` allowlists.
+- **Provider authorization ceilings:** Task-level provider restrictions cannot be expanded by individual tool calls, previews, synthesis, or directive generation. Legacy runs without recorded provider permissions fail closed to deterministic fallbacks.
+- **Prompt-injection defense:** Attached diffs and source files are explicitly framed as untrusted data; child CLI adapters run with tools, memory, and web search disabled and `COUNCIL_ACTIVE=1` recursion protection.
+
+## Documented Limits
+- Regex-based secret scanning reduces accidental disclosure but cannot guarantee detection of arbitrary undocumented secret formats. Always use `.councilignore` and `--preview` for sensitive codebases.
+- Once a directive is emitted to a third-party coding agent, Council cannot kernel-sandbox that host agent's own file or shell tools; host-level execution safety relies on the executing host's permissions.

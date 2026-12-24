@@ -103,10 +103,34 @@ const AUX_PANE_META = {
   'com.google.antigravity/ui': {
     entrypoints: [
       { type: 'aux_pane', title: 'Council', hideFloatingComposer: true },
+    ],
+  },
+};
+const GLOBAL_AND_AUX_PANE_META = {
+  ui: { resourceUri: COUNCIL_APP_URI },
+  'com.google.antigravity/ui': {
+    entrypoints: [
+      { type: 'aux_pane', title: 'Council', hideFloatingComposer: true },
       { type: 'global', title: 'Council' },
     ],
   },
 };
+
+function normWsKey(p) {
+  return String(p || '').trim().replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+}
+
+function filterRunsForWorkspace(runs, repoPath, isGeneral) {
+  if (!Array.isArray(runs)) return [];
+  const target = isGeneral ? '__general__' : normWsKey(repoPath);
+  if (!target) return runs;
+  const scoped = runs.filter((r) => {
+    const rw = normWsKey(r.workspacePath || '');
+    if (target === '__general__') return !rw || rw === '__general__';
+    return rw === target;
+  });
+  return scoped;
+}
 const PROVIDER_ENUM = z.enum(['claude', 'codex', 'gemini', 'openrouter', 'deepseek', 'grok', 'qwen']);
 const SEAT_SCHEMA = z.object({
   id: z.string().min(1),
@@ -146,7 +170,7 @@ function buildAppStructuredContent(state, providers, extra = {}) {
     providers,
     usage: getUsageSummary(),
     usageOneLiner: formatUsageOneLiner(getUsageSummary()),
-    recentRuns: listRecentRuns({ limit: 15 }),
+    recentRuns: filterRunsForWorkspace(listRecentRuns({ limit: 40 }), isGeneral ? '__general__' : state.snapshot?.repoPath, isGeneral).slice(0, 15),
     review: extra.review !== undefined ? extra.review : liveUiState.review,
     directive: extra.directive !== undefined ? extra.directive : liveUiState.directive,
     verification: extra.verification !== undefined ? extra.verification : liveUiState.verification,
@@ -244,6 +268,8 @@ server.registerResource(
           text: renderMcpAppHtml(
             {
               ...state,
+              task: null,
+              driftAlerts: [],
               liveRev: liveUiState.rev,
               view: liveUiState.view,
               activity: liveUiState.activity,
@@ -254,7 +280,11 @@ server.registerResource(
               proseMarkdown: liveUiState.proseMarkdown,
               lastActiveSession: getLastActiveSession(),
               usage: getUsageSummary(),
-              recentRuns: listRecentRuns({ limit: 15 }),
+              recentRuns: filterRunsForWorkspace(
+                listRecentRuns({ limit: 40 }),
+                state.snapshot?.repoPath === '__general__' ? '__general__' : state.snapshot?.repoPath,
+                state.snapshot?.repoPath === '__general__' || state.snapshot?.branch === 'general'
+              ).slice(0, 15),
             },
             providers,
             listKnownWorkspaces(undefined, { extraRoots: mcpClientRoots })
@@ -370,6 +400,9 @@ server.registerTool(
   },
   async ({ run_id }) => {
     const run = loadSavedRun(run_id);
+    if (run.workspacePath && run.workspacePath !== '__general__') {
+      authorizedRepo(run.workspacePath);
+    }
     const totalSeats = (run.results?.length || 0) + (run.failures?.length || 0);
     const reviewPayload = {
       runId: run.runId,
@@ -699,7 +732,7 @@ server.registerTool(
     inputSchema: {
       repo_path: z.string().optional().describe('Optional workspace path within authorized boundary.'),
     },
-    _meta: AUX_PANE_META,
+    _meta: GLOBAL_AND_AUX_PANE_META,
   },
   async ({ repo_path } = {}) => {
     const repo = authorizedRepo(repo_path);

@@ -618,11 +618,131 @@ export function pickCaseAgainst(synthesis, results = []) {
  * - 'founder' (default): concise Plain English decision brief (What happened, Next step, Risks, Decision)
  * - 'developer': evidence provenance matrix, traceable findings, missing context, disagreements
  */
+export function computeActionCertainty(run = {}) {
+  const results = Array.isArray(run?.results) ? run.results : [];
+  const failures = Array.isArray(run?.failures) ? run.failures : [];
+  const responded = results.length;
+  const totalSeats = Math.max(responded + failures.length, responded);
+  const syn = run?.synthesis || {};
+  const agreements = Array.isArray(syn.agree) ? syn.agree : [];
+  const conflicts = Array.isArray(syn.conflicts) ? syn.conflicts : [];
+  const prov = run?.evidenceProvenance || buildEvidenceProvenance(run?.manifest || {});
+  const comparison = comparisonState(run);
+
+  const PROVIDER_BILLING_LINKS = {
+    gemini: { label: 'Add credits in AI Studio', url: 'https://aistudio.google.com/projects' },
+    claude: { label: 'Add credits in Anthropic Console', url: 'https://console.anthropic.com/settings/billing' },
+    codex: { label: 'Check Codex / OpenAI billing', url: 'https://platform.openai.com/settings/organization/billing/overview' },
+    openrouter: { label: 'Add credits in OpenRouter', url: 'https://openrouter.ai/credits' },
+    deepseek: { label: 'Add credits in DeepSeek', url: 'https://platform.deepseek.com/top_up' },
+    grok: { label: 'Add credits in xAI Console', url: 'https://console.x.ai/' },
+    qwen: { label: 'Check Qwen billing', url: 'https://dashscope.console.aliyun.com/' },
+  };
+
+  const whyMissing = failures.map((f) => {
+    const seat = f.seatLabel || f.provider || f.id || 'Seat';
+    const provKey = String(f.provider || f.seatLabel || f.id || '').toLowerCase().replace(/[^a-z]/g, '');
+    const matchedKey = Object.keys(PROVIDER_BILLING_LINKS).find((k) => provKey.includes(k)) || '';
+    const linkInfo = matchedKey ? PROVIDER_BILLING_LINKS[matchedKey] : null;
+    const raw = String(f.error || f.note || f.reason || 'Did not respond');
+    let reason = raw;
+    let actionUrl = '';
+    let actionLabel = '';
+    if (/402|credit|billing|prepayment|depleted|insufficient_quota|balance/i.test(raw)) {
+      reason = 'Out of prepaid credits or billing balance';
+      if (linkInfo) { actionUrl = linkInfo.url; actionLabel = linkInfo.label; }
+    } else if (f.isQuota || f.status === 'cooldown' || /limit|quota|rate|429/i.test(raw)) {
+      reason = 'Hit usage limit or cooldown';
+      if (linkInfo) { actionUrl = linkInfo.url; actionLabel = linkInfo.label; }
+    } else if (/timeout|timed out|abort/i.test(raw)) {
+      reason = 'Timed out before finishing';
+    } else if (/auth|key|login|token|401|403/i.test(raw)) {
+      reason = 'Needs sign-in or a valid API key';
+      if (linkInfo) { actionUrl = linkInfo.url; actionLabel = linkInfo.label; }
+    } else if (raw.length > 140) {
+      reason = raw.slice(0, 137) + '…';
+    }
+    return { seat, provider: matchedKey || provKey, reason, actionUrl, actionLabel };
+  });
+
+  if (responded === 0) {
+    return {
+      pct: 0,
+      band: 'none',
+      singleVoice: true,
+      label: 'No response',
+      responded,
+      totalSeats,
+      shortReason: 'No seated members returned an answer.',
+      whyMissing,
+    };
+  }
+
+  if (responded === 1) {
+    const pct = prov.summaryOnly ? 18 : 25;
+    const soleName = results[0]?.seatLabel || results[0]?.provider || 'One member';
+    if (whyMissing.length === 0 && totalSeats <= 1) {
+      whyMissing.push({ seat: 'Other seats', reason: 'Only 1 seat was configured for this review.' });
+    }
+    return {
+      pct,
+      band: 'low',
+      singleVoice: true,
+      label: 'Single voice — no consensus',
+      responded,
+      totalSeats,
+      shortReason: totalSeats > 1
+        ? `Only ${soleName} responded (${responded} of ${totalSeats} seated). This is one opinion, not council consensus.`
+        : `Only ${soleName} was seated for this review. Add at least one more chair for real consensus.`,
+      whyMissing,
+    };
+  }
+
+  const quorumPts = Math.round((responded / Math.max(1, totalSeats)) * 45);
+  let agreementPts = 10;
+  if (comparison !== 'not_compared') {
+    const base = agreements.length > 0 ? 32 : 20;
+    const bonus = conflicts.length === 0 ? 8 : 0;
+    const penalty = conflicts.length * 10;
+    agreementPts = Math.max(5, base + bonus - penalty);
+  }
+  const evidencePts = prov.summaryOnly ? 5 : 15;
+  const pct = Math.max(15, Math.min(96, quorumPts + agreementPts + evidencePts));
+  const band = pct >= 78 ? 'high' : pct >= 55 ? 'medium' : 'low';
+  const label = band === 'high'
+    ? 'Strong consensus'
+    : band === 'medium'
+      ? 'Moderate consensus'
+      : 'Low certainty — split or partial';
+
+  const parts = [`${responded} of ${totalSeats} seated members responded`];
+  if (comparison === 'not_compared') {
+    parts.push('answers could not be cross-compared');
+  } else if (conflicts.length > 0) {
+    parts.push(`${conflicts.length} open ${conflicts.length === 1 ? 'disagreement' : 'disagreements'} remain`);
+  } else if (agreements.length > 0) {
+    parts.push('with aligned reasoning');
+  }
+  parts.push(prov.summaryOnly ? 'without reading source files' : 'after inspecting your code');
+
+  return {
+    pct,
+    band,
+    singleVoice: false,
+    label,
+    responded,
+    totalSeats,
+    shortReason: parts.join(', ') + '.',
+    whyMissing,
+  };
+}
+
 export function renderDecisionBrief(run, audience = 'founder') {
   const prov = run?.evidenceProvenance || buildEvidenceProvenance(run?.manifest || {});
   const syn = run?.synthesis || {};
   const responded = run?.results?.length || 0;
   const total = responded + (run?.failures?.length || 0);
+  const certainty = computeActionCertainty(run);
   // Serious findings lead, starting with the ones more than one model caught. They are never cut to three.
   const risks = [
     ...(syn.agree || []).filter((a) => a.covers?.length).map((a) => ({ ...a, severity: 'high' })),
@@ -642,6 +762,7 @@ export function renderDecisionBrief(run, audience = 'founder') {
       provenance: prov.note,
       summaryOnly: prov.summaryOnly,
       participation: `${responded}/${total} blind reviewers`,
+      certainty,
       recommendedNext: syn.do_first || 'Inspect individual verdicts.',
       claimLedger: run?.claimLedger || [],
       disagreements: conflicts,
@@ -670,6 +791,7 @@ export function renderDecisionBrief(run, audience = 'founder') {
           prov.diffHunks > 0 && `${prov.diffHunks} code ${prov.diffHunks === 1 ? 'change' : 'changes'}`,
         ].filter(Boolean).join(' and ') || 'your code'}`,
     participation: `${responded} of ${total} reviewers`,
+    certainty,
     conclusion: syn.do_first || 'Review the key findings below.',
     topRisks: topRisks.map((r) => ({
       reviewer: r.reviewer || (r.reviewers || []).join(' and '),

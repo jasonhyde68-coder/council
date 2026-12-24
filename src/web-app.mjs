@@ -87,18 +87,43 @@ export function startStandaloneWebApp({
   remoteAuth = false,
 } = {}) {
   const sessionToken = crypto.randomBytes(16).toString('hex');
-  const pairingCode = remoteAuth
+  const initialPairingCode = remoteAuth
     ? `${crypto.randomBytes(2).toString('hex').toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`
     : null;
+  let activePairingCode = initialPairingCode;
   const pairedDevices = new Set();
   let failedPairAttempts = 0;
   let pairBlockedUntil = 0;
+
+  async function readBoundedBody(req, maxBytes) {
+    let total = 0;
+    const chunks = [];
+    for await (const chunk of req) {
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      total += buf.length;
+      if (total > maxBytes) {
+        const err = new Error('Request payload too large.');
+        err.statusCode = 413;
+        throw err;
+      }
+      chunks.push(buf);
+    }
+    return Buffer.concat(chunks).toString('utf8');
+  }
 
   function parseCookies(header = '') {
     const out = {};
     String(header || '').split(';').forEach((part) => {
       const idx = part.indexOf('=');
-      if (idx > 0) out[part.slice(0, idx).trim()] = decodeURIComponent(part.slice(idx + 1).trim());
+      if (idx > 0) {
+        const key = part.slice(0, idx).trim();
+        const rawVal = part.slice(idx + 1).trim();
+        try {
+          out[key] = decodeURIComponent(rawVal);
+        } catch {
+          out[key] = rawVal;
+        }
+      }
     });
     return out;
   }
@@ -340,6 +365,9 @@ document.getElementById('pairForm').onsubmit = async (e) => {
 
     if (name === 'council_open_run') {
       const run = loadSavedRun(args.run_id);
+      if (run.workspacePath && run.workspacePath !== '__general__') {
+        resolveRepo(run.workspacePath);
+      }
       if (args.folder && !sameFolder(args.folder,run.workspacePath)) throw new Error('Review belongs to a different workspace.');
       const totalSeats = (run.results?.length || 0) + (run.failures?.length || 0);
       const reviewPayload = {
@@ -718,6 +746,11 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         mode: 'deep',
         allowRedact: Boolean(args.allow_redact),
       });
+      if (packet.secretFindings?.length > 0 && !args.allow_redact) {
+        throw new Error(
+          `Secret check blocked verification: ${packet.secretFindings.length} potential secret(s) detected. Redact or remove them before sending to providers.`
+        );
+      }
       const fan = await fanOutBlind(packet.text, selectedModels, 'deep', null, state.task?.seats || null);
       const evaluated = await evaluateEvidenceVerification({
         objective: state.task.objective,
@@ -970,10 +1003,21 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         return;
       }
       let body = '';
-      for await (const chunk of req) body += chunk;
+      try {
+        body = await readBoundedBody(req, 4096);
+      } catch (err) {
+        res.writeHead(err.statusCode || 413, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, error: err.message || 'Payload too large.' }));
+        return;
+      }
       let supplied = '';
       try { supplied = String(JSON.parse(body || '{}').code || '').trim().toUpperCase(); } catch {}
-      const expectedBuf = Buffer.from(String(pairingCode || ''), 'utf8');
+      if (!activePairingCode) {
+        res.writeHead(403, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, error: 'Pairing code already used or expired. Restart Council to generate a new one.' }));
+        return;
+      }
+      const expectedBuf = Buffer.from(String(activePairingCode), 'utf8');
       const suppliedBuf = Buffer.from(supplied, 'utf8');
       const valid = expectedBuf.length === suppliedBuf.length && crypto.timingSafeEqual(expectedBuf, suppliedBuf);
       if (!valid) {
@@ -987,6 +1031,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         return;
       }
       failedPairAttempts = 0;
+      activePairingCode = null;
       const deviceToken = crypto.randomBytes(24).toString('hex');
       pairedDevices.add(deviceToken);
       res.writeHead(200, {
@@ -1076,7 +1121,13 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         return;
       }
       let body = '';
-      for await (const chunk of req) body += chunk;
+      try {
+        body = await readBoundedBody(req, 10 * 1024 * 1024);
+      } catch (err) {
+        res.writeHead(err.statusCode || 413, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, error: err.message || 'Payload too large.' }));
+        return;
+      }
       try {
         const parsed = JSON.parse(body || '{}');
         const result = await dispatchTool(parsed.name, parsed.arguments || {});
@@ -1100,7 +1151,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       const actualPort = typeof addr === 'object' && addr ? addr.port : port;
       const url = `http://127.0.0.1:${actualPort}`;
       if (openBrowser) openBrowserUrl(url);
-      resolve({ server, url, port: actualPort, sessionToken, pairingCode });
+      resolve({ server, url, port: actualPort, sessionToken, pairingCode: initialPairingCode });
     });
   });
 }

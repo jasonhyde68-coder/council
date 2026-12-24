@@ -522,7 +522,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.8); } }
 
   /* Centered Reading Column */
-  .stage { width: 100%; max-width: 780px; margin: 0 auto; padding: clamp(20px, 5vh, 56px) 20px 36px; flex: 1; }
+  .stage { width: 100%; max-width: 880px; margin: 0 auto; padding: clamp(20px, 5vh, 56px) 20px 36px; flex: 1; }
   .intro { text-align: center; margin-bottom: 24px; }
   .intro svg.mark-hero { width: 58px; height: 50px; color: var(--accent); }
   .intro h1 { font-family: Georgia, "Times New Roman", serif; font-weight: 400; font-size: clamp(26px, 3vw, 38px); letter-spacing: -.03em; margin: 8px 0 4px; line-height: 1.15; }
@@ -936,7 +936,109 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   body[data-surface="companion"] #composerCard.companion-collapsed { display:none; }
   .companion-card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px; }
   .companion-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
-  .companion-recent { display:flex; flex-direction:column; gap:4px; margin-top:8px; }
+  .companion-live-pill { display:inline-flex; align-items:center; gap:6px; font-size:11.5px; color:var(--muted); padding:2px 8px; border-radius:999px; background:var(--side); border:1px solid var(--line); }
+  .companion-live-dot { width:7px; height:7px; border-radius:999px; background:var(--green); box-shadow:0 0 8px rgba(16,185,129,.45); }
+  .companion-live-pill.busy .companion-live-dot { background:var(--accent); animation:councilDotPulse 1.4s ease-in-out infinite; }
+  @keyframes councilDotPulse { 0%,100% { transform:scale(1); opacity:1; } 50% { transform:scale(1.35); opacity:.55; } }
+  .companion-recent { display:flex; flex-direction:column; gap:6px; margin-top:10px; }
+  .companion-recent-btn { display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; text-align:left; padding:9px 11px; border-radius:9px; border:1px solid var(--line); background:var(--side); color:var(--fg); cursor:pointer; font-size:12.5px; transition:.15s; }
+  .companion-recent-btn:hover { border-color:var(--accent); background:var(--soft); transform:translateY(-1px); }
+  .companion-recent-meta { display:inline-flex; align-items:center; gap:6px; font-size:11px; color:var(--muted); flex-shrink:0; }
+  .companion-recent-open { color:var(--accent); font-weight:600; }
+  /* 7-CHAIR COUNCIL TABLE (signature living chamber) */
+  .council-table-wrap { margin:6px 0 8px; padding:12px 10px; border-radius:18px; background:radial-gradient(ellipse at 50% 50%, rgba(217,119,6,.06), transparent 70%); overflow:visible; }
+  .council-table-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; padding:0 6px; flex-wrap:wrap; }
+  .council-table-title { font-size:11.5px; font-weight:600; text-transform:uppercase; letter-spacing:.07em; color:var(--muted); }
+  .council-table-sub { font-size:11.5px; color:var(--muted); }
+  .council-table-stage { display:grid; grid-template-columns:108px minmax(0,1fr) minmax(0,1fr) 108px; grid-template-rows:auto auto auto; grid-template-areas:"c7 c1 c1 c2" "c6 tbl tbl c3" ". c5 c4 ."; gap:12px; align-items:center; justify-items:center; width:100%; }
+  .table-slot { display:flex; align-items:center; justify-content:center; width:100%; }
+  .table-slot-0 { grid-area:c1; }
+  .table-slot-1 { grid-area:c2; }
+  .table-slot-2 { grid-area:c3; }
+  .table-slot-3 { grid-area:c4; }
+  .table-slot-4 { grid-area:c5; }
+  .table-slot-5 { grid-area:c6; }
+  .table-slot-6 { grid-area:c7; }
+  .table-center-surface { grid-area:tbl; width:100%; min-width:0; }
+  .table-center-surface .composer { border:1.5px solid rgba(217,119,6,.34); box-shadow:0 0 32px rgba(217,119,6,.08), inset 0 1px 0 rgba(255,255,255,.04); }
+  .council-table-stage.live .table-center-surface .composer { border-color:rgba(217,119,6,.75); box-shadow:0 0 38px rgba(217,119,6,.2); }
+  .table-chair { position:relative; width:104px; padding:6px 6px 5px; border-radius:11px; border:1px solid var(--line); background:var(--side); color:var(--fg); cursor:grab; text-align:center; transition:border-color .18s, box-shadow .18s, transform .18s, background .18s; display:flex; flex-direction:column; align-items:center; gap:2px; box-shadow:0 4px 14px rgba(0,0,0,.26); z-index:2; }
+  .table-chair:active { cursor:grabbing; }
+  .table-chair:hover { border-color:var(--accent); transform:translateY(-2px); z-index:6; }
+  .table-chair.orchestrator-chair { border-color:rgba(245,158,11,.78); box-shadow:0 0 0 1px rgba(245,158,11,.28), 0 6px 18px rgba(217,119,6,.18); }
+  .table-chair.drag-over { border-color:var(--accent) !important; box-shadow:0 0 0 3px rgba(217,119,6,.45) !important; transform:scale(1.04); z-index:7; }
+  .table-chair.dragging { opacity:.45; }
+  .chair-crown { font-size:9.5px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:#fbbf24; background:rgba(245,158,11,.14); border:1px solid rgba(245,158,11,.35); border-radius:999px; padding:1px 6px; margin-bottom:1px; white-space:nowrap; }
+  .table-chair.vacant { cursor:pointer; background:rgba(20,21,24,.55); border-style:dashed; border-color:rgba(156,163,175,.34); color:var(--muted); box-shadow:none; width:88px; padding:6px 6px; }
+  .table-chair.vacant:hover { border-color:var(--accent); color:var(--fg); background:rgba(217,119,6,.08); }
+  @media (max-width: 780px) {
+    .council-table-stage { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; }
+    .table-center-surface { order:10; width:100%; }
+    .table-slot { width:auto; }
+    .table-chair { width:92px; }
+  }
+  body[data-surface="companion"] .council-table-stage { display:flex; flex-wrap:wrap; justify-content:center; gap:7px; }
+  body[data-surface="companion"] .table-center-surface { order:10; width:100%; }
+  body[data-surface="companion"] .table-slot { width:auto; }
+  body[data-surface="companion"] .table-chair { width:86px; padding:5px 4px; }
+  .table-chair.occupied.tone-claude { border-color:rgba(217,119,6,.55); }
+  .table-chair.occupied.tone-codex { border-color:rgba(16,185,129,.55); }
+  .table-chair.occupied.tone-gemini { border-color:rgba(139,92,246,.55); }
+  .table-chair.speaking { box-shadow:0 0 0 2px rgba(217,119,6,.35), 0 0 18px rgba(217,119,6,.28); animation:chairSpeak 1.6s ease-in-out infinite; }
+  .table-chair.finished { box-shadow:0 0 0 1.5px rgba(16,185,129,.55); }
+  .table-chair.cooldown { border-color:var(--rose); opacity:.82; }
+  @keyframes chairSpeak { 0%,100% { box-shadow:0 0 0 2px rgba(217,119,6,.25), 0 0 12px rgba(217,119,6,.18); } 50% { box-shadow:0 0 0 4px rgba(217,119,6,.45), 0 0 22px rgba(217,119,6,.34); } }
+  .chair-name { font-size:11.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:104px; display:inline-flex; align-items:center; gap:4px; }
+  .chair-status { font-size:10px; color:var(--muted); white-space:nowrap; }
+  .table-chair.speaking .chair-status { color:var(--accent); font-weight:600; }
+  .table-chair.finished .chair-status { color:var(--green); font-weight:600; }
+  .table-chair.cooldown .chair-status { color:var(--rose); }
+  /* ANIMATED PROVIDER LOGO MASCOTS WITH ARMS & LEGS */
+  .chair-mascot { width:34px; height:36px; overflow:visible; display:block; margin-bottom:1px; }
+  .chair-mascot .m-arm-l, .chair-mascot .m-arm-r, .chair-mascot .m-leg-l, .chair-mascot .m-leg-r { transform-box:fill-box; transform-origin:top center; }
+  .table-chair.arriving .chair-mascot { animation:mascotWalkIn .85s cubic-bezier(.22,1,.36,1) both; }
+  .table-chair.arriving .m-leg-l { animation:mascotStrideA .24s ease-in-out 3; }
+  .table-chair.arriving .m-leg-r { animation:mascotStrideB .24s ease-in-out 3; }
+  .table-chair.arriving .m-arm-l { animation:mascotStrideB .24s ease-in-out 3; }
+  .table-chair.arriving .m-arm-r { animation:mascotStrideA .24s ease-in-out 3; }
+  .table-chair.effort-high .chair-mascot { filter:drop-shadow(0 0 6px rgba(217,119,6,.32)); }
+  .table-chair.buff-flex .chair-mascot { animation:mascotFlex .45s ease-out; }
+  @keyframes mascotFlex { 0% { transform:scale(1); } 45% { transform:scale(1.14); } 100% { transform:scale(1); } }
+  .table-chair.speaking .m-arm-l { animation:mascotTalkL 1.1s ease-in-out infinite; }
+  .table-chair.speaking .m-arm-r { animation:mascotTalkR 1.1s ease-in-out infinite .18s; }
+  .table-chair.speaking .chair-mascot { animation:mascotBob 1.6s ease-in-out infinite; }
+  .table-chair.seated-idle .m-leg-l, .table-chair.seated-idle .m-leg-r { transform:scaleY(.82); }
+  @keyframes mascotWalkIn {
+    0% { transform:translate(var(--walk-dx, 0px), var(--walk-dy, -26px)) scale(.9); opacity:.25; }
+    65% { transform:translate(0px, -4px) scale(1.03); opacity:1; }
+    82% { transform:translate(0px, 3px) scale(.96, .92); }
+    100% { transform:translate(0px, 0px) scale(1); opacity:1; }
+  }
+  @keyframes mascotStrideA { 0%,100% { transform:rotate(0deg); } 50% { transform:rotate(24deg); } }
+  @keyframes mascotStrideB { 0%,100% { transform:rotate(0deg); } 50% { transform:rotate(-24deg); } }
+  @keyframes mascotTalkL { 0%,100% { transform:rotate(8deg); } 50% { transform:rotate(-28deg); } }
+  @keyframes mascotTalkR { 0%,100% { transform:rotate(-8deg); } 50% { transform:rotate(28deg); } }
+  @keyframes mascotBob { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-2px); } }
+  @media (prefers-reduced-motion: reduce) {
+    .table-chair.arriving .chair-mascot, .table-chair.arriving .m-leg-l, .table-chair.arriving .m-leg-r,
+    .table-chair.arriving .m-arm-l, .table-chair.arriving .m-arm-r,
+    .table-chair.speaking .chair-mascot, .table-chair.speaking .m-arm-l, .table-chair.speaking .m-arm-r { animation:none !important; }
+  }
+  /* CONSENSUS-FIRST HERO & HONEST CERTAINTY SCORE */
+  .certainty-hero { padding:14px 16px; border-radius:12px; background:var(--side); border:1px solid var(--line); margin-bottom:14px; }
+  .certainty-hero.single-voice { border-color:rgba(244,63,94,.55); background:rgba(244,63,94,.06); }
+  .certainty-top { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:8px; }
+  .certainty-pill { display:inline-flex; align-items:center; gap:7px; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:700; letter-spacing:.01em; }
+  .certainty-pill.high { background:rgba(16,185,129,.16); color:var(--green); border:1px solid rgba(16,185,129,.35); }
+  .certainty-pill.medium { background:rgba(217,119,6,.16); color:var(--accent); border:1px solid rgba(217,119,6,.35); }
+  .certainty-pill.low, .certainty-pill.none { background:rgba(244,63,94,.16); color:var(--rose); border:1px solid rgba(244,63,94,.4); }
+  .certainty-reason { font-size:13px; color:var(--muted); line-height:1.45; margin-bottom:10px; }
+  .certainty-why { margin:8px 0 12px; padding:9px 11px; border-radius:9px; background:rgba(244,63,94,.09); border:1px solid rgba(244,63,94,.3); font-size:12.5px; line-height:1.45; }
+  .certainty-why strong { color:var(--rose); display:block; margin-bottom:4px; }
+  .action-send-row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  .guided-secondary-toggle { margin-top:10px; }
+  .guided-secondary-toggle > summary { cursor:pointer; font-size:12.5px; font-weight:600; color:var(--muted); padding:6px 0; user-select:none; }
+  .guided-secondary-toggle > summary:hover { color:var(--fg); }
   .ctx-wrap { position:relative; }
   .ctx-menu { position:absolute; bottom:calc(100% + 6px); left:0; min-width:240px; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:6px; box-shadow:0 8px 24px rgba(0,0,0,.28); z-index:40; display:flex; flex-direction:column; gap:4px; }
   .ctx-item { display:flex; flex-direction:column; align-items:flex-start; gap:2px; width:100%; text-align:left; padding:7px 9px; border-radius:7px; border:0; background:transparent; color:var(--fg); cursor:pointer; font-size:12.5px; }
@@ -1213,7 +1315,10 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
       <!-- EMBEDDED COMPANION SIDEBAR OVERVIEW (complements host chat without duplicating standalone app) -->
       <div id="companionOverview" class="companion-card companion-only">
         <div class="companion-head">
-          <strong>Council Companion</strong>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong>Council Companion</strong>
+            <span id="companionLivePill" class="companion-live-pill"><span class="companion-live-dot"></span><span id="companionLiveLabel">Ready · listening</span></span>
+          </div>
           <button id="toggleCompanionComposerBtn" class="btn ghost" style="padding:3px 8px;font-size:11.5px;">Quick ask</button>
         </div>
         <div id="companionStatusText" class="sub">Ready alongside your conversation.</div>
@@ -1258,46 +1363,65 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
       </div>
 
       <details id="priorContext" class="hidden" style="margin:0 0 12px;overflow-wrap:anywhere"><summary style="cursor:pointer">Previous recommendation included</summary><p id="priorText"></p></details>
-      <div id="composerCard" class="composer ${surface === 'companion' ? 'companion-collapsed' : ''}">
-        <textarea id="northStar" rows="3" placeholder="Ask a question, compare approaches, or describe a decision…"></textarea>
-        <div class="composer-bar">
-          <div class="ctx-wrap">
-            <button id="attachDiffBtn" class="btn ghost" title="Add code changes or screenshots to this review">
-              <svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-              <span id="attachDiffLabel">Add context</span>
-            </button>
-            <div id="contextMenu" class="ctx-menu hidden" role="menu">
-              <button id="ctxCodeChangesBtn" class="ctx-item" role="menuitem">
-                <span>Current code changes</span>
-                <small>Uncommitted changes since the last commit (preview before sending)</small>
-              </button>
-              <button id="ctxAddScreenshotBtn" class="ctx-item" role="menuitem">
-                <span>Add screenshot</span>
-                <small>Choose PNG, JPEG, WebP, or GIF (or paste / drag-and-drop)</small>
-              </button>
+
+      <!-- THE COUNCIL TABLE: The chat window IS the table surface, surrounded evenly by 7 chairs -->
+      <section id="councilTableWrap" class="council-table-wrap" aria-label="Council table with 7 chairs surrounding the chat composer">
+        <div class="council-table-head">
+          <span class="council-table-title">The Council Table</span>
+          <span id="councilTableSub" class="council-table-sub">Write on the table · drag any model to rearrange (Seat 1 = Orchestrator)</span>
+        </div>
+        <div id="councilTableStage" class="council-table-stage">
+          <div id="tableChairSlot0" class="table-slot table-slot-0"></div>
+          <div id="tableChairSlot1" class="table-slot table-slot-1"></div>
+          <div id="tableChairSlot2" class="table-slot table-slot-2"></div>
+          <div id="tableChairSlot3" class="table-slot table-slot-3"></div>
+          <div id="tableChairSlot4" class="table-slot table-slot-4"></div>
+          <div id="tableChairSlot5" class="table-slot table-slot-5"></div>
+          <div id="tableChairSlot6" class="table-slot table-slot-6"></div>
+          <div class="table-center-surface">
+            <div id="composerCard" class="composer ${surface === 'companion' ? 'companion-collapsed' : ''}">
+              <textarea id="northStar" rows="3" placeholder="Write on the Council Table — ask a question, compare approaches, or describe a decision…"></textarea>
+              <div class="composer-bar">
+                <div class="ctx-wrap">
+                  <button id="attachDiffBtn" class="btn ghost" title="Add code changes or screenshots to this review">
+                    <svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+                    <span id="attachDiffLabel">Add context</span>
+                  </button>
+                  <div id="contextMenu" class="ctx-menu hidden" role="menu">
+                    <button id="ctxCodeChangesBtn" class="ctx-item" role="menuitem">
+                      <span>Current code changes</span>
+                      <small>Uncommitted changes since the last commit (preview before sending)</small>
+                    </button>
+                    <button id="ctxAddScreenshotBtn" class="ctx-item" role="menuitem">
+                      <span>Add screenshot</span>
+                      <small>Choose PNG, JPEG, WebP, or GIF (or paste / drag-and-drop)</small>
+                    </button>
+                  </div>
+                  <input id="imageFileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple class="hidden" />
+                </div>
+                <select id="depthSelect" aria-label="Review depth" style="border:0;background:transparent;color:var(--muted);font-weight:500;">
+                  <option value="light">Fast (~4s)</option>
+                  <option value="balanced" selected>Balanced (~12s)</option>
+                  <option value="heavy">Deep (~25s)</option>
+                  <option value="variance">3× Same Model</option>
+                </select>
+                <span class="spacer"></span>
+                <button id="craftPromptBtn" class="btn ghost" title="Turn a rough idea into an expert prompt — converge on one direction or vary wildly into distinct creative worlds">Craft prompt</button>
+                <button id="trackSessionBtn" class="btn ghost" title="Save goal into a remembered thread across sessions (optionally on its own branch or worktree)">Track work</button>
+                <button id="copyPrompt" class="btn primary" title="Run a one-shot blind review (Ctrl+Enter)">
+                  <span id="askBtnText">Ask Council</span>
+                  <svg class="ico" viewBox="0 0 24 24"><path d="M7 17L17 7M9 7h8v8"/></svg>
+                </button>
+              </div>
+              <div id="diffManifestChip" class="diff-manifest hidden">
+                <span id="diffManifestText"></span>
+              </div>
+              <div id="contextChipsBar" class="ctx-chips hidden"></div>
+              <div id="imageCompatNotice" class="img-compat hidden" role="status" aria-live="polite"></div>
             </div>
-            <input id="imageFileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple class="hidden" />
           </div>
-          <select id="depthSelect" aria-label="Review depth" style="border:0;background:transparent;color:var(--muted);font-weight:500;">
-            <option value="light">Fast (~4s)</option>
-            <option value="balanced" selected>Balanced (~12s)</option>
-            <option value="heavy">Deep (~25s)</option>
-            <option value="variance">3× Same Model</option>
-          </select>
-          <span class="spacer"></span>
-          <button id="craftPromptBtn" class="btn ghost" title="Turn a rough idea into an expert prompt — converge on one direction or vary wildly into distinct creative worlds">Craft prompt</button>
-          <button id="trackSessionBtn" class="btn ghost" title="Save goal into a remembered thread across sessions (optionally on its own branch or worktree)">Track work</button>
-          <button id="copyPrompt" class="btn primary" title="Run a one-shot blind review (Ctrl+Enter)">
-            <span id="askBtnText">Ask Council</span>
-            <svg class="ico" viewBox="0 0 24 24"><path d="M7 17L17 7M9 7h8v8"/></svg>
-          </button>
         </div>
-        <div id="diffManifestChip" class="diff-manifest hidden">
-          <span id="diffManifestText"></span>
-        </div>
-        <div id="contextChipsBar" class="ctx-chips hidden"></div>
-        <div id="imageCompatNotice" class="img-compat hidden" role="status" aria-live="polite"></div>
-      </div>
+      </section>
 
       <!-- Quiet Meta Row: Clickable Reviewer Avatars + Cost + Contextual Continue Review -->
       <div class="meta-row">
@@ -1384,19 +1508,39 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
       <div class="stage" style="padding-bottom:18px;">
         <div class="verdict-card">
           <div id="reviewMatchCallout" class="match-callout hidden"></div>
-          <details id="reviewQuestion" style="margin-bottom:16px;overflow-wrap:anywhere"><summary style="cursor:pointer" id="questionTitle"></summary><div id="questionBody" style="white-space:pre-wrap;max-height:180px;overflow:auto;margin-top:10px"></div></details>
+          <details id="reviewQuestion" style="margin-bottom:12px;overflow-wrap:anywhere"><summary style="cursor:pointer" id="questionTitle"></summary><div id="questionBody" style="white-space:pre-wrap;max-height:180px;overflow:auto;margin-top:10px"></div></details>
+
+          <!-- CONSENSUS-FIRST HERO: Honest Certainty %, Short Reasoning, Single-Voice "Why?", & Clickable Send -->
+          <div id="certaintyHero" class="certainty-hero">
+            <div class="certainty-top">
+              <span id="certaintyPill" class="certainty-pill high">Consensus</span>
+              <span id="reviewRunMeta" style="font-size:12px;font-weight:500;color:var(--muted);"></span>
+            </div>
+            <div id="certaintyReason" class="certainty-reason"></div>
+            <div id="certaintyWhyBox" class="certainty-why hidden"></div>
+            <div class="kicker" style="margin-top:4px;">
+              <span id="adviceHead">Recommended next action</span>
+            </div>
+            <div tabindex="-1" aria-live="polite" id="reviewDoFirst" class="verdict-title"></div>
+            <div class="action-send-row">
+              <button id="sendNextActionBtn" type="button" class="btn primary">Send next step to chat →</button>
+              <button id="reviewCodeBtn" class="btn hidden">Choose code</button>
+              <button id="followUpFromReviewBtn" class="btn" style="font-size:12px;">Ask follow-up</button>
+            </div>
+          </div>
+
           <div id="convergenceStrip" class="convergence-strip"></div>
           <div id="participantBreakdown" class="participant-strip hidden"></div>
           <div id="provenanceBadge" class="provenance-pill hidden"></div>
-          <div id="sidesPanel" class="sides-panel hidden"></div>
-          <div class="kicker">
-            <span id="adviceHead">Recommended next action</span>
-            <span id="reviewRunMeta" style="font-weight:500;color:var(--muted);text-transform:none;"></span>
-          </div>
-          <div tabindex="-1" aria-live="polite" id="reviewDoFirst" class="verdict-title"></div>
-          <div id="briefAgainst" style="margin-top:12px;"></div>
-          <div id="briefTopRisks" style="margin-top:12px;"></div>
-          <div id="briefDecision" class="brief-decision hidden"></div>
+
+          <!-- Secondary reasoning & watch-outs (collapsed in Guided mode, expanded in Developer mode) -->
+          <details id="guidedSecondaryDetails" class="guided-secondary-toggle">
+            <summary id="guidedSecondarySummary">Show individual views &amp; watch-outs</summary>
+            <div id="sidesPanel" class="sides-panel hidden" style="margin-top:10px;"></div>
+            <div id="briefAgainst" style="margin-top:12px;"></div>
+            <div id="briefTopRisks" style="margin-top:12px;"></div>
+            <div id="briefDecision" class="brief-decision hidden"></div>
+          </details>
           <div id="devMetaPanel" class="dev-meta hidden"></div>
           <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
             <button id="toggleDetailsBtn" class="btn ghost" style="padding:4px 8px;font-size:12px;">Show full details (all models &amp; findings)</button>
@@ -1405,8 +1549,6 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
               <button id="reconveneBtn" class="btn ghost hidden" style="padding:4px 9px;font-size:12px;" title="Optional bounded Round-2 deliberation on disagreements or unique catches (preview cost first)">Reconvene</button>
               <button id="exportReviewBtn" class="btn ghost" style="padding:4px 9px;font-size:12px;" title="Export this review to Markdown, HTML, JSON, or printable PDF">Export</button>
               <button id="saveReviewPromptBtn" class="btn ghost" style="padding:4px 9px;font-size:12px;" title="Save this prompt or recommendation to your Personal Prompt Library">Save to Library</button>
-              <button id="reviewCodeBtn" class="btn primary hidden">Choose code</button>
-              <button id="followUpFromReviewBtn" class="btn" style="padding:4px 10px;font-size:12px;">Ask follow-up</button>
             </div>
           </div>
         </div>
@@ -2232,6 +2374,7 @@ function renderConvergenceChamber() {
   const ready = !state.paused && !active && Boolean(state.chamberReady) && Boolean(state.review);
   chamber.classList.toggle('hidden', !active && !ready);
   composer.classList.toggle('receded', active);
+  if (typeof renderCouncilTable === 'function') renderCouncilTable();
   const readyBar = document.getElementById('chamberReadyActions');
   if (readyBar) readyBar.classList.toggle('hidden', !ready);
   if (!active && !ready) return;
@@ -2580,6 +2723,131 @@ function renderReviewView() {
     ? (r.respondedCount || 0) + '/' + (r.totalSeats || 0) + ' blind · ' + (r.runId || '')
     : (r.respondedCount || 0) + ' of ' + (r.totalSeats || 0) + ' participated' + (r.decisionBrief?.cost ? ' · cost ' + r.decisionBrief.cost.label : '');
   document.getElementById('reviewDoFirst').textContent = r.doFirst || 'Review findings below.';
+
+  const sendNextBtn = document.getElementById('sendNextActionBtn');
+  if (sendNextBtn) {
+    const canSend = !standaloneCfg && mcpHostReady && hostCapabilities && hostCapabilities.message;
+    sendNextBtn.textContent = canSend ? 'Send next step to chat →' : 'Send / Copy next step →';
+  }
+  const cert = (r.decisionBrief && r.decisionBrief.certainty) || (() => {
+    const resp = Number(r.respondedCount || (r.rawSeats || []).length || 0);
+    const tot = Math.max(Number(r.totalSeats || 0), resp + (r.failures || []).length);
+    const single = resp <= 1;
+    const summaryOnly = Boolean(r.evidenceProvenance?.summaryOnly || r.decisionBrief?.summaryOnly);
+    const pct = resp === 0 ? 0 : single ? (summaryOnly ? 18 : 25) : Math.min(96, Math.max(15, Math.round((resp / Math.max(1, tot)) * 45) + ((r.conflicts || []).length ? 20 : 38) + (summaryOnly ? 5 : 15)));
+    const whyMissing = (r.failures || []).map((f) => {
+      const seat = f.seatLabel || f.provider || f.id || 'Seat';
+      const raw = String(f.error || f.note || 'Did not respond');
+      const pKey = String(f.provider || seat).toLowerCase();
+      const links = {
+        gemini: { label: 'Add credits in AI Studio', url: 'https://aistudio.google.com/projects' },
+        claude: { label: 'Add credits in Anthropic Console', url: 'https://console.anthropic.com/settings/billing' },
+        codex: { label: 'Check Codex / OpenAI billing', url: 'https://platform.openai.com/settings/organization/billing/overview' },
+        openrouter: { label: 'Add credits in OpenRouter', url: 'https://openrouter.ai/credits' },
+        deepseek: { label: 'Add credits in DeepSeek', url: 'https://platform.deepseek.com/top_up' },
+        grok: { label: 'Add credits in xAI Console', url: 'https://console.x.ai/' },
+        qwen: { label: 'Check Qwen billing', url: 'https://dashscope.console.aliyun.com/' },
+      };
+      const mk = Object.keys(links).find((k) => pKey.includes(k)) || '';
+      const info = mk ? links[mk] : null;
+      let reason = raw;
+      let actionUrl = '';
+      let actionLabel = '';
+      if (/402|credit|billing|prepayment|depleted|insufficient_quota|balance/i.test(raw)) {
+        reason = 'Out of prepaid credits or billing balance';
+        if (info) { actionUrl = info.url; actionLabel = info.label; }
+      } else if (f.isQuota || f.status === 'cooldown' || /limit|quota|rate|429/i.test(raw)) {
+        reason = 'Hit usage limit or cooldown';
+        if (info) { actionUrl = info.url; actionLabel = info.label; }
+      } else if (/timeout|timed out|abort/i.test(raw)) {
+        reason = 'Timed out before finishing';
+      } else if (/auth|key|login|token|401|403/i.test(raw)) {
+        reason = 'Needs sign-in or a valid API key';
+        if (info) { actionUrl = info.url; actionLabel = info.label; }
+      }
+      return { seat, provider: mk || pKey, reason, actionUrl, actionLabel };
+    });
+    return {
+      pct,
+      band: single ? 'low' : pct >= 78 ? 'high' : pct >= 55 ? 'medium' : 'low',
+      singleVoice: single,
+      label: resp === 0 ? 'No response' : single ? 'Single voice — no consensus' : pct >= 78 ? 'Strong consensus' : pct >= 55 ? 'Moderate consensus' : 'Low certainty — split or partial',
+      shortReason: single
+        ? 'Only ' + resp + ' of ' + Math.max(1, tot) + ' seated members responded. Treat this as one opinion, not council consensus.'
+        : resp + ' of ' + Math.max(1, tot) + ' seated members responded' + ((r.conflicts || []).length ? ', with ' + r.conflicts.length + ' open disagreement(s).' : ' with aligned reasoning.'),
+      whyMissing,
+    };
+  })();
+  const heroEl = document.getElementById('certaintyHero');
+  if (heroEl) heroEl.classList.toggle('single-voice', Boolean(cert.singleVoice));
+  const pillEl = document.getElementById('certaintyPill');
+  if (pillEl) {
+    pillEl.className = 'certainty-pill ' + (cert.band || 'medium');
+    pillEl.textContent = cert.pct + '% Certainty · ' + cert.label;
+  }
+  const reasonEl = document.getElementById('certaintyReason');
+  if (reasonEl) reasonEl.textContent = cert.shortReason || '';
+  const whyEl = document.getElementById('certaintyWhyBox');
+  if (whyEl) {
+    const missing = Array.isArray(cert.whyMissing) ? cert.whyMissing : [];
+    const showWhy = Boolean(cert.singleVoice || missing.length > 0);
+    whyEl.classList.toggle('hidden', !showWhy);
+    whyEl.innerHTML = '';
+    if (showWhy) {
+      const h = document.createElement('strong');
+      h.textContent = cert.singleVoice ? 'Why only 1 seat responded:' : 'Why not all seated members responded:';
+      whyEl.appendChild(h);
+      if (missing.length > 0) {
+        missing.forEach((m) => {
+          const line = document.createElement('div');
+          line.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:4px;';
+          const txt = document.createElement('span');
+          const prettySeat = String(m.seat || 'Seat').replace(/^[a-z]/, (c) => c.toUpperCase());
+          txt.textContent = '• ' + prettySeat + ': ' + m.reason;
+          line.appendChild(txt);
+          const actions = document.createElement('span');
+          actions.style.cssText = 'display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;';
+          if (m.actionUrl && String(m.actionUrl).indexOf('https://') === 0) {
+            const a = document.createElement('a');
+            a.href = m.actionUrl;
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            a.className = 'btn';
+            a.style.cssText = 'padding:3px 9px;font-size:11.5px;text-decoration:none;';
+            a.textContent = (m.actionLabel || 'Open billing') + ' ↗';
+            actions.appendChild(a);
+          }
+          const swapBtn = document.createElement('button');
+          swapBtn.type = 'button';
+          swapBtn.className = 'btn ghost';
+          swapBtn.style.cssText = 'padding:3px 8px;font-size:11.5px;';
+          swapBtn.textContent = 'Swap chair';
+          swapBtn.onclick = () => {
+            state.view = 'start';
+            if (typeof renderAll === 'function') renderAll();
+            if (typeof openModelsConfigurator === 'function') openModelsConfigurator(m.provider || '');
+          };
+          actions.appendChild(swapBtn);
+          line.appendChild(actions);
+          whyEl.appendChild(line);
+        });
+      } else {
+        const line = document.createElement('div');
+        line.textContent = '• Only 1 seat participated. Add another active seat or check provider limits.';
+        whyEl.appendChild(line);
+      }
+    }
+  }
+  const secDet = document.getElementById('guidedSecondaryDetails');
+  if (secDet && secDet.dataset.run !== (r.runId || 'cur')) {
+    secDet.dataset.run = r.runId || 'cur';
+    secDet.open = Boolean(isDev);
+  }
+  const secSum = document.getElementById('guidedSecondarySummary');
+  if (secSum) {
+    const riskCount = (r.decisionBrief?.topRisks || r.onlyOne || []).length;
+    secSum.textContent = 'Show individual views, objection & ' + riskCount + ' watch-' + (riskCount === 1 ? 'out' : 'outs');
+  }
 
   renderParticipantBreakdown(r, isDev);
   renderDeveloperMeta(r, isDev);
@@ -3008,22 +3276,44 @@ function renderAll() {
   document.getElementById('modeBadgeText').textContent = state.paused ? 'Paused' : 'Configured: ' + (formatActiveRosterSummary() || seatNames.join(' · '));
   document.getElementById('togglePause').textContent = state.paused ? 'Turn On' : 'Pause';
 
+  const compLivePill = document.getElementById('companionLivePill');
+  const compLiveLabel = document.getElementById('companionLiveLabel');
+  if (compLivePill && compLiveLabel) {
+    const busy = state.activity === 'reviewing' || state.activity === 'synthesizing';
+    compLivePill.classList.toggle('busy', busy);
+    compLiveLabel.textContent = state.paused ? 'Paused' : busy ? 'Reviewing live…' : 'Ready · listening';
+  }
   const compStatus = document.getElementById('companionStatusText');
   if (compStatus) {
     compStatus.textContent = state.paused
       ? 'Council is paused — host chat runs solo.'
-      : 'Configured: ' + seatNames.join(', ') + ' · ' + (state.repoName || 'General');
+      : 'Seated: ' + seatNames.join(', ') + ' (' + state.seats.length + ' of 7 chairs) · ' + (state.repoName || 'General');
   }
   const compRecent = document.getElementById('companionRecent');
   if (compRecent) {
     compRecent.innerHTML = '';
-    (state.recentRuns || []).slice(0, 4).forEach((run) => {
-      const btn = document.createElement('button');
-      btn.className = 'rail-btn';
-      btn.textContent = (run.title || run.runId) + ' (' + run.respondedCount + '/' + run.totalSeats + ')';
-      btn.onclick = () => openHistoricalRun(run.runId);
-      compRecent.appendChild(btn);
-    });
+    const runs = (state.recentRuns || []).slice(0, 4);
+    if (runs.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'sub';
+      empty.textContent = 'No reviews in this workspace yet. Run /council in chat or click Quick ask.';
+      compRecent.appendChild(empty);
+    } else {
+      runs.forEach((run) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'companion-recent-btn';
+        const title = document.createElement('span');
+        title.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+        title.textContent = run.title || run.runId;
+        const meta = document.createElement('span');
+        meta.className = 'companion-recent-meta';
+        meta.innerHTML = '<span>' + run.respondedCount + '/' + run.totalSeats + '</span><span class="companion-recent-open">Open →</span>';
+        btn.append(title, meta);
+        btn.onclick = () => openHistoricalRun(run.runId);
+        compRecent.appendChild(btn);
+      });
+    }
   }
 
   const isPlain = state.detailLevel !== 'technical';
@@ -3882,7 +4172,239 @@ function replaceUnavailableSeat(providerId) {
   return true;
 }
 
+let prevTableSeatSigs = [];
+let prevTableEfforts = [];
+function buildMascotSvg(provider, effort = 'medium') {
+  const id = String(provider || '').toLowerCase();
+  const lvl = String(effort || 'medium').toLowerCase();
+  const isBuff = lvl === 'high';
+  const isSlim = lvl === 'low';
+  const color = id.includes('claude') ? '#d97706'
+    : id.includes('codex') || id.includes('openai') ? '#10b981'
+    : id.includes('gemini') ? '#8b5cf6'
+    : id.includes('deepseek') ? '#38bdf8'
+    : id.includes('grok') ? '#e5e7eb'
+    : id.includes('qwen') ? '#ec4899'
+    : '#f59e0b';
+
+  let head = '';
+  if (id.includes('claude')) {
+    // Claude sunburst spark head
+    head = '<g stroke="' + color + '" stroke-width="2.4" stroke-linecap="round">'
+      + '<line x1="18" y1="4" x2="18" y2="20"/>'
+      + '<line x1="10" y1="12" x2="26" y2="12"/>'
+      + '<line x1="12.3" y1="6.3" x2="23.7" y2="17.7"/>'
+      + '<line x1="23.7" y1="6.3" x2="12.3" y2="17.7"/>'
+      + '</g>'
+      + '<circle cx="18" cy="12" r="5.5" fill="' + color + '"/>';
+  } else if (id.includes('codex') || id.includes('openai')) {
+    // Codex geometric hexagon emblem head
+    head = '<polygon points="18,4 25,8 25,16 18,20 11,16 11,8" fill="' + color + '" fill-opacity=".22" stroke="' + color + '" stroke-width="2"/>'
+      + '<circle cx="18" cy="12" r="4.2" fill="' + color + '"/>';
+  } else if (id.includes('gemini')) {
+    // Gemini 4-point star sparkle head
+    head = '<path d="M18 3 Q19.5 10.5 27 12 Q19.5 13.5 18 21 Q16.5 13.5 9 12 Q16.5 10.5 18 3 Z" fill="' + color + '"/>';
+  } else if (id.includes('deepseek')) {
+    // DeepSeek clean wave emblem
+    head = '<circle cx="18" cy="12" r="7.5" fill="' + color + '" fill-opacity=".22" stroke="' + color + '" stroke-width="2"/>'
+      + '<path d="M13 13 Q15.5 9 18 13 T23 13" fill="none" stroke="' + color + '" stroke-width="2" stroke-linecap="round"/>';
+  } else {
+    // Crisp orbital emblem for other models
+    head = '<circle cx="18" cy="12" r="7.5" fill="' + color + '" fill-opacity=".22" stroke="' + color + '" stroke-width="2"/>'
+      + '<circle cx="18" cy="12" r="3.2" fill="' + color + '"/>';
+  }
+
+  // Build scales with thinking level: slim (low), balanced (medium), buff (high)
+  const limbStroke = isBuff ? '3.4' : isSlim ? '1.55' : '2.1';
+  const torso = isBuff
+    ? '<path d="M11 19 L25 19 L22.5 26 L13.5 26 Z" fill="' + color + '" fill-opacity=".28" stroke="' + color + '" stroke-width="1.6" stroke-linejoin="round"/>'
+    : '';
+  const arms = isBuff
+    ? '<path class="m-arm-l" d="M11 19.5 Q6 19 5.5 14.5 Q5.3 12.8 7.5 13"/>'
+      + '<path class="m-arm-r" d="M25 19.5 Q30 19 30.5 14.5 Q30.7 12.8 28.5 13"/>'
+    : isSlim
+      ? '<path class="m-arm-l" d="M13 18 L9 22.5"/>'
+        + '<path class="m-arm-r" d="M23 18 L27 22.5"/>'
+      : '<path class="m-arm-l" d="M12.5 17.5 L7.5 23"/>'
+        + '<path class="m-arm-r" d="M23.5 17.5 L28.5 23"/>';
+  const legs = isBuff
+    ? '<path class="m-leg-l" d="M14.5 25.5 L12.2 32 L9.5 32.5"/>'
+      + '<path class="m-leg-r" d="M21.5 25.5 L23.8 32 L26.5 32.5"/>'
+    : '<path class="m-leg-l" d="M15 20.5 L13 31.5 L10.5 32"/>'
+      + '<path class="m-leg-r" d="M21 20.5 L23 31.5 L25.5 32"/>';
+  const aura = isBuff
+    ? '<circle cx="18" cy="12" r="10.2" fill="none" stroke="' + color + '" stroke-width="1" stroke-dasharray="2.5 2.5" opacity=".55"/>'
+    : '';
+
+  return '<svg class="chair-mascot" viewBox="0 0 36 38" aria-hidden="true">'
+    + aura
+    + head
+    + '<circle cx="15.8" cy="11.5" r="1.15" fill="#141518"/>'
+    + '<circle cx="20.2" cy="11.5" r="1.15" fill="#141518"/>'
+    + torso
+    + '<g stroke="' + color + '" stroke-width="' + limbStroke + '" stroke-linecap="round" stroke-linejoin="round" fill="none">'
+    + arms
+    + legs
+    + '</g>'
+    + '</svg>';
+}
+
+let draggedChairIndex = null;
+function swapTableChairs(fromIdx, toIdx) {
+  if (!Array.isArray(state.seats)) return;
+  if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0 || fromIdx >= state.seats.length || toIdx >= state.seats.length) return;
+  const copy = state.seats.slice();
+  const moved = copy[fromIdx];
+  copy[fromIdx] = copy[toIdx];
+  copy[toIdx] = moved;
+  state.seats = copy;
+  state.seatsDirty = false;
+  if (typeof callMcpTool === 'function') {
+    callMcpTool('council_set_prefs', { preferred_seats: state.seats, preferred_quorum: state.quorum }).catch(() => {});
+  }
+  if (typeof renderAll === 'function') renderAll();
+  if (typeof setToast === 'function') {
+    const chairName = (state.seats[0]?.label || state.seats[0]?.provider || 'Seat 1');
+    setToast(toIdx === 0 || fromIdx === 0
+      ? 'Seat 1 Orchestrator is now ' + chairName + '.'
+      : 'Swapped chairs ' + (fromIdx + 1) + ' and ' + (toIdx + 1) + '.');
+  }
+}
+
+function renderCouncilTable() {
+  const stage = document.getElementById('councilTableStage');
+  if (!stage) return;
+  const provs = state.providers || {};
+  const activeSeats = Array.isArray(state.seats) ? state.seats : [];
+  const isLive = state.activity === 'reviewing' || state.activity === 'synthesizing';
+  const liveSeats = Array.isArray(state.liveProgress?.seats) ? state.liveProgress.seats : [];
+  const nextSigs = activeSeats.map((s) => String(s.provider || '') + ':' + String(s.model || ''));
+  const hadPrev = prevTableSeatSigs.length > 0;
+  stage.classList.toggle('live', isLive);
+
+  const subEl = document.getElementById('councilTableSub');
+  if (subEl) {
+    subEl.textContent = isLive
+      ? activeSeats.length + ' seated · deliberating around the table'
+      : activeSeats.length + ' of 7 chairs · write on the table or drag any model to rearrange (Seat 1 = Orchestrator)';
+  }
+
+  for (let i = 0; i < 7; i++) {
+    const slot = document.getElementById('tableChairSlot' + i);
+    if (!slot) continue;
+    slot.innerHTML = '';
+    const angle = (-Math.PI / 2) + ((i * 2 * Math.PI) / 7);
+    const seat = activeSeats[i] || null;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+
+    if (seat) {
+      const id = String(seat.provider || 'seat').toLowerCase();
+      const tone = typeof seatToneClass === 'function' ? seatToneClass(id) : '';
+      const info = provs[id] || {};
+      const liveMatch = liveSeats[i] || null;
+      const inCooldown = Boolean(info.cooldownUntil || liveMatch?.status === 'cooldown');
+      const isDone = liveMatch?.status === 'complete';
+      const isSpeaking = isLive && !isDone && !inCooldown;
+      const catalogMatch = (state.catalog || []).find((c) => c.value === seat.model);
+      const shortName = catalogMatch
+        ? catalogMatch.label.replace(/\s*\([^)]*\)\s*$/, '').split(' ').slice(0, 2).join(' ')
+        : (seat.label || (id[0].toUpperCase() + id.slice(1)));
+
+      const effort = String(seat.reasoningEffort || (state.tier === 'heavy' ? 'high' : state.tier === 'light' ? 'low' : 'medium')).toLowerCase();
+      const isNewArrival = !hadPrev || prevTableSeatSigs[i] !== nextSigs[i];
+      const flexedUp = !isNewArrival && prevTableEfforts[i] && prevTableEfforts[i] !== effort && effort === 'high';
+      const walkDx = Math.round(Math.cos(angle) * 34);
+      const walkDy = Math.round(Math.sin(angle) * 28);
+      btn.style.setProperty('--walk-dx', walkDx + 'px');
+      btn.style.setProperty('--walk-dy', walkDy + 'px');
+      btn.className = 'table-chair occupied'
+        + (i === 0 ? ' orchestrator-chair' : '')
+        + (tone ? ' tone-' + tone : '')
+        + ' effort-' + effort
+        + (isNewArrival ? ' arriving' : ' seated-idle')
+        + (flexedUp ? ' buff-flex' : '')
+        + (isSpeaking ? ' speaking' : '')
+        + (isDone ? ' finished' : '')
+        + (inCooldown ? ' cooldown' : '');
+      const effortNote = effort === 'high' ? 'Deep thinking (buff)' : effort === 'low' ? 'Fast thinking' : 'Balanced thinking';
+      btn.title = (i === 0 ? 'Seat 1 (Session Orchestrator): ' : 'Seat ' + (i + 1) + ': ') + shortName + ' · ' + effortNote + ' — click to configure or drag to another chair';
+      btn.draggable = true;
+      btn.ondragstart = (e) => {
+        draggedChairIndex = i;
+        btn.classList.add('dragging');
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', String(i));
+        }
+      };
+      btn.ondragend = () => {
+        draggedChairIndex = null;
+        btn.classList.remove('dragging');
+        stage.querySelectorAll('.drag-over').forEach((el) => el.classList.remove('drag-over'));
+      };
+      btn.ondragover = (e) => {
+        if (draggedChairIndex !== null && draggedChairIndex !== i) {
+          e.preventDefault();
+          btn.classList.add('drag-over');
+        }
+      };
+      btn.ondragleave = () => btn.classList.remove('drag-over');
+      btn.ondrop = (e) => {
+        e.preventDefault();
+        btn.classList.remove('drag-over');
+        const from = draggedChairIndex !== null ? draggedChairIndex : Number(e.dataTransfer?.getData('text/plain'));
+        draggedChairIndex = null;
+        if (Number.isInteger(from) && from !== i) swapTableChairs(from, i);
+      };
+      btn.onclick = () => {
+        if (typeof openModelsConfigurator === 'function') openModelsConfigurator(id);
+        const seatCards = document.querySelectorAll('#seatList .seat-card');
+        if (seatCards[i]) seatCards[i].querySelector('select')?.focus();
+      };
+
+      if (i === 0) {
+        const crown = document.createElement('span');
+        crown.className = 'chair-crown';
+        crown.textContent = '★ Orchestrator';
+        btn.appendChild(crown);
+      }
+
+      const mascotWrap = document.createElement('span');
+      mascotWrap.innerHTML = buildMascotSvg(id, effort);
+
+      const nameEl = document.createElement('span');
+      nameEl.className = 'chair-name';
+      nameEl.textContent = shortName;
+
+      const stEl = document.createElement('span');
+      stEl.className = 'chair-status';
+      stEl.textContent = inCooldown ? 'At limit' : isDone ? 'Finished' : isSpeaking ? 'Speaking…' : effort === 'high' ? 'Deep · Seat ' + (i + 1) : effort === 'low' ? 'Fast · Seat ' + (i + 1) : 'Seat ' + (i + 1);
+      btn.append(mascotWrap, nameEl, stEl);
+    } else {
+      btn.className = 'table-chair vacant';
+      btn.title = 'Empty chair ' + (i + 1) + ' — click to add a member';
+      btn.onclick = () => {
+        const addBtn = document.getElementById('addSeatBtn');
+        if (addBtn && state.seats.length < 7) addBtn.click();
+        if (typeof openModelsConfigurator === 'function') openModelsConfigurator();
+      };
+      const plus = document.createElement('span');
+      plus.className = 'chair-name';
+      plus.textContent = '+ Chair ' + (i + 1);
+      const stEl = document.createElement('span');
+      stEl.className = 'chair-status';
+      stEl.textContent = 'Vacant';
+      btn.append(plus, stEl);
+    }
+    slot.appendChild(btn);
+  }
+  prevTableSeatSigs = nextSigs;
+  prevTableEfforts = activeSeats.map((s) => String(s.reasoningEffort || (state.tier === 'heavy' ? 'high' : state.tier === 'light' ? 'low' : 'medium')).toLowerCase());
+}
+
 function renderMemberPulseGrid() {
+  if (typeof renderCouncilTable === 'function') renderCouncilTable();
   const grid = document.getElementById('memberPulseGrid');
   if (!grid) return;
   syncPulseGridVisibility();
@@ -4257,6 +4779,28 @@ async function copyReviewText(text) {
   }
 }
 document.getElementById('copyReviewBtn').onclick = () => copyReviewText(state.review?.doFirst || '');
+const sendNextActionBtn = document.getElementById('sendNextActionBtn');
+if (sendNextActionBtn) {
+  sendNextActionBtn.onclick = async () => {
+    const r = state.review;
+    if (!r) return;
+    const actionText = String(r.doFirst || '').trim();
+    if (!actionText) return;
+    const cert = r.decisionBrief?.certainty;
+    const prefix = cert && cert.singleVoice
+      ? 'Proceed carefully with this single-voice Council suggestion (' + cert.pct + '% certainty): '
+      : 'Execute this recommended Council next action: ';
+    const msg = prefix + actionText;
+    if (!standaloneCfg && mcpHostReady) {
+      const pushed = await sendHostMessage(msg);
+      if (pushed.ok) {
+        setToast('Sent recommended next step to chat.');
+        return;
+      }
+    }
+    await copyReviewText(msg);
+  };
+}
 document.getElementById('sendSelectedBtn').onclick = async () => {
   const r = state.review;
   if (!r) return;
@@ -5063,10 +5607,23 @@ window.addEventListener('message', (event) => {
     cb({ ok: !msg.error, result: msg.result, error: msg.error });
     return;
   }
-  const payload =
-    msg.method === 'ui/notifications/tool-result'
-      ? msg.params?.structuredContent || msg.params
-      : msg.structuredContent;
+  if (msg.method === 'ui/notifications/tool-input') {
+    mcpHostReady = true;
+    const args = msg.params?.arguments || {};
+    if (args.question || args.diff_mode || args.run_id) {
+      state.activity = 'reviewing';
+      state.activityMessage = 'Council is reviewing…';
+      renderAll();
+    }
+    return;
+  }
+  if (msg.method === 'ui/notifications/tool-result') {
+    mcpHostReady = true;
+    const payload = msg.params?.structuredContent || msg.params;
+    applyStructuredPayload(payload, { autoSwitchView: true });
+    return;
+  }
+  const payload = msg.structuredContent;
   applyStructuredPayload(payload);
 });
 

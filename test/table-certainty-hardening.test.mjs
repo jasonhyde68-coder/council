@@ -1,0 +1,140 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { computeActionCertainty, renderDecisionBrief } from '../src/synthesizer.mjs';
+import { renderInteractiveFlightCard, renderMcpAppHtml } from '../src/card-ui.mjs';
+import { startStandaloneWebApp } from '../src/web-app.mjs';
+
+test('computeActionCertainty flags single-voice responses and explains why seats are missing', () => {
+  const run = {
+    results: [{ seatLabel: 'Gemini', provider: 'gemini', parsed: { conclusion: 'Do X' } }],
+    failures: [
+      { provider: 'codex', error: '429 rate limit exceeded', isQuota: true },
+      { provider: 'claude', error: 'Request timed out' },
+    ],
+    synthesis: { do_first: 'Do X', agree: [], conflicts: [], only_one: [] },
+    evidenceProvenance: { summaryOnly: false, includedFilesCount: 2, diffHunks: 1 },
+  };
+  const cert = computeActionCertainty(run);
+  assert.equal(cert.singleVoice, true);
+  assert.ok(cert.pct <= 25, `expected low single-voice pct, got ${cert.pct}`);
+  assert.match(cert.label, /Single voice/i);
+  assert.equal(cert.whyMissing.length, 2);
+  assert.match(cert.whyMissing[0].reason, /limit|cooldown/i);
+  assert.match(cert.whyMissing[1].reason, /Timed out/i);
+
+  const creditRun = {
+    results: [
+      { seatLabel: 'Claude', provider: 'claude', parsed: { conclusion: 'A' } },
+      { seatLabel: 'Codex', provider: 'codex', parsed: { conclusion: 'A' } },
+    ],
+    failures: [{ provider: 'gemini', error: 'Gemini HTTP 402: {"error":{"code":402,"message":"Your prepayment credits are depleted"}}' }],
+    synthesis: { do_first: 'A', agree: [{ point: 'A', reviewers: ['Claude', 'Codex'] }], conflicts: [], only_one: [] },
+    evidenceProvenance: { summaryOnly: true },
+  };
+  const creditCert = computeActionCertainty(creditRun);
+  assert.match(creditCert.whyMissing[0].reason, /prepaid credits/i);
+  assert.equal(creditCert.whyMissing[0].actionUrl, 'https://aistudio.google.com/projects');
+  assert.match(creditCert.whyMissing[0].actionLabel, /AI Studio/i);
+
+  const brief = renderDecisionBrief(run, 'founder');
+  assert.equal(brief.certainty.singleVoice, true);
+  assert.equal(brief.certainty.pct, cert.pct);
+});
+
+test('computeActionCertainty scores full code-backed consensus highly without faking 100%', () => {
+  const run = {
+    results: [
+      { seatLabel: 'Claude', provider: 'claude', parsed: { conclusion: 'Fix A' } },
+      { seatLabel: 'Codex', provider: 'codex', parsed: { conclusion: 'Fix A' } },
+      { seatLabel: 'Gemini', provider: 'gemini', parsed: { conclusion: 'Fix A' } },
+    ],
+    failures: [],
+    synthesis: {
+      do_first: 'Fix A first',
+      agree: [{ point: 'Fix A first', reviewers: ['Claude', 'Codex', 'Gemini'] }],
+      conflicts: [],
+      only_one: [],
+    },
+    evidenceProvenance: { summaryOnly: false, includedFilesCount: 3, diffHunks: 2 },
+  };
+  const cert = computeActionCertainty(run);
+  assert.equal(cert.singleVoice, false);
+  assert.equal(cert.band, 'high');
+  assert.ok(cert.pct >= 80 && cert.pct < 100, `expected 80..99, got ${cert.pct}`);
+});
+
+test('UI renders 7-chair Council Table, consensus-first hero, clickable Send, and live companion status', () => {
+  const state = {
+    detailLevel: 'plain',
+    snapshot: { repoName: 'council', branch: 'main', repoPath: process.cwd() },
+    recentRuns: [{ runId: 'r1', title: 'Check architecture', respondedCount: 3, totalSeats: 3 }],
+  };
+  const providers = { claude: { ready: true }, codex: { ready: true }, gemini: { ready: true } };
+  const standaloneHtml = renderInteractiveFlightCard(state, providers, []);
+  const companionHtml = renderMcpAppHtml(state, providers, []);
+
+  for (const html of [standaloneHtml, companionHtml]) {
+    assert.ok(html.includes('id="councilTableStage"'));
+    assert.ok(html.includes('function renderCouncilTable()'));
+    assert.ok(html.includes('function buildMascotSvg('));
+    assert.ok(html.includes('@keyframes mascotWalkIn'));
+    assert.ok(html.includes('id="certaintyHero"'));
+    assert.ok(html.includes('id="certaintyPill"'));
+    assert.ok(html.includes('id="certaintyWhyBox"'));
+    assert.ok(html.includes('id="sendNextActionBtn"'));
+    assert.ok(html.includes('id="guidedSecondaryDetails"'));
+  }
+  assert.ok(companionHtml.includes('id="companionLivePill"'));
+  assert.ok(companionHtml.includes('companion-recent-btn'));
+});
+
+test('MCP server registers only one global sidebar entrypoint', () => {
+  const src = fs.readFileSync(path.resolve('src/server.mjs'), 'utf8');
+  const globalRefs = (src.match(/GLOBAL_AND_AUX_PANE_META/g) || []).length;
+  // 1 definition + 1 usage on council_status
+  assert.equal(globalRefs, 2);
+  const rawGlobal = (src.match(/type:\s*'global'/g) || []).length;
+  assert.equal(rawGlobal, 1);
+});
+
+test('standalone web app hardens malformed cookies, one-time pairing expiry, and oversized pair payloads', async () => {
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'council-hardening-'));
+  const app = await startStandaloneWebApp({ port: 0, remoteAuth: true, councilHome: tmpHome });
+  try {
+    // 1. Malformed percent-encoded cookie must not crash the server
+    const badCookieRes = await fetch(`${app.url}/`, {
+      headers: { cookie: 'council_device=%E0%A4%A; other=%ZZ' },
+    });
+    assert.equal(badCookieRes.status, 200);
+
+    // 2. Oversized /api/pair payload returns 413
+    const bigRes = await fetch(`${app.url}/api/pair`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ code: 'A'.repeat(6000) }),
+    });
+    assert.equal(bigRes.status, 413);
+
+    // 3. First valid pairing succeeds and expires the one-time code
+    const firstPair = await fetch(`${app.url}/api/pair`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ code: app.pairingCode }),
+    });
+    assert.equal(firstPair.status, 200);
+
+    // 4. Reusing the same one-time pairing code is rejected with 403
+    const reusePair = await fetch(`${app.url}/api/pair`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ code: app.pairingCode }),
+    });
+    assert.equal(reusePair.status, 403);
+  } finally {
+    await new Promise((r) => app.server.close(r));
+    fs.rmSync(tmpHome, { recursive: true, force: true });
+  }
+});

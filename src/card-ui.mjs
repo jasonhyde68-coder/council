@@ -166,7 +166,9 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   const rawSeats =
     Array.isArray(state.task?.seats) && state.task.seats.length > 0
       ? state.task.seats
-      : autoRoster.seats;
+      : Array.isArray(state.preferredSeats) && state.preferredSeats.length >= 2
+        ? state.preferredSeats
+        : autoRoster.seats;
   const seats = rawSeats.map((s, i) => ({
     id: s.id || `seat-${i + 1}`,
     provider: s.provider || s.id || 'claude',
@@ -2962,7 +2964,7 @@ document.getElementById('closeModelsBtn')?.addEventListener('click', () => {
   document.getElementById('modeBadge')?.setAttribute('aria-expanded', 'false');
   syncPulseGridVisibility();
 });
-document.getElementById('applySeatsBtn')?.addEventListener('click', () => {
+document.getElementById('applySeatsBtn')?.addEventListener('click', async () => {
   const panel = document.getElementById('advancedPanel');
   if (panel) panel.open = false;
   const badge = document.getElementById('modeBadge');
@@ -2974,7 +2976,10 @@ document.getElementById('applySeatsBtn')?.addEventListener('click', () => {
   }
   syncPulseGridVisibility();
   renderAll();
-  setToast('Council roster active: ' + formatActiveRosterSummary() + '.');
+  if (mcpHostReady) {
+    await callMcpTool('council_set_prefs', { seats: state.seats, quorum: state.quorum });
+  }
+  setToast('Council roster saved & active: ' + formatActiveRosterSummary() + '.');
 });
 document.getElementById('advancedPanel')?.addEventListener('toggle', syncPulseGridVisibility);
 
@@ -3601,6 +3606,9 @@ function replaceUnavailableSeat(providerId) {
   };
   const oldName = providerId[0].toUpperCase() + providerId.slice(1);
   const newName = readyAlt[0].toUpperCase() + readyAlt.slice(1);
+  if (mcpHostReady) {
+    callMcpTool('council_set_prefs', { seats: state.seats, quorum: state.quorum });
+  }
   setToast('Replaced ' + oldName + ' seat with ' + newName + '.');
   renderAll();
   return true;

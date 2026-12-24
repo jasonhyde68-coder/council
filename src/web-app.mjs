@@ -348,6 +348,9 @@ export function startStandaloneWebApp({
       if (args.detail_level === 'plain' || args.detail_level === 'technical') {
         saveDeveloperMemory({ detailLevel: args.detail_level }, councilHome);
       }
+      if (Array.isArray(args.seats) && args.seats.length >= 2 && args.seats.length <= 7) {
+        saveDeveloperMemory({ preferredSeats: args.seats, preferredQuorum: Number(args.quorum) || undefined }, councilHome);
+      }
       let state = null;
       if (typeof args.paused === 'boolean') {
         let repo = '__general__';
@@ -372,6 +375,7 @@ export function startStandaloneWebApp({
           liveRev: liveUiState.rev,
           detailLevel: devMem.detailLevel,
           paused: state ? Boolean(state.paused) : devMem.paused,
+          seats: Array.isArray(devMem.preferredSeats) ? devMem.preferredSeats : undefined,
         },
       };
     }
@@ -793,6 +797,10 @@ export function startStandaloneWebApp({
       const rawHtml = renderInteractiveFlightCard(
         {
           ...state,
+          task: null,
+          driftAlerts: [],
+          preferredSeats: Array.isArray(devMem.preferredSeats) && devMem.preferredSeats.length >= 2 ? devMem.preferredSeats : undefined,
+          preferredQuorum: typeof devMem.preferredQuorum === 'number' ? devMem.preferredQuorum : undefined,
           liveRev: liveUiState.rev,
           view: 'start', activity: 'idle',
           lastActiveSession: getLastActiveSession(councilHome),

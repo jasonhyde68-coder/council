@@ -351,7 +351,14 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   }
   .rail-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 19; }
   .rail-brand { display: flex; align-items: center; gap: 9px; padding: 2px 8px 16px; font-size: 17px; font-weight: 650; letter-spacing: -.4px; }
-  .rail-brand svg { width: 26px; height: 24px; color: var(--accent); }
+  .rail-brand svg { width: 26px; height: 24px; color: var(--accent); transform-origin: 50% 51.35%; animation: councilIdleOrbit 36s linear infinite; will-change: transform; }
+  body.is-thinking .rail-brand svg { animation-duration: 9s; }
+  @keyframes councilIdleOrbit { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  @keyframes composerRimPulse {
+    0%, 100% { border-color: rgba(217, 119, 6, 0.42); box-shadow: 0 0 0 1px rgba(217, 119, 6, 0.16), 0 0 18px rgba(217, 119, 6, 0.08); }
+    50% { border-color: rgba(234, 148, 56, 0.85); box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.34), 0 0 28px rgba(217, 119, 6, 0.22); }
+  }
+  .composer.thinking { border-color: var(--accent); animation: composerRimPulse 2.6s ease-in-out infinite; }
   .rail-btn {
     width: 100%;
     border: 0;
@@ -2663,6 +2670,9 @@ function renderAll() {
   renderResumeInline();
   renderDrift();
   renderRepoSelector();
+  const isThinking = !state.paused && ['reviewing', 'synthesizing', 'directing'].includes(state.activity);
+  document.body?.classList.toggle('is-thinking', isThinking);
+  document.getElementById('composerCard')?.classList.toggle('thinking', isThinking);
   if (typeof renderLateReviewNotice === 'function') renderLateReviewNotice();
   if (typeof renderTrackingStatusStrip === 'function') renderTrackingStatusStrip();
   if (typeof renderMemberPulseGrid === 'function') renderMemberPulseGrid();

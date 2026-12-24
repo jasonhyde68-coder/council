@@ -1,8 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { renderInteractiveFlightCard } from '../src/card-ui.mjs';
 import { extractRateLimitInfo } from '../src/providers.mjs';
+import { searchSavedRuns } from '../src/synthesizer.mjs';
 
 test('three-ring logo has symmetric bounds, reduced-motion guard, focus-visible styles, and narrow-screen rules', () => {
   const html = renderInteractiveFlightCard();
@@ -123,4 +127,48 @@ test('extractRateLimitInfo captures real provider rate-limit headers and never i
   assert.match(html, /id="memberPulseGrid"/);
   assert.match(html, /Provider does not report % quota/);
   assert.match(html, /provider header/);
+});
+
+test('searchSavedRuns greps buried findings with snippets, respects workspaceFilter, and UI wires Ctrl+K + safe highlight callout', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'council-grep-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const makeRun = (runId, workspacePath, data) => {
+    const rdir = path.join(dir, runId);
+    fs.mkdirSync(rdir, { recursive: true });
+    fs.writeFileSync(path.join(rdir, 'run.json'), JSON.stringify({ runId, workspacePath, createdAt: '2026-12-24T14:00:00Z', ...data }));
+  };
+
+  makeRun('202612241400-aaaa', '/ws/council', {
+    question: "Find Robert's Rules of Order",
+    synthesis: {
+      do_first: 'Keep reload restoration scoped per tab.',
+      only_one: [{ reviewer: 'Codex', point: 'Shared liveUiState leaks review across workspaces.' }],
+      conflicts: [],
+      agree: [],
+    },
+    results: [{ provider: 'Codex', parsed: { verdict: 'Fix liveUiState leak first.', bugs_or_risks: [] } }],
+  });
+  makeRun('202612241401-bbbb', '/ws/private-other', {
+    question: 'Unrelated secret workspace',
+    synthesis: { do_first: 'Mentions liveUiState in another workspace.' },
+    results: [],
+  });
+
+  const hits = searchSavedRuns({
+    query: 'liveUiState',
+    runsDir: dir,
+    workspaceFilter: (ws) => ws === '/ws/council',
+  });
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0].runId, '202612241400-aaaa');
+  assert.ok(hits[0].snippets.some((s) => /liveUiState/i.test(s.text)));
+
+  const html = renderInteractiveFlightCard();
+  const script = html.split('<script>')[1].split('</script>')[0];
+  assert.doesNotThrow(() => new Function(script));
+  assert.match(html, /id="railSearchInput"/);
+  assert.match(html, /id="reviewMatchCallout"/);
+  assert.match(script, /council_search_runs/);
+  assert.match(script, /appendHighlightedText/);
 });

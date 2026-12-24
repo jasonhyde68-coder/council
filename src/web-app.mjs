@@ -11,6 +11,7 @@ import {
   listRecentRuns,
   loadSavedRun,
   renderDecisionBrief,
+  searchSavedRuns,
   synthesizeAndSave,
 } from './synthesizer.mjs';
 import { computeNextAction } from './orchestrator.mjs';
@@ -682,6 +683,22 @@ export function startStandaloneWebApp({
           councilHome,
         }),
       };
+    }
+
+    if (name === 'council_search_runs') {
+      const trusted = Array.isArray(allowedWorkspaces) && allowedWorkspaces.length
+        ? allowedWorkspaces
+        : loadTrustedWorkspaces(councilHome);
+      const matches = searchSavedRuns({
+        query: args.query || '',
+        limit: Math.min(40, Math.max(1, Number(args.limit) || 20)),
+        workspaceFilter: (wsPath) => {
+          if (!wsPath || wsPath === '__general__') return true;
+          if (!trusted || trusted.length === 0) return true;
+          return trusted.some((root) => sameFolder(root, wsPath) || path.resolve(wsPath).toLowerCase().startsWith(path.resolve(root).toLowerCase() + path.sep));
+        },
+      });
+      return { structuredContent: { query: String(args.query || ''), matches } };
     }
 
     if (name === 'council_search') {

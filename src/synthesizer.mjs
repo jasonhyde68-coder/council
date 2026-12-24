@@ -4,7 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
 import { scanSecrets } from './context.mjs';
+import { attachCodeChecks, CHECK_LEGEND } from './code-check.mjs';
 import { callClaude, callCodex, callGemini, parseJsonLoose } from './providers.mjs';
+import { actualRunCost, normalizeUsage, recordProviderUsage } from './usage.mjs';
 
 const DEFAULT_RUNS_DIR = path.join(os.homedir(), '.council', 'runs');
 
@@ -12,12 +14,20 @@ export function getDefaultRunsDir() {
   return process.env.COUNCIL_RUNS_DIR || DEFAULT_RUNS_DIR;
 }
 
+const RefsSchema = z.array(z.string()).catch([]).default([]);
+
 const SynthesisSchema = z.object({
   do_first: z.string().default(''),
+  case_against: z
+    .object({ reviewer: z.string().default(''), point: z.string().default('') })
+    .nullable()
+    .catch(null)
+    .default(null),
   agree: z
     .array(
       z.object({
         point: z.string(),
+        refs: RefsSchema,
         reviewers: z.array(z.string()).default([]),
       })
     )
@@ -37,6 +47,7 @@ const SynthesisSchema = z.object({
     .array(
       z.object({
         id: z.string().optional(),
+        refs: RefsSchema,
         reviewer: z.string(),
         severity: z.string().default('medium'),
         point: z.string(),
@@ -115,13 +126,17 @@ You receive blind structured JSON reviews labeled Reviewer A, Reviewer B, Review
 Do NOT guess which company built which reviewer. Do NOT pick a winner by majority vote.
 A concrete, evidence-backed minority finding (1/3) is MORE important than an unsupported majority opinion.
 Silence from a reviewer does NOT mean disagreement.
+A conflict needs at least two reviewers whose positions cannot both be right. Give one position for each reviewer who took one.
+"refs" lists the "ref" values of the reviewer findings an item came from. Copy them exactly, and use [] when it came from anywhere else.
+"case_against" is the strongest argument any reviewer gave in their own "case_against" field. Keep its force. Never soften it and never add your own.
 
 Return ONLY valid JSON matching:
 {
   "do_first": "single cheapest concrete test, command, or action that settles the most important risk or conflict",
-  "agree": [{ "point": "crisp consensus claim", "reviewers": ["Reviewer A", "Reviewer B"] }],
+  "case_against": { "reviewer": "Reviewer B", "point": "strongest reason the advice could be wrong (max 30 words)" },
+  "agree": [{ "point": "crisp consensus claim", "reviewers": ["Reviewer A", "Reviewer B"], "refs": ["A1", "B2"] }],
   "conflicts": [{ "topic": "concrete technical disagreement", "positions": [{ "reviewer": "Reviewer A", "stance": "short stance" }], "settle_check": "cheapest check" }],
-  "only_one": [{ "id": "F-01", "reviewer": "Reviewer C", "severity": "high|medium|low", "point": "concrete bug, risk, or insight only this reviewer caught" }],
+  "only_one": [{ "reviewer": "Reviewer C", "severity": "high|medium|low", "point": "concrete bug, risk, or insight only this reviewer caught", "refs": ["C1"] }],
   "missing_context": ["files or facts reviewers asked for"]
 }`;
 
@@ -270,6 +285,43 @@ export function extractTraceableHighFindings(results) {
   return highFindings;
 }
 
+const COMMON_WORDS = new Set(['that', 'this', 'with', 'from', 'when', 'then', 'than', 'even', 'only', 'into', 'could', 'would', 'should', 'there', 'their', 'which', 'without', 'after', 'before', 'have', 'been', 'does', 'will', 'your', 'code', 'line', 'file']);
+const wordStems = (text) =>
+  new Set((String(text || '').toLowerCase().match(/\p{L}{4,}/gu) || []).filter((w) => !COMMON_WORDS.has(w)).map((w) => w.slice(0, 5)));
+
+/**
+ * Notes which serious findings the comparison already tells the user about, so they are not listed twice.
+ * An item only counts when it points back at the finding, names the reviewer who made it, and shares
+ * wording with it. Anything less and the finding is put back in full: a repeat is better than a loss.
+ */
+export function creditCoveredFindings(synthesis, highFindings, refs = {}) {
+  const findingFor = (ref, names) => {
+    const entry = refs[ref];
+    if (!entry || !names.includes(entry.reviewer)) return null;
+    return highFindings.find((hf) => hf.reviewer === entry.reviewer && hf.issue === entry.risk?.issue) || null;
+  };
+  const credit = (item, names) => {
+    const said = wordStems(item.point);
+    const covers = (item.refs || [])
+      .map((ref) => findingFor(ref, names))
+      .filter((hf) => hf && [...wordStems(hf.issue)].filter((w) => said.has(w)).length >= 2)
+      .map((hf) => hf.id);
+    return covers.length ? { ...item, covers: [...new Set(covers)] } : item;
+  };
+  return {
+    ...synthesis,
+    agree: synthesis.agree.map((a) => credit(a, a.reviewers || [])),
+    // The comparing model is never told the F-numbers, so any it writes are invented and could hide a real one.
+    only_one: synthesis.only_one.map(({ id, ...o }) => {
+      const item = credit(o, [o.reviewer]);
+      return item.covers ? { ...item, id: item.covers[0] } : item;
+    }),
+  };
+}
+
+/** Keeps the first few items plus every serious one, however long the list is. */
+const keepSerious = (items, limit) => items.filter((item, i) => i < limit || item.id || item.covers?.length);
+
 export function enforceSynthesisIntegrity(synthesis, highFindings) {
   const existingBlob = JSON.stringify({
     agree: synthesis.agree,
@@ -292,6 +344,8 @@ export function enforceSynthesisIntegrity(synthesis, highFindings) {
     } else if (!hasId) {
       const match = augmentedOnlyOne.find((o) => o.point.toLowerCase().includes(needle));
       if (match && !match.id) match.id = hf.id;
+      const shared = !match && synthesis.agree.find((a) => a.point.toLowerCase().includes(needle));
+      if (shared) shared.covers = [...(shared.covers || []), hf.id];
     }
   }
 
@@ -504,6 +558,61 @@ export function verifyDirectiveScope({ directive, run, requiredConstraints = [] 
   };
 }
 
+const namesOf = (results) => [...new Set((results || []).map((r) => r.seatLabel || r.provider).filter(Boolean))];
+
+/** True only when two different reviewers are on record with a position. */
+export function isTwoSided(conflict) {
+  const sides = (conflict?.positions || []).filter((p) => p?.reviewer && p?.stance);
+  return new Set(sides.map((p) => p.reviewer)).size >= 2;
+}
+
+/**
+ * Whether the answers were really compared. When the comparing model fails, Council only has separate
+ * answers, and must not present them as agreement or as a disagreement.
+ */
+export function comparisonState(run) {
+  if ((run?.results?.length || 0) < 2) return 'single';
+  return run?.judgeModel === 'deterministic' ? 'not_compared' : 'compared';
+}
+
+/** Each model's own answer to the question, in its own words. */
+const answersOf = (results) =>
+  (results || []).map((r) => ({
+    reviewer: r.seatLabel || r.provider,
+    stance: r.parsed?.verdict || String(r.rawText || '').slice(0, 160),
+  }));
+
+/** Without a comparison, the recommendation is one model's own. Says whose, so it is never read as Council's. */
+function soleAdviser(run) {
+  if (comparisonState(run) === 'compared') return '';
+  return run?.results?.[0]?.seatLabel || run?.results?.[0]?.provider || '';
+}
+
+function listDisagreements(run) {
+  if (comparisonState(run) !== 'compared') return [];
+  const names = namesOf(run?.results);
+  return (run?.synthesis?.conflicts || []).filter(isTwoSided).map((c) => {
+    const sides = c.positions.filter((p) => p?.reviewer && p?.stance);
+    return {
+      topic: c.topic,
+      sides: sides.map((p) => ({ reviewer: p.reviewer, stance: p.stance })),
+      silent: names.filter((n) => !sides.some((p) => p.reviewer === n)),
+      settleCheck: c.settle_check || '',
+    };
+  });
+}
+
+/** The strongest objection a reviewer really made. Falls back to a reviewer's own words, never to an invented one. */
+export function pickCaseAgainst(synthesis, results = []) {
+  const made = results
+    .map((r) => ({ reviewer: r.seatLabel || r.provider || '', point: String(r.parsed?.case_against || '').trim() }))
+    .filter((c) => c.point && !/^(?:none|n\/?a|null|nothing)\.?$/i.test(c.point));
+  const chosen = synthesis?.case_against;
+  const point = stripInventedConfidence(chosen?.point || '');
+  if (point && made.some((c) => c.reviewer === chosen.reviewer)) return { reviewer: chosen.reviewer, point };
+  return made[0] || null;
+}
+
 /**
  * Renders one canonical Council run for different audiences (zero extra LLM calls):
  * - 'founder' (default): concise Plain English decision brief (What happened, Next step, Risks, Decision)
@@ -514,8 +623,17 @@ export function renderDecisionBrief(run, audience = 'founder') {
   const syn = run?.synthesis || {};
   const responded = run?.results?.length || 0;
   const total = responded + (run?.failures?.length || 0);
-  const topRisks = (syn.only_one || []).slice(0, 3);
+  // Serious findings lead, starting with the ones more than one model caught. They are never cut to three.
+  const risks = [
+    ...(syn.agree || []).filter((a) => a.covers?.length).map((a) => ({ ...a, severity: 'high' })),
+    ...(syn.only_one || []),
+  ];
+  const isHigh = (r) => String(r.severity || '').toLowerCase() === 'high';
+  const highRisks = risks.filter(isHigh);
+  const topRisks = [...highRisks, ...risks.filter((r) => !isHigh(r))].slice(0, Math.max(3, highRisks.length));
   const conflicts = (syn.conflicts || []).slice(0, 3);
+  const comparison = comparisonState(run);
+  const disagreements = listDisagreements(run);
   const missing = (syn.missing_context || []).slice(0, 4);
 
   if (audience === 'developer') {
@@ -534,8 +652,10 @@ export function renderDecisionBrief(run, audience = 'founder') {
   }
 
   // Default: Founder / Decision-Maker brief (scannable in 15 seconds)
-  const decisionNeeded = conflicts.length > 0
-    ? `Choose direction on: ${conflicts[0].topic}`
+  const decisionNeeded = comparison === 'not_compared'
+    ? 'Council could not compare the answers this time. Read each one before you decide.'
+    : disagreements.length > 0
+    ? `Choose direction on: ${disagreements[0].topic}`
     : prov.summaryOnly
       ? 'Attach source files or git diff if you want code-level verification before acting.'
       : 'Approve the recommended next step or click Show details to inspect individual findings.';
@@ -545,18 +665,26 @@ export function renderDecisionBrief(run, audience = 'founder') {
     summaryOnly: prov.summaryOnly,
     provenanceBadge: prov.summaryOnly
       ? 'Summary-only review (no source files attached)'
-      : `Verified against ${prov.includedFilesCount} file(s), ${prov.diffHunks} diff hunk(s)`,
+      : `Reviewers were sent ${[
+          prov.includedFilesCount > 0 && `${prov.includedFilesCount} ${prov.includedFilesCount === 1 ? 'file' : 'files'}`,
+          prov.diffHunks > 0 && `${prov.diffHunks} code ${prov.diffHunks === 1 ? 'change' : 'changes'}`,
+        ].filter(Boolean).join(' and ') || 'your code'}`,
     participation: `${responded} of ${total} reviewers`,
     conclusion: syn.do_first || 'Review the key findings below.',
     topRisks: topRisks.map((r) => ({
-      reviewer: r.reviewer,
+      reviewer: r.reviewer || (r.reviewers || []).join(' and '),
+      reviewers: r.reviewers || [r.reviewer],
       severity: r.severity || 'medium',
       point: r.point,
+      codeCheck: r.codeCheck,
+      checkNote: r.checkNote,
     })),
-    disagreements: conflicts.map((c) => ({
-      topic: c.topic,
-      settleCheck: c.settle_check || '',
-    })),
+    comparison,
+    adviceFrom: soleAdviser(run),
+    disagreements,
+    answers: answersOf(run?.results),
+    caseAgainst: pickCaseAgainst(syn, run?.results || []),
+    cost: run?.cost || null,
     uncertain: missing,
     decisionNeeded,
     integrityNotes: run?.integrityNotes || [],
@@ -665,6 +793,7 @@ export function shuffleWithLabels(results) {
   }
   const labels = ['Reviewer A', 'Reviewer B', 'Reviewer C', 'Reviewer D', 'Reviewer E', 'Reviewer F', 'Reviewer G'];
   const labelToProvider = {};
+  const refs = {};
   const usedNames = new Map();
   const labeled = copy.map((r, idx) => {
     const label = labels[idx] || `Reviewer ${idx + 1}`;
@@ -675,9 +804,24 @@ export function shuffleWithLabels(results) {
       display = `${display} #${prevCount + 1}`;
     }
     labelToProvider[label] = display;
-    return { label, review: r.parsed };
+    const risks = r.parsed?.bugs_or_risks;
+    if (!Array.isArray(risks)) return { label, review: r.parsed };
+    const letter = label.slice('Reviewer '.length);
+    return {
+      label,
+      review: {
+        ...r.parsed,
+        bugs_or_risks: risks.map((risk, i) => {
+          if (!risk || typeof risk !== 'object') return risk;
+          const ref = `${letter}${i + 1}`;
+          refs[ref] = { reviewer: display, risk };
+          const { quote, ...rest } = risk;
+          return { ref, ...rest };
+        }),
+      },
+    };
   });
-  return { labeled, labelToProvider };
+  return { labeled, labelToProvider, refs };
 }
 
 export function restoreLabels(obj, labelToProvider) {
@@ -686,6 +830,21 @@ export function restoreLabels(obj, labelToProvider) {
     str = str.replaceAll(label, provider);
   }
   return JSON.parse(str);
+}
+
+function recordJudgeUsage(provider, res, systemPrompt, payload) {
+  try {
+    const used = normalizeUsage(res.usage);
+    recordProviderUsage({
+      provider,
+      model: res.model || '',
+      promptTokens: used?.promptTokens ?? Math.ceil((systemPrompt.length + payload.length) / 4),
+      completionTokens: used?.completionTokens ?? Math.ceil(JSON.stringify(res.parsed || {}).length / 4),
+      costUsd: used?.costUsd ?? null,
+    });
+  } catch {
+    // Never fail a review on local usage ledger write errors
+  }
 }
 
 async function callAuthorizedSynthesizer(
@@ -703,7 +862,8 @@ async function callAuthorizedSynthesizer(
   for (const id of order) {
     try {
       const res = await callers[id](payload, { signal, systemPrompt, maxTokens: 2048 });
-      return { parsed: res.parsed, judgeModel: `${res.provider} (${res.model})` };
+      if (!customCallers) recordJudgeUsage(id, res, systemPrompt, payload);
+      return { parsed: res.parsed, judgeModel: `${res.provider} (${res.model})`, model: res.model, usage: res.usage ?? null };
     } catch {
       // try next authorized provider
     }
@@ -739,7 +899,9 @@ export function renderCompactCard({
   manifest,
   totalDurationMs,
   judgeModel,
+  cost = null,
 }) {
+  const comparison = comparisonState({ results, judgeModel });
   const lines = [
     `<!-- DISPLAY VERBATIM: Show this Council card to the user as-is without re-summarizing or paraphrasing. -->`,
     `### Council — Blind ${results.length}/${results.length + failures.length} Review`,
@@ -751,14 +913,26 @@ export function renderCompactCard({
     `~${manifest.estimatedTokens.toLocaleString()} tok/model`,
     `run \`${runId}\``,
   ];
+  if (cost) metaParts.push(`cost ${cost.label}`);
   if (failures.length > 0) {
     metaParts.push(`⚠ ${failures.map((f) => `${f.id}: ${f.error}`).join('; ')}`);
   }
   lines.push(`*${metaParts.join(' | ')}*`, '');
 
-  if (synthesis.do_first) lines.push(`**DO FIRST:** ${synthesis.do_first}`, '');
+  if (comparison === 'compared') {
+    lines.push('**WHAT EACH ONE SAID**', ...answersOf(results).map((a) => `- **${a.reviewer}**: ${a.stance}`), '');
+  }
+  const adviser = soleAdviser({ results, judgeModel });
+  if (synthesis.do_first) lines.push(`**DO FIRST${adviser ? ` (${adviser}'s suggestion only)` : ''}:** ${synthesis.do_first}`, '');
 
-  if (synthesis.conflicts.length > 0) {
+  const against = pickCaseAgainst(synthesis, results);
+  lines.push(against ? `**CASE AGAINST THIS ADVICE** (${against.reviewer}): ${against.point}` : '**CASE AGAINST THIS ADVICE:** no reviewer gave one', '');
+
+  if (comparison !== 'compared') {
+    lines.push(comparison === 'single' ? '**ONE ANSWER ONLY** (nothing to compare it with)' : '**NOT COMPARED** (the comparison step failed, so these are the separate answers)');
+    for (const a of answersOf(results)) lines.push(`- **${a.reviewer}**: ${a.stance}`);
+    lines.push('');
+  } else if (synthesis.conflicts.length > 0) {
     lines.push(`**CONFLICTS**`);
     for (const c of synthesis.conflicts.slice(0, 4)) {
       lines.push(`- **${c.topic}**`);
@@ -770,21 +944,26 @@ export function renderCompactCard({
 
   if (synthesis.only_one.length > 0) {
     lines.push(`**ONLY ONE CAUGHT**`);
-    for (const o of synthesis.only_one.slice(0, 6)) {
+    for (const o of keepSerious(synthesis.only_one, 6)) {
       const idTag = o.id ? `[${o.id}] ` : '';
       const sev = o.severity ? `[${String(o.severity).toUpperCase()}] ` : '';
-      lines.push(`- ${idTag}**${o.reviewer}** ${sev}${o.point}`);
+      lines.push(`- ${idTag}**${o.reviewer}** ${sev}${o.point}${o.checkNote ? ` *[${o.checkNote}]*` : ''}`);
     }
     lines.push('');
   }
 
   if (synthesis.agree.length > 0) {
     lines.push(`**AGREE**`);
-    for (const a of synthesis.agree.slice(0, 4)) {
+    for (const a of keepSerious(synthesis.agree, 4)) {
       const who = a.reviewers.length ? ` (${a.reviewers.join(', ')})` : '';
-      lines.push(`- ${a.point}${who}`);
+      const tag = a.covers?.length ? `[${a.covers.join(', ')}] [HIGH] ` : '';
+      lines.push(`- ${tag}${a.point}${who}${a.checkNote ? ` *[${a.checkNote}]*` : ''}`);
     }
     lines.push('');
+  }
+
+  if ([...synthesis.only_one, ...synthesis.agree].some((f) => f.codeCheck?.status === 'found')) {
+    lines.push(`*${CHECK_LEGEND}*`, '');
   }
 
   if (synthesis.missing_context.length > 0) {
@@ -812,18 +991,24 @@ export async function synthesizeAndSave({
   detailLevel = 'technical',
   runsDir = getDefaultRunsDir(),
   customCallers = null,
+  sentCode = [],
 }) {
   const runId = `${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}-${crypto.randomBytes(2).toString('hex')}`;
   const highFindings = extractTraceableHighFindings(results);
 
   let synthesis;
   let judgeModel = 'deterministic';
+  let judgeUse = null;
+  let refs = {};
 
   if (results.length >= 2) {
-    const { labeled, labelToProvider } = shuffleWithLabels(results);
+    const shuffled = shuffleWithLabels(results);
+    const { labeled, labelToProvider } = shuffled;
+    refs = shuffled.refs;
     const payload = `# ORIGINAL QUESTION\n${safeQuestion}\n\n# ANONYMOUS REVIEWS\n${JSON.stringify(labeled, null, 2)}`;
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 30000);
+    // A real two-answer comparison took 29s (2026-12-24), so the old 30s limit threw away work already paid for.
+    const timer = setTimeout(() => ctrl.abort(), 90000);
     const synthPrompt = detailLevel === 'plain'
       ? `${SYNTHESIZER_SYSTEM_PROMPT}${PLAIN_ENGLISH_SYNTH_ADDON}`
       : SYNTHESIZER_SYSTEM_PROMPT;
@@ -836,9 +1021,13 @@ export async function synthesizeAndSave({
         customCallers
       );
       clearTimeout(timer);
+      if (judged) judgeUse = { model: judged.model, usage: judged.usage };
       if (judged?.parsed) {
         const restored = restoreLabels(judged.parsed, labelToProvider);
-        synthesis = enforceSynthesisIntegrity(SynthesisSchema.parse(restored), highFindings);
+        synthesis = enforceSynthesisIntegrity(
+          creditCoveredFindings(SynthesisSchema.parse(restored), highFindings, refs),
+          highFindings
+        );
         judgeModel = judged.judgeModel;
       }
     } catch {
@@ -855,7 +1044,8 @@ export async function synthesizeAndSave({
     failures,
     manifest,
   });
-  synthesis = verified.synthesis;
+  synthesis = attachCodeChecks(verified.synthesis, { refs, results, sources: sentCode });
+  const cost = actualRunCost(results, judgeUse);
 
   const card = renderCompactCard({
     runId,
@@ -865,6 +1055,7 @@ export async function synthesizeAndSave({
     manifest,
     totalDurationMs,
     judgeModel,
+    cost,
   });
 
   const normalizedWorkspace = workspacePath
@@ -889,6 +1080,7 @@ export async function synthesizeAndSave({
     integrityNotes: verified.integrityNotes,
     manifest,
     judgeModel,
+    cost,
     totalDurationMs,
     synthesis,
     results,

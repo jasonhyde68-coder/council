@@ -5,7 +5,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { RootsListChangedNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { buildContextPacket, formatPreviewManifest } from './context.mjs';
-import { buildVarianceSeats, checkProviderStatus, fanOutBlind } from './providers.mjs';
+import { buildVarianceSeats, checkProviderStatus, describeAskCost, fanOutBlind } from './providers.mjs';
 import {
   evaluateEvidenceVerification,
   generateDirective,
@@ -38,7 +38,7 @@ import {
   setCouncilPaused,
   startWorkspaceTask,
 } from './workspace.mjs';
-import { getUsageSummary } from './usage.mjs';
+import { formatUsageOneLiner, getUsageSummary } from './usage.mjs';
 import { renderMcpAppHtml } from './card-ui.mjs';
 
 // Parse optional startup --workspace <dir> allowlist flags
@@ -145,6 +145,7 @@ function buildAppStructuredContent(state, providers, extra = {}) {
     boundaries: state.effectiveConstraints || [],
     providers,
     usage: getUsageSummary(),
+    usageOneLiner: formatUsageOneLiner(getUsageSummary()),
     recentRuns: listRecentRuns({ limit: 15 }),
     review: extra.review !== undefined ? extra.review : liveUiState.review,
     directive: extra.directive !== undefined ? extra.directive : liveUiState.directive,
@@ -378,7 +379,7 @@ server.registerTool(
       totalSeats,
       failures: run.failures || [],
       evidenceProvenance: run.evidenceProvenance || null,
-      decisionBrief: run.decisionBrief || renderDecisionBrief(run, 'founder'),
+      decisionBrief: renderDecisionBrief(run, 'founder'),
       integrityNotes: run.integrityNotes || [],
       doFirst: run.synthesis?.do_first || '',
       onlyOne: run.synthesis?.only_one || [],
@@ -818,7 +819,8 @@ server.registerTool(
     });
 
     if (args.preview) {
-      return { content: [{ type: 'text', text: formatPreviewManifest(packet.manifest, selectedModels) }] };
+      const costLine = describeAskCost({ seats: activeSeats, selectedModels, packetTokens: packet.manifest.estimatedTokens });
+      return { content: [{ type: 'text', text: formatPreviewManifest(packet.manifest, selectedModels, costLine) }] };
     }
 
     if (packet.blocked) {
@@ -862,6 +864,7 @@ server.registerTool(
     });
 
     const saved = await synthesizeAndSave({
+      sentCode: packet.sentCode,
       safeQuestion: packet.safeQuestion,
       manifest: packet.manifest,
       results: fan.results,

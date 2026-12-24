@@ -4,7 +4,9 @@ import {
   detectSessionDrift,
   recommendCouncilStrength,
 } from './workspace.mjs';
-import { formatUsageOneLiner, MODEL_PRICING_PER_1M } from './usage.mjs';
+import { CHECK_LEGEND } from './code-check.mjs';
+import { defaultModels } from './providers.mjs';
+import { currentPricing, estimateAskCost, formatUsageOneLiner } from './usage.mjs';
 
 function esc(str) {
   return String(str ?? '')
@@ -142,6 +144,7 @@ async function checkReviewContext(q) {
     if (m.truncated) add('p','Only part of the code fits. Narrow the selection for full coverage.',manifest);
     if (m.excludedFiles.length || m.droppedFiles.length) add('p','Skipped · '+m.excludedFiles.concat(m.droppedFiles).join(' · '),manifest);
     if (m.secretCount) add('p','Possible secret detected. Remove it before sending.',manifest);
+    add('small','Cost if you send it: '+askCostLabel(m.estimatedTokens),manifest);
     add('small','Local preview · ~'+m.estimatedTokens.toLocaleString()+' tokens · Nothing sent',manifest);
     key = m.previewKey;
     send.textContent = blocked ? 'Check selection' : hasCode ? 'Send with code' : 'Send question only';
@@ -236,7 +239,9 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     lastActiveSession: state.lastActiveSession || null,
     usage: state.usage || null,
     usageOneLiner: formatUsageOneLiner(state.usage),
-    pricing: MODEL_PRICING_PER_1M,
+    pricing: currentPricing(),
+    compareModels: defaultModels(providers),
+    checkLegend: CHECK_LEGEND,
     review: state.review || null,
     directive: state.directive || null,
     proseMarkdown: state.proseMarkdown || '',
@@ -606,6 +611,19 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .mind-node.gemini { color: var(--seat-gemini); border-color: rgba(124,147,232,.35); }
   .conv-arrow { color: var(--muted); font-size: 11px; font-family: ui-monospace, monospace; letter-spacing: .04em; }
 
+  /* Each model's position side by side */
+  .sides-panel { margin-bottom: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+  .mini-head { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-bottom: 6px; }
+  .sides-topic { font-size: 14px; font-weight: 600; line-height: 1.45; margin: 0 0 8px; }
+  .sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-bottom: 6px; }
+  .side { min-width: 0; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--side); }
+  .side-said { margin-top: 5px; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+  .sides-settle { font-size: 13px; line-height: 1.45; margin: 4px 0 12px; }
+  .against-line { font-size: 13px; line-height: 1.45; }
+  .check-mark { display: inline-block; margin-left: 7px; font-size: 11.5px; color: var(--muted); overflow-wrap: anywhere; }
+  .check-mark.found { color: var(--green); }
+  .check-mark.wrong { color: var(--rose); }
+
   /* Mineral left accents per reviewer on findings */
   .signal-row.catch.by-claude { border-left: 3px solid var(--seat-claude); }
   .signal-row.catch.by-codex { border-left: 3px solid var(--seat-codex); }
@@ -670,7 +688,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   @keyframes corePulse { 0%,100% { r: 3.4; opacity: 1; } 50% { r: 5.5; opacity: .7; } }
   .chamber-title { font-size: 15px; font-weight: 600; margin: 4px 0 var(--sp-2); }
   .chamber-list { max-width: 320px; margin: 0 auto; text-align: left; display: flex; flex-direction: column; gap: 8px; }
-  .chamber-row { display: flex; align-items: center; justify-content: space-between; font-size: 13px; padding: 6px 10px; border-radius: 8px; background: var(--side); }
+  .chamber-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; padding: 6px 10px; border-radius: 8px; background: var(--side); }
   .chamber-seat { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; }
   .chamber-status { font-size: 12px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
   .chamber-status.done { color: var(--green); }
@@ -1241,11 +1259,13 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
           <div id="convergenceStrip" class="convergence-strip"></div>
           <div id="participantBreakdown" class="participant-strip hidden"></div>
           <div id="provenanceBadge" class="provenance-pill hidden"></div>
+          <div id="sidesPanel" class="sides-panel hidden"></div>
           <div class="kicker">
-            <span>Recommended next action</span>
+            <span id="adviceHead">Recommended next action</span>
             <span id="reviewRunMeta" style="font-weight:500;color:var(--muted);text-transform:none;"></span>
           </div>
           <div tabindex="-1" aria-live="polite" id="reviewDoFirst" class="verdict-title"></div>
+          <div id="briefAgainst" style="margin-top:12px;"></div>
           <div id="briefTopRisks" style="margin-top:12px;"></div>
           <div id="briefDecision" class="brief-decision hidden"></div>
           <div id="devMetaPanel" class="dev-meta hidden"></div>
@@ -1267,7 +1287,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
           </div>
 
           <div id="reviewConflictsWrap" class="group-block">
-            <div class="group-head"><span>Disagreements</span></div>
+            <div class="group-head"><span>Other open points</span></div>
             <div id="reviewConflicts"></div>
           </div>
 
@@ -1485,13 +1505,27 @@ function computeEnsembleDepth() {
   const estSec = Math.round(Math.max(...secs, 4) + Math.max(0, state.seats.length - 3) * 2);
   const allSameModel = state.seats.length >= 2 && state.seats.every((s) => s.model === state.seats[0].model) && (state.temperature || 0.2) >= 0.6;
   const tier = allSameModel ? 'variance' : avg <= 1.35 ? 'light' : avg >= 2.45 ? 'heavy' : 'balanced';
-  let estUsd = 0;
-  state.seats.forEach((s) => {
-    const p = (state.pricing && state.pricing[s.model]) || { input: 1.5, output: 6.0, billing: 'api' };
-    if (p.billing === 'api') estUsd += (3000 / 1e6) * p.input + (900 / 1e6) * p.output;
-  });
-  const costLabel = estUsd === 0 ? 'plan quota' : (estUsd < 0.005 ? '~$0.003' : '~$' + estUsd.toFixed(2));
-  return { tier, estSec, costLabel };
+  return { tier, estSec, costLabel: askCostLabel() };
+}
+
+// The same estimate the server uses, so the panel, the preview and the CLI never disagree
+${estimateAskCost.toString()}
+
+function askCostLabel(packetTokens) {
+  const typed = String(state.objective || '').length + previousRecommendation().length;
+  const code = state.scope === 'repo' && state.attachDiff ? Number(state.diffManifest?.estimatedTokens) || 0 : 0;
+  return estimateAskCost({
+    seats: state.seats,
+    packetTokens: packetTokens ?? Math.ceil(typed / 4) + code,
+    pricing: state.pricing,
+    compareModels: state.compareModels,
+    blocked: Object.keys(state.providers || {}).filter((p) => state.providers[p]?.limitNote),
+  }).label;
+}
+
+function renderAskCost() {
+  const ensemble = computeEnsembleDepth();
+  document.getElementById('estMeta').textContent = '~' + ensemble.estSec + 's · ' + ensemble.costLabel + ' · Read-only';
 }
 
 function pickModelsForConnectedProviders(tierName) {
@@ -1558,7 +1592,7 @@ function renderProviderAvatars() {
     badge.title = info.transport || id;
     stack.appendChild(badge);
     const name = id[0].toUpperCase() + id.slice(1);
-    labels.push(info.cooldownUntil ? name + ' (' + info.cooldownUntil + ')' : name);
+    labels.push(info.cooldownUntil ? name + ' (at its limit)' : name);
   });
   const txt = document.createElement('span');
   txt.textContent = labels.join(' · ');
@@ -1815,7 +1849,7 @@ function renderConvergenceChamber() {
       ...s, seatKey: s.id, status: 'complete',
     }));
     const failed = (review.failures || []).map(s => ({
-      ...s, provider: s.provider || s.id || 'Reviewer', status: s.status === 'cooldown' ? 'cooldown' : 'failed',
+      ...s, provider: s.provider || s.id || 'Reviewer', status: s.status === 'cooldown' || s.isQuota ? 'cooldown' : 'failed',
     }));
     const order = s => Number(s.seatKey?.split('-').pop()) || Infinity;
     const finalRows = finished.concat(failed).sort((a, b) => order(a) - order(b));
@@ -1855,7 +1889,7 @@ function renderConvergenceChamber() {
     if (s.status === 'complete') {
       right.textContent = 'Finished' + (s.durationMs ? ' · ' + (s.durationMs / 1000).toFixed(1) + 's' : '');
     } else if (s.status === 'cooldown') {
-      right.textContent = 'On cooldown';
+      right.textContent = s.note || 'Hit its usage limit';
     } else if (s.status === 'failed') {
       right.textContent = 'Unavailable';
     } else if (ready || isSynth) {
@@ -1936,7 +1970,9 @@ function renderParticipantBreakdown(r, isDev) {
     .filter(([, info]) => info && info.ready)
     .map(([k]) => k[0].toUpperCase() + k.slice(1));
   const actualNames = raw.map((s) => s.provider || s.id).filter(Boolean);
-  const failedNames = failures.map((f) => (f.provider || f.id || 'Reviewer') + (f.status === 'cooldown' ? ' (cooldown)' : ' (unavailable)'));
+  const failedNames = failures.map((f) => (f.provider || f.id || 'Reviewer').replace(/^[a-z]/, (c) => c.toUpperCase()) + (f.status === 'cooldown' || f.isQuota
+    ? ' (' + (f.note && Date.parse(f.resetAtIso) > Date.now() ? f.note[0].toLowerCase() + f.note.slice(1) : f.note || f.isQuota ? 'hit its usage limit' : 'cooldown') + ')'
+    : ' (unavailable)'));
   const actualLower = new Set(actualNames.map((n) => String(n).toLowerCase().split(/\s+/)[0]));
   const failedLower = new Set(failures.map((f) => String(f.provider || f.id || '').toLowerCase().split(/\s+/)[0]));
   const notIncluded = configuredKeys.filter((c) => !actualLower.has(c.toLowerCase()) && !failedLower.has(c.toLowerCase()));
@@ -2050,6 +2086,59 @@ function renderDeveloperMeta(r, isDev) {
   panel.classList.remove('hidden');
 }
 
+function checkMark(item) {
+  const found = item?.codeCheck?.status === 'found';
+  const wrong = item?.codeCheck?.why === 'not_found';
+  const mark = document.createElement('span');
+  mark.className = 'check-mark' + (found ? ' found' : wrong ? ' wrong' : '');
+  mark.textContent = item?.checkNote || 'Not checked';
+  if (item?.codeCheck?.quote) mark.title = item.codeCheck.quote;
+  return mark;
+}
+
+// Each model's own position, side by side, before any advice
+function renderSides(r) {
+  const el = document.getElementById('sidesPanel');
+  if (!el) return;
+  el.innerHTML = '';
+  const brief = r.decisionBrief || {};
+  const splits = (brief.disagreements || []).filter((d) => Array.isArray(d.sides));
+  const answers = splits.length ? [] : (brief.answers || []).filter((a) => a.stance);
+  el.classList.toggle('hidden', !splits.length && !answers.length);
+  const add = (parent, cls, text) => {
+    const d = document.createElement('div');
+    d.className = cls;
+    d.textContent = text;
+    parent.appendChild(d);
+    return d;
+  };
+  const grid = (sides) => {
+    const g = add(el, 'sides', '');
+    sides.forEach((s) => {
+      const box = add(g, 'side', '');
+      const tag = document.createElement('span');
+      tag.className = 'seat-tag ' + seatToneClass(s.reviewer);
+      tag.textContent = s.reviewer;
+      box.appendChild(tag);
+      add(box, 'side-said', s.stance);
+    });
+  };
+  if (answers.length) {
+    const failed = brief.comparison === 'not_compared';
+    add(el, 'mini-head', failed ? 'Not compared' : answers.length > 1 ? 'What each one said' : 'The one answer');
+    if (failed) add(el, 'sides-topic', 'The step that compares the answers failed, so here is each one on its own.');
+    grid(answers);
+    return;
+  }
+  if (splits.length) add(el, 'mini-head', 'Where they disagree');
+  splits.forEach((d) => {
+    add(el, 'sides-topic', d.topic || 'Disagreement');
+    grid(d.sides);
+    if (d.silent && d.silent.length) add(el, 'sub', d.silent.join(' and ') + " didn't take a side.");
+    if (d.settleCheck) add(el, 'sides-settle', 'To settle it: ' + d.settleCheck);
+  });
+}
+
 function renderReviewView() {
   const r = state.review;
   if (!r) return;
@@ -2071,7 +2160,7 @@ function renderReviewView() {
   document.getElementById('followUpFromReviewBtn').classList.toggle('primary', !needsCode);
   document.getElementById('reviewRunMeta').textContent = isDev
     ? (r.respondedCount || 0) + '/' + (r.totalSeats || 0) + ' blind · ' + (r.runId || '')
-    : (r.respondedCount || 0) + ' of ' + (r.totalSeats || 0) + ' participated';
+    : (r.respondedCount || 0) + ' of ' + (r.totalSeats || 0) + ' participated' + (r.decisionBrief?.cost ? ' · cost ' + r.decisionBrief.cost.label : '');
   document.getElementById('reviewDoFirst').textContent = r.doFirst || 'Review findings below.';
 
   renderParticipantBreakdown(r, isDev);
@@ -2094,7 +2183,15 @@ function renderReviewView() {
     if (raw.length > 0) {
       const arr = document.createElement('span');
       arr.className = 'conv-arrow';
-      arr.textContent = '→ 1 direction';
+      const brief = r.decisionBrief || {};
+      const splits = (brief.disagreements || []).filter((d) => Array.isArray(d.sides)).length;
+      arr.textContent = splits
+        ? '→ they disagree on ' + splits + (splits === 1 ? ' point' : ' points')
+        : brief.comparison === 'not_compared'
+          ? '→ not compared'
+          : brief.comparison === 'single'
+            ? '→ one answer, nothing to compare'
+            : '→ 1 direction';
       convEl.appendChild(arr);
     }
   }
@@ -2110,6 +2207,33 @@ function renderReviewView() {
     provEl.textContent = badgeText;
   }
 
+  renderSides(r);
+  const adviceHead = document.getElementById('adviceHead');
+  if (adviceHead) {
+    const from = r.decisionBrief?.adviceFrom;
+    adviceHead.textContent = from ? from + "'s suggestion only" : 'Recommended next action';
+  }
+
+  const againstEl = document.getElementById('briefAgainst');
+  if (againstEl) {
+    againstEl.innerHTML = '';
+    const head = document.createElement('div');
+    head.className = 'mini-head';
+    head.textContent = 'Strongest case against this advice';
+    const line = document.createElement('div');
+    line.className = 'against-line';
+    const against = r.decisionBrief?.caseAgainst;
+    if (against && against.point) {
+      const tag = document.createElement('span');
+      tag.className = 'seat-tag ' + seatToneClass(against.reviewer);
+      tag.textContent = against.reviewer;
+      line.append(tag, document.createTextNode(against.point));
+    } else {
+      line.textContent = 'No model gave one for this review.';
+    }
+    againstEl.append(head, line);
+  }
+
   const topRisksEl = document.getElementById('briefTopRisks');
   if (topRisksEl) {
     topRisksEl.innerHTML = '';
@@ -2120,18 +2244,26 @@ function renderReviewView() {
       h.style.cssText = 'font-weight:600;margin-bottom:6px;text-transform:uppercase;font-size:11px;letter-spacing:.05em;';
       h.textContent = 'Key watch-outs';
       topRisksEl.appendChild(h);
-      briefRisks.slice(0, 3).forEach((item) => {
+      briefRisks.forEach((item) => {
         const line = document.createElement('div');
         line.style.cssText = 'font-size:13px;margin-bottom:5px;line-height:1.45;';
-        if (item.reviewer) {
+        (item.reviewers || [item.reviewer]).filter(Boolean).forEach((name) => {
           const tag = document.createElement('span');
-          tag.className = 'seat-tag ' + seatToneClass(item.reviewer);
-          tag.textContent = item.reviewer;
+          tag.className = 'seat-tag ' + seatToneClass(name);
+          tag.textContent = name;
           line.appendChild(tag);
-        }
+        });
         line.appendChild(document.createTextNode(item.point || ''));
+        line.appendChild(checkMark(item));
         topRisksEl.appendChild(line);
       });
+      const legend = document.createElement('div');
+      legend.className = 'sub';
+      const whys = briefRisks.map((c) => c.codeCheck).filter(Boolean);
+      legend.textContent = whys.some((c) => c.status === 'found' || c.why === 'not_found')
+        ? state.checkLegend || ''
+        : whys.some((c) => c.why === 'no_code') ? 'No code was sent, so there was nothing to check these against.' : '';
+      topRisksEl.appendChild(legend);
     }
   }
 
@@ -2199,12 +2331,17 @@ function renderReviewView() {
       txt.appendChild(tag);
     }
     txt.appendChild(document.createTextNode(c.point || ''));
+    txt.appendChild(checkMark(c));
     row.append(cb, txt);
     catchEl.appendChild(row);
   });
   updateSelectedLabel();
 
-  const conflicts = Array.isArray(r.conflicts) ? r.conflicts : [];
+  // Disagreements with two sides are shown at the top. Only what's left over is listed here.
+  const compared = !['not_compared', 'single'].includes(r.decisionBrief?.comparison);
+  const conflicts = (Array.isArray(r.conflicts) ? r.conflicts : []).filter(
+    (c) => compared && new Set((c.positions || []).map((p) => p.reviewer)).size < 2
+  );
   document.getElementById('reviewConflictsWrap').style.display = conflicts.length ? 'block' : 'none';
   const confEl = document.getElementById('reviewConflicts');
   confEl.innerHTML = '';
@@ -2222,7 +2359,9 @@ function renderReviewView() {
   agree.forEach((a) => {
     const row = document.createElement('div');
     row.className = 'signal-row';
-    row.textContent = a.point || a;
+    const said = document.createElement('span');
+    said.append(document.createTextNode(a.point || a), checkMark(a));
+    row.appendChild(said);
     agreeEl.appendChild(row);
   });
 
@@ -2424,8 +2563,13 @@ function renderAll() {
 
   const ensemble = computeEnsembleDepth();
   document.getElementById('depthSelect').value = ensemble.tier;
-  document.getElementById('estMeta').textContent = '~' + ensemble.estSec + 's · ' + ensemble.costLabel + ' · Read-only';
-  document.getElementById('availNote').textContent = state.autoRosterMode === 'single_account' ? state.autoRosterNote : '';
+  renderAskCost();
+  const limits = Object.entries(state.providers || {})
+    .filter(([, info]) => info && info.limitNote)
+    .map(([p, info]) => p[0].toUpperCase() + p.slice(1) + ': ' + info.limitNote);
+  document.getElementById('availNote').textContent = limits
+    .concat(state.autoRosterMode === 'single_account' && state.autoRosterNote ? [state.autoRosterNote] : [])
+    .join(' · ');
 
   // First-use guidance: disappears automatically after the first completed review
   const expectEl = document.getElementById('expectBox');
@@ -2958,6 +3102,7 @@ document.getElementById('northStar').oninput = (e) => {
     askBtn.disabled = Boolean(state.paused) || !(state.objective.trim().length >= 3 || (state.scope === 'repo' && state.attachDiff));
   }
   syncPrompt();
+  renderAskCost();
 };
 
 async function toggleCouncilPaused(nextPaused) {
@@ -3571,6 +3716,11 @@ function applyStructuredPayload(payload, { autoSwitchView = false } = {}) {
   if (typeof payload.ambiguousOwnership === 'boolean') state.ambiguousOwnership = payload.ambiguousOwnership;
   if (Array.isArray(payload.knownWorkspaces)) state.knownWorkspaces = payload.knownWorkspaces;
   if (Array.isArray(payload.recentRuns)) state.recentRuns = payload.recentRuns;
+  if (payload.providers && Object.keys(payload.providers).length) state.providers = payload.providers;
+  if (payload.usageOneLiner) {
+    state.usageOneLiner = payload.usageOneLiner;
+    document.getElementById('railUsage').textContent = payload.usageOneLiner;
+  }
   if (typeof payload.objective === 'string' && payload.objective) state.savedObjective = payload.objective;
   if (typeof payload.paused === 'boolean') state.paused = payload.paused;
   if (payload.detailLevel === 'plain' || payload.detailLevel === 'technical') state.detailLevel = payload.detailLevel;

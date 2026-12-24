@@ -4,7 +4,7 @@ import path from 'node:path';
 import { renderInteractiveFlightCard } from './card-ui.mjs';
 import { startStandaloneWebApp } from './web-app.mjs';
 import { buildContextPacket, formatPreviewManifest } from './context.mjs';
-import { checkProviderStatus, fanOutBlind } from './providers.mjs';
+import { checkProviderStatus, describeAskCost, fanOutBlind } from './providers.mjs';
 import { runInit } from './setup.mjs';
 import {
   evaluateEvidenceVerification,
@@ -394,7 +394,8 @@ if (cmd === 'ask') {
   });
 
   if (args.includes('--preview')) {
-    console.log(formatPreviewManifest(packet.manifest, selectedModels));
+    const costLine = describeAskCost({ seats: activeSeats, selectedModels, packetTokens: packet.manifest.estimatedTokens });
+    console.log(formatPreviewManifest(packet.manifest, selectedModels, costLine));
     process.exit(0);
   }
   if (packet.blocked) {
@@ -409,6 +410,7 @@ if (cmd === 'ask') {
   }
 
   const saved = await synthesizeAndSave({
+    sentCode: packet.sentCode,
     safeQuestion: packet.safeQuestion,
     manifest: packet.manifest,
     results: fan.results,

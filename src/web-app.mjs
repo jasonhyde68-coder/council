@@ -14,7 +14,7 @@ import {
   synthesizeAndSave,
 } from './synthesizer.mjs';
 import { computeNextAction } from './orchestrator.mjs';
-import { getUsageSummary } from './usage.mjs';
+import { formatUsageOneLiner, getUsageSummary } from './usage.mjs';
 import {
   appendTaskDecision,
   captureRepoSnapshot,
@@ -148,6 +148,7 @@ export function startStandaloneWebApp({
       boundaries: state.effectiveConstraints || [],
       providers,
       usage: getUsageSummary(councilHome),
+      usageOneLiner: formatUsageOneLiner(getUsageSummary(councilHome)),
       recentRuns: listRecentRuns({ limit: 15 }),
       review: extra.review !== undefined ? extra.review : canShareLive ? liveUiState.review : null,
       directive: extra.directive !== undefined ? extra.directive : canShareLive ? liveUiState.directive : null,
@@ -261,7 +262,7 @@ export function startStandaloneWebApp({
         totalSeats,
         failures: run.failures || [],
         evidenceProvenance: run.evidenceProvenance || null,
-        decisionBrief: run.decisionBrief || renderDecisionBrief(run, 'founder'),
+        decisionBrief: renderDecisionBrief(run, 'founder'),
         integrityNotes: run.integrityNotes || [],
         doFirst: run.synthesis?.do_first || '',
         onlyOne: run.synthesis?.only_one || [],
@@ -491,6 +492,7 @@ export function startStandaloneWebApp({
         liveProgress: liveUiState.liveProgress ? { ...liveUiState.liveProgress, phase: 'synthesizing' } : { phase: 'synthesizing', seats: [] },
       });
       const saved = await synthesizeAndSave({
+        sentCode: packet.sentCode,
         safeQuestion: packet.safeQuestion,
         manifest: packet.manifest,
         results: fan.results,

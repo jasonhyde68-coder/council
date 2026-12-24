@@ -148,6 +148,7 @@ export function buildContextPacket({
   let truncated = false;
 
   const sections = [];
+  const sentCode = [];
   sections.push(`# QUESTION\n${question.trim()}`);
   if (contextSummary.trim()) {
     sections.push(`# CONTEXT SUMMARY\n${contextSummary.trim()}`);
@@ -169,6 +170,7 @@ export function buildContextPacket({
         diffText = diffText.slice(0, diffBudget * 4) + '\n... [diff truncated to fit shared token budget]';
         truncated = true;
       }
+      sentCode.push({ kind: 'diff', text: diffText });
       sections.push(`# GIT DIFF (${diffMode})\n\`\`\`diff\n${diffText.trim()}\n\`\`\``);
       usedTokens += estimateTokens(diffText);
     }
@@ -222,6 +224,7 @@ export function buildContextPacket({
       }
     }
 
+    sentCode.push({ kind: 'file', file: relPath.replaceAll('\\', '/'), startLine: startLine || 1, text: content });
     sections.push(`# FILE: ${label}\n\`\`\`\n${content}\n\`\`\``);
     includedFiles.push(label);
     usedTokens += estimateTokens(content);
@@ -235,6 +238,8 @@ export function buildContextPacket({
   return {
     text: secretScan.text,
     safeQuestion: redactedQuestion,
+    // The same code the reviewers get, kept in pieces so their quotes can be checked against it
+    sentCode: sentCode.map((c) => ({ ...c, text: scanSecrets(c.text, allowRedact).text })),
     blocked,
     secretFindings: secretScan.findings,
     manifest: {
@@ -253,7 +258,7 @@ export function buildContextPacket({
   };
 }
 
-export function formatPreviewManifest(manifest, providers) {
+export function formatPreviewManifest(manifest, providers, costLine = '') {
   const lines = [
     `### Council Context Preview (Dry Run — Nothing Sent)`,
     `- **Providers:** ${providers.join(', ')}`,
@@ -261,6 +266,7 @@ export function formatPreviewManifest(manifest, providers) {
     `- **Git Diff:** ${manifest.diffMode} (${manifest.diffHunks} hunk${manifest.diffHunks === 1 ? '' : 's'})`,
     `- **Files Included (${manifest.includedFiles.length}):** ${manifest.includedFiles.length ? manifest.includedFiles.join(', ') : 'none'}`,
   ];
+  if (costLine) lines.push(`- **Cost:** ${costLine}`);
   if (manifest.excludedFiles.length) {
     lines.push(`- **Excluded:** ${manifest.excludedFiles.join(', ')}`);
   }

@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { z } from 'zod';
-import { recordProviderUsage } from './usage.mjs';
+import { currentPricing, estimateAskCost, normalizeUsage, recordProviderUsage } from './usage.mjs';
 
 export const ReviewSchema = z.object({
   verdict: z.string().default('No verdict provided'),
@@ -15,10 +15,12 @@ export const ReviewSchema = z.object({
         severity: z.enum(['high', 'medium', 'low']).catch('medium'),
         issue: z.string(),
         check: z.string().optional().default(''),
+        quote: z.string().optional().catch('').default(''),
       })
     )
     .default([]),
   recommended_action: z.string().default(''),
+  case_against: z.string().catch('').default(''),
   missing_context: z.array(z.string()).default([]),
   confidence: z.enum(['high', 'medium', 'low']).catch('medium'),
 });
@@ -31,9 +33,10 @@ Return ONLY valid JSON matching this exact schema:
   "verdict": "1-2 sentence direct answer or recommendation",
   "key_points": ["up to 4 crisp, concrete points (max 20 words each)"],
   "bugs_or_risks": [
-    { "location": "file:line or topic", "severity": "high|medium|low", "issue": "concrete issue", "check": "cheapest test/command to verify" }
+    { "location": "file:line or topic", "severity": "high|medium|low", "issue": "concrete issue", "check": "cheapest test/command to verify", "quote": "the one line of attached code this is about, copied character for character, or empty if none" }
   ],
   "recommended_action": "single highest-leverage next step",
+  "case_against": "the strongest honest reason your own verdict and recommendation could be wrong, above all if you agree with the asker (max 30 words)",
   "missing_context": ["optional file paths or facts you needed but weren't given"],
   "confidence": "high|medium|low"
 }`;
@@ -168,6 +171,27 @@ function writeCooldowns(map) {
   fs.writeFileSync(file, JSON.stringify(map, null, 2));
 }
 
+/** "3:05 PM", "tomorrow 9:00 AM" or "Mon, Dec 28, 3:05 PM", in the user's own time zone. */
+export function formatResetTime(when, now = new Date()) {
+  const d = new Date(when);
+  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const daysAway = Math.round((day(d) - day(now)) / 86400000);
+  if (daysAway <= 0) return time;
+  if (daysAway === 1) return `tomorrow ${time}`;
+  return `${d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}, ${time}`;
+}
+
+/** What the user reads when a model is blocked. Never presents Council's own retry guess as the provider's time. */
+export function describeLimit(info, now = new Date()) {
+  const at = Date.parse(info?.resetAtIso || '');
+  if (!Number.isFinite(at)) return 'Hit its usage limit';
+  const time = formatResetTime(at, now);
+  // Entries saved before resetKnown existed: the default label is the only guess.
+  const known = info.resetKnown ?? info.resetLabel !== '15m cooldown';
+  return known ? `Hit its usage limit · back ${/^\d/.test(time) ? 'at ' : ''}${time}` : `Hit its usage limit · Council will try again at ${time}`;
+}
+
 /**
  * Detects usage/rate/quota limits from provider error text and extracts any reset time.
  */
@@ -180,10 +204,35 @@ export function detectQuotaLimit(errorText, now = new Date()) {
   if (!isQuota) return null;
 
   const timeMatch = text.match(/(?:until|at)\s+(\d{1,2}:\d{2}\s*(?:AM|PM)?)/i);
+  // "Try again at Dec 28th, 2026 3:05 PM" (weekly limits name the day)
+  const dateMatch = text.match(
+    /(?:until|at|on)\s+([A-Z][a-z]{2,8})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4}),?\s+(?:at\s+)?(\d{1,2}:\d{2}\s*(?:AM|PM)?)/i
+  );
+  // "Try again in 2 days 3 hours 12 minutes" / "Please retry in 32.5s"
+  const waitMatch = text.match(
+    /\b(?:again|retry|resets?)\s+(?:in|after)\s+((?:\d+(?:\.\d+)?\s*(?:days?|d|hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\b[\s,]*(?:and\s+)?)+)/i
+  );
   let resetAt = new Date(now.getTime() + DEFAULT_COOLDOWN_MS);
   let resetLabel = '15m cooldown';
+  // False when the provider gave no time and the 15 minutes is only when Council will try again.
+  let resetKnown = false;
 
-  if (timeMatch?.[1]) {
+  const dated = dateMatch ? new Date(`${dateMatch[1]} ${dateMatch[2]}, ${dateMatch[3]} ${dateMatch[4]}`) : null;
+  let waitMs = 0;
+  for (const [, n, unit] of (waitMatch?.[1] || '').matchAll(/(\d+(?:\.\d+)?)\s*([a-z])/gi)) {
+    waitMs += Number(n) * { d: 86400000, h: 3600000, m: 60000, s: 1000 }[unit.toLowerCase()];
+  }
+
+  if (dated && dated.getTime() > now.getTime()) {
+    resetAt = dated;
+    resetLabel = formatResetTime(dated, now);
+    resetKnown = true;
+  } else if (waitMs > 0) {
+    resetAt = new Date(now.getTime() + waitMs);
+    resetLabel = formatResetTime(resetAt, now);
+    resetKnown = true;
+  } else if (timeMatch?.[1]) {
+    resetKnown = true;
     resetLabel = timeMatch[1].trim();
     const parts = resetLabel.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
     if (parts) {
@@ -205,6 +254,7 @@ export function detectQuotaLimit(errorText, now = new Date()) {
     isQuota: true,
     resetAtIso: resetAt.toISOString(),
     resetLabel,
+    resetKnown,
     reason: text.slice(0, 160),
   };
 }
@@ -217,6 +267,7 @@ export function recordProviderCooldown(providerId, info) {
   map[key] = {
     resetAtIso: info.resetAtIso,
     resetLabel: info.resetLabel,
+    resetKnown: info.resetKnown,
     reason: info.reason || 'usage limit',
     recordedAt: new Date().toISOString(),
   };
@@ -285,6 +336,32 @@ export function clearProviderCooldown(providerId) {
   }
 }
 
+/** The model each provider uses when none is picked, which is also the one that compares the answers. */
+export function defaultModels(providers = checkProviderStatus()) {
+  const codex = providers.codex?.model || '';
+  return {
+    claude: providers.claude?.model || '',
+    codex: codex === 'ChatGPT app default' ? 'codex-cli' : codex,
+    gemini: String(providers.gemini?.model || '').split(' ')[0],
+  };
+}
+
+/** One line saying what a question will cost, before it is sent. */
+export function describeAskCost({ seats = null, selectedModels = [], providers = checkProviderStatus(), packetTokens = 0 }) {
+  const models = defaultModels(providers);
+  const list = (Array.isArray(seats) && seats.length ? seats : selectedModels.map((p) => ({ provider: p }))).map((s) => {
+    const provider = String(s.provider || s.id || '').toLowerCase();
+    return { provider, model: s.model || models[provider] || provider };
+  });
+  return estimateAskCost({
+    seats: list,
+    packetTokens,
+    pricing: currentPricing(),
+    compareModels: models,
+    blocked: Object.keys(providers).filter((p) => providers[p]?.limitNote),
+  }).label;
+}
+
 export function checkProviderStatus() {
   const claudeKey = Boolean(resolveSecretKey(['ANTHROPIC_API_KEY']));
   const openrouterKey = Boolean(resolveSecretKey(['OPENROUTER_API_KEY']));
@@ -305,6 +382,7 @@ export function checkProviderStatus() {
     claude: {
       ready: (claudeKey || openrouterKey) && !cdClaude,
       cooldownUntil: cdClaude?.resetLabel || null,
+      limitNote: cdClaude ? describeLimit(cdClaude) : null,
       justReturned: Boolean(returnedById.claude),
       previousResetLabel: returnedById.claude?.previousResetLabel || null,
       transport: cdClaude
@@ -321,6 +399,7 @@ export function checkProviderStatus() {
     codex: {
       ready: codexUsable && !cdCodex,
       cooldownUntil: cdCodex?.resetLabel || null,
+      limitNote: cdCodex ? describeLimit(cdCodex) : null,
       justReturned: Boolean(returnedById.codex),
       previousResetLabel: returnedById.codex?.previousResetLabel || null,
       transport: cdCodex
@@ -337,6 +416,7 @@ export function checkProviderStatus() {
     gemini: {
       ready: geminiKey && !cdGemini,
       cooldownUntil: cdGemini?.resetLabel || null,
+      limitNote: cdGemini ? describeLimit(cdGemini) : null,
       justReturned: Boolean(returnedById.gemini),
       previousResetLabel: returnedById.gemini?.previousResetLabel || null,
       transport: cdGemini
@@ -932,13 +1012,14 @@ export async function fanOutBlind(
       status: 'reviewing',
       durationMs: 0,
     }));
-  const emitProgress = (seatKey, status, durationMs = 0) => {
+  const emitProgress = (seatKey, status, durationMs = 0, note = '') => {
     if (typeof onProgress !== 'function') return;
     if (seatKey) {
       const item = activeSeatProgress.find((s) => s.seatKey === seatKey);
       if (item) {
         item.status = status;
         item.durationMs = durationMs;
+        if (note) item.note = note;
       }
     }
     try {
@@ -964,9 +1045,11 @@ export async function fanOutBlind(
           seatKey: seat.seatKey,
           error: `on cooldown until ${activeCooldown.resetLabel}`,
           isQuota: true,
+          resetAtIso: activeCooldown.resetAtIso,
+          note: describeLimit(activeCooldown),
           durationMs: 0,
         });
-        emitProgress(seat.seatKey, 'cooldown', 0);
+        emitProgress(seat.seatKey, 'cooldown', 0, describeLimit(activeCooldown));
         return;
       }
 
@@ -1005,12 +1088,13 @@ export async function fanOutBlind(
           try {
             const estPrompt = Math.ceil(String(packetText || '').length / 4);
             const estOut = Math.ceil(JSON.stringify(res.parsed || {}).length / 4);
+            const used = normalizeUsage(res.usage);
             recordProviderUsage({
               provider: seat.providerKey,
               model: res.model || seat.model || '',
-              promptTokens: res.usage?.promptTokens ?? estPrompt,
-              completionTokens: res.usage?.completionTokens ?? estOut,
-              costUsd: res.usage?.costUsd ?? null,
+              promptTokens: used?.promptTokens ?? estPrompt,
+              completionTokens: used?.completionTokens ?? estOut,
+              costUsd: used?.costUsd ?? null,
               durationMs,
             });
           } catch {
@@ -1042,9 +1126,11 @@ export async function fanOutBlind(
             seatKey: seat.seatKey,
             error: `usage limit reached (cooldown until ${quota.resetLabel})`,
             isQuota: true,
+            resetAtIso: quota.resetAtIso,
+            note: describeLimit(quota),
             durationMs: Date.now() - t0,
           });
-          emitProgress(seat.seatKey, 'cooldown', Date.now() - t0);
+          emitProgress(seat.seatKey, 'cooldown', Date.now() - t0, describeLimit(quota));
         } else {
           failures.push({ id: seat.providerKey, seatKey: seat.seatKey, error: msg, durationMs: Date.now() - t0 });
           emitProgress(seat.seatKey, 'failed', Date.now() - t0);

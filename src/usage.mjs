@@ -3,17 +3,26 @@ import os from 'node:os';
 import path from 'node:path';
 
 /**
- * Approximate USD per 1M tokens (input / output) for pre-flight cost estimates
- * and fallback accounting when a provider does not return exact USD cost.
+ * USD per 1M tokens (input / output) for pre-flight cost estimates and fallback
+ * accounting when a provider does not return exact USD cost.
  * Subscription CLIs (codex-cli, claude-code) have $0 marginal API bill (tracked by call count & tokens).
+ * `checked` is the day the price was read from the seller's own page (OpenRouter for Claude, Google for
+ * Gemini). Only checked prices are ever shown to the user; the rest say "price not known".
+ * `next` is a price change the seller has already announced.
  */
 export const MODEL_PRICING_PER_1M = {
-  'anthropic/claude-opus-5.6': { input: 15.0, output: 75.0, billing: 'api' },
-  'anthropic/claude-sonnet-5.6': { input: 3.0, output: 15.0, billing: 'api' },
+  'anthropic/claude-opus-5.6': { input: 4.0, output: 20.0, billing: 'api', checked: '2026-12-24' },
+  'anthropic/claude-sonnet-5.6': { input: 2.0, output: 10.0, billing: 'api', checked: '2026-12-24' },
   'anthropic/claude-haiku-4.5': { input: 0.8, output: 4.0, billing: 'api' },
-  'gemini-4-neon': { input: 2.5, output: 15.0, billing: 'api' },
-  'gemini-3.8-flash': { input: 0.35, output: 1.5, billing: 'api' },
-  'gemini-3.5-flash-lite': { input: 0.1, output: 0.4, billing: 'api' },
+  'gemini-4-neon': { input: 3.0, output: 15.0, billing: 'api', checked: '2026-12-24' },
+  'gemini-3.8-flash': {
+    input: 0.75,
+    output: 3.75,
+    billing: 'api',
+    checked: '2026-12-24',
+    next: { from: '2027-01-01', input: 1.5, output: 7.5 },
+  },
+  'gemini-3.5-flash-lite': { input: 0.3, output: 2.5, billing: 'api', checked: '2026-12-24' },
   'gpt-4.1': { input: 2.0, output: 8.0, billing: 'api' },
   'gpt-4o-mini': { input: 0.15, output: 0.6, billing: 'api' },
   'deepseek/deepseek-r1': { input: 0.55, output: 2.19, billing: 'api' },
@@ -58,8 +67,30 @@ function writeLedger(ledger, councilHome) {
   fs.writeFileSync(file, JSON.stringify(ledger, null, 2));
 }
 
+/** The price in force today, including any change the seller announced ahead of time. */
+export function priceFor(model, now = new Date()) {
+  const p = MODEL_PRICING_PER_1M[model];
+  if (!p) return null;
+  return p.next && todayKey(now) >= p.next.from ? { ...p, ...p.next } : p;
+}
+
+/**
+ * Reads token counts and cost out of whatever shape the provider returned.
+ * Thinking tokens count as output, because that is how they are billed.
+ */
+export function normalizeUsage(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const num = (...vals) => vals.find((v) => typeof v === 'number' && Number.isFinite(v));
+  const promptTokens = num(raw.promptTokens, raw.prompt_tokens, raw.promptTokenCount, raw.input_tokens);
+  const visible = num(raw.completionTokens, raw.completion_tokens, raw.candidatesTokenCount, raw.output_tokens);
+  const thinking = num(raw.thoughtsTokenCount) || 0;
+  const costUsd = num(raw.costUsd, raw.cost) ?? null;
+  if (promptTokens === undefined && visible === undefined && costUsd === null) return null;
+  return { promptTokens: promptTokens || 0, completionTokens: (visible || 0) + thinking, costUsd };
+}
+
 export function estimateSeatCostUsd(model, promptTokens = 2500, completionTokens = 800) {
-  const pricing = MODEL_PRICING_PER_1M[model] || { input: 1.5, output: 6.0, billing: 'api' };
+  const pricing = priceFor(model) || { input: 1.5, output: 6.0, billing: 'api' };
   if (pricing.billing !== 'api') return 0;
   return (promptTokens / 1_000_000) * pricing.input + (completionTokens / 1_000_000) * pricing.output;
 }
@@ -81,6 +112,81 @@ export function estimateRunCost(seats = [], promptTokens = 3000, completionToken
     hasSubscription,
     label: totalUsd < 0.005 ? '~$0.003' : `~$${totalUsd.toFixed(2)}`,
   };
+}
+
+const money = (usd) => (usd < 0.01 ? 'under $0.01' : `about $${usd.toFixed(2)}`);
+
+/**
+ * What a question will cost, worked out before anything is sent. Includes the extra call that compares
+ * the answers. Token shares come from the 16 real reviews saved on 2026-12-24 (see test/first-four).
+ * Self-contained on purpose: the panel runs this same function in the browser.
+ */
+export function estimateAskCost({ seats = [], packetTokens = 0, pricing = {}, compareModels = {}, blocked = [] } = {}) {
+  const P = Math.max(0, Number(packetTokens) || 0);
+  const shape = (model) => {
+    if (/claude/i.test(model)) return { input: 600 + 1.75 * P, output: Math.min(4200, 1300 + 0.2 * P) };
+    if (/flash/i.test(model)) return { input: 500 + 1.2 * P, output: Math.min(4200, 700 + 0.2 * P) };
+    return { input: 500 + 1.25 * P, output: Math.min(7500, 1800 + 0.5 * P) };
+  };
+  let usd = 0;
+  const unknown = [];
+  const onPlan = [];
+  const add = (model, provider, tokens) => {
+    const price = pricing[model];
+    if (price && price.billing !== 'api') {
+      if (price.billing === 'subscription' && !onPlan.includes(provider)) onPlan.push(provider);
+    } else if (price && price.checked) {
+      usd += (tokens.input * price.input + tokens.output * price.output) / 1e6;
+    } else if (!unknown.includes(model)) {
+      unknown.push(model);
+    }
+  };
+  const asked = seats.filter((s) => !blocked.includes(s.provider));
+  asked.forEach((s) => add(s.model, s.provider, shape(s.model)));
+  if (asked.length >= 2) {
+    const judge = ['gemini', 'codex', 'claude'].find((p) => asked.some((s) => s.provider === p));
+    const model = judge && compareModels[judge];
+    if (model) {
+      const t = shape(model);
+      // Measured once on a real review (2026-12-24): comparing two answers took 1,714 tokens in and 4,100 out.
+      const output = /claude|flash/i.test(model) ? Math.min(t.output, 2500) + 400 : 4100;
+      add(model, judge, { input: 500 + 600 * asked.length, output });
+    }
+  }
+  const name = (p) => p[0].toUpperCase() + p.slice(1);
+  const parts = [];
+  if (usd > 0) parts.push(usd < 0.01 ? 'under $0.01' : 'about $' + usd.toFixed(2));
+  if (onPlan.length) parts.push(onPlan.map(name).join(' and ') + (usd > 0 || unknown.length ? ' uses your plan' : ' uses your plan, no extra charge'));
+  if (unknown.length) parts.push('price not known for ' + unknown.join(', '));
+  return { usd, unknown, onPlan, label: parts.join(' · ') || 'no charge' };
+}
+
+/** Prices in force today, in the shape estimateAskCost expects. */
+export function currentPricing(now = new Date()) {
+  return Object.fromEntries(Object.keys(MODEL_PRICING_PER_1M).map((m) => [m, priceFor(m, now)]));
+}
+
+/** What a finished review really cost, from the token counts and charges the providers reported. */
+export function actualRunCost(results = [], judge = null, now = new Date()) {
+  let usd = 0;
+  let partial = false;
+  let measured = false;
+  for (const call of [...results, ...(judge ? [judge] : [])]) {
+    const price = priceFor(call.model, now);
+    if (price && price.billing !== 'api') continue;
+    const used = normalizeUsage(call.usage);
+    if (typeof used?.costUsd === 'number') {
+      usd += used.costUsd;
+      measured = true;
+    } else if (used && price?.checked) {
+      usd += (used.promptTokens * price.input + used.completionTokens * price.output) / 1e6;
+      measured = true;
+    } else {
+      partial = true;
+    }
+  }
+  if (!measured) return null;
+  return { usd: Number(usd.toFixed(5)), partial, label: money(usd) + (partial ? ' plus calls with no reported cost' : '') };
 }
 
 /**

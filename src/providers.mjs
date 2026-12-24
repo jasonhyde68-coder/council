@@ -290,6 +290,9 @@ export function checkProviderStatus() {
   const openrouterKey = Boolean(resolveSecretKey(['OPENROUTER_API_KEY']));
   const openaiKey = Boolean(resolveSecretKey(['OPENAI_API_KEY']));
   const codexExe = findLocalCodexExe();
+  const codexApiOnly = process.env.COUNCIL_CODEX_MODE === 'api';
+  const codexUsesLocalCli = !codexApiOnly && Boolean(codexExe);
+  const codexUsable = codexApiOnly ? openaiKey : Boolean(codexExe) || openaiKey;
   const geminiKey = Boolean(resolveSecretKey(['GEMINI_API_KEY', 'GOOGLE_API_KEY']));
 
   const cdClaude = getActiveCooldown('claude');
@@ -313,21 +316,23 @@ export function checkProviderStatus() {
             : 'missing ANTHROPIC_API_KEY or OPENROUTER_API_KEY',
       model:
         process.env.COUNCIL_CLAUDE_MODEL ||
-        (claudeKey ? 'claude-sonnet-5-6' : 'anthropic/claude-sonnet-5.6'),
+        (claudeKey ? 'claude-sonnet-4-6' : 'anthropic/claude-sonnet-5.6'),
     },
     codex: {
-      ready: (Boolean(codexExe) || openaiKey) && !cdCodex,
+      ready: codexUsable && !cdCodex,
       cooldownUntil: cdCodex?.resetLabel || null,
       justReturned: Boolean(returnedById.codex),
       previousResetLabel: returnedById.codex?.previousResetLabel || null,
       transport: cdCodex
         ? `cooldown until ${cdCodex.resetLabel}`
-        : process.env.COUNCIL_CODEX_MODE !== 'api' && codexExe
+        : codexUsesLocalCli
           ? 'Local ChatGPT Codex CLI'
           : openaiKey
             ? 'OpenAI API'
-            : 'missing Codex app or OPENAI_API_KEY',
-      model: process.env.COUNCIL_OPENAI_MODEL || (codexExe ? 'ChatGPT app default' : 'gpt-4.1'),
+            : codexApiOnly
+              ? 'missing OPENAI_API_KEY (COUNCIL_CODEX_MODE=api)'
+              : 'missing Codex app or OPENAI_API_KEY',
+      model: process.env.COUNCIL_OPENAI_MODEL || (codexUsesLocalCli ? 'ChatGPT app default' : 'gpt-4.1'),
     },
     gemini: {
       ready: geminiKey && !cdGemini,
@@ -346,8 +351,11 @@ export function checkProviderStatus() {
 
 export async function callClaude(
   packetText,
-  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, maxTokens = 900, modelOverride, reasoningEffort } = {}
+  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, maxTokens = 900, modelOverride, reasoningEffort, temperature } = {}
 ) {
+  const temp = typeof temperature === 'number' && Number.isFinite(temperature)
+    ? Math.max(0, Math.min(1, temperature))
+    : 0.2;
   const apiKey = resolveSecretKey(['ANTHROPIC_API_KEY']);
   if (!apiKey) {
     const orKey = resolveSecretKey(['OPENROUTER_API_KEY']);
@@ -362,7 +370,7 @@ export async function callClaude(
       const body = {
         model,
         max_tokens: Math.max(4096, maxTokens),
-        temperature: 0.2,
+        temperature: temp,
         messages: [
           { role: 'system', content: systemPrompt },
           { role: 'user', content: packetText },
@@ -411,7 +419,7 @@ export async function callClaude(
       body: JSON.stringify({
         model,
         max_tokens: maxTokens,
-        temperature: 0.2,
+        temperature: temp,
         system: systemPrompt,
         messages: [{ role: 'user', content: packetText }],
       }),
@@ -507,8 +515,11 @@ async function callCodexCli(
 
 export async function callCodex(
   packetText,
-  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, maxTokens = 900, modelOverride, reasoningEffort } = {}
+  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, maxTokens = 900, modelOverride, reasoningEffort, temperature } = {}
 ) {
+  const temp = typeof temperature === 'number' && Number.isFinite(temperature)
+    ? Math.max(0, Math.min(1.5, temperature))
+    : 0.2;
   const localExe = findLocalCodexExe();
   if (process.env.COUNCIL_CODEX_MODE !== 'api' && localExe && (!modelOverride || modelOverride === 'codex-cli')) {
     return callCodexCli(packetText, { signal, systemPrompt, modelOverride, reasoningEffort });
@@ -537,7 +548,7 @@ export async function callCodex(
       body: JSON.stringify({
         model,
         max_tokens: maxTokens,
-        temperature: 0.2,
+        temperature: temp,
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: systemPrompt },
@@ -561,8 +572,11 @@ export async function callCodex(
 
 export async function callGemini(
   packetText,
-  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, maxTokens = 1024, modelOverride, reasoningEffort } = {}
+  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, maxTokens = 1024, modelOverride, reasoningEffort, temperature } = {}
 ) {
+  const temp = typeof temperature === 'number' && Number.isFinite(temperature)
+    ? Math.max(0, Math.min(1.5, temperature))
+    : 0.2;
   const apiKey = resolveSecretKey(['GEMINI_API_KEY', 'GOOGLE_API_KEY']);
   if (!apiKey) throw new Error('GEMINI_API_KEY not found');
 
@@ -575,7 +589,7 @@ export async function callGemini(
   let lastErr = '';
   for (const model of models) {
     const genConfig = {
-      temperature: 0.2,
+      temperature: temp,
       maxOutputTokens: Math.max(16384, maxTokens),
       responseMimeType: 'application/json',
     };
@@ -627,16 +641,20 @@ export async function callOpenRouter(
     maxTokens = 1024,
     modelOverride,
     reasoningEffort,
+    temperature,
     label = 'OpenRouter',
   } = {}
 ) {
+  const temp = typeof temperature === 'number' && Number.isFinite(temperature)
+    ? Math.max(0, Math.min(1.5, temperature))
+    : 0.2;
   const orKey = resolveSecretKey(['OPENROUTER_API_KEY']);
   if (!orKey) throw new Error('OPENROUTER_API_KEY not found');
   const model = modelOverride || 'deepseek/deepseek-r1';
   const body = {
     model,
     max_tokens: Math.max(4096, maxTokens),
-    temperature: 0.2,
+    temperature: temp,
     messages: [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: packetText },
@@ -661,6 +679,40 @@ export async function callOpenRouter(
 }
 
 /**
+ * Builds N blind seats using the exact same model (and optional sampling temperature)
+ * so advanced users can probe model variance or self-consistency on a single tricky issue.
+ */
+export function buildVarianceSeats({
+  provider = '',
+  model,
+  runs = 3,
+  temperature = 0.7,
+  roleLens = 'neutral',
+  reasoningEffort = 'medium',
+} = {}) {
+  const count = Math.max(2, Math.min(7, Math.floor(Number(runs) || 3)));
+  const inferredProvider =
+    String(provider || '').trim().toLowerCase() ||
+    (/claude|anthropic/i.test(model)
+      ? 'claude'
+      : /gemini/i.test(model)
+        ? 'gemini'
+        : /gpt|codex|o[134]/i.test(model)
+          ? 'codex'
+          : 'openrouter');
+  const displayBase = inferredProvider[0].toUpperCase() + inferredProvider.slice(1);
+  return Array.from({ length: count }, (_, i) => ({
+    id: `${inferredProvider}-run-${i + 1}`,
+    label: `${displayBase} #${i + 1}`,
+    provider: inferredProvider,
+    model,
+    reasoningEffort,
+    roleLens,
+    temperature,
+  }));
+}
+
+/**
  * Parallel blind fan-out supporting 2 to 7 dynamic seats (multi-vendor or multi-lens)
  * with configurable quorum straggler cutoff and automatic quota-cooldown skipping.
  */
@@ -670,7 +722,8 @@ export async function fanOutBlind(
   mode = 'quick',
   customCallers = null,
   seatConfigs = null,
-  quorum = null
+  quorum = null,
+  onProgress = null
 ) {
   if (process.env.COUNCIL_ACTIVE === '1') {
     throw new Error('Recursion blocked: COUNCIL_ACTIVE=1 detected in environment.');
@@ -699,8 +752,10 @@ export async function fanOutBlind(
         seatKey: s.seatId || `${s.id || providerKey}-${idx + 1}`,
         providerKey,
         label: s.label || (providerKey[0].toUpperCase() + providerKey.slice(1)),
+        customLabel: Boolean(s.label),
         model: s.model || undefined,
         reasoningEffort: s.reasoningEffort || undefined,
+        temperature: typeof s.temperature === 'number' ? s.temperature : undefined,
         roleLens: s.roleLens || 'neutral',
       };
     });
@@ -711,11 +766,33 @@ export async function fanOutBlind(
         seatKey: `${providerKey}-${idx + 1}`,
         providerKey,
         label: providerKey[0].toUpperCase() + providerKey.slice(1),
+        customLabel: false,
         model: undefined,
         reasoningEffort: undefined,
+        temperature: undefined,
         roleLens: 'neutral',
       };
     });
+  }
+
+  // Ensure every seat has a distinct display label when multiple seats share a provider
+  const providerCounts = new Map();
+  for (const s of seats) {
+    providerCounts.set(s.providerKey, (providerCounts.get(s.providerKey) || 0) + 1);
+  }
+  const providerSeen = new Map();
+  for (const s of seats) {
+    const count = providerCounts.get(s.providerKey) || 1;
+    const seq = (providerSeen.get(s.providerKey) || 0) + 1;
+    providerSeen.set(s.providerKey, seq);
+    if (s.customLabel) {
+      s.seatLabel = s.label;
+    } else if (count > 1) {
+      const lensTag = s.roleLens && s.roleLens !== 'neutral' ? ` (${s.roleLens})` : '';
+      s.seatLabel = `${s.label} #${seq}${lensTag}`;
+    } else {
+      s.seatLabel = s.label;
+    }
   }
 
   const targetQuorum = Math.max(
@@ -728,6 +805,36 @@ export async function fanOutBlind(
   const results = [];
   const failures = [];
   let graceTimer = null;
+
+  const activeSeatProgress = seats
+    .filter((seat) => typeof baseCallers[seat.providerKey] === 'function')
+    .map((seat) => ({
+      seatKey: seat.seatKey,
+      provider: seat.providerKey,
+      label: seat.seatLabel,
+      status: 'reviewing',
+      durationMs: 0,
+    }));
+  const emitProgress = (seatKey, status, durationMs = 0) => {
+    if (typeof onProgress !== 'function') return;
+    if (seatKey) {
+      const item = activeSeatProgress.find((s) => s.seatKey === seatKey);
+      if (item) {
+        item.status = status;
+        item.durationMs = durationMs;
+      }
+    }
+    try {
+      onProgress({
+        phase: 'reviewing',
+        startedAt,
+        seats: activeSeatProgress.map((s) => ({ ...s })),
+      });
+    } catch {
+      // Never fail a review on progress listener errors
+    }
+  };
+  emitProgress(null, 'reviewing', 0);
 
   const promises = seats
     .filter((seat) => typeof baseCallers[seat.providerKey] === 'function')
@@ -742,6 +849,7 @@ export async function fanOutBlind(
           isQuota: true,
           durationMs: 0,
         });
+        emitProgress(seat.seatKey, 'cooldown', 0);
         return;
       }
 
@@ -757,8 +865,9 @@ export async function fanOutBlind(
           maxTokens,
           modelOverride: seat.model,
           reasoningEffort: seat.reasoningEffort,
+          temperature: seat.temperature,
           roleLens: seat.roleLens,
-          label: seat.label,
+          label: seat.seatLabel,
         });
         clearTimeout(hardTimer);
         const durationMs = Date.now() - t0;
@@ -766,10 +875,13 @@ export async function fanOutBlind(
           ...res,
           id: seat.providerKey,
           seatKey: seat.seatKey,
+          seatLabel: seat.seatLabel,
           roleLens: seat.roleLens,
           reasoningEffort: seat.reasoningEffort || undefined,
+          temperature: seat.temperature,
           durationMs,
         });
+        emitProgress(seat.seatKey, 'complete', durationMs);
         if (!customCallers) {
           try {
             const estPrompt = Math.ceil(String(packetText || '').length / 4);
@@ -813,8 +925,10 @@ export async function fanOutBlind(
             isQuota: true,
             durationMs: Date.now() - t0,
           });
+          emitProgress(seat.seatKey, 'cooldown', Date.now() - t0);
         } else {
           failures.push({ id: seat.providerKey, seatKey: seat.seatKey, error: msg, durationMs: Date.now() - t0 });
+          emitProgress(seat.seatKey, 'failed', Date.now() - t0);
         }
       }
     });

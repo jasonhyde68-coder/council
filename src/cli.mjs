@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { renderInteractiveFlightCard } from './card-ui.mjs';
+import { startStandaloneWebApp } from './web-app.mjs';
 import { buildContextPacket, formatPreviewManifest } from './context.mjs';
 import { checkProviderStatus, fanOutBlind } from './providers.mjs';
 import { runInit } from './setup.mjs';
@@ -16,11 +17,14 @@ import {
   submitCompletionHandoff,
 } from './orchestrator.mjs';
 import {
+  addTrustedWorkspace,
   appendTaskDecision,
   captureRepoSnapshot,
   enforceProviderCeiling,
+  loadTrustedWorkspaces,
   mergeVerifiedTask,
   renderSessionBanner,
+  resolveAskPreflight,
   resolveAuthorizedWorkspace,
   resumeWorkspaceTask,
   saveTaskVerification,
@@ -35,12 +39,15 @@ if (!cmd || cmd === 'help' || cmd === '--help') {
 
 Usage:
   node src/cli.mjs init
+  node src/cli.mjs ui [--port 4173] [--no-open]
+  node src/cli.mjs trust [path]
   node src/cli.mjs status [--repo path]
   node src/cli.mjs start "<objective>" [--repo path] [--branch] [--req "..."] [--constraint "..."] [--repo-constraint "..."] [--allow-path path] [--protect-path path] [--preset auto|light|balanced|heavy|local] [--models claude,codex,gemini] [--mode on_demand|guided|continuous]
   node src/cli.mjs resume [--repo path] [--task <task_id>] [--json]
   node src/cli.mjs merge [--repo path] [--approve] [--delete-branch]
   node src/cli.mjs card [--repo path] [--out file.html]
   node src/cli.mjs off [--repo path]
+  node src/cli.mjs on [--repo path]
   node src/cli.mjs handoff --by <agent> --summary "<summary>" [--repo path] [--task <id>] [--directive <id>] [--scope "..."] [--file path] [--test-cmd "..."] [--test-exit 0] [--test-out "..."] [--origin agent_supplied|independently_reproduced] [--redact]
   node src/cli.mjs ask "<question>" [--diff unstaged|staged|head] [--file path[:start-end]] [--models claude,codex,gemini] [--repo path] [--mode quick|deep] [--preview] [--redact]
   node src/cli.mjs direct <run_id> [--repo path] [--executor Claude|Codex|Gemini] [--constraint "..."] [--redact]
@@ -67,11 +74,29 @@ if (cmd === 'init') {
   process.exit(0);
 }
 
+if (cmd === 'ui') {
+  const port = Number(getFlag(args, '--port', '4173')) || 4173;
+  const openBrowser = !args.includes('--no-open');
+  const { url } = await startStandaloneWebApp({ port, openBrowser });
+  console.log(`\nCouncil Standalone App running at ${url}`);
+  console.log('Loopback-only (127.0.0.1) · Shares ~/.council/ with Antigravity, Claude Code, Cursor & Codex.');
+  console.log('Press Ctrl+C to stop.\n');
+  await new Promise(() => {});
+}
+
+if (cmd === 'trust') {
+  const target = args[0] || process.cwd();
+  const trusted = addTrustedWorkspace(target);
+  console.log(`Trusted workspace added: ${trusted}`);
+  console.log(`All trusted workspaces:\n${loadTrustedWorkspaces().map((w) => `  - ${w}`).join('\n')}`);
+  process.exit(0);
+}
+
 const requestedRepo = getFlag(args, '--repo', '');
 const authorizedRepo = resolveAuthorizedWorkspace(requestedRepo);
 
 if (cmd === 'status') {
-  const state = resumeWorkspaceTask({ repoPath: authorizedRepo });
+  const state = resumeWorkspaceTask({ repoPath: authorizedRepo, readOnly: true });
   console.log(renderSessionBanner(state, checkProviderStatus()));
   process.exit(0);
 }
@@ -145,17 +170,31 @@ if (cmd === 'off' || cmd === 'pause') {
   process.exit(0);
 }
 
+if (cmd === 'on') {
+  const state = setTaskPaused({
+    repoPath: authorizedRepo,
+    paused: false,
+    taskId: getFlag(args, '--task', ''),
+  });
+  console.log(renderSessionBanner(state, checkProviderStatus()));
+  process.exit(0);
+}
+
 if (cmd === 'resume') {
   const state = resumeWorkspaceTask({
     repoPath: authorizedRepo,
     taskId: getFlag(args, '--task', ''),
   });
+  const providers = checkProviderStatus();
   if (args.includes('--json')) {
     console.log(
       JSON.stringify(
         {
           taskId: state.task?.taskId || null,
           paused: Boolean(state.task?.paused),
+          effectiveConstraints: state.effectiveConstraints || [],
+          allowedProviders: state.task?.allowedProviders || null,
+          providers,
           revision: state.snapshot,
           driftAlerts: state.driftAlerts || [],
           latestHandoff: state.latestHandoff,
@@ -167,7 +206,7 @@ if (cmd === 'resume') {
       )
     );
   } else {
-    console.log(renderSessionBanner(state, checkProviderStatus()));
+    console.log(renderSessionBanner(state, providers));
   }
   process.exit(0);
 }
@@ -175,22 +214,41 @@ if (cmd === 'resume') {
 if (cmd === 'handoff') {
   const active = resumeWorkspaceTask({ repoPath: authorizedRepo });
   const explicitTask = getFlag(args, '--task', '');
+  const resolvedTaskId = explicitTask || active.task?.taskId || '';
+  if (!resolvedTaskId) {
+    console.error('Cannot submit handoff: no active task in this workspace (run `start` first or pass `--task <id>`).');
+    process.exit(1);
+  }
   if (explicitTask && active.task && active.task.taskId !== explicitTask) {
     console.error(`Task isolation blocked: handoff task "${explicitTask}" does not match active task "${active.task.taskId}".`);
     process.exit(1);
   }
+  const evidenceOrigin = getFlag(args, '--origin', 'agent_supplied');
+  if (!['agent_supplied', 'independently_reproduced'].includes(evidenceOrigin)) {
+    console.error(`Invalid --origin "${evidenceOrigin}". Must be "agent_supplied" or "independently_reproduced".`);
+    process.exit(1);
+  }
   const exitRaw = getFlag(args, '--test-exit', '');
+  let testExitCode = null;
+  if (exitRaw !== '') {
+    const parsedExit = Number(exitRaw);
+    if (!Number.isInteger(parsedExit)) {
+      console.error(`Invalid --test-exit "${exitRaw}". Must be an integer exit code.`);
+      process.exit(1);
+    }
+    testExitCode = parsedExit;
+  }
   const record = submitCompletionHandoff({
     repoPath: authorizedRepo,
-    taskId: explicitTask || active.task?.taskId || '',
+    taskId: resolvedTaskId,
     directiveId: getFlag(args, '--directive', ''),
     submittedBy: getFlag(args, '--by', 'agent'),
     scope: getFlag(args, '--scope', ''),
     changedFiles: getAllFlags(args, '--file'),
     testCommand: getFlag(args, '--test-cmd', ''),
-    testExitCode: exitRaw !== '' ? Number(exitRaw) : null,
+    testExitCode,
     rawTestOutput: getFlag(args, '--test-out', ''),
-    evidenceOrigin: getFlag(args, '--origin', 'agent_supplied'),
+    evidenceOrigin,
     implementationSummary: getFlag(args, '--summary', ''),
     unresolvedIssues: getAllFlags(args, '--issue'),
     recommendedNextAction: getFlag(args, '--next', ''),
@@ -291,11 +349,17 @@ if (cmd === 'ask') {
     console.error('Missing question.');
     process.exit(1);
   }
-  const state = resumeWorkspaceTask({ repoPath: authorizedRepo });
-  const selectedModels = enforceProviderCeiling(
-    parseModelsFlag(args),
-    state.task?.allowedProviders
-  );
+  const state = resumeWorkspaceTask({ repoPath: authorizedRepo, readOnly: true });
+  const preflight = resolveAskPreflight({
+    state,
+    requestedModels: parseModelsFlag(args),
+    providers: checkProviderStatus(),
+  });
+  if (preflight.blocked) {
+    console.error(preflight.reason);
+    process.exit(1);
+  }
+  const { selectedModels, activeSeats, totalSeats } = preflight;
   const mode = getFlag(args, '--mode', 'quick');
 
   const packet = buildContextPacket({
@@ -316,7 +380,7 @@ if (cmd === 'ask') {
     process.exit(2);
   }
 
-  const fan = await fanOutBlind(packet.text, selectedModels, mode, null, state.task?.seats || null);
+  const fan = await fanOutBlind(packet.text, selectedModels, mode, null, activeSeats, state.task?.quorum ?? null);
   if (fan.results.length === 0) {
     console.error('All providers failed:', fan.failures);
     process.exit(1);
@@ -336,7 +400,7 @@ if (cmd === 'ask') {
     appendTaskDecision(authorizedRepo, state.task.taskId, {
       type: 'review',
       runId: saved.runId,
-      summary: saved.synthesis.do_first || packet.safeQuestion.slice(0, 80),
+      summary: `Council review (${fan.results.length}/${totalSeats}): ${saved.synthesis.do_first || packet.safeQuestion.slice(0, 80)}`,
     });
   }
   console.log(saved.card);

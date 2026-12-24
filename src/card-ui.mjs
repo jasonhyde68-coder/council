@@ -32,21 +32,126 @@ export const MODEL_CATALOG = [
 ];
 
 export const ROLE_LENSES = [
-  { value: 'neutral', label: 'Neutral Reviewer' },
-  { value: 'architect', label: 'Architect Lens' },
-  { value: 'red_team', label: 'Red-Team Skeptic' },
-  { value: 'minimalist', label: 'Minimalist Lens' },
-  { value: 'security', label: 'Security Auditor' },
+  { value: 'neutral', label: 'Neutral' },
+  { value: 'architect', label: 'Architect' },
+  { value: 'red_team', label: 'Red-Team' },
+  { value: 'minimalist', label: 'Minimalist' },
+  { value: 'security', label: 'Security' },
 ];
 
 /**
- * Renders a self-contained, zero-CDN interactive MCP App HTML document for Council.
- * Supports three live views driven by MCP App structuredContent:
- *   1. 'start'  — Calm First Card (Repo/General, Cross-Host Continue, 2-7 switchable seats, live Ensemble Depth)
- *   2. 'review' — 1-Minute Actionable Review Card (Do First, checkable minority catches, Agreed/Split, 1-click Fix)
- *   3. 'ship'   — Confident Merge Card (Verified checklist + Merge to main)
- * Implements the MCP Apps JSON-RPC handshake (ui/initialize + ui/notifications/initialized + tools/call).
+ * Renders a self-contained, zero-CDN, dual-surface Council workspace (narrow IDE sidebar + full-screen app).
+ * Design language: Linear's organization, Claude's calmness, GitHub's accountability.
+ * - Warm porcelain (light) & graphite (dark) palettes with restrained burnt-copper accent
+ * - Custom 3-ring intersecting SVG mark + crisp inline SVG icons (zero emojis)
+ * - Persistent left rail (>= 900px) with real Review History & Workspaces; slide-over drawer on narrow panes
+ * - Single calm composer with live "What to expect" summary, depth selector, + Add diff, and Ctrl+Enter guard
+ * - 10-second decision-first Results view with checkable unique findings and context-aware 1-Prompt action
  */
+// Runs inside the standalone page. Never send code just because a repo is selected.
+function reviewTarget(question, workspaces, current) {
+  const names = [...question.matchAll(/\b(?:use|in|inspect|review|check|audit|target|switch to)\s+(?:the\s+)?([\w.-]+)\s+(?:repo(?:sitory)?|workspace|codebase)\b/gi)]
+    .map(m => m[1].toLowerCase());
+  const matches = workspaces.filter(w => names.includes(w.name.toLowerCase()));
+  return matches.length === 1 && matches[0].path !== current ? matches[0] : null;
+}
+
+async function checkReviewContext(q) {
+  const repo = state.repoPath;
+  const target = reviewTarget(q, state.knownWorkspaces || [], repo);
+  const codeQuestion = Boolean(state.parentRunId) || /\b(?:repo(?:sitory)?|codebase|source files?|diff|regression|implementation|git|unit tests?|offline tests?|worktree|debug|refactor|code review|review (?:my |the )?(?:code|changes)|fix (?:this|the|a) bug)\b|\.(?:[cm]?[jt]sx?|py|go|rs)\b/i.test(q);
+  if (!target && !state.attachDiff && !codeQuestion) return {};
+  const dialog = document.createElement('dialog');
+  dialog.className = 'context-check';
+  dialog.setAttribute('aria-labelledby', 'checkHeading');
+  document.body.append(dialog);
+  function add(tag, text, parent=dialog) {
+    const el = document.createElement(tag);
+    el.textContent = text;
+    parent.append(el);
+    return el;
+  }
+  function action(label, fn, primary=false, parent=dialog) {
+    const b = add('button', label, parent);
+    b.className = primary ? 'btn primary' : 'btn';
+    b.onclick = fn;
+    return b;
+  }
+  const heading = add('h2', 'Check review context');
+  heading.id = 'checkHeading';
+  const name = state.repoName || repo || 'Selected workspace';
+  let result = null;
+  const closed = new Promise(resolve => dialog.onclose = () => { dialog.remove(); resolve(result); });
+  if (target) {
+    add('p', 'Your question mentions ' + target.name + '. You have ' + name + ' selected.');
+    action('Switch to ' + target.name, () => {
+      dialog.close();
+      return selectFolder(target.path,'',true);
+
+    }, true);
+  }
+  if (previousRecommendation()) add('p','Includes the previous recommendation and your new question.');
+  const options = add('div','');
+  const manifest = add('div','');
+  manifest.setAttribute('role','status');
+  const footer = add('footer','');
+  action('Back to draft', () => dialog.close(), false, footer);
+  let key, diff = Boolean(state.attachDiff), selected = new Set(), version = 0;
+  const send = action('Checking…', () => {
+    if (!key || send.disabled) return;
+    result = { diff_mode: diff ? 'head' : 'none', files: [...selected], preview_key: key };
+    dialog.close();
+  }, true, footer);
+  send.disabled = true;
+  function choice(text, checked, change) {
+    const label = add('label','',options);
+    const box = add('input','',label);
+    box.type = 'checkbox';
+    box.checked = checked;
+    label.append(document.createTextNode(text));
+    box.onchange = () => { change(box.checked); refresh(); };
+  }
+  async function refresh() {
+    const seq = ++version;
+    send.disabled = true;
+    key = null;
+    manifest.textContent = 'Checking locally…';
+    const res = await callMcpTool('council_preview', {repo_path:repo, question:q, context_summary:previousRecommendation(), check_context:true,
+      diff_mode:diff ? 'head' : 'none', files:[...selected]});
+    if (seq !== version || !dialog.open) return;
+    const m = res.result?.structuredContent;
+    manifest.replaceChildren();
+    if (!res.ok || !m?.previewKey) {
+      add('p',res.error || 'Choose an authorized repository to preview.',manifest);
+      return;
+    }
+    if (!options.children.length) {
+      add('strong',name,options);
+      if (m.untracked !== null || diff) choice('Include tracked changes since the last commit',diff,v => diff=v);
+      else add('p','Git changes unavailable here. Choose a repository or send the question alone.',options);
+      if (m.untracked?.length) {
+        add('p','New files are separate. Select any to include.',options);
+        for (const file of m.untracked) choice(file,false,v => v ? selected.add(file) : selected.delete(file));
+      }
+    }
+    const hasCode = m.diffFiles.length || m.includedFiles.length;
+    const blocked = m.secretCount || (diff && !m.diffFiles.length) || m.droppedFiles.length || selected.size !== m.includedFiles.length;
+    add('strong',hasCode ? 'Included in this review' : 'Question only · No code attached',manifest);
+    if (hasCode) add('p',m.diffFiles.concat(m.includedFiles).join(' · '),manifest);
+    if (diff && !m.diffFiles.length) add('p','No tracked changes available. Uncheck changes to continue.',manifest);
+    if (m.truncated) add('p','Only part of the code fits. Narrow the selection for full coverage.',manifest);
+    if (m.excludedFiles.length || m.droppedFiles.length) add('p','Skipped · '+m.excludedFiles.concat(m.droppedFiles).join(' · '),manifest);
+    if (m.secretCount) add('p','Possible secret detected. Remove it before sending.',manifest);
+    add('small','Local preview · ~'+m.estimatedTokens.toLocaleString()+' tokens · Nothing sent',manifest);
+    key = m.previewKey;
+    send.textContent = blocked ? 'Check selection' : hasCode ? 'Send with code' : 'Send question only';
+    send.disabled = Boolean(blocked);
+  }
+  dialog.showModal();
+  refresh();
+  return closed;
+}
+
 export function renderInteractiveFlightCard(state = {}, providers = {}, knownWorkspaces = []) {
   const scope = state.task?.scope === 'general' ? 'general' : 'repo';
   const objective = state.task?.objective || '';
@@ -68,6 +173,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     model: s.model || 'anthropic/claude-sonnet-5.6',
     reasoningEffort: s.reasoningEffort || 'medium',
     roleLens: s.roleLens || 'neutral',
+    temperature: typeof s.temperature === 'number' ? s.temperature : 0.2,
   }));
   const quorum =
     typeof state.task?.quorum === 'number'
@@ -76,7 +182,8 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   const driftAlerts = Array.isArray(state.driftAlerts)
     ? state.driftAlerts
     : detectSessionDrift(state);
-  const paused = Boolean(state.task?.paused);
+  const paused = Boolean(state.paused || state.task?.paused);
+  const detailLevel = state.detailLevel === 'technical' ? 'technical' : 'plain';
   const currentRepoPath =
     scope === 'general' ? '' : state.snapshot?.repoPath || state.task?.repoPath || '';
   const repoName = state.snapshot?.repoName || 'General Workspace';
@@ -93,14 +200,23 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   }
 
   const initialPayload = JSON.stringify({
+    liveRev: typeof state.liveRev === 'number' ? state.liveRev : 1,
+    activity: state.activity || 'idle',
+    activityMessage: state.activityMessage || '',
+    liveProgress: state.liveProgress || null,
     view: state.view || 'start',
     scope,
     repoPath: currentRepoPath,
     repoName,
     branch,
     knownWorkspaces: workspaceOptions,
+    recentRuns: Array.isArray(state.recentRuns) ? state.recentRuns : [],
     paused,
-    objective,
+    detailLevel,
+    attachDiff: false,
+    temperature: 0.2,
+    objective: '',
+    savedObjective: objective,
     tier,
     recommended,
     autoRosterNote: autoRoster.note,
@@ -114,6 +230,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     directive: state.directive || null,
     proseMarkdown: state.proseMarkdown || '',
     proseMode: false,
+    lateReview: null,
     verification: state.verification || null,
     seats,
     quorum,
@@ -133,249 +250,1031 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
 <title>COUNCIL — Interactive Flight Card</title>
 <style>
   :root {
-    color-scheme: dark;
-    --bg: var(--color-background-primary, #0b0d12);
-    --card: var(--color-background-secondary, #121621);
-    --panel: var(--color-background-tertiary, #0e121b);
-    --border: var(--color-border-primary, #232a3b);
-    --text: var(--color-text-primary, #e6e9ef);
-    --muted: var(--color-text-secondary, #8b95a7);
-    --amber: #f59e0b;
-    --green: #34d399;
-    --rose: #fb7185;
-    --sky: #38bdf8;
+    --sp-1: 8px;
+    --sp-2: 16px;
+    --sp-3: 24px;
+    --sp-4: 32px;
+    --paper: #f7f5f0;
+    --side: #efece5;
+    --card: #ffffff;
+    --ink: #191c20;
+    --muted: #62676f;
+    --line: #dfdcd3;
+    --grid-dot: rgba(25,28,32,.055);
+    --accent: #c44d2b;
+    --accent-hover: #a53d1f;
+    --soft: rgba(196,77,43,.10);
+    --green: #1e7d6b;
+    --green-soft: rgba(30,125,107,.11);
+    --seat-claude: #c44d2b;
+    --seat-codex: #1e7d6b;
+    --seat-gemini: #4762b8;
+    --rose: #c93b4b;
+    --rose-soft: rgba(201,59,75,.09);
+    --shadow: 0 10px 28px rgba(25,28,32,.06), 0 1px 2px rgba(25,28,32,.05);
+    color-scheme: light;
   }
-  * { box-sizing: border-box; }
-  body { margin: 0; padding: 14px; background: var(--bg); color: var(--text); font-family: var(--font-sans, Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif); line-height: 1.45; }
-  .shell { max-width: 780px; margin: 0 auto; background: var(--card); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; box-shadow: 0 12px 36px rgba(0,0,0,.35); }
-  .top { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--border); background: var(--panel); gap: 10px; flex-wrap: wrap; }
-  .badge { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid rgba(52,211,153,.4); background: rgba(52,211,153,.12); color: var(--green); font-weight: 600; }
-  .badge.paused { border-color: rgba(245,158,11,.4); background: rgba(245,158,11,.12); color: var(--amber); }
-  .brand { font-weight: 700; letter-spacing: .08em; font-size: 13px; }
-  .sub { font-size: 11px; color: var(--muted); }
-  .btn { cursor: pointer; border: 1px solid var(--border); background: #192030; color: var(--text); padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 500; transition: .12s; }
-  .btn:hover:not(:disabled) { border-color: var(--amber); color: #fff; }
+  body.dark {
+    --paper: var(--color-background-primary, #0e1013);
+    --side: var(--color-background-tertiary, #0a0c0f);
+    --card: var(--color-background-secondary, #15181d);
+    --ink: var(--color-text-primary, #f1f0ec);
+    --muted: var(--color-text-secondary, #8f96a3);
+    --line: var(--color-border-primary, #242933);
+    --grid-dot: rgba(255,255,255,.045);
+    --accent: #e57c4e;
+    --accent-hover: #d1693c;
+    --soft: rgba(229,124,78,.14);
+    --green: #3cc4a8;
+    --green-soft: rgba(60,196,168,.12);
+    --seat-claude: #e57c4e;
+    --seat-codex: #3cc4a8;
+    --seat-gemini: #7c93e8;
+    --rose: #fb7185;
+    --rose-soft: rgba(251,113,133,.1);
+    --shadow: 0 14px 36px rgba(0,0,0,.38), 0 1px 0 rgba(255,255,255,.03) inset;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+  ::-webkit-scrollbar { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  }
+  body {
+    margin: 0;
+    background-color: var(--paper);
+    background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
+    background-size: 22px 22px;
+    color: var(--ink);
+    font-family: var(--font-sans, Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+    font-size: 14px;
+    line-height: 1.5;
+    min-height: 100vh;
+  }
+  svg.ico { width: 16px; height: 16px; flex: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; fill: none; }
+  button, input, textarea, select { font: inherit; color: inherit; }
+  button, select { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* App Frame: Desktop Left Rail (>= 900px) + Main Workspace */
+  .app { display: flex; min-height: 100vh; }
+  aside.rail {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: 244px;
+    background: var(--side);
+    border-right: 1px solid var(--line);
+    padding: 16px 12px 14px;
+    display: flex;
+    flex-direction: column;
+    z-index: 20;
+    overflow-y: auto;
+  }
+  .rail-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 19; }
+  .rail-brand { display: flex; align-items: center; gap: 9px; padding: 2px 8px 16px; font-size: 17px; font-weight: 650; letter-spacing: -.4px; }
+  .rail-brand svg { width: 26px; height: 24px; color: var(--accent); }
+  .rail-btn {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 9px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink);
+    text-align: left;
+    margin-bottom: 2px;
+    transition: .12s;
+  }
+  .rail-btn:hover { background: var(--line); }
+  .rail-btn.active { background: var(--card); box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 0 0 1px var(--line); }
+  .rail-btn kbd { margin-left: auto; font-size: 10.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; font-family: ui-monospace, monospace; }
+  .rail-section { padding: 16px 9px 6px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .ws-avatar { width: 20px; height: 20px; border-radius: 5px; display: grid; place-items: center; font-size: 11px; font-weight: 700; background: var(--green-soft); color: var(--green); flex: none; }
+  .rail-run { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .rail-run-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; font-weight: 500; }
+  .rail-run-meta { font-size: 11px; color: var(--muted); }
+  .rail-spacer { flex: 1; }
+  .rail-footer { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
+
+  /* Main column */
+  main.workspace { flex: 1; margin-left: 244px; display: flex; flex-direction: column; min-width: 0; }
+
+  /* Understated Single Header */
+  header.topbar {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 20px;
+    background: var(--paper);
+    border-bottom: 1px solid var(--line);
+    flex-wrap: wrap;
+  }
+  .top-left, .top-right { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; }
+  .mobile-only { display: none; }
+
+  /* Controls */
+  .btn {
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--ink);
+    padding: 6px 11px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: .12s;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--accent); }
   .btn:disabled { opacity: .45; cursor: not-allowed; }
-  .btn.primary { background: var(--amber); border-color: var(--amber); color: #0b0d12; font-weight: 600; }
-  .btn.emerald { background: var(--green); border-color: var(--green); color: #0b0d12; font-weight: 600; }
-  .btn.danger { padding: 4px 8px; color: var(--rose); border-color: rgba(251,113,133,.3); }
-  .section { padding: 14px 16px; border-bottom: 1px solid var(--border); }
-  .label { font-family: ui-monospace, monospace; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .scope-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .segmented { display: inline-flex; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 2px; gap: 2px; }
-  .seg-btn { cursor: pointer; border: none; background: transparent; color: var(--muted); padding: 4px 11px; border-radius: 6px; font-size: 12px; font-weight: 600; }
-  .seg-btn.active { background: var(--amber); color: #0b0d12; }
-  input[type=text], textarea, select { width: 100%; background: var(--panel); border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 8px 10px; font-size: 13px; font-family: inherit; }
-  input:focus, textarea:focus, select:focus { outline: none; border-color: var(--amber); }
-  .roster-pill { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 9px 11px; border-radius: 9px; background: var(--panel); border: 1px solid var(--border); margin-top: 10px; }
-  .avail-note { font-size: 12px; color: var(--muted); margin-top: 7px; }
-  .tiers { display: inline-flex; gap: 5px; flex-wrap: wrap; }
-  .tier { cursor: pointer; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--muted); font-size: 11px; font-weight: 600; }
-  .tier.active { border-color: var(--amber); background: rgba(245,158,11,.15); color: #fcd34d; }
-  details.advanced { margin-top: 10px; }
-  details.advanced summary { cursor: pointer; list-style: none; font-size: 12px; color: var(--muted); user-select: none; padding: 4px 0; display: inline-flex; align-items: center; gap: 6px; }
-  details.advanced summary:hover { color: var(--text); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .btn.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+  .btn.emerald { background: var(--green); border-color: var(--green); color: #0f1714; font-weight: 600; }
+  .btn.ghost { background: transparent; border-color: transparent; color: var(--muted); padding: 5px 8px; }
+  .btn.ghost:hover:not(:disabled) { background: var(--side); color: var(--ink); border-color: transparent; }
+  .btn.danger { padding: 3px 7px; color: var(--rose); border-color: transparent; background: transparent; }
+  .btn.danger:hover:not(:disabled) { background: var(--rose-soft); }
+
+  .pill-seat {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--green-soft);
+    color: var(--green);
+    font-size: 12px;
+    font-weight: 600;
+    transition: .12s;
+  }
+  .pill-seat:hover { border-color: var(--accent); }
+  .pill-seat.paused { background: var(--soft); color: var(--accent); }
+  .dot-live { width: 7px; height: 7px; border-radius: 999px; background: currentColor; }
+
+  .segmented { display: inline-flex; background: var(--side); border: 1px solid var(--line); border-radius: 8px; padding: 2px; gap: 2px; }
+  .seg-btn { border: 0; background: transparent; color: var(--muted); padding: 3px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 600; }
+  .seg-btn.active { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+
+  select, input[type=text] {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 5px 8px;
+    font-size: 12.5px;
+  }
+  select:focus, input[type=text]:focus { outline: none; border-color: var(--accent); }
+
+  /* View tabs (only when results exist) */
+  .nav-tabs {
+    display: flex;
+    gap: 4px;
+    padding: 8px 20px;
+    border-bottom: 1px solid var(--line);
+    background: var(--side);
+    overflow-x: auto;
+  }
+  .nav-tab {
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    padding: 4px 11px;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .nav-tab.active { background: var(--card); border-color: var(--line); color: var(--ink); }
+  .nav-tab.has-new {
+    border-color: var(--accent);
+    background: var(--soft);
+    color: var(--accent);
+    animation: tabGlow 1.6s ease-in-out infinite;
+  }
+  @keyframes tabGlow {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(224,122,85,.45); }
+    50% { box-shadow: 0 0 0 5px rgba(224,122,85,0); }
+  }
+
+  /* Live activity strip */
+  .activity-bar { display: flex; align-items: center; gap: 9px; padding: 8px 20px; background: var(--soft); border-bottom: 1px solid var(--line); font-size: 12.5px; color: var(--accent); font-weight: 500; }
+  .late-notice { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 20px; background: var(--card); border-bottom: 1px solid var(--line); font-size: 12.5px; color: var(--fg); }
+  .late-notice-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+  .pulse-dot { width: 8px; height: 8px; border-radius: 999px; background: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.8); } }
+
+  /* Centered Reading Column */
+  .stage { width: 100%; max-width: 780px; margin: 0 auto; padding: clamp(20px, 5vh, 56px) 20px 36px; flex: 1; }
+  .intro { text-align: center; margin-bottom: 24px; }
+  .intro svg.mark-hero { width: 58px; height: 50px; color: var(--accent); }
+  .intro h1 { font-family: Georgia, "Times New Roman", serif; font-weight: 400; font-size: clamp(26px, 3vw, 38px); letter-spacing: -.03em; margin: 8px 0 4px; line-height: 1.15; }
+  .intro p { margin: 0; color: var(--muted); font-size: 13.5px; }
+
+  /* Calm Single Composer Card with signature Copper -> Verdigris focus rim */
+  .composer {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    box-shadow: var(--shadow);
+    padding: 15px 15px 11px;
+    transition: border-color .18s, box-shadow .18s;
+    position: relative;
+  }
+  .composer::before {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    border-radius: 17px;
+    padding: 1px;
+    background: linear-gradient(125deg, var(--seat-claude), var(--seat-codex), var(--seat-gemini));
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    opacity: .22;
+    pointer-events: none;
+    transition: opacity .2s;
+  }
+  .composer:focus-within::before { opacity: .85; }
+  .composer:focus-within { border-color: transparent; }
+  .composer textarea {
+    display: block;
+    width: 100%;
+    border: 0;
+    background: transparent;
+    outline: none;
+    resize: vertical;
+    min-height: 92px;
+    font-size: 15px;
+    line-height: 1.5;
+    padding: 2px 4px;
+  }
+  .composer textarea::placeholder { color: var(--muted); opacity: .75; }
+  .composer-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-top: 8px;
+    margin-top: 6px;
+    border-top: 1px solid var(--line);
+    flex-wrap: wrap;
+  }
+  .composer-bar .attached { background: var(--soft); color: var(--accent); border-color: var(--accent); }
+  .composer-bar .spacer { flex: 1; min-width: 8px; }
+
+  /* Quiet Meta + Expect Strip */
+  .meta-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 4px 2px;
+    font-size: 12px;
+    color: var(--muted);
+    flex-wrap: wrap;
+  }
+  .avatars { display: inline-flex; align-items: center; gap: 6px; }
+  .avatar-stack { display: inline-flex; padding-left: 4px; }
+  .avatar-stack i {
+    margin-left: -4px;
+    width: 21px;
+    height: 21px;
+    border-radius: 999px;
+    display: grid;
+    place-items: center;
+    font-style: normal;
+    font-size: 10.5px;
+    font-weight: 700;
+    border: 2px solid var(--paper);
+    background: var(--side);
+    color: var(--muted);
+  }
+  .avatar-stack i.seat-claude { background: rgba(229,124,78,.18); color: var(--seat-claude); }
+  .avatar-stack i.seat-codex { background: rgba(60,196,168,.18); color: var(--seat-codex); }
+  .avatar-stack i.seat-gemini { background: rgba(124,147,232,.2); color: var(--seat-gemini); }
+
+  /* 3-Mind Convergence Visual Strip on Verdict Card */
+  .convergence-strip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--line);
+    flex-wrap: wrap;
+  }
+  .mind-node {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--side);
+  }
+  .mind-node .m-dot { width: 6px; height: 6px; border-radius: 999px; background: currentColor; }
+  .mind-node.claude { color: var(--seat-claude); border-color: rgba(229,124,78,.32); }
+  .mind-node.codex { color: var(--seat-codex); border-color: rgba(60,196,168,.32); }
+  .mind-node.gemini { color: var(--seat-gemini); border-color: rgba(124,147,232,.35); }
+  .conv-arrow { color: var(--muted); font-size: 11px; font-family: ui-monospace, monospace; letter-spacing: .04em; }
+
+  /* Mineral left accents per reviewer on findings */
+  .signal-row.catch.by-claude { border-left: 3px solid var(--seat-claude); }
+  .signal-row.catch.by-codex { border-left: 3px solid var(--seat-codex); }
+  .signal-row.catch.by-gemini { border-left: 3px solid var(--seat-gemini); }
+  .seat-tag {
+    display: inline-block;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 5px;
+    margin-right: 6px;
+    vertical-align: 1px;
+    background: var(--side);
+    color: var(--muted);
+  }
+  .seat-tag.claude { background: rgba(229,124,78,.15); color: var(--seat-claude); }
+  .seat-tag.codex { background: rgba(60,196,168,.15); color: var(--seat-codex); }
+  .seat-tag.gemini { background: rgba(124,147,232,.16); color: var(--seat-gemini); }
+
+  /* Preferences Popover Menu (consolidates Plain/Tech, Prose, Theme, Pause) */
+  .prefs-wrap { position: relative; }
+  .prefs-menu {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    width: 248px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    box-shadow: var(--shadow);
+    padding: 12px;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .prefs-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12.5px; }
+  .prefs-divider { height: 1px; background: var(--line); margin: 2px 0; }
+
+  /* Live 3-Ring Convergence Chamber */
+  .chamber {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    box-shadow: var(--shadow);
+    padding: var(--sp-3);
+    margin-bottom: var(--sp-2);
+    text-align: center;
+  }
+  .chamber-rings { width: 84px; height: 74px; margin: 0 auto var(--sp-1); display: block; }
+  .chamber-rings .orbit { transform-origin: 40px 36px; transition: transform .55s ease, opacity .4s ease; }
+  .chamber.reviewing .orbit-0 { animation: orbitDriftA 2.6s ease-in-out infinite; }
+  .chamber.reviewing .orbit-1 { animation: orbitDriftB 2.9s ease-in-out infinite; }
+  .chamber.reviewing .orbit-2 { animation: orbitDriftC 3.2s ease-in-out infinite; }
+  .chamber .orbit.settled { animation: none !important; opacity: 1; }
+  .chamber.synthesizing .orbit { animation: none !important; transform: scale(.94); }
+  .chamber.synthesizing .core-dot { animation: corePulse 1.1s ease-in-out infinite; }
+  @keyframes orbitDriftA { 0%,100% { transform: translate(0, -4px); } 50% { transform: translate(0, -8px); } }
+  @keyframes orbitDriftB { 0%,100% { transform: translate(4px, 3px); } 50% { transform: translate(7px, 6px); } }
+  @keyframes orbitDriftC { 0%,100% { transform: translate(-4px, 3px); } 50% { transform: translate(-7px, 6px); } }
+  @keyframes corePulse { 0%,100% { r: 3.4; opacity: 1; } 50% { r: 5.5; opacity: .7; } }
+  .chamber-title { font-size: 15px; font-weight: 600; margin: 4px 0 var(--sp-2); }
+  .chamber-list { max-width: 320px; margin: 0 auto; text-align: left; display: flex; flex-direction: column; gap: 8px; }
+  .chamber-row { display: flex; align-items: center; justify-content: space-between; font-size: 13px; padding: 6px 10px; border-radius: 8px; background: var(--side); }
+  .chamber-seat { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; }
+  .chamber-status { font-size: 12px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .chamber-status.done { color: var(--green); }
+  .chamber-status.working::after {
+    content: '...'; display: inline-block; width: 3ch; text-align: left;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .chamber-status.working::after { animation: reviewDots 1.35s steps(3, start) infinite; }
+  }
+  @keyframes reviewDots { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+  .chamber-elapsed { margin-top: var(--sp-2); font-size: 12px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .composer.receded { opacity: .35; pointer-events: none; transform: scale(.99); transition: opacity .25s, transform .25s; }
+
+  /* Living Convergence animation on the hero mark when consulting */
+  body.consulting .mark-hero { animation: convergeSpin 3.6s ease-in-out infinite; }
+  @keyframes convergeSpin {
+    0%, 100% { transform: scale(1) rotate(0deg); filter: drop-shadow(0 0 0 rgba(229,124,78,0)); }
+    50% { transform: scale(1.06) rotate(60deg); filter: drop-shadow(0 0 12px rgba(229,124,78,.45)); }
+  }
+  .expect-note {
+    margin-top: 10px;
+    padding: 9px 12px;
+    border-radius: 10px;
+    background: var(--side);
+    border: 1px solid var(--line);
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  /* Expandable Models & Seats */
+  details.advanced { margin-top: 14px; }
+  details.advanced summary {
+    cursor: pointer;
+    list-style: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--muted);
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--card);
+  }
+  details.advanced summary:hover { color: var(--ink); border-color: var(--accent); }
   details.advanced summary::-webkit-details-marker { display: none; }
-  .adv-body { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); }
-  .seat-row { display: grid; grid-template-columns: 88px 1.4fr 130px 115px 30px; gap: 6px; align-items: center; margin-top: 7px; }
-  .quorum-bar { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; gap: 8px; flex-wrap: wrap; }
+  .adv-body { margin-top: 12px; padding: 14px; border-radius: 12px; background: var(--side); border: 1px solid var(--line); }
+  .seat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; margin-top: 8px; }
+  .seat-card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .seat-card select { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .seat-card-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 600; }
+  .seat-card-sub { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; min-width: 0; }
+  .seat-card-sub > * { min-width: 0; max-width: 100%; }
+  .provenance-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+    font-weight: 500;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--side);
+    color: var(--muted);
+    margin-bottom: 10px;
+  }
+  .provenance-pill.warn { border-color: rgba(229,124,78,.45); background: var(--soft); color: var(--accent); }
+  .brief-decision {
+    margin-top: 12px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .diff-manifest {
+    margin-top: 8px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    background: var(--side);
+    border: 1px solid var(--line);
+    font-size: 11.5px;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .followup-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--soft);
+    color: var(--accent);
+    border: 1px solid rgba(229,124,78,.4);
+    margin-bottom: 8px;
+  }
+  @media (max-width: 380px) { .seat-card-sub { grid-template-columns: 1fr; } }
+
+  /* Recent Reviews List */
+  .recent-wrap { margin-top: 28px; }
+  .recent-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  .recent-head h2 { font-size: 14px; font-weight: 600; margin: 0; }
+  .run-row {
+    width: 100%;
+    border: 0;
+    border-top: 1px solid var(--line);
+    background: transparent;
+    padding: 12px 6px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    text-align: left;
+    transition: .12s;
+  }
+  .run-row:hover { background: var(--side); }
+  .run-icon { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; background: var(--soft); color: var(--accent); flex: none; }
+  .run-icon.ok { background: var(--green-soft); color: var(--green); }
+  .run-text { min-width: 0; flex: 1; }
+  .run-title { font-weight: 500; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .run-sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* Decision-First Results View */
+  .verdict-card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 18px;
+    box-shadow: var(--shadow);
+    margin-bottom: 18px;
+  }
+  .kicker { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--accent); margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; }
+  .verdict-title { font-size: 16.5px; font-weight: 600; line-height: 1.45; }
+  .group-block { margin-top: 16px; }
+  .group-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .signal-row {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    padding: 11px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    margin-bottom: 7px;
+    font-size: 13.5px;
+    line-height: 1.5;
+  }
+  .signal-row.catch { border-left: 3px solid var(--accent); }
+  .signal-row.unchecked { opacity: .45; }
+  .signal-row input[type=checkbox] { accent-color: var(--accent); margin-top: 3px; flex: none; }
+
+  .sticky-review-bar {
+    position: sticky;
+    bottom: 0;
+    background: var(--paper);
+    border-top: 1px solid var(--line);
+    padding: 11px 20px;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  /* Misc */
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-  .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 9px; border-radius: 999px; background: #161c2a; border: 1px solid var(--border); }
-  .chip button { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 13px; padding: 0; }
-  .drift { background: rgba(251,113,133,.09); border: 1px solid rgba(251,113,133,.35); border-radius: 10px; padding: 10px 12px; font-size: 12px; color: #fecdd3; }
-  .signal-row { display: flex; gap: 10px; align-items: flex-start; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel); margin-top: 7px; font-size: 12px; }
-  .signal-row.catch { border-color: rgba(245,158,11,.4); background: rgba(245,158,11,.08); }
-  .footer { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; background: var(--panel); gap: 8px; flex-wrap: wrap; }
-  .toast { font-size: 11px; font-family: ui-monospace, monospace; color: var(--green); }
+  .chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; padding: 3px 9px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); }
+  .chip button { border: 0; background: none; color: var(--muted); padding: 0; }
+  .drift { background: var(--rose-soft); border: 1px solid var(--rose); border-radius: 10px; padding: 10px 12px; font-size: 12.5px; color: var(--rose); margin-bottom: 14px; }
+  .footer { display: flex; justify-content: space-between; align-items: center; padding: 9px 20px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--muted); background: var(--side); gap: 8px; }
+  .toast { color: var(--green); font-family: ui-monospace, monospace; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sub { font-size: 12px; color: var(--muted); }
   .hidden { display: none !important; }
-  @media (max-width: 660px) { .seat-row { grid-template-columns: 1fr 1fr; } }
+
+  /* Narrow IDE Sidebar / Mobile (< 900px) */
+  @media (max-width: 899px) {
+    aside.rail { display: none; }
+    aside.rail.open { display: flex; box-shadow: 8px 0 32px rgba(0,0,0,.35); }
+    .rail-backdrop.open { display: block; }
+    main.workspace { margin-left: 0; }
+    .mobile-only { display: inline-flex; }
+    header.topbar { padding: 8px 12px; }
+    .stage { padding: 14px 12px 24px; }
+    .intro { margin-bottom: 14px; }
+    .intro svg.mark-hero { width: 40px; height: 34px; }
+    .intro h1 { font-size: 22px; }
+    .composer { padding: 10px; border-radius: 12px; }
+    .composer textarea { min-height: 70px; font-size: 13.5px; }
+    .sticky-review-bar, .footer, .nav-tabs, .activity-bar { padding-left: 12px; padding-right: 12px; }
+    .seat-grid { grid-template-columns: 1fr; }
+  }
+  .context-check { width:min(480px,94vw); max-height:85vh; padding:24px; border:1px solid var(--line); border-radius:18px; background:var(--card); color:var(--ink); overflow-wrap:anywhere; font:inherit; }
+  .context-check::backdrop { background:rgba(0,0,0,.55); }
+  .context-check h2 { margin:0 0 16px; font-size:21px; }
+  .context-check p { margin:10px 0; line-height:1.45; }
+  .context-check label { display:flex; gap:10px; align-items:center; padding:7px 0; cursor:pointer; }
+  .context-check input[type=checkbox] { width:16px; height:16px; accent-color:var(--accent); flex:none; }
+  .context-check > div { margin:16px 0; }
+  .context-check > div:first-of-type { overflow:auto; max-height:32vh; }
+  .context-check [role=status] { background:var(--side); padding:14px; border-radius:10px; }
+  .context-check small { display:block; margin-top:8px; color:var(--muted); }
+  .context-check footer { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:8px; }
 </style>
 </head>
-<body>
-<div class="shell">
-  <div class="top">
-    <div>
-      <div class="brand">COUNCIL <span id="headerRepo" class="sub">· ${esc(repoName)} (${esc(branch)})</span></div>
-      <div class="sub">One invocation. Multiple minds. One direction.</div>
-    </div>
-    <div style="display:flex;align-items:center;gap:8px;">
-      <span id="modeBadge" class="badge ${paused ? 'paused' : ''}">${paused ? '[COUNCIL ⏸ PAUSED — Solo Mode]' : '[COUNCIL ● ACTIVE]'}</span>
-      <button id="toggleProseBtn" class="btn" title="Switch between interactive Card and plain Markdown Prose">Prose</button>
-      <button id="togglePause" class="btn">${paused ? 'Resume Council' : '/council off'}</button>
-    </div>
-  </div>
+<body class="dark">
+<!-- Inline SVG Symbol: 3 intersecting rings converging into 1 center -->
+<svg style="display:none" aria-hidden="true">
+  <defs>
+    <symbol id="mark" viewBox="0 0 80 70">
+      <g fill="none" stroke="currentColor" stroke-width="2">
+        <g id="loop">
+          <ellipse cx="40" cy="23" rx="18" ry="21"/>
+          <ellipse cx="40" cy="23" rx="12.5" ry="15.5" opacity=".6"/>
+        </g>
+        <use href="#loop" transform="rotate(120 40 38)"/>
+        <use href="#loop" transform="rotate(240 40 38)"/>
+      </g>
+      <circle cx="40" cy="36" r="3.4" fill="currentColor"/>
+    </symbol>
+  </defs>
+</svg>
 
-  <!-- PROSE VIEW (1-click toggle for users who prefer plain Markdown) -->
-  <div id="proseView" class="hidden">
-    <div class="section">
-      <div class="label"><span>Plain Markdown Prose</span><button id="copyProseBtn" class="btn">Copy Markdown</button></div>
-      <pre id="proseBody" style="margin:0;padding:12px;border-radius:8px;background:var(--panel);border:1px solid var(--border);font-size:12px;white-space:pre-wrap;word-break:break-word;max-height:420px;overflow:auto;"></pre>
-    </div>
-  </div>
+<div class="app">
+  <div id="railBackdrop" class="rail-backdrop"></div>
 
-  <!-- VIEW 1: START / CONFIGURE -->
-  <div id="viewStart">
-    <div id="resumeBanner" class="section" style="display:none;background:rgba(245,158,11,.07);">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-        <div>
-          <div style="font-size:12px;font-weight:600;color:#fde68a;">↻ Continue last Council session?</div>
-          <div id="resumeMeta" class="sub" style="margin-top:2px;"></div>
-        </div>
-        <div style="display:flex;gap:6px;">
-          <button id="continueLastBtn" class="btn primary">Continue</button>
-          <button id="dismissLastBtn" class="btn">Start fresh</button>
-        </div>
-      </div>
+  <!-- PERSISTENT LEFT RAIL (desktop >= 900px) / SLIDE-OVER DRAWER (narrow sidebar < 900px) -->
+  <aside id="rail" class="rail" aria-label="Council navigation">
+    <div class="rail-brand">
+      <svg aria-hidden="true"><use href="#mark"/></svg>
+      <span>Council</span>
+      <button id="closeRailBtn" class="btn ghost mobile-only" style="margin-left:auto;padding:4px 7px;" aria-label="Close menu">×</button>
     </div>
 
-    <div id="driftSection" class="section" style="display:${driftAlerts.length > 0 ? 'block' : 'none'};">
-      <div id="driftBox" class="drift"></div>
-    </div>
+    <button id="railNewBtn" class="rail-btn active">
+      <svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+      <span>New review</span>
+      <kbd>Alt N</kbd>
+    </button>
 
-    <div class="section">
-      <div class="scope-bar">
+    <div class="rail-section">Workspaces</div>
+    <div id="railWorkspaces"></div>
+
+    <div class="rail-section">Recent reviews</div>
+    <div id="railHistory"></div>
+
+    <div class="rail-spacer"></div>
+    <div class="rail-footer">
+      <button id="railModelsBtn" class="rail-btn">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>
+        <span>Models &amp; Seats</span>
+      </button>
+      <button id="railThemeBtn" class="rail-btn">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+        <span id="railThemeLabel">Light theme</span>
+      </button>
+      <div id="railUsage" class="sub" style="padding:8px 9px 2px;font-size:11px;">${esc(formatUsageOneLiner(state.usage))}</div>
+    </div>
+  </aside>
+
+  <!-- MAIN WORKSPACE -->
+  <main class="workspace">
+    <!-- 1. UNDERSTATED SINGLE HEADER -->
+    <header class="topbar">
+      <div class="top-left">
+        <button id="openRailBtn" class="btn ghost mobile-only" style="padding:5px 7px;" aria-label="Open menu">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
         <div class="segmented" role="tablist" aria-label="Workspace scope">
           <button id="scopeRepoBtn" class="seg-btn ${scope === 'repo' ? 'active' : ''}" data-scope="repo">Repo</button>
           <button id="scopeGeneralBtn" class="seg-btn ${scope === 'general' ? 'active' : ''}" data-scope="general">General</button>
         </div>
-        <div id="repoSelectorWrap" style="flex:1;min-width:200px;display:${scope === 'repo' ? 'flex' : 'none'};gap:6px;">
-          <select id="repoSelect" aria-label="Repository selector"></select>
-          <input id="customRepoInput" type="text" placeholder="Custom repo path..." style="display:none;" />
+        <div id="repoSelectorWrap" style="display:${scope === 'repo' ? 'flex' : 'none'};gap:5px;align-items:center;">
+          <select id="repoSelect" aria-label="Repository selector" style="max-width:170px;"></select>
+          <input id="customRepoInput" type="text" placeholder="Repo path..." style="display:none;max-width:160px;" />
         </div>
-        <div id="generalPill" class="sub" style="display:${scope === 'general' ? 'block' : 'none'};">
-          General Workspace (strategy, writing, research — no Git repo required)
+        <span id="headerRepo" class="sub" style="display:none;">${esc(repoName)} (${esc(branch)})</span>
+        <span id="generalPill" class="sub" style="display:${scope === 'general' ? 'inline' : 'none'};">General</span>
+      </div>
+
+      <div class="top-right">
+        <button id="modeBadge" class="pill-seat ${paused ? 'paused' : ''}" title="Click to configure models, seats, and variance">
+          <span class="dot-live"></span>
+          <span id="modeBadgeText">${paused ? 'Off' : 'Claude · Codex · Gemini'}</span>
+        </button>
+        <div class="prefs-wrap">
+          <button id="prefsBtn" class="btn ghost" aria-label="Preferences" title="Preferences (Plain/Tech, Theme, Prose, Pause)" style="padding:5px 8px;">
+            <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+          <div id="prefsMenu" class="prefs-menu hidden" role="menu">
+            <div class="prefs-row">
+              <span>Summary style</span>
+              <div class="segmented" role="tablist" aria-label="Summary style">
+                <button id="tonePlainBtn" class="seg-btn ${detailLevel === 'plain' ? 'active' : ''}" data-tone="plain">Plain</button>
+                <button id="toneTechBtn" class="seg-btn ${detailLevel === 'technical' ? 'active' : ''}" data-tone="technical">Tech</button>
+              </div>
+            </div>
+            <div class="prefs-row">
+              <span>Appearance</span>
+              <button id="themeBtn" class="btn" style="padding:3px 9px;font-size:11.5px;">Light theme</button>
+            </div>
+            <div class="prefs-row">
+              <span>Output view</span>
+              <button id="toggleProseBtn" class="btn" style="padding:3px 9px;font-size:11.5px;">Prose</button>
+            </div>
+            <div class="prefs-divider"></div>
+            <div class="prefs-row">
+              <span>Council status</span>
+              <button id="togglePause" class="btn" style="padding:3px 10px;font-size:11.5px;">${paused ? 'Turn On' : 'Pause'}</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- LIVE ACTIVITY BAR -->
+    <div id="activityBar" class="activity-bar hidden">
+      <span class="pulse-dot"></span>
+      <span id="activityText">Consulting Council...</span>
+    </div>
+
+    <!-- QUICK VIEW TABS (shown automatically once a Review / Directive / Verify exists) -->
+    <div id="navTabs" class="nav-tabs hidden">
+      <button class="nav-tab" data-view="start">Ask</button>
+      <button class="nav-tab" data-view="review" id="tabReview">Review</button>
+      <button class="nav-tab" data-view="direct" id="tabDirect">Create directive</button>
+      <button class="nav-tab" data-view="ship" id="tabShip">Verify</button>
+    </div>
+
+    <!-- QUIET LATE-RESULT NOTIFICATION (never takes over current view or draft) -->
+    <div id="lateReviewNotice" class="late-notice hidden" role="status" aria-live="polite">
+      <span id="lateReviewText">Review finished.</span>
+      <div class="late-notice-actions">
+        <button id="openLateReviewBtn" class="btn primary" style="padding:4px 10px;font-size:12px;">Open review</button>
+        <button id="dismissLateReviewBtn" class="btn ghost" style="padding:2px 6px;" aria-label="Dismiss notification">×</button>
+      </div>
+    </div>
+
+    <!-- PAUSED / SOLO MODE VIEW -->
+    <div id="pausedView" class="stage hidden" style="text-align:center;padding-top:64px;">
+      <svg class="mark-hero" style="width:52px;height:44px;color:var(--muted);opacity:.6;" aria-hidden="true"><use href="#mark"/></svg>
+      <h2 style="margin:12px 0 6px;font-weight:600;">Council is Off</h2>
+      <p class="sub" style="max-width:340px;margin:0 auto 18px;">Your normal AI workflow runs solo with zero interruptions. Turn Council back on anytime you want a second opinion.</p>
+      <button id="wakeCouncilBtn" class="btn primary">Turn Council On</button>
+    </div>
+
+    <!-- PROSE VIEW -->
+    <div id="proseView" class="stage hidden">
+      <div class="group-head">
+        <span>Plain Markdown Prose</span>
+        <button id="copyProseBtn" class="btn" style="padding:4px 9px;font-size:12px;">Copy Markdown</button>
+      </div>
+      <pre id="proseBody" style="margin:0;padding:14px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-size:12.5px;white-space:pre-wrap;word-break:break-word;max-height:60vh;overflow:auto;"></pre>
+    </div>
+
+    <!-- VIEW 1: CALM OPENING COMPOSER -->
+    <div id="viewStart" class="stage">
+      <div id="driftSection" style="display:${driftAlerts.length > 0 ? 'block' : 'none'};">
+        <div id="driftBox" class="drift"></div>
+      </div>
+
+      <div class="intro">
+        <svg class="mark-hero" aria-hidden="true"><use href="#mark"/></svg>
+        <h1>What should we review?</h1>
+        <p>One invocation. Multiple minds. One direction.</p>
+      </div>
+
+      <!-- LIVE 3-RING CONVERGENCE CHAMBER (stays visible with Open Review button on completion!) -->
+      <div id="chamberCard" class="chamber hidden">
+        <svg class="chamber-rings" viewBox="-14 -14 108 98" aria-hidden="true">
+          <g fill="none" stroke-width="2">
+            <g id="orbit0" class="orbit orbit-0" stroke="var(--seat-claude)">
+              <ellipse cx="40" cy="23" rx="17" ry="20"/>
+              <ellipse cx="40" cy="23" rx="12" ry="15" opacity=".55"/>
+            </g>
+            <g id="orbit1" class="orbit orbit-1" stroke="var(--seat-codex)">
+              <g transform="rotate(120 40 38)">
+                <ellipse cx="40" cy="23" rx="17" ry="20"/>
+                <ellipse cx="40" cy="23" rx="12" ry="15" opacity=".55"/>
+              </g>
+            </g>
+            <g id="orbit2" class="orbit orbit-2" stroke="var(--seat-gemini)">
+              <g transform="rotate(240 40 38)">
+                <ellipse cx="40" cy="23" rx="17" ry="20"/>
+                <ellipse cx="40" cy="23" rx="12" ry="15" opacity=".55"/>
+              </g>
+            </g>
+          </g>
+          <circle class="core-dot" cx="40" cy="36" r="3.4" fill="var(--accent)"/>
+        </svg>
+        <div id="chamberTitle" class="chamber-title">Council is reviewing</div>
+        <div id="chamberList" class="chamber-list"></div>
+        <div id="chamberElapsed" class="chamber-elapsed">0 seconds elapsed</div>
+        <div id="chamberReadyActions" class="hidden" style="margin-top:12px;display:flex;justify-content:center;gap:8px;">
+          <button id="openReadyReviewBtn" class="btn primary">Open Review →</button>
+          <button id="dismissChamberBtn" class="btn ghost">Dismiss</button>
         </div>
       </div>
 
-      <div style="margin-top:12px;">
-        <div class="label"><span>What are we working on?</span><span id="recBadge" style="color:var(--amber);"></span></div>
-        <input id="northStar" type="text" value="${esc(objective)}" placeholder="Describe your goal (e.g., Review my auth refactor or compare two product ideas)" />
+      <div id="followUpPill" class="followup-pill hidden">
+        <span id="followUpLabel">Following up on review</span>
+        <button id="clearFollowUpBtn" class="btn ghost" style="padding:0 4px;color:inherit;" aria-label="Clear follow-up">×</button>
       </div>
 
-      <div class="roster-pill">
-        <div id="rosterSummary" style="font-size:12px;font-weight:600;"></div>
-        <div class="tiers" id="tierButtons">
-          <button class="tier" data-tier="light">Light</button>
-          <button class="tier" data-tier="balanced">Balanced</button>
-          <button class="tier" data-tier="heavy">Heavy</button>
-          <button class="tier" data-tier="local">Local</button>
+      <details id="priorContext" class="hidden" style="margin:0 0 12px;overflow-wrap:anywhere"><summary style="cursor:pointer">Previous recommendation included</summary><p id="priorText"></p></details>
+      <div id="composerCard" class="composer">
+        <textarea id="northStar" rows="3" placeholder="Ask a question, compare approaches, or describe a decision…"></textarea>
+        <div class="composer-bar">
+          <button id="attachDiffBtn" class="btn ghost" title="Attach your current uncommitted git changes">
+            <svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+            <span id="attachDiffLabel">Add diff</span>
+          </button>
+          <select id="depthSelect" aria-label="Review depth" style="border:0;background:transparent;color:var(--muted);font-weight:500;">
+            <option value="light">Fast (~4s)</option>
+            <option value="balanced" selected>Balanced (~12s)</option>
+            <option value="heavy">Deep (~25s)</option>
+            <option value="variance">3× Same Model</option>
+          </select>
+          <span class="spacer"></span>
+          <button id="trackSessionBtn" class="btn ghost" title="Isolates edits on a dedicated council/<slug> branch until independently verified">Track branch</button>
+          <button id="copyPrompt" class="btn primary" title="Run a one-shot blind review (Ctrl+Enter)">
+            <span id="askBtnText">Ask Council</span>
+            <svg class="ico" viewBox="0 0 24 24"><path d="M7 17L17 7M9 7h8v8"/></svg>
+          </button>
+        </div>
+        <div id="diffManifestChip" class="diff-manifest hidden">
+          <span id="diffManifestText"></span>
         </div>
       </div>
-      <div id="availNote" class="avail-note"></div>
 
+      <!-- Quiet Meta Row: Clickable Reviewer Avatars + Cost + Contextual Continue Review -->
+      <div class="meta-row">
+        <button id="reviewerMetaBtn" class="btn ghost" style="padding:3px 6px;font-size:12px;" title="Click to configure models, seats, and variance">
+          <span id="providerAvatars" class="avatars"></span>
+        </button>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <span id="estMeta"></span>
+          <span id="resumeInline" class="hidden" style="display:inline-flex;align-items:center;gap:3px;">
+            <button id="continueLastBtn" class="btn ghost" style="padding:2px 6px;font-size:12px;" title="Continue: ${esc(objective)}">Continue review</button>
+            <button id="dismissLastBtn" class="btn ghost" style="padding:2px 4px;" aria-label="Dismiss">×</button>
+          </span>
+        </div>
+      </div>
+
+      <!-- First-use guidance (disappears automatically once you have completed a review) -->
+      <div id="expectBox" class="expect-note"></div>
+      <div id="availNote" class="sub" style="margin-top:6px;padding:0 4px;"></div>
+
+      <!-- COLLAPSIBLE MODELS & SEATS CONFIGURATOR (opened via reviewer avatars or header pill) -->
       <details id="advancedPanel" class="advanced">
-        <summary>▸ Customize seats (2–7), role lenses, quorum &amp; boundaries</summary>
+        <summary style="display:none;">Models &amp; Seats</summary>
         <div class="adv-body">
-          <div id="seatList"></div>
-          <div class="quorum-bar">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <button id="variancePresetBtn" class="btn" style="font-size:12px;">Same Model × 3 (Blind Variance)</button>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span class="sub">Temp:</span>
+              <select id="tempSelect" style="width:auto;">
+                <option value="0.2">0.2 Focused</option>
+                <option value="0.5">0.5 Balanced</option>
+                <option value="0.7">0.7 Variance</option>
+                <option value="1.0">1.0 Explore</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="seatList" class="seat-grid"></div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:8px;flex-wrap:wrap;">
             <div style="display:flex;align-items:center;gap:8px;">
-              <button id="addSeatBtn" class="btn">+ Add Seat</button>
+              <button id="addSeatBtn" class="btn" style="font-size:12px;">+ Add Seat</button>
               <span id="seatCountLabel" class="sub"></span>
             </div>
-            <div style="display:flex;align-items:center;gap:8px;">
+            <div style="display:flex;align-items:center;gap:6px;">
               <span class="sub">Quorum:</span>
-              <select id="quorumSelect" style="width:auto;min-width:110px;"></select>
+              <select id="quorumSelect" style="width:auto;"></select>
             </div>
           </div>
 
           <div style="margin-top:12px;">
-            <div class="label"><span>Preserved Boundaries</span></div>
+            <div class="sub" style="font-weight:600;margin-bottom:4px;">Boundaries</div>
             <div id="boundaryChips" class="chips"></div>
-            <div style="display:flex;gap:8px;margin-top:6px;">
-              <input id="newBoundary" type="text" placeholder="Add boundary (e.g., Read only., Do not touch ios/)" />
-              <button id="addBoundaryBtn" class="btn">+ Add</button>
+            <div style="display:flex;gap:6px;margin-top:6px;">
+              <input id="newBoundary" type="text" placeholder="e.g., Read only. or Do not touch ios/" style="flex:1;" />
+              <button id="addBoundaryBtn" class="btn">Add</button>
             </div>
           </div>
 
-          <div style="margin-top:12px;">
-            <div class="label"><span>Editable Next Prompt</span></div>
-            <textarea id="nextPrompt" rows="3" placeholder="Editable directive ready to copy or send..."></textarea>
+          <!-- Technical-only helpers (hidden in Plain English mode) -->
+          <div id="techExtras" style="margin-top:12px;">
+            <div id="invokeBar" style="display:flex;align-items:center;gap:6px;padding:6px 9px;border-radius:8px;background:var(--card);border:1px solid var(--line);">
+              <code id="invokeCommand" style="flex:1;font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:all;">/council</code>
+              <button id="copyInvokeBtn" class="btn ghost" style="padding:3px 7px;font-size:11.5px;">Copy</button>
+            </div>
+            <div style="display:flex;gap:6px;margin-top:6px;">
+              <button id="copyCmd" class="btn" style="font-size:12px;">Copy CLI Command</button>
+            </div>
+            <textarea id="nextPrompt" rows="2" class="hidden"></textarea>
           </div>
         </div>
       </details>
     </div>
 
-    <div class="footer">
-      <span id="toast" class="toast">${esc(formatUsageOneLiner(state.usage))} · Local-first</span>
-      <div style="display:flex;gap:8px;">
-        <button id="copyCmd" class="btn">Copy CLI Command</button>
-        <button id="copyPrompt" class="btn primary">Start Council</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- VIEW 2: 1-MINUTE ACTIONABLE REVIEW CARD -->
-  <div id="viewReview" class="hidden">
-    <div class="section">
-      <div class="label"><span style="color:var(--amber);">Do This First</span><span id="reviewRunMeta" class="sub"></span></div>
-      <div id="reviewDoFirst" style="font-size:14px;font-weight:600;line-height:1.45;"></div>
-
-      <div id="reviewCatchesWrap" style="margin-top:12px;">
-        <div class="label"><span>Only 1 Caught (Select to include in directive)</span></div>
-        <div id="reviewCatches"></div>
-      </div>
-
-      <div id="reviewConflictsWrap" style="margin-top:12px;">
-        <div class="label"><span>Splits &amp; Disagreements</span></div>
-        <div id="reviewConflicts"></div>
-      </div>
-
-      <div id="reviewAgreeWrap" style="margin-top:12px;">
-        <div class="label"><span>Agreed</span></div>
-        <div id="reviewAgree"></div>
-      </div>
-
-      <details id="rawSeatsPanel" class="advanced" style="margin-top:12px;">
-        <summary id="rawSeatsSummary">▸ Inspect raw seat answers (no smoothing)</summary>
-        <div class="adv-body">
-          <div id="rawSeatTabs" class="tiers" style="margin-bottom:8px;"></div>
-          <pre id="rawSeatBody" style="margin:0;padding:10px;border-radius:8px;background:var(--panel);border:1px solid var(--border);font-size:11px;white-space:pre-wrap;word-break:break-word;max-height:260px;overflow:auto;"></pre>
+    <!-- VIEW 2: 10-SECOND DECISION BRIEF (default) + PROGRESSIVE DISCLOSURE DETAILS (off by default) -->
+    <div id="viewReview" class="hidden" style="display:flex;flex-direction:column;flex:1;">
+      <div class="stage" style="padding-bottom:18px;">
+        <div class="verdict-card">
+          <details id="reviewQuestion" style="margin-bottom:16px;overflow-wrap:anywhere"><summary style="cursor:pointer" id="questionTitle"></summary><div id="questionBody" style="white-space:pre-wrap;max-height:180px;overflow:auto;margin-top:10px"></div></details>
+          <div id="convergenceStrip" class="convergence-strip"></div>
+          <div id="provenanceBadge" class="provenance-pill hidden"></div>
+          <div class="kicker">
+            <span>Recommended next action</span>
+            <span id="reviewRunMeta" style="font-weight:500;color:var(--muted);text-transform:none;"></span>
+          </div>
+          <div tabindex="-1" aria-live="polite" id="reviewDoFirst" class="verdict-title"></div>
+          <div id="briefTopRisks" style="margin-top:12px;"></div>
+          <div id="briefDecision" class="brief-decision hidden"></div>
+          <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <button id="toggleDetailsBtn" class="btn ghost" style="padding:4px 8px;font-size:12px;">Show full details (all models &amp; findings)</button>
+            <button id="reviewCodeBtn" class="btn primary hidden">Choose code</button>
+            <button id="followUpFromReviewBtn" class="btn" style="padding:4px 10px;font-size:12px;">Ask follow-up</button>
+          </div>
         </div>
-      </details>
-    </div>
-    <div class="footer">
-      <button id="backToStartBtn" class="btn">← Setup</button>
-      <div style="display:flex;gap:8px;">
-        <button id="copyReviewBtn" class="btn">Copy Summary</button>
-        <button id="fixSelectedBtn" class="btn primary">Generate Directive →</button>
+
+        <!-- GRANULAR DETAILS (collapsed by default — toggled via Show full details) -->
+        <div id="reviewFullDetails" class="hidden">
+          <div id="reviewCatchesWrap" class="group-block">
+            <div class="group-head">
+              <span>Unique findings (Only 1 caught)</span>
+              <span id="selectedCountLabel" style="text-transform:none;font-weight:400;"></span>
+            </div>
+            <div id="reviewCatches"></div>
+          </div>
+
+          <div id="reviewConflictsWrap" class="group-block">
+            <div class="group-head"><span>Disagreements</span></div>
+            <div id="reviewConflicts"></div>
+          </div>
+
+          <div id="reviewAgreeWrap" class="group-block">
+            <div class="group-head"><span>Agreement</span></div>
+            <div id="reviewAgree"></div>
+          </div>
+
+          <details id="rawSeatsPanel" class="advanced">
+            <summary id="rawSeatsSummary">Inspect raw seat evidence</summary>
+            <div class="adv-body">
+              <div id="rawSeatTabs" style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px;"></div>
+              <pre id="rawSeatBody" style="margin:0;padding:10px;border-radius:8px;background:var(--card);border:1px solid var(--line);font-size:12px;white-space:pre-wrap;word-break:break-word;max-height:280px;overflow:auto;"></pre>
+            </div>
+          </details>
+        </div>
+      </div>
+
+      <div class="sticky-review-bar">
+        <button id="backToStartBtn" class="btn">Back</button>
+        <button id="sendSelectedBtn" class="btn" title="Bundles your decision or checked items into 1 ready-to-paste prompt for your coding AI">Copy findings</button>
+        <button id="fixSelectedBtn" class="btn" title="Generate a formal authorization-checked directive">Directive</button>
+        <button id="copyReviewBtn" class="btn ghost" title="Copy Recommended Next Action">Copy next step</button>
+        <span id="clipboardFeedback" role="status" style="color:var(--green);font-size:13px"></span>
       </div>
     </div>
-  </div>
 
-  <!-- VIEW 3: EDITABLE DIRECTIVE CARD -->
-  <div id="viewDirect" class="hidden">
-    <div class="section">
-      <div class="label"><span id="directTypeBadge" style="color:var(--amber);">Engineering Directive</span><span id="directExecutor" class="sub"></span></div>
-      <div id="directWithheld" class="drift hidden" style="margin-bottom:10px;"></div>
-      <textarea id="directBody" rows="6" placeholder="Editable engineering directive..."></textarea>
+    <!-- VIEW 3: EDITABLE DIRECTIVE -->
+    <div id="viewDirect" class="stage hidden">
+      <div class="group-head">
+        <span id="directTypeBadge" style="color:var(--accent);">Directive</span>
+        <span id="directExecutor" style="text-transform:none;font-weight:400;"></span>
+      </div>
+      <div id="directWithheld" class="drift hidden"></div>
+      <textarea id="directBody" rows="8" style="width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;" placeholder="Editable directive..."></textarea>
       <div id="directConstraints" class="chips" style="margin-top:8px;"></div>
-    </div>
-    <div class="footer">
-      <button id="directBackBtn" class="btn">← Back</button>
-      <div style="display:flex;gap:8px;">
-        <button id="copyDirectBtn" class="btn primary">Copy Approved Directive</button>
+      <div style="display:flex;gap:8px;margin-top:12px;">
+        <button id="directBackBtn" class="btn">Back</button>
+        <button id="copyDirectBtn" class="btn primary">Copy Directive</button>
       </div>
     </div>
-  </div>
 
-  <!-- VIEW 4: CONFIDENT SHIP / VERIFY CARD -->
-  <div id="viewShip" class="hidden">
-    <div class="section">
-      <div class="label"><span style="color:var(--green);">Verification Report</span><span id="shipMeta" class="sub"></span></div>
+    <!-- VIEW 4: VERIFICATION & MERGE -->
+    <div id="viewShip" class="stage hidden">
+      <div class="group-head">
+        <span style="color:var(--green);">Verification</span>
+        <span id="shipMeta" style="text-transform:none;font-weight:400;"></span>
+      </div>
       <div id="shipReqs"></div>
+      <div style="display:flex;gap:8px;margin-top:12px;">
+        <button id="shipBackBtn" class="btn">Back</button>
+        <button id="mergeNowBtn" class="btn emerald" style="flex:1;">Merge Verified Branch</button>
+      </div>
     </div>
-    <div class="footer">
-      <button id="shipBackBtn" class="btn">← Setup</button>
-      <button id="mergeNowBtn" class="btn emerald">Merge Verified Branch →</button>
-    </div>
-  </div>
+
+    <!-- QUIET 1-LINE FOOTER -->
+    <footer class="footer">
+      <span id="toast" class="toast">${esc(formatUsageOneLiner(state.usage))}</span>
+      <span>Local-first · Read-only until approved</span>
+    </footer>
+  </main>
 </div>
 
 <script>
 const state = ${initialPayload};
+state.showFullDetails = false;
+state.parentRunId = '';
+state.parentRunTitle = '';
+state.chamberReady = false;
+state.diffManifest = null;
+let clientSessionId = 'sess-' + Math.random().toString(36).slice(2, 10);
+try {
+  clientSessionId = window.sessionStorage?.getItem('council_session_id') || clientSessionId;
+  window.sessionStorage?.setItem('council_session_id', clientSessionId);
+} catch {
+  // Opaque iframe origin without sessionStorage
+}
 
-// --- MCP Apps JSON-RPC 2.0 Host Bridge ---
-let mcpHostReady = false;
+// --- MCP Apps JSON-RPC 2.0 Host Bridge + Standalone Local Web App Bridge ---
+const standaloneCfg = window.__COUNCIL_STANDALONE__ || null;
+let mcpHostReady = Boolean(standaloneCfg);
+let hostCapabilities = {};
 let rpcId = 1;
 const pendingRpc = new Map();
 
@@ -388,7 +1287,35 @@ function postToHost(payload) {
 }
 
 function callMcpTool(name, args) {
+  if (standaloneCfg) {
+    return fetch('/api/tool', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-council-token': standaloneCfg.token,
+      },
+      body: JSON.stringify({ name, arguments: args }),
+    })
+      .then((r) => r.json())
+      .catch((err) => ({ ok: false, error: String(err) }));
+  }
   if (!mcpHostReady) return Promise.resolve({ ok: false, standalone: true });
+  return new Promise((resolve) => {
+    const id = rpcId++;
+    const timer = setTimeout(() => {
+      pendingRpc.delete(id);
+      resolve({ ok: false, timeout: true });
+    }, 60000);
+    pendingRpc.set(id, (res) => {
+      clearTimeout(timer);
+      resolve(res);
+    });
+    postToHost({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } });
+  });
+}
+
+function sendHostMessage(text) {
+  if (!mcpHostReady || standaloneCfg) return Promise.resolve({ ok: false, standalone: true });
   return new Promise((resolve) => {
     const id = rpcId++;
     const timer = setTimeout(() => {
@@ -399,16 +1326,22 @@ function callMcpTool(name, args) {
       clearTimeout(timer);
       resolve(res);
     });
-    postToHost({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } });
+    postToHost({
+      jsonrpc: '2.0',
+      id,
+      method: 'ui/message',
+      params: { role: 'user', content: { type: 'text', text } },
+    });
   });
 }
 
-// Perform standard MCP Apps ui/initialize handshake on mount
 if (window.parent && window.parent !== window) {
   const initId = rpcId++;
-  pendingRpc.set(initId, () => {
+  pendingRpc.set(initId, (res) => {
     mcpHostReady = true;
+    hostCapabilities = res?.result?.hostCapabilities || {};
     postToHost({ jsonrpc: '2.0', method: 'ui/notifications/initialized', params: {} });
+    syncPrompt();
   });
   postToHost({
     jsonrpc: '2.0',
@@ -416,7 +1349,7 @@ if (window.parent && window.parent !== window) {
     method: 'ui/initialize',
     params: {
       protocolVersion: '2026-01-26',
-      clientInfo: { name: 'council-flight-card', version: '0.7.0' },
+      clientInfo: { name: 'council-workspace', version: '0.8.2' },
       capabilities: {},
     },
   });
@@ -427,12 +1360,21 @@ function setToast(msg) {
   if (el) el.textContent = msg;
 }
 
-function classifyLocal(text) {
-  const t = String(text || '').toLowerCase();
-  if (/air[\\s-]*gapped|local[\\s-]*only|confidential/.test(t)) return { tier: 'local', reason: 'Sensitive boundary detected — restricted to local/private seats.' };
-  if (/auth|passkey|jwt|payment|billing|stripe|charge|migration|schema|security|encrypt|delete|production|race condition|architecture|sync|rollover/.test(t)) return { tier: 'heavy', reason: 'High-stakes domain — heavy reasoning recommended.' };
-  if (/css|style|spacing|padding|color|font|copy|typo|rename|label|button|readme|docs?/.test(t)) return { tier: 'light', reason: 'Low blast radius — fast ~4s check.' };
-  return { tier: 'balanced', reason: 'Balanced speed and depth.' };
+function toggleRail(open) {
+  const rail = document.getElementById('rail');
+  const bd = document.getElementById('railBackdrop');
+  const next = typeof open === 'boolean' ? open : !rail.classList.contains('open');
+  rail.classList.toggle('open', next);
+  bd.classList.toggle('open', next);
+}
+
+function toggleTheme() {
+  const isDark = document.body.classList.toggle('dark');
+  const text = isDark ? 'Light theme' : 'Dark theme';
+  const lbl = document.getElementById('railThemeLabel');
+  if (lbl) lbl.textContent = text;
+  const tbtn = document.getElementById('themeBtn');
+  if (tbtn) tbtn.textContent = text;
 }
 
 function providerForModel(model) {
@@ -445,15 +1387,15 @@ function computeEnsembleDepth() {
   const secs = state.seats.map((s) => state.catalog.find((c) => c.value === s.model)?.secs ?? 10);
   const avg = weights.reduce((a, b) => a + b, 0) / Math.max(1, weights.length);
   const estSec = Math.round(Math.max(...secs, 4) + Math.max(0, state.seats.length - 3) * 2);
-  const tier = avg <= 1.35 ? 'light' : avg >= 2.45 ? 'heavy' : 'balanced';
-  const label = tier[0].toUpperCase() + tier.slice(1);
+  const allSameModel = state.seats.length >= 2 && state.seats.every((s) => s.model === state.seats[0].model) && (state.temperature || 0.2) >= 0.6;
+  const tier = allSameModel ? 'variance' : avg <= 1.35 ? 'light' : avg >= 2.45 ? 'heavy' : 'balanced';
   let estUsd = 0;
   state.seats.forEach((s) => {
     const p = (state.pricing && state.pricing[s.model]) || { input: 1.5, output: 6.0, billing: 'api' };
     if (p.billing === 'api') estUsd += (3000 / 1e6) * p.input + (900 / 1e6) * p.output;
   });
   const costLabel = estUsd === 0 ? 'plan quota' : (estUsd < 0.005 ? '~$0.003' : '~$' + estUsd.toFixed(2));
-  return { tier, label, estSec, costLabel };
+  return { tier, estSec, costLabel };
 }
 
 function pickModelsForConnectedProviders(tierName) {
@@ -475,37 +1417,398 @@ function pickModelsForConnectedProviders(tierName) {
       model: chosen.value,
       reasoningEffort: effort,
       roleLens: lenses[i],
+      temperature: 0.2,
     });
   }
   return result;
 }
 
+function applyDepthTier(t) {
+  state.tier = t;
+  if (t === 'variance') {
+    const baseSeat = state.seats[0] || { provider: 'claude', model: 'anthropic/claude-sonnet-5.6' };
+    const labelBase = baseSeat.provider[0].toUpperCase() + baseSeat.provider.slice(1);
+    state.temperature = 0.7;
+    state.seats = [1, 2, 3].map((n) => ({
+      id: baseSeat.provider + '-run-' + n,
+      label: labelBase + ' #' + n,
+      provider: baseSeat.provider,
+      model: baseSeat.model,
+      reasoningEffort: baseSeat.reasoningEffort || 'medium',
+      roleLens: 'neutral',
+      temperature: 0.7,
+    }));
+    setToast('3× blind variance on ' + baseSeat.model);
+  } else {
+    state.temperature = 0.2;
+    state.seats = pickModelsForConnectedProviders(t);
+  }
+  renderAll();
+}
+
+function renderProviderAvatars() {
+  const wrap = document.getElementById('providerAvatars');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+  const stack = document.createElement('span');
+  stack.className = 'avatar-stack';
+  const labels = [];
+  const map = state.providers || {};
+  ['claude', 'codex', 'gemini'].forEach((id) => {
+    const info = map[id] || {};
+    const badge = document.createElement('i');
+    badge.textContent = id[0].toUpperCase();
+    if (info.ready) badge.className = 'seat-' + id;
+    badge.title = info.transport || id;
+    stack.appendChild(badge);
+    const name = id[0].toUpperCase() + id.slice(1);
+    labels.push(info.cooldownUntil ? name + ' (' + info.cooldownUntil + ')' : name);
+  });
+  const txt = document.createElement('span');
+  txt.textContent = labels.join(' · ');
+  wrap.append(stack, txt);
+}
+
+// Keep unsent text in this tab only. Never reuse another folder's prompt or evidence.
+const folderSessions = new Map();
+const folderViews = new Map();
+let folderRevision = 0;
+let folderLoading = false;
+let lastRepo = state.repoPath;
+function folderKey(path) {
+  return /^[a-z]:/i.test(path) ? path.toLowerCase() : path;
+}
+function currentFolder() {
+  return folderKey(state.scope === 'general' ? '__general__' : state.repoPath);
+}
+function sessionForFolder(folderOverride = '') {
+  const key = folderOverride ? folderKey(folderOverride) : currentFolder();
+  if (typeof standaloneCfg !== 'undefined' && !standaloneCfg) return clientSessionId;
+  if (!folderSessions.has(key)) {
+    const storageKey = 'council-folder:' + key;
+    let id = 'sess-' + (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2, 10));
+    try {
+      id = sessionStorage.getItem(storageKey) || id;
+      sessionStorage.setItem(storageKey,id);
+    } catch {}
+    folderSessions.set(key,id);
+  }
+  return folderSessions.get(key);
+}
+async function selectFolder(path, runId='', transferDraft=false) {
+  const dest = folderKey(path);
+  if (!dest) return;
+  toggleRail(false);
+  if (dest === currentFolder() && !runId && !folderLoading && state.review && !transferDraft) {
+    state.view = 'review';
+    state.chamberReady = false;
+    renderAll();
+    return;
+  }
+  const revision = ++folderRevision;
+  const field = document.getElementById('northStar');
+  const draft = state.objective;
+  const empty = { parkedDraft:'', objective:'', view:'start', review:null, directive:null, verification:null,
+    parentRunId:'', parentRunTitle:'', proseMarkdown:'', proseMode:false, chamberReady:false,
+    unreadReview:false, unreadDirect:false, unreadShip:false, activeRawSeatIdx:0, showFullDetails:false,
+    diffManifest:null, attachDiff:false, dismissedResume:false, scroll:0 };
+  if (!folderLoading && currentFolder()) {
+    const saved = {};
+    for (const k of Object.keys(empty)) saved[k] = state[k];
+    saved.scroll = field.scrollTop;
+    if (draft || saved.review || saved.attachDiff || saved.directive || saved.verification || state.activity !== 'idle') folderViews.set(currentFolder(), saved);
+  }
+  const saved = folderViews.get(dest);
+  if (transferDraft && saved?.objective && saved.objective !== draft) {
+    setToast('A draft is already open there. Switch from the sidebar to resume it.');
+    return;
+  }
+  const general = dest === '__general__';
+  if (!general) lastRepo = path;
+  const repoName = general ? 'General' : state.knownWorkspaces.find(w=>folderKey(w.path)===dest)?.name || path;
+  Object.assign(state,empty,{repoPath:general?'':path,repoName,scope:general?'general':'repo',
+    activity:'idle',activityMessage:'',liveProgress:null,branch:'',boundaries:[],driftAlerts:[],lastActiveSession:null,savedObjective:''});
+  field.value = '';
+  folderLoading = true;
+  field.disabled = true;
+  renderAll();
+  setToast('Opening ' + repoName + '…');
+  const res = await callMcpTool('council_workspace_view',{scope:state.scope,repo_path:state.repoPath,run_id:runId || saved?.review?.runId,session_id:sessionForFolder()});
+  if (revision !== folderRevision) return;
+  folderLoading = false;
+  field.disabled = false;
+  const data = res.result?.structuredContent;
+  if (!res.ok || !data) {
+    setToast(res.error || 'Could not open workspace.');
+    if (saved) Object.assign(state,saved);
+  } else {
+    Object.assign(state,data);
+    if (saved) Object.assign(state,saved);
+    if (runId || !saved || (!saved.review && !saved.objective && !saved.attachDiff)) {
+      Object.assign(state,{review:data.review,view:data.review?'review':'start',chamberReady:false,
+        directive:null,verification:null,proseMode:false,proseMarkdown:'',parentRunId:'',parentRunTitle:''});
+      if (!saved || !saved.objective || saved.objective === saved.review?.question) state.objective = data.review?.question || data.savedObjective || '';
+    }
+    if (transferDraft) Object.assign(state,{objective:draft,view:'start',attachDiff:false,diffManifest:null,
+      parentRunId:'',parentRunTitle:'',chamberReady:false,proseMode:false});
+    setToast('Opened ' + repoName);
+  }
+  field.value = state.objective;
+  field.scrollTop = saved?.scroll || 0;
+  if (typeof persistTabState === 'function') persistTabState();
+  renderAll();
+}
+
+async function openHistoricalRun(runId) {
+  if (standaloneCfg) {
+    const run = state.recentRuns.find(r => r.runId === runId);
+    if (run?.workspacePath) return selectFolder(run.workspacePath,runId);
+    return setToast('Cannot identify this review’s workspace.');
+  }
+  toggleRail(false);
+  if (!mcpHostReady) {
+    setToast('Run ' + runId);
+    return;
+  }
+  const res = await callMcpTool('council_open_run', { run_id: runId });
+  if (res.ok && res.result?.structuredContent) {
+    applyStructuredPayload(res.result.structuredContent, { autoSwitchView: true });
+    setToast('Loaded review ' + runId);
+  }
+}
+
+function renderRailAndRecent() {
+  // Workspaces in left rail
+  const wsEl = document.getElementById('railWorkspaces');
+  if (wsEl) {
+    wsEl.innerHTML = '';
+    const list = Array.isArray(state.knownWorkspaces) ? state.knownWorkspaces : [];
+    list.forEach((ws) => {
+      const btn = document.createElement('button');
+      btn.className = 'rail-btn' + (state.scope === 'repo' && currentFolder() === folderKey(ws.path) ? ' active' : '');
+      const av = document.createElement('span');
+      av.className = 'ws-avatar';
+      av.textContent = (ws.name || 'R')[0].toUpperCase();
+      const lbl = document.createElement('span');
+      lbl.textContent = ws.name;
+      btn.append(av, lbl);
+      btn.onclick = () => {
+        if (standaloneCfg) return selectFolder(ws.path);
+        state.scope = 'repo';
+        state.repoPath = ws.path;
+        state.repoName = ws.name;
+        state.view = 'start';
+        toggleRail(false);
+        renderAll();
+      };
+      wsEl.appendChild(btn);
+    });
+    const genBtn = document.createElement('button');
+    genBtn.className = 'rail-btn' + (state.scope === 'general' ? ' active' : '');
+    const gav = document.createElement('span');
+    gav.className = 'ws-avatar';
+    gav.style.background = 'var(--soft)';
+    gav.style.color = 'var(--accent)';
+    gav.textContent = 'G';
+    const glbl = document.createElement('span');
+    glbl.textContent = 'General';
+    genBtn.append(gav, glbl);
+    genBtn.onclick = () => {
+      if (standaloneCfg) return selectFolder('__general__');
+      state.scope = 'general';
+      state.attachDiff = false;
+      state.view = 'start';
+      toggleRail(false);
+      renderAll();
+    };
+    wsEl.appendChild(genBtn);
+  }
+
+  // Real Recent Reviews in left rail + main Ask page
+  const runs = Array.isArray(state.recentRuns) ? state.recentRuns : [];
+  const railHist = document.getElementById('railHistory');
+  if (railHist) {
+    railHist.innerHTML = '';
+    if (runs.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'sub';
+      empty.style.padding = '4px 9px';
+      empty.textContent = 'No saved reviews yet';
+      railHist.appendChild(empty);
+    } else {
+      runs.slice(0, 8).forEach((r) => {
+        const btn = document.createElement('button');
+        btn.className = 'rail-btn' + (state.view === 'review' && state.review?.runId === r.runId ? ' active' : '');
+        const wrap = document.createElement('div');
+        wrap.className = 'rail-run';
+        const t = document.createElement('span');
+        t.className = 'rail-run-title';
+        t.textContent = r.title || r.question || r.runId;
+        t.title = r.question || r.runId;
+        const m = document.createElement('span');
+        m.className = 'rail-run-meta';
+        m.textContent = r.repoName + ' · ' + r.respondedCount + '/' + r.totalSeats;
+        wrap.append(t, m);
+        btn.appendChild(wrap);
+        btn.onclick = () => openHistoricalRun(r.runId);
+        railHist.appendChild(btn);
+      });
+    }
+  }
+}
+
+function renderNavTabs() {
+  const hasAny = Boolean(state.review || state.directive || state.verification);
+  const bar = document.getElementById('navTabs');
+  bar.classList.toggle('hidden', !hasAny || Boolean(state.paused));
+  if (!hasAny) return;
+  const tabRev = document.getElementById('tabReview');
+  const tabDir = document.getElementById('tabDirect');
+  const tabShip = document.getElementById('tabShip');
+  tabRev.classList.toggle('hidden', !state.review);
+  tabDir.classList.toggle('hidden', !state.directive);
+  tabShip.classList.toggle('hidden', !state.verification);
+
+  tabRev.classList.toggle('has-new', Boolean(state.unreadReview) && state.view !== 'review');
+  tabRev.textContent = state.unreadReview && state.view !== 'review' ? 'Review (New)' : 'Review';
+  tabDir.classList.toggle('has-new', Boolean(state.unreadDirect) && state.view !== 'direct');
+  tabDir.textContent = state.unreadDirect && state.view !== 'direct' ? 'Directive (New)' : 'Directive';
+  tabShip.classList.toggle('has-new', Boolean(state.unreadShip) && state.view !== 'ship');
+  tabShip.textContent = state.unreadShip && state.view !== 'ship' ? 'Verify (New)' : 'Verify';
+
+  bar.querySelectorAll('.nav-tab').forEach((btn) => {
+    btn.classList.toggle('active', !state.proseMode && btn.dataset.view === state.view);
+  });
+}
+
+function renderConvergenceChamber() {
+  const chamber = document.getElementById('chamberCard');
+  const composer = document.getElementById('composerCard');
+  if (!chamber || !composer) return;
+  const active = !state.paused && (state.activity === 'reviewing' || state.activity === 'synthesizing');
+  const ready = !state.paused && !active && Boolean(state.chamberReady) && Boolean(state.review);
+  chamber.classList.toggle('hidden', !active && !ready);
+  composer.classList.toggle('receded', active);
+  const readyBar = document.getElementById('chamberReadyActions');
+  if (readyBar) readyBar.classList.toggle('hidden', !ready);
+  if (!active && !ready) return;
+
+  const isSynth = state.activity === 'synthesizing' || state.liveProgress?.phase === 'synthesizing';
+  chamber.classList.toggle('reviewing', active && !isSynth);
+  chamber.classList.toggle('synthesizing', active && isSynth);
+  document.getElementById('chamberTitle').textContent = ready
+    ? 'Review ready (' + (state.review.respondedCount || 0) + '/' + (state.review.totalSeats || 0) + ' complete)'
+    : isSynth
+      ? 'Converging into one direction'
+      : 'Council is reviewing';
+
+  let seats = Array.isArray(state.liveProgress?.seats) && state.liveProgress.seats.length > 0
+    ? state.liveProgress.seats
+    : state.seats.map((s, i) => ({
+        seatKey: s.id || ('s' + i),
+        provider: s.provider,
+        label: s.label || (s.provider[0].toUpperCase() + s.provider.slice(1)),
+        status: 'reviewing',
+        durationMs: 0,
+      }));
+
+  // Completion clears liveProgress. Restore the actual run, never the current picker.
+  if (ready) {
+    const review = state.review;
+    const finished = (review.rawSeats || []).map(s => ({
+      ...s, seatKey: s.id, status: 'complete',
+    }));
+    const failed = (review.failures || []).map(s => ({
+      ...s, provider: s.provider || s.id || 'Reviewer', status: s.status === 'cooldown' ? 'cooldown' : 'failed',
+    }));
+    const order = s => Number(s.seatKey?.split('-').pop()) || Infinity;
+    const finalRows = finished.concat(failed).sort((a, b) => order(a) - order(b));
+    if (finalRows.length) seats = finalRows;
+    else {
+      const allDone = review.totalSeats === seats.length && review.respondedCount === seats.length;
+      seats = seats.map(s => ({ ...s, status: allDone ? 'complete' : 'unknown', durationMs: 0 }));
+    }
+  }
+
+  // Settle individual rings as each real reviewer finishes!
+  [0, 1, 2].forEach((idx) => {
+    const orbit = document.getElementById('orbit' + idx);
+    if (!orbit) return;
+    const st = seats[idx]?.status;
+    orbit.classList.toggle('settled', ready || st === 'complete' || isSynth);
+  });
+
+  const listEl = document.getElementById('chamberList');
+  listEl.innerHTML = '';
+  seats.forEach((s) => {
+    const row = document.createElement('div');
+    row.className = 'chamber-row';
+    const left = document.createElement('span');
+    left.className = 'chamber-seat';
+    const dot = document.createElement('span');
+    dot.className = 'm-dot';
+    dot.style.width = '7px';
+    dot.style.height = '7px';
+    dot.style.borderRadius = '999px';
+    const tone = seatToneClass(s.provider || s.label);
+    dot.style.background = tone === 'claude' ? 'var(--seat-claude)' : tone === 'codex' ? 'var(--seat-codex)' : 'var(--seat-gemini)';
+    left.append(dot, document.createTextNode(s.label || s.provider));
+
+    const right = document.createElement('span');
+    right.className = 'chamber-status' + (s.status === 'complete' ? ' done' : '');
+    if (s.status === 'complete') {
+      right.textContent = 'Finished' + (s.durationMs ? ' · ' + (s.durationMs / 1000).toFixed(1) + 's' : '');
+    } else if (s.status === 'cooldown') {
+      right.textContent = 'On cooldown';
+    } else if (s.status === 'failed') {
+      right.textContent = 'Unavailable';
+    } else if (ready || isSynth) {
+      right.textContent = 'Status unavailable';
+    } else {
+      right.className += ' working';
+      right.textContent = state.attachDiff ? 'Reviewing changes' : 'Reviewing';
+    }
+    row.append(left, right);
+    listEl.appendChild(row);
+  });
+}
+
 function renderViewSwitch() {
-  const proseOn = Boolean(state.proseMode);
+  const pausedOn = Boolean(state.paused);
+  const proseOn = Boolean(state.proseMode) && !pausedOn;
+  const actBar = document.getElementById('activityBar');
+  const busy = !pausedOn && state.activity && state.activity !== 'idle';
+  document.body.classList.toggle('consulting', Boolean(busy));
+  if (actBar) {
+    actBar.classList.toggle('hidden', !busy || state.view === 'start');
+    if (busy) {
+      document.getElementById('activityText').textContent = state.activityMessage || 'Consulting Council...';
+    }
+  }
+  renderConvergenceChamber();
+  document.getElementById('pausedView').classList.toggle('hidden', !pausedOn);
   document.getElementById('proseView').classList.toggle('hidden', !proseOn);
-  document.getElementById('viewStart').classList.toggle('hidden', proseOn || state.view !== 'start');
-  document.getElementById('viewReview').classList.toggle('hidden', proseOn || state.view !== 'review');
-  document.getElementById('viewDirect').classList.toggle('hidden', proseOn || state.view !== 'direct');
-  document.getElementById('viewShip').classList.toggle('hidden', proseOn || state.view !== 'ship');
-  document.getElementById('toggleProseBtn').textContent = proseOn ? 'Card' : 'Prose';
+  document.getElementById('viewStart').classList.toggle('hidden', pausedOn || proseOn || state.view !== 'start');
+  document.getElementById('viewReview').classList.toggle('hidden', pausedOn || proseOn || state.view !== 'review');
+  document.getElementById('viewDirect').classList.toggle('hidden', pausedOn || proseOn || state.view !== 'direct');
+  document.getElementById('viewShip').classList.toggle('hidden', pausedOn || proseOn || state.view !== 'ship');
+  document.getElementById('toggleProseBtn').textContent = proseOn ? 'Panel' : 'Prose';
   if (proseOn) {
     document.getElementById('proseBody').textContent =
       state.proseMarkdown || document.getElementById('nextPrompt')?.value || 'No prose report loaded yet.';
   }
+  renderNavTabs();
 }
 
 function renderDirectView() {
   const d = state.directive;
   if (!d) return;
-  document.getElementById('directTypeBadge').textContent =
-    String(d.directive_type || 'directive').toUpperCase() + ' DIRECTIVE';
-  document.getElementById('directExecutor').textContent = d.recommended_executor
-    ? 'Recommended executor: ' + d.recommended_executor
-    : '';
+  document.getElementById('directTypeBadge').textContent = String(d.directive_type || 'directive').toUpperCase();
+  document.getElementById('directExecutor').textContent = d.recommended_executor || '';
   const withheldEl = document.getElementById('directWithheld');
   if (d.authorization_withheld) {
     withheldEl.classList.remove('hidden');
-    withheldEl.textContent = '⚠ Authorization withheld: model prose contradicted preserved constraints.';
+    withheldEl.textContent = 'Authorization withheld: model prose conflicted with preserved boundaries.';
   } else {
     withheldEl.classList.add('hidden');
   }
@@ -515,36 +1818,159 @@ function renderDirectView() {
   (d.preserved_constraints || []).forEach((c) => {
     const span = document.createElement('span');
     span.className = 'chip';
-    span.textContent = '✓ ' + c;
+    span.textContent = c;
     chips.appendChild(span);
   });
+}
+
+function seatToneClass(name) {
+  const n = String(name || '').toLowerCase();
+  if (n.includes('claude')) return 'claude';
+  if (n.includes('codex') || n.includes('gpt') || n.includes('openai')) return 'codex';
+  if (n.includes('gemini')) return 'gemini';
+  return '';
 }
 
 function renderReviewView() {
   const r = state.review;
   if (!r) return;
-  document.getElementById('reviewRunMeta').textContent =
-    (r.respondedCount || 0) + '/' + (r.totalSeats || 0) + ' blind · run ' + (r.runId || '');
+  const question = String(r.question || '').trim();
+  const questionBox = document.getElementById('reviewQuestion');
+  if (questionBox.dataset.run !== r.runId) {
+    questionBox.dataset.run = r.runId;
+    questionBox.open = false;
+    document.getElementById('clipboardFeedback').textContent = '';
+  }
+  questionBox.hidden = !question;
+  document.getElementById('questionTitle').textContent =
+    (r.parentRunId ? 'Your follow-up · ' : 'Your question · ') + (question.length > 110 ? '…' + question.slice(-110) : question);
+  document.getElementById('questionBody').textContent = question;
+  const needsCode = standaloneCfg && state.scope === 'repo' &&
+    Boolean(r.evidenceProvenance?.summaryOnly || r.decisionBrief?.summaryOnly);
+  document.getElementById('reviewCodeBtn').classList.toggle('hidden', !needsCode);
+  document.getElementById('followUpFromReviewBtn').classList.toggle('primary', !needsCode);
+  document.getElementById('reviewRunMeta').textContent = (r.respondedCount || 0) + ' of ' + (r.totalSeats || 0) + ' blind';
   document.getElementById('reviewDoFirst').textContent = r.doFirst || 'Review findings below.';
+
+  // 3-Mind Convergence Visual Strip
+  const convEl = document.getElementById('convergenceStrip');
+  if (convEl) {
+    convEl.innerHTML = '';
+    const raw = Array.isArray(r.rawSeats) ? r.rawSeats : [];
+    raw.forEach((s) => {
+      const node = document.createElement('span');
+      const tone = seatToneClass(s.provider || s.id);
+      node.className = 'mind-node ' + tone;
+      const dot = document.createElement('span');
+      dot.className = 'm-dot';
+      node.append(dot, document.createTextNode(s.provider || s.id));
+      convEl.appendChild(node);
+    });
+    if (raw.length > 0) {
+      const arr = document.createElement('span');
+      arr.className = 'conv-arrow';
+      arr.textContent = '→ 1 direction';
+      convEl.appendChild(arr);
+    }
+  }
+
+  // Provenance badge + concise Founder Decision Brief (default view)
+  const provEl = document.getElementById('provenanceBadge');
+  if (provEl) {
+    const prov = r.evidenceProvenance;
+    const brief = r.decisionBrief;
+    const badgeText = brief?.provenanceBadge || prov?.note || '';
+    provEl.classList.toggle('hidden', !badgeText || needsCode);
+    provEl.classList.toggle('warn', Boolean(prov?.summaryOnly || brief?.summaryOnly));
+    provEl.textContent = badgeText;
+  }
+
+  const topRisksEl = document.getElementById('briefTopRisks');
+  if (topRisksEl) {
+    topRisksEl.innerHTML = '';
+    const briefRisks = (r.decisionBrief?.topRisks || (r.onlyOne || []).slice(0, 3));
+    if (briefRisks.length > 0 && !state.showFullDetails) {
+      const h = document.createElement('div');
+      h.className = 'sub';
+      h.style.cssText = 'font-weight:600;margin-bottom:6px;text-transform:uppercase;font-size:11px;letter-spacing:.05em;';
+      h.textContent = 'Key watch-outs';
+      topRisksEl.appendChild(h);
+      briefRisks.slice(0, 3).forEach((item) => {
+        const line = document.createElement('div');
+        line.style.cssText = 'font-size:13px;margin-bottom:5px;line-height:1.45;';
+        if (item.reviewer) {
+          const tag = document.createElement('span');
+          tag.className = 'seat-tag ' + seatToneClass(item.reviewer);
+          tag.textContent = item.reviewer;
+          line.appendChild(tag);
+        }
+        line.appendChild(document.createTextNode(item.point || ''));
+        topRisksEl.appendChild(line);
+      });
+    }
+  }
+
+  const decEl = document.getElementById('briefDecision');
+  if (decEl) {
+    const dec = r.decisionBrief?.decisionNeeded || '';
+    decEl.classList.toggle('hidden', !dec && !needsCode);
+    decEl.textContent = needsCode ? 'I didn’t see your code. Want me to check it?' : dec;
+  }
+
+  const detWrap = document.getElementById('reviewFullDetails');
+  const detBtn = document.getElementById('toggleDetailsBtn');
+  if (detWrap && detBtn) {
+    detWrap.classList.toggle('hidden', !state.showFullDetails);
+    detBtn.textContent = state.showFullDetails
+      ? 'Hide full details'
+      : 'Show full details (all models & findings)';
+  }
 
   const catches = Array.isArray(r.onlyOne) ? r.onlyOne : [];
   document.getElementById('reviewCatchesWrap').style.display = catches.length ? 'block' : 'none';
   const catchEl = document.getElementById('reviewCatches');
   catchEl.innerHTML = '';
+  const updateSelectedLabel = () => {
+    const boxes = [...catchEl.querySelectorAll('input[type=checkbox]')];
+    const checked = boxes.filter((b) => b.checked);
+    const lbl = document.getElementById('selectedCountLabel');
+    if (lbl) lbl.textContent = checked.length + ' of ' + boxes.length + ' kept (uncheck to skip)';
+    const sendBtn = document.getElementById('sendSelectedBtn');
+    if (sendBtn) {
+      const canSendToChat = !standaloneCfg && mcpHostReady && hostCapabilities && hostCapabilities.message;
+      const n = checked.length;
+      if (canSendToChat) {
+        sendBtn.textContent = n > 0 ? 'Send 1 Prompt (' + n + ' items) to Chat' : 'Send Summary to Chat';
+      } else {
+        sendBtn.textContent = n > 0 ? 'Copy findings (' + n + ')' : 'Copy summary prompt';
+      }
+    }
+  };
   catches.forEach((c, idx) => {
+    const tone = seatToneClass(c.reviewer);
     const row = document.createElement('label');
-    row.className = 'signal-row catch';
+    row.className = 'signal-row catch' + (tone ? ' by-' + tone : '');
     row.style.cursor = 'pointer';
     const cb = document.createElement('input');
     cb.type = 'checkbox';
     cb.checked = true;
     cb.dataset.idx = String(idx);
-    cb.style.width = 'auto';
+    cb.onchange = () => {
+      row.classList.toggle('unchecked', !cb.checked);
+      updateSelectedLabel();
+    };
     const txt = document.createElement('span');
-    txt.textContent = '[' + (c.id || ('F-0' + (idx + 1))) + '] ' + (c.reviewer ? c.reviewer + ': ' : '') + (c.point || '');
+    if (c.reviewer) {
+      const tag = document.createElement('span');
+      tag.className = 'seat-tag ' + tone;
+      tag.textContent = c.reviewer;
+      txt.appendChild(tag);
+    }
+    txt.appendChild(document.createTextNode(c.point || ''));
     row.append(cb, txt);
     catchEl.appendChild(row);
   });
+  updateSelectedLabel();
 
   const conflicts = Array.isArray(r.conflicts) ? r.conflicts : [];
   document.getElementById('reviewConflictsWrap').style.display = conflicts.length ? 'block' : 'none';
@@ -553,7 +1979,7 @@ function renderReviewView() {
   conflicts.forEach((c) => {
     const row = document.createElement('div');
     row.className = 'signal-row';
-    row.textContent = (c.topic || 'Split') + ' — ' + (c.how_to_settle || '');
+    row.textContent = (c.topic || 'Split') + (c.settle_check || c.how_to_settle ? ' — ' + (c.settle_check || c.how_to_settle) : '');
     confEl.appendChild(row);
   });
 
@@ -564,7 +1990,7 @@ function renderReviewView() {
   agree.forEach((a) => {
     const row = document.createElement('div');
     row.className = 'signal-row';
-    row.textContent = '✓ ' + (a.point || a);
+    row.textContent = a.point || a;
     agreeEl.appendChild(row);
   });
 
@@ -572,10 +1998,7 @@ function renderReviewView() {
   const rawPanel = document.getElementById('rawSeatsPanel');
   rawPanel.style.display = rawSeats.length ? 'block' : 'none';
   if (rawSeats.length) {
-    const summaryLabels = rawSeats
-      .map((s) => (s.provider || s.id) + ' · ' + ((s.durationMs || 0) / 1000).toFixed(1) + 's')
-      .join(' | ');
-    document.getElementById('rawSeatsSummary').textContent = '▸ Inspect raw seat answers (' + summaryLabels + ')';
+    document.getElementById('rawSeatsSummary').textContent = 'Inspect raw seat evidence (' + rawSeats.length + ')';
     const tabs = document.getElementById('rawSeatTabs');
     const body = document.getElementById('rawSeatBody');
     tabs.innerHTML = '';
@@ -584,7 +2007,9 @@ function renderReviewView() {
       : 0;
     rawSeats.forEach((s, i) => {
       const btn = document.createElement('button');
-      btn.className = 'tier' + (i === activeIdx ? ' active' : '');
+      btn.className = 'btn' + (i === activeIdx ? ' primary' : '');
+      btn.style.padding = '4px 9px';
+      btn.style.fontSize = '12px';
       btn.textContent = (s.provider || s.id) + (s.roleLens && s.roleLens !== 'neutral' ? ' [' + s.roleLens + ']' : '');
       btn.onclick = () => { state.activeRawSeatIdx = i; renderReviewView(); };
       tabs.appendChild(btn);
@@ -596,14 +2021,14 @@ function renderReviewView() {
       'Verdict: ' + (p.verdict || '(none)'),
       '',
       'Key Points:',
-      ...(Array.isArray(p.key_points) && p.key_points.length ? p.key_points.map((k) => '  • ' + k) : ['  (none)']),
+      ...(Array.isArray(p.key_points) && p.key_points.length ? p.key_points.map((k) => '  - ' + k) : ['  (none)']),
       '',
       'Bugs / Risks:',
       ...(Array.isArray(p.bugs_or_risks) && p.bugs_or_risks.length
-        ? p.bugs_or_risks.map((b) => '  • [' + String(b.severity || 'med').toUpperCase() + '] ' + (b.location ? b.location + ' — ' : '') + (b.issue || ''))
+        ? p.bugs_or_risks.map((b) => '  - [' + String(b.severity || 'med').toUpperCase() + '] ' + (b.location ? b.location + ' — ' : '') + (b.issue || ''))
         : ['  (none)']),
     ];
-    body.textContent = lines.join('\n');
+    body.textContent = lines.join('\\n');
   }
 }
 
@@ -616,24 +2041,22 @@ function renderShipView() {
   reqs.forEach((req) => {
     const row = document.createElement('div');
     row.className = 'signal-row';
-    const icon = req.disposition === 'satisfied' ? '✓ ' : req.disposition === 'failed' ? '✗ ' : '? ';
-    row.textContent = icon + '[' + req.id + '] ' + req.requirement + ' (' + String(req.disposition).toUpperCase() + ')';
+    row.textContent = '[' + req.id + '] ' + req.requirement + ' (' + String(req.disposition).toUpperCase() + ')';
     wrap.appendChild(row);
   });
   const regs = (v.demonstrated_regressions || []).length;
   document.getElementById('shipMeta').textContent = reqs.length + ' requirements · ' + regs + ' regressions';
 }
 
-function renderResumeBanner() {
-  const banner = document.getElementById('resumeBanner');
+function renderResumeInline() {
+  const wrap = document.getElementById('resumeInline');
   const last = state.lastActiveSession;
   if (!last || !last.objective || state.dismissedResume) {
-    banner.style.display = 'none';
+    wrap.classList.add('hidden');
     return;
   }
-  banner.style.display = 'block';
-  document.getElementById('resumeMeta').textContent =
-    '"' + last.objective + '" · ' + (last.scope === 'general' ? 'General Workspace' : (last.workspacePath || 'Repo'));
+  wrap.classList.remove('hidden');
+  document.getElementById('continueLastBtn').title = 'Resume: "' + last.objective + '"';
 }
 
 function renderDrift() {
@@ -648,14 +2071,12 @@ function renderDrift() {
   sec.style.display = 'block';
   box.innerHTML = '';
   const strong = document.createElement('strong');
-  strong.textContent = '⚠ DRIFT DETECTED (' + alerts.length + ')';
+  strong.textContent = 'DRIFT DETECTED (' + alerts.length + ')';
   const ul = document.createElement('ul');
-  ul.style.cssText = 'margin:6px 0 0 18px;padding:0;';
+  ul.style.cssText = 'margin:5px 0 0 16px;padding:0;';
   alerts.forEach((a) => {
     const li = document.createElement('li');
-    const sev = document.createElement('strong');
-    sev.textContent = '[' + String(a.severity || 'high').toUpperCase() + '] ';
-    li.append(sev, document.createTextNode(String(a.message || '')));
+    li.textContent = '[' + String(a.severity || 'high').toUpperCase() + '] ' + String(a.message || '');
     ul.appendChild(li);
   });
   box.append(strong, ul);
@@ -665,12 +2086,38 @@ function renderRepoSelector() {
   document.getElementById('scopeRepoBtn').classList.toggle('active', state.scope === 'repo');
   document.getElementById('scopeGeneralBtn').classList.toggle('active', state.scope === 'general');
   document.getElementById('repoSelectorWrap').style.display = state.scope === 'repo' ? 'flex' : 'none';
-  document.getElementById('generalPill').style.display = state.scope === 'general' ? 'block' : 'none';
+  document.getElementById('generalPill').style.display = state.scope === 'general' ? 'inline' : 'none';
+  const diffBtn = document.getElementById('attachDiffBtn');
+  diffBtn.classList.toggle('hidden', state.scope !== 'repo');
+  diffBtn.classList.toggle('attached', Boolean(state.attachDiff));
+  document.getElementById('attachDiffLabel').textContent = state.attachDiff ? 'Diff attached' : 'Add diff';
+  document.getElementById('trackSessionBtn')?.classList.toggle('hidden', state.scope !== 'repo');
 
-  const headerRepo = document.getElementById('headerRepo');
-  headerRepo.textContent = state.scope === 'general'
-    ? ' · General Workspace (general)'
-    : ' · ' + (state.repoName || 'Repo') + ' (' + (state.branch || 'main') + ')';
+  const manifestChip = document.getElementById('diffManifestChip');
+  const manifestText = document.getElementById('diffManifestText');
+  if (manifestChip && manifestText) {
+    const showM = state.scope === 'repo' && Boolean(state.attachDiff) && Boolean(state.diffManifest);
+    manifestChip.classList.toggle('hidden', !showM);
+    if (showM) {
+      const m = state.diffManifest;
+      const excl = Array.isArray(m.excludedFiles) ? m.excludedFiles.length : 0;
+      const secs = Number(m.secretCount || 0);
+      manifestText.textContent =
+        'Will share: ' + (m.diffHunks || 0) + ' diff hunk(s) (~' + (m.estimatedTokens || 0) + ' tok) · ' +
+        excl + ' excluded' + (secs > 0 ? ' · ' + secs + ' secret(s) detected!' : ' · 0 secrets');
+    }
+  }
+
+  const prior = previousRecommendation();
+  document.getElementById('priorContext').classList.toggle('hidden', !prior);
+  document.getElementById('priorText').textContent = prior;
+  const fuPill = document.getElementById('followUpPill');
+  if (fuPill) {
+    fuPill.classList.toggle('hidden', !state.parentRunId);
+    if (state.parentRunId) {
+      document.getElementById('followUpLabel').textContent = 'Following up on: ' + (state.parentRunTitle || state.parentRunId);
+    }
+  }
 
   const sel = document.getElementById('repoSelect');
   sel.innerHTML = '';
@@ -678,14 +2125,15 @@ function renderRepoSelector() {
   list.forEach((ws) => {
     const opt = document.createElement('option');
     opt.value = ws.path;
-    opt.textContent = ws.name + ' — ' + ws.path;
-    if (ws.path === state.repoPath) opt.selected = true;
+    opt.textContent = ws.name;
+    opt.title = ws.path;
+    if (folderKey(ws.path) === currentFolder()) opt.selected = true;
     sel.appendChild(opt);
   });
   const customOpt = document.createElement('option');
   customOpt.value = '__custom__';
-  customOpt.textContent = '+ Custom repository path...';
-  if (list.length === 0) customOpt.selected = true;
+  customOpt.textContent = '+ Other folder...';
+  if (!list.some(w => folderKey(w.path) === currentFolder())) { customOpt.selected = true; customOpt.textContent = state.repoName || customOpt.textContent; }
   sel.appendChild(customOpt);
 }
 
@@ -694,46 +2142,74 @@ function renderAll() {
   renderReviewView();
   renderDirectView();
   renderShipView();
+  renderProviderAvatars();
+  renderRailAndRecent();
+  renderResumeInline();
+  renderDrift();
+  renderRepoSelector();
+  if (typeof renderLateReviewNotice === 'function') renderLateReviewNotice();
+  if (typeof persistTabState === 'function') persistTabState();
 
   const maxQ = Math.max(2, Math.min(7, state.seats.length));
   if (state.quorum > maxQ) state.quorum = maxQ;
   if (state.quorum < 2) state.quorum = 2;
 
   const badge = document.getElementById('modeBadge');
-  badge.textContent = state.paused
-    ? '[COUNCIL ⏸ PAUSED — Solo Mode]'
-    : '[COUNCIL ● ACTIVE · ' + state.seats.length + ' seats · Quorum ' + state.quorum + '+]';
-  badge.className = 'badge' + (state.paused ? ' paused' : '');
-  document.getElementById('togglePause').textContent = state.paused ? 'Resume Council' : '/council off';
+  badge.className = 'pill-seat' + (state.paused ? ' paused' : '');
+  const seatNames = [...new Set(state.seats.map((s) => (s.provider || 'seat')[0].toUpperCase() + (s.provider || 'seat').slice(1)))];
+  document.getElementById('modeBadgeText').textContent = state.paused ? 'Paused' : seatNames.join(' · ');
+  document.getElementById('togglePause').textContent = state.paused ? 'Turn On' : 'Pause';
 
-  renderResumeBanner();
-  renderDrift();
-  renderRepoSelector();
+  const isPlain = state.detailLevel !== 'technical';
+  document.getElementById('tonePlainBtn')?.classList.toggle('active', isPlain);
+  document.getElementById('toneTechBtn')?.classList.toggle('active', !isPlain);
+  const techExtras = document.getElementById('techExtras');
+  if (techExtras) techExtras.classList.toggle('hidden', isPlain);
+  const tempSel = document.getElementById('tempSelect');
+  if (tempSel) tempSel.value = String(state.temperature ?? 0.2);
 
-  const rec = classifyLocal(state.objective + ' ' + state.boundaries.join(' '));
   const ensemble = computeEnsembleDepth();
-  document.getElementById('recBadge').textContent =
-    'Ensemble: ' + ensemble.label + ' (~' + ensemble.estSec + 's · ' + ensemble.costLabel + ') · Suggested: ' + rec.tier.toUpperCase();
+  document.getElementById('depthSelect').value = ensemble.tier;
+  document.getElementById('estMeta').textContent = '~' + ensemble.estSec + 's · ' + ensemble.costLabel + ' · Read-only';
+  document.getElementById('availNote').textContent = state.autoRosterMode === 'single_account' ? state.autoRosterNote : '';
 
-  const uniqueProviders = [...new Set(state.seats.map((s) => s.provider))];
-  document.getElementById('rosterSummary').textContent =
-    '● ' + state.seats.length + ' blind seats (' + uniqueProviders.join(' · ') + ') · ' + ensemble.label + ' (~' + ensemble.estSec + 's · ' + ensemble.costLabel + ') · Quorum ' + state.quorum + '+';
-  document.getElementById('availNote').textContent = state.autoRosterNote || rec.reason;
-
-  document.querySelectorAll('.tier').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.tier === ensemble.tier);
-  });
+  // First-use guidance: disappears automatically after the first completed review
+  const expectEl = document.getElementById('expectBox');
+  if (expectEl) {
+    const hasHistory = Array.isArray(state.recentRuns) && state.recentRuns.length > 0;
+    expectEl.classList.toggle('hidden', hasHistory);
+    const toneWord = isPlain ? 'Plain English' : 'Technical detail';
+    const diffPart = state.scope === 'repo' && state.attachDiff ? ' using your current git changes' : '';
+    const rosterPart = ensemble.tier === 'variance'
+      ? state.seats.length + ' blind runs of the same model for variety'
+      : state.seats.length + ' reviewers (' + seatNames.join(', ') + ') blindly';
+    expectEl.textContent =
+      'First-use guide: Asks ' + rosterPart + diffPart +
+      ' (~' + ensemble.estSec + 's, ' + ensemble.costLabel + '), then converges on 1 recommended next step in ' +
+      toneWord + '. Read-only — no files are edited.';
+  }
 
   const seatList = document.getElementById('seatList');
   seatList.innerHTML = '';
   state.seats.forEach((seat, idx) => {
-    const row = document.createElement('div');
-    row.className = 'seat-row';
+    const card = document.createElement('div');
+    card.className = 'seat-card';
 
-    const lbl = document.createElement('div');
-    lbl.style.fontSize = '12px';
-    lbl.style.fontWeight = '600';
-    lbl.textContent = 'Seat ' + (idx + 1) + ' (' + seat.provider + ')';
+    const head = document.createElement('div');
+    head.className = 'seat-card-head';
+    const title = document.createElement('span');
+    title.textContent = 'Seat ' + (idx + 1) + ' · ' + seat.provider;
+    const rm = document.createElement('button');
+    rm.className = 'btn danger';
+    rm.textContent = '×';
+    rm.title = 'Remove seat (min 2)';
+    rm.disabled = state.seats.length <= 2;
+    rm.onclick = () => {
+      if (state.seats.length <= 2) return;
+      state.seats.splice(idx, 1);
+      renderAll();
+    };
+    head.append(title, rm);
 
     const selModel = document.createElement('select');
     state.catalog.forEach((item) => {
@@ -749,11 +2225,14 @@ function renderAll() {
       renderAll();
     };
 
+    const subRow = document.createElement('div');
+    subRow.className = 'seat-card-sub';
+
     const selLens = document.createElement('select');
     state.lenses.forEach((lens) => {
       const opt = document.createElement('option');
       opt.value = lens.value;
-      opt.textContent = lens.label;
+      opt.textContent = 'Lens: ' + lens.label;
       if ((seat.roleLens || 'neutral') === lens.value) opt.selected = true;
       selLens.appendChild(opt);
     });
@@ -775,30 +2254,20 @@ function renderAll() {
       syncPrompt();
     };
 
-    const rm = document.createElement('button');
-    rm.className = 'btn danger';
-    rm.textContent = '×';
-    rm.title = 'Remove seat (min 2)';
-    rm.disabled = state.seats.length <= 2;
-    rm.onclick = () => {
-      if (state.seats.length <= 2) return;
-      state.seats.splice(idx, 1);
-      renderAll();
-    };
-
-    row.append(lbl, selModel, selLens, selEff, rm);
-    seatList.appendChild(row);
+    subRow.append(selLens, selEff);
+    card.append(head, selModel, subRow);
+    seatList.appendChild(card);
   });
 
   document.getElementById('addSeatBtn').disabled = state.seats.length >= 7;
-  document.getElementById('seatCountLabel').textContent = state.seats.length + ' / 7 seats active';
+  document.getElementById('seatCountLabel').textContent = state.seats.length + ' of 7 seats active';
 
   const qSel = document.getElementById('quorumSelect');
   qSel.innerHTML = '';
   for (let q = 2; q <= Math.max(2, state.seats.length); q++) {
     const opt = document.createElement('option');
     opt.value = String(q);
-    opt.textContent = q + ' of ' + state.seats.length + ' (' + (q === state.seats.length ? 'Unanimous' : 'Quorum ' + q + '+') + ')';
+    opt.textContent = q + ' of ' + state.seats.length + (q === state.seats.length ? ' (All)' : '+');
     if (q === state.quorum) opt.selected = true;
     qSel.appendChild(opt);
   }
@@ -809,7 +2278,7 @@ function renderAll() {
     const c = document.createElement('span');
     c.className = 'chip';
     const txt = document.createElement('span');
-    txt.textContent = '✓ ' + b;
+    txt.textContent = b;
     const x = document.createElement('button');
     x.textContent = '×';
     x.onclick = () => { state.boundaries.splice(i, 1); renderAll(); };
@@ -817,7 +2286,27 @@ function renderAll() {
     chips.appendChild(c);
   });
 
+  const askBtn = document.getElementById('copyPrompt');
+  if (askBtn) {
+    const busy = state.activity && state.activity !== 'idle';
+    const hasInput = state.objective.trim().length >= 3 || (state.scope === 'repo' && state.attachDiff);
+    askBtn.disabled = busy || !hasInput || Boolean(state.paused);
+    if (!busy) {
+      document.getElementById('askBtnText').textContent = state.parentRunId ? 'Send follow-up' : 'Ask Council';
+    }
+  }
+
   syncPrompt();
+}
+
+function buildInvokeCommand() {
+  const goal = state.objective.trim();
+  const meta = [];
+  if (state.scope === 'general') meta.push('scope: general');
+  if (state.attachDiff) meta.push('diff: head');
+  if (state.boundaries.length) meta.push('constraints: ' + state.boundaries.join('; '));
+  const suffix = meta.length ? ' [' + meta.join(' · ') + ']' : '';
+  return goal ? '/council ' + goal + suffix : '/council';
 }
 
 function syncPrompt() {
@@ -826,38 +2315,165 @@ function syncPrompt() {
     .map((s) => s.model + ' [' + (s.roleLens || 'neutral') + ', ' + (s.reasoningEffort || 'medium') + ']')
     .join(', ');
   const scopeLine = state.scope === 'general' ? 'General Workspace' : (state.repoPath || state.repoName || 'Current Repo');
-  el.value =
-    'Scope: ' + scopeLine +
-    '\\nNorth Star: ' + (state.objective || '(set objective)') +
-    '\\nSeats (' + state.seats.length + ', quorum ' + state.quorum + '+): ' + seatSummary +
-    '\\nConstraints: ' + (state.boundaries.join('; ') || 'none');
+  if (el) {
+    el.value =
+      'Scope: ' + scopeLine +
+      '\\nQuestion: ' + (state.objective || '(enter question)') +
+      '\\nSeats (' + state.seats.length + ', quorum ' + state.quorum + '+): ' + seatSummary +
+      '\\nConstraints: ' + (state.boundaries.join('; ') || 'none');
+  }
+  const invokeEl = document.getElementById('invokeCommand');
+  if (invokeEl) invokeEl.textContent = buildInvokeCommand();
 }
+
+function openModelsConfigurator() {
+  if (state.paused) toggleCouncilPaused(false);
+  state.proseMode = false;
+  state.view = 'start';
+  toggleRail(false);
+  renderAll();
+  const panel = document.getElementById('advancedPanel');
+  if (panel) {
+    panel.open = true;
+    panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+}
+
+// --- Event Listeners ---
+document.getElementById('openRailBtn').onclick = () => toggleRail(true);
+document.getElementById('closeRailBtn').onclick = () => toggleRail(false);
+document.getElementById('railBackdrop').onclick = () => toggleRail(false);
+document.getElementById('railNewBtn').onclick = () => {
+  state.proseMode = false;
+  state.parentRunId = '';
+  state.parentRunTitle = '';
+  state.chamberReady = false;
+  state.view = 'start';
+  toggleRail(false);
+  renderAll();
+  document.getElementById('northStar').focus();
+};
+document.getElementById('openReadyReviewBtn').onclick = () => {
+  state.chamberReady = false;
+  state.unreadReview = false;
+  state.view = 'review';
+  renderAll();
+};
+document.getElementById('dismissChamberBtn').onclick = () => {
+  state.chamberReady = false;
+  renderAll();
+};
+document.getElementById('toggleDetailsBtn').onclick = () => {
+  state.showFullDetails = !state.showFullDetails;
+  renderReviewView();
+};
+function previousRecommendation() {
+  if (!standaloneCfg || !state.parentRunId || state.parentRunId !== state.review?.runId) return '';
+  return String(state.review.doFirst || '').slice(0, 1600);
+}
+function beginFollowUp(withCode=false) {
+  if (!state.review?.runId) return;
+  const field = document.getElementById('northStar');
+  if (state.parentRunId !== state.review.runId) {
+    if (state.objective && state.objective.trim() !== state.review.question?.trim()) state.parkedDraft = state.objective;
+    state.objective = '';
+    state.attachDiff = false;
+    state.diffManifest = null;
+  }
+  state.parentRunId = state.review.runId;
+  state.parentRunTitle = String(state.review.question || state.review.doFirst || state.review.runId).slice(0, 48);
+  state.chamberReady = false;
+  state.view = 'start';
+  if (withCode && !state.objective) state.objective = 'Check the previous recommendation against the selected code. What should I do next?';
+  field.value = state.objective;
+  field.scrollTop = 0;
+  renderAll();
+  field.focus();
+  if (withCode && standaloneCfg && state.scope === 'repo') document.getElementById('copyPrompt').click();
+}
+document.getElementById('reviewCodeBtn').onclick = () => beginFollowUp(true);
+document.getElementById('followUpFromReviewBtn').onclick = () => beginFollowUp();
+document.getElementById('clearFollowUpBtn').onclick = () => {
+  state.parentRunId = '';
+  state.parentRunTitle = '';
+  if (!state.objective && state.parkedDraft) {
+    state.objective = state.parkedDraft;
+    state.parkedDraft = '';
+    document.getElementById('northStar').value = state.objective;
+  }
+  renderAll();
+};
+document.getElementById('railModelsBtn').onclick = openModelsConfigurator;
+document.getElementById('modeBadge').onclick = openModelsConfigurator;
+document.getElementById('reviewerMetaBtn').onclick = openModelsConfigurator;
+document.getElementById('themeBtn').onclick = toggleTheme;
+document.getElementById('railThemeBtn').onclick = toggleTheme;
+document.getElementById('prefsBtn').onclick = (e) => {
+  e.stopPropagation();
+  document.getElementById('prefsMenu').classList.toggle('hidden');
+};
+document.addEventListener('click', (e) => {
+  const menu = document.getElementById('prefsMenu');
+  if (menu && !menu.classList.contains('hidden') && !e.target.closest('.prefs-wrap')) {
+    menu.classList.add('hidden');
+  }
+});
+
+document.querySelectorAll('#navTabs .nav-tab').forEach((btn) => {
+  btn.onclick = () => {
+    state.proseMode = false;
+    state.view = btn.dataset.view;
+    if (state.view === 'review') state.unreadReview = false;
+    if (state.view === 'direct') state.unreadDirect = false;
+    if (state.view === 'ship') state.unreadShip = false;
+    renderAll();
+  };
+});
 
 document.getElementById('continueLastBtn').onclick = async () => {
   const last = state.lastActiveSession;
   if (!last) return;
+  const revision = folderRevision;
+  if (standaloneCfg && folderKey(last.workspacePath) !== currentFolder()) return selectFolder(last.workspacePath);
   const res = await callMcpTool('council_resume', {
     scope: last.scope === 'general' ? 'general' : 'repo',
     repo_path: last.scope === 'general' ? undefined : last.workspacePath,
     task_id: last.taskId,
     paused: false,
   });
+  if (revision !== folderRevision) return;
   state.scope = last.scope === 'general' ? 'general' : 'repo';
   if (last.workspacePath && last.workspacePath !== '__general__') state.repoPath = last.workspacePath;
   state.objective = last.objective || state.objective;
   document.getElementById('northStar').value = state.objective;
   state.dismissedResume = true;
-  setToast(res.ok ? 'Resumed session via Council MCP!' : 'Loaded locally — run /council in chat to sync.');
+  setToast(res.ok ? 'Resumed session.' : 'Loaded locally.');
   renderAll();
 };
 
-document.getElementById('dismissLastBtn').onclick = () => {
-  state.dismissedResume = true;
+document.getElementById('dismissLastBtn').onclick = () => { state.dismissedResume = true; renderAll(); };
+document.getElementById('scopeRepoBtn').onclick = () => { if (standaloneCfg && lastRepo) return selectFolder(lastRepo); state.scope = 'repo'; renderAll(); };
+document.getElementById('scopeGeneralBtn').onclick = () => { if (standaloneCfg) return selectFolder('__general__'); state.scope = 'general'; state.attachDiff = false; renderAll(); };
+document.getElementById('attachDiffBtn').onclick = async () => {
+  const revision = folderRevision;
+  state.attachDiff = !state.attachDiff;
+  state.diffManifest = null;
   renderAll();
+  if (state.attachDiff && state.scope === 'repo' && mcpHostReady) {
+    const res = await callMcpTool('council_preview', {
+      repo_path: state.repoPath || undefined,
+      diff_mode: 'head',
+      question: state.objective.trim() || 'Preview diff',
+    });
+    if (res.ok && res.result?.structuredContent) {
+      if (revision !== folderRevision || !state.attachDiff) return;
+      state.diffManifest = res.result.structuredContent;
+      renderAll();
+    }
+  }
 };
-
-document.getElementById('scopeRepoBtn').onclick = () => { state.scope = 'repo'; renderAll(); };
-document.getElementById('scopeGeneralBtn').onclick = () => { state.scope = 'general'; renderAll(); };
+document.getElementById('depthSelect').onchange = (e) => applyDepthTier(e.target.value);
+document.getElementById('variancePresetBtn').onclick = () => applyDepthTier('variance');
 
 document.getElementById('repoSelect').onchange = (e) => {
   const customInput = document.getElementById('customRepoInput');
@@ -866,6 +2482,7 @@ document.getElementById('repoSelect').onchange = (e) => {
     customInput.focus();
   } else {
     customInput.style.display = 'none';
+    if (standaloneCfg) return selectFolder(e.target.value);
     state.repoPath = e.target.value;
     const found = (state.knownWorkspaces || []).find((w) => w.path === e.target.value);
     if (found) state.repoName = found.name;
@@ -875,12 +2492,12 @@ document.getElementById('repoSelect').onchange = (e) => {
 
 document.getElementById('customRepoInput').onchange = (e) => {
   if (!e.target.value.trim()) return;
+  if (standaloneCfg) return selectFolder(e.target.value.trim());
   state.repoPath = e.target.value.trim();
-  state.repoName = state.repoPath.split(/[\\\\/]/).filter(Boolean).pop() || 'Custom Repo';
+  state.repoName = state.repoPath.split(/[\\\\/]/).filter(Boolean).pop() || 'Repo';
   renderAll();
 };
 
-// [F-03] Single-subscription safe + Add Seat: picks from connected providers first!
 document.getElementById('addSeatBtn').onclick = () => {
   if (state.seats.length >= 7) return;
   const connected = Array.isArray(state.connectedProviders) && state.connectedProviders.length > 0
@@ -896,44 +2513,53 @@ document.getElementById('addSeatBtn').onclick = () => {
     model: catalogMatch.value,
     reasoningEffort: 'medium',
     roleLens: nextLens,
+    temperature: state.temperature ?? 0.2,
   });
   renderAll();
 };
 
-document.getElementById('quorumSelect').onchange = (e) => {
-  state.quorum = Number(e.target.value) || 2;
-  renderAll();
+document.getElementById('quorumSelect').onchange = (e) => { state.quorum = Number(e.target.value) || 2; renderAll(); };
+
+document.getElementById('northStar').oninput = (e) => {
+  state.objective = e.target.value;
+  const askBtn = document.getElementById('copyPrompt');
+  if (askBtn && (!state.activity || state.activity === 'idle')) {
+    askBtn.disabled = Boolean(state.paused) || !(state.objective.trim().length >= 3 || (state.scope === 'repo' && state.attachDiff));
+  }
+  syncPrompt();
 };
 
-document.getElementById('northStar').oninput = (e) => { state.objective = e.target.value; renderAll(); };
-
-document.getElementById('togglePause').onclick = async () => {
-  const nextPaused = !state.paused;
-  const res = await callMcpTool('council_resume', {
+async function toggleCouncilPaused(nextPaused) {
+  state.paused = nextPaused;
+  renderAll();
+  const res = await callMcpTool('council_set_prefs', {
+    paused: nextPaused,
     scope: state.scope,
     repo_path: state.scope === 'general' ? undefined : state.repoPath || undefined,
-    paused: nextPaused,
   });
-  state.paused = nextPaused;
-  setToast(res.ok ? (nextPaused ? 'Council paused.' : 'Council resumed.') : 'Preview toggled — type /council off in chat to sync.');
-  renderAll();
-};
+  setToast(res.ok ? (nextPaused ? 'Council is Off.' : 'Council is On.') : 'Toggled locally.');
+}
 
-// [F-03] Tier buttons respect connected providers instead of overwriting single-account rosters
-document.querySelectorAll('.tier').forEach((btn) => {
-  btn.onclick = () => {
-    state.tier = btn.dataset.tier;
-    if (state.tier === 'local') {
-      state.seats = [
-        { id: 'local-1', provider: 'ollama', model: 'ollama:qwen2.5-coder:32b', reasoningEffort: 'medium', roleLens: 'architect' },
-        { id: 'local-2', provider: 'ollama', model: 'ollama:qwen2.5-coder:32b', reasoningEffort: 'medium', roleLens: 'red_team' },
-      ];
-    } else {
-      state.seats = pickModelsForConnectedProviders(state.tier);
-    }
+document.getElementById('togglePause').onclick = () => toggleCouncilPaused(!state.paused);
+document.getElementById('wakeCouncilBtn').onclick = () => toggleCouncilPaused(false);
+
+async function setDetailLevel(level) {
+  state.detailLevel = level;
+  renderAll();
+  const res = await callMcpTool('council_set_prefs', { detail_level: level });
+  setToast(res.ok ? (level === 'plain' ? 'Plain English mode' : 'Technical mode') : 'Updated locally.');
+}
+document.getElementById('tonePlainBtn').onclick = () => setDetailLevel('plain');
+document.getElementById('toneTechBtn').onclick = () => setDetailLevel('technical');
+
+document.getElementById('tempSelect').onchange = (e) => {
+  const t = Number(e.target.value);
+  if (Number.isFinite(t)) {
+    state.temperature = t;
+    state.seats = state.seats.map((s) => ({ ...s, temperature: t }));
     renderAll();
-  };
-});
+  }
+};
 
 document.getElementById('addBoundaryBtn').onclick = () => {
   const inp = document.getElementById('newBoundary');
@@ -943,25 +2569,185 @@ document.getElementById('addBoundaryBtn').onclick = () => {
   renderAll();
 };
 
-// [F-01] Start Council calls council_start via MCP App bridge when hosted, with clean clipboard fallback
+document.getElementById('copyInvokeBtn').onclick = () => {
+  const cmd = buildInvokeCommand();
+  navigator.clipboard?.writeText(cmd);
+  setToast('Copied: ' + cmd.slice(0, 36));
+};
+
+${reviewTarget.toString()}
+${checkReviewContext.toString()}
+function presentAnswer(payload, submitted, parent) {
+  const open = state.view === 'start' && !state.proseMode && state.objective === submitted && state.parentRunId === parent;
+  if (open && payload.review) {
+    state.parentRunId = '';
+    state.parentRunTitle = '';
+    state.objective = state.parkedDraft || '';
+    state.parkedDraft = '';
+    document.getElementById('northStar').value = state.objective;
+    state.attachDiff = false;
+    state.diffManifest = null;
+    state.showFullDetails = false;
+    state.chamberReady = false;
+    state.lateReview = null;
+    state.liveProgress = null;
+    state.activity = 'idle';
+    applyStructuredPayload({...payload, view:'review', activity:'idle'}, {autoSwitchView:true});
+    const answer = document.getElementById('reviewDoFirst');
+    answer.focus({preventScroll:true});
+    document.getElementById('reviewQuestion').scrollIntoView({block:'center'});
+    setToast(parent ? 'Follow-up answered.' : 'Review complete.');
+  } else {
+    if (payload.review) {
+      state.lateReview = {
+        runId: payload.review.runId || '',
+        folder: typeof currentFolder === 'function' ? currentFolder() : '',
+        repoName: state.repoName || 'Workspace',
+        review: payload.review,
+      };
+    }
+    if (state.view !== 'start' || state.parentRunId !== parent) {
+      if (payload.recentRuns) state.recentRuns = payload.recentRuns;
+      renderAll();
+      setToast('Review finished. Click Open review to read it.');
+      return;
+    }
+    state.chamberReady = true;
+    applyStructuredPayload(payload, {autoSwitchView:false});
+    setToast('Answer ready. Click Open review to read it.');
+  }
+}
+let checkingContext = false;
 document.getElementById('copyPrompt').onclick = async () => {
-  if (state.objective.trim().length >= 3) {
-    const res = await callMcpTool('council_start', {
-      objective: state.objective.trim(),
-      scope: state.scope,
-      repo_path: state.scope === 'general' ? undefined : state.repoPath || undefined,
-      seats: state.seats,
-      quorum: state.quorum,
-      constraints: state.boundaries,
-      preset: state.tier,
-    });
-    if (res.ok) {
-      setToast('Council session started!');
+  const askBtn = document.getElementById('copyPrompt');
+  if (folderLoading || checkingContext || askBtn.disabled || state.paused) return;
+  const invokeCmd = buildInvokeCommand();
+  const q = state.objective.trim() || (state.attachDiff ? 'Review my current git diff for bugs, risks, and improvements.' : '');
+  if (q.length < 3) {
+    setToast('Type a question or attach git diff first.');
+    return;
+  }
+  if (mcpHostReady) {
+    let context = {};
+    if (standaloneCfg && state.scope === 'repo') {
+      const before = () => JSON.stringify([folderRevision, state.scope, state.repoPath, state.objective, state.parentRunId, state.seats, state.attachDiff]);
+      const original = before();
+      checkingContext = true;
+      try {
+        context = await checkReviewContext(q);
+      } finally {
+        checkingContext = false;
+      }
+      if (!context || state.paused) return;
+      if (before() !== original) return setToast('Context changed. Check your draft and try again.');
+    }
+    const revision = folderRevision;
+    const origin = currentFolder();
+    const submitted = state.objective;
+    const parent = state.parentRunId;
+    let elapsed = 0;
+    state.activity = 'reviewing';
+    state.activityMessage = 'Council is reviewing...';
+    askBtn.disabled = true;
+    document.getElementById('askBtnText').textContent = 'Reviewing · 0s';
+    const elapsedEl = document.getElementById('chamberElapsed');
+    if (elapsedEl) elapsedEl.textContent = '0 seconds elapsed';
+    renderViewSwitch();
+    const tick = setInterval(() => {
+      if (revision !== folderRevision) return;
+      elapsed += 1;
+      document.getElementById('askBtnText').textContent = 'Reviewing · ' + elapsed + 's';
+      if (elapsedEl) elapsedEl.textContent = elapsed + (elapsed === 1 ? ' second elapsed' : ' seconds elapsed');
+    }, 1000);
+    try {
+      const res = await callMcpTool('council_ask', {
+        question: q,
+        repo_path: state.scope === 'general' ? undefined : state.repoPath || undefined,
+        session_id: sessionForFolder(),
+        parent_run_id: state.parentRunId || undefined,
+        ...(standaloneCfg ? {context_summary:previousRecommendation()} : {}),
+        diff_mode: state.scope === 'repo' && state.attachDiff ? 'head' : 'none',
+        ...(standaloneCfg ? { scope: state.scope, ...context } : {}),
+        seats: state.seats,
+        temperature: state.temperature,
+        quorum: state.quorum,
+      });
+      if (res.ok && res.result?.structuredContent) {
+        if (revision !== folderRevision) {
+          const payload = res.result.structuredContent;
+          const target = origin === currentFolder() ? state : folderViews.get(origin);
+          if (target && target.view === 'start' && target.parentRunId === parent && target.objective === submitted) {
+            Object.assign(target, {review:payload.review,unreadReview:true,activity:'idle',chamberReady:true});
+          }
+          if (payload.review) {
+            const originWs = (state.knownWorkspaces || []).find((w) => folderKey(w.path) === origin);
+            state.lateReview = {
+              runId: payload.review.runId || '',
+              folder: origin,
+              repoPath: origin === '__general__' ? '__general__' : (originWs?.path || origin),
+              repoName: origin === '__general__' ? 'General' : (originWs?.name || origin),
+              review: payload.review,
+            };
+          }
+          if (payload.recentRuns) state.recentRuns = payload.recentRuns;
+          renderAll();
+          return;
+        }
+        presentAnswer(res.result.structuredContent, submitted, parent);
+        return;
+      }
+      setToast(res.error || 'Review failed or timed out — check provider status.');
+    } finally {
+      clearInterval(tick);
+      if (revision === folderRevision) {
+        state.activity = 'idle';
+        state.activityMessage = '';
+        renderAll();
+      }
+    }
+    return;
+  }
+  if (mcpHostReady && hostCapabilities && hostCapabilities.message) {
+    const pushed = await sendHostMessage(invokeCmd);
+    if (pushed.ok) {
+      setToast('Sent to chat.');
       return;
     }
   }
-  navigator.clipboard?.writeText(document.getElementById('nextPrompt').value);
-  setToast('Copied Council brief to clipboard (paste into chat).');
+  navigator.clipboard?.writeText(invokeCmd);
+  setToast('Copied /council command.');
+};
+
+document.getElementById('trackSessionBtn').onclick = async () => {
+  if (folderLoading) return;
+  const q = state.objective.trim();
+  if (q.length >= 3) {
+    const res = await callMcpTool('council_start', {
+      objective: q,
+      scope: state.scope,
+      repo_path: state.scope === 'general' ? undefined : state.repoPath || undefined,
+      session_id: sessionForFolder(),
+      seats: state.seats,
+      quorum: state.quorum,
+      constraints: state.boundaries,
+      preset: state.tier === 'variance' ? 'balanced' : state.tier,
+      auto_branch: state.scope === 'repo',
+    });
+    if (res.ok) {
+      const bs = res.result?.structuredContent?.branchStatus;
+      if (bs && bs.created && bs.branchName) {
+        setToast('Workstream started on branch ' + bs.branchName + '.');
+      } else if (bs && bs.requested && !bs.created) {
+        setToast('Workstream started (no Git branch: ' + (bs.reason || 'not a Git repo') + ')');
+      } else {
+        setToast('Workstream started.');
+      }
+      return;
+    }
+  }
+  const cmd = '/council start ' + (q || '<your objective>');
+  navigator.clipboard?.writeText(cmd);
+  setToast('Copied "' + cmd.slice(0, 36) + '"');
 };
 
 function shellQuoteSingle(str) {
@@ -981,41 +2767,91 @@ document.getElementById('copyCmd').onclick = () => {
     (modelsFlag ? ' --models ' + shellQuoteSingle(modelsFlag) : '') +
     state.boundaries.map((b) => ' --constraint ' + shellQuoteSingle(b)).join('');
   navigator.clipboard?.writeText(cmd);
-  setToast('Copied portable CLI command!');
+  setToast('Copied CLI command.');
 };
 
-document.getElementById('toggleProseBtn').onclick = () => {
-  state.proseMode = !state.proseMode;
-  renderViewSwitch();
-};
+document.getElementById('toggleProseBtn').onclick = () => { state.proseMode = !state.proseMode; renderViewSwitch(); };
 document.getElementById('copyProseBtn').onclick = () => {
   navigator.clipboard?.writeText(document.getElementById('proseBody').textContent || '');
-  setToast('Copied Markdown prose!');
+  setToast('Copied Markdown.');
 };
-document.getElementById('directBackBtn').onclick = () => { state.view = 'start'; renderAll(); };
+document.getElementById('directBackBtn').onclick = () => { state.view = state.review ? 'review' : 'start'; renderAll(); };
 document.getElementById('copyDirectBtn').onclick = () => {
   navigator.clipboard?.writeText(document.getElementById('directBody').value || '');
-  setToast('Copied directive to clipboard!');
+  setToast('Copied directive.');
 };
 document.getElementById('backToStartBtn').onclick = () => { state.view = 'start'; renderAll(); };
 document.getElementById('shipBackBtn').onclick = () => { state.view = 'start'; renderAll(); };
-
-document.getElementById('copyReviewBtn').onclick = () => {
-  navigator.clipboard?.writeText(state.review?.doFirst || '');
-  setToast('Copied review summary.');
+async function copyReviewText(text) {
+  const feedback = document.getElementById('clipboardFeedback');
+  try {
+    await navigator.clipboard.writeText(text);
+    feedback.textContent = 'Copied to clipboard. Paste into your coding chat.';
+  } catch {
+    feedback.textContent = 'Clipboard unavailable. Copy the selected text manually.';
+    const dialog = document.createElement('dialog');
+    dialog.className = 'context-check';
+    const label = document.createElement('p');
+    label.textContent = 'Select and copy this text into your coding chat.';
+    const box = document.createElement('textarea');
+    box.value = text;
+    box.readOnly = true;
+    box.style.cssText = 'width:100%;height:180px';
+    const close = document.createElement('button');
+    close.className = 'btn';
+    close.textContent = 'Close';
+    close.onclick = () => dialog.close();
+    dialog.append(label,box,close);
+    document.body.append(dialog);
+    dialog.onclose = () => dialog.remove();
+    dialog.showModal();
+    box.select();
+  }
+}
+document.getElementById('copyReviewBtn').onclick = () => copyReviewText(state.review?.doFirst || '');
+document.getElementById('sendSelectedBtn').onclick = async () => {
+  const r = state.review;
+  if (!r) return;
+  const catches = Array.isArray(r.onlyOne) ? r.onlyOne : [];
+  const selected = [...document.querySelectorAll('#reviewCatches input[type=checkbox]:checked')]
+    .map((cb) => catches[Number(cb.dataset.idx)])
+    .filter(Boolean);
+  const lines = [
+    'Please address these selected findings from Council review (' + (r.runId || 'latest') + '):',
+    ...(selected.length
+      ? selected.map((c) => '- ' + (c.reviewer ? '[' + c.reviewer + '] ' : '') + (c.point || ''))
+      : ['- Do first: ' + (r.doFirst || 'Review the latest Council findings.')]),
+  ];
+  const msg = lines.join('\\n');
+  if (!standaloneCfg && mcpHostReady && hostCapabilities && hostCapabilities.message) {
+    const pushed = await sendHostMessage(msg);
+    if (pushed.ok) {
+      setToast('Sent 1 prompt (' + (selected.length || 1) + ' items) to chat.');
+      return;
+    }
+  }
+  await copyReviewText(msg);
 };
 
 document.getElementById('fixSelectedBtn').onclick = async () => {
   if (state.review?.runId) {
+    const revision = folderRevision;
+    state.activity = 'directing';
+    state.activityMessage = 'Authoring directive...';
+    renderViewSwitch();
     const res = await callMcpTool('council_direct', {
       run_id: state.review.runId,
       repo_path: state.scope === 'general' ? undefined : state.repoPath || undefined,
       constraints: state.boundaries,
     });
-    if (res.ok) {
-      setToast('Directive generated via Council MCP!');
+    if (revision !== folderRevision) return;
+    state.activity = 'idle';
+    if (res.ok && res.result?.structuredContent) {
+      applyStructuredPayload(res.result.structuredContent, { autoSwitchView: true });
+      setToast('Directive ready.');
       return;
     }
+    renderViewSwitch();
   }
   navigator.clipboard?.writeText('Generate directive for run ' + (state.review?.runId || ''));
   setToast('Copied directive command.');
@@ -1026,10 +2862,79 @@ document.getElementById('mergeNowBtn').onclick = async () => {
     repo_path: state.repoPath || undefined,
     approved_by_developer: true,
   });
-  setToast(res.ok ? 'Verified branch merged to main!' : 'Run council_merge(approved_by_developer: true) in chat.');
+  setToast(res.ok ? 'Verified branch merged.' : 'Run council_merge in chat.');
 };
 
-// Handle MCP Apps JSON-RPC responses & ui/notifications/tool-result
+// Keyboard shortcuts (obey exact same disabled/paused guards as buttons!)
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') toggleRail(false);
+  if (e.altKey && e.key.toLowerCase() === 'n') {
+    e.preventDefault();
+    state.proseMode = false;
+    state.view = 'start';
+    renderAll();
+    document.getElementById('northStar').focus();
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && state.view === 'start' && !state.paused) {
+    const askBtn = document.getElementById('copyPrompt');
+    if (askBtn && !askBtn.disabled) {
+      e.preventDefault();
+      askBtn.click();
+    }
+  }
+});
+
+function applyStructuredPayload(payload, { autoSwitchView = false } = {}) {
+  if (!payload || typeof payload !== 'object' || payload.unchanged) return;
+  const prevRunId = state.review?.runId || '';
+  const prevDirBody = state.directive?.directive_body || '';
+  const prevVerCount = (state.verification?.requirements || []).length;
+
+  if (typeof payload.liveRev === 'number') state.liveRev = payload.liveRev;
+  if (payload.activity !== undefined) state.activity = payload.activity;
+  if (payload.activityMessage !== undefined) state.activityMessage = payload.activityMessage;
+  if (payload.liveProgress !== undefined) state.liveProgress = payload.liveProgress;
+  if (payload.scope) state.scope = payload.scope;
+  if (payload.repoPath !== undefined) state.repoPath = payload.repoPath;
+  if (payload.repoName) state.repoName = payload.repoName;
+  if (payload.branch) state.branch = payload.branch;
+  if (Array.isArray(payload.knownWorkspaces)) state.knownWorkspaces = payload.knownWorkspaces;
+  if (Array.isArray(payload.recentRuns)) state.recentRuns = payload.recentRuns;
+  if (typeof payload.objective === 'string' && payload.objective) state.savedObjective = payload.objective;
+  if (typeof payload.paused === 'boolean') state.paused = payload.paused;
+  if (payload.detailLevel === 'plain' || payload.detailLevel === 'technical') state.detailLevel = payload.detailLevel;
+  if (Array.isArray(payload.seats) && payload.seats.length > 0) state.seats = payload.seats;
+  if (typeof payload.quorum === 'number') state.quorum = payload.quorum;
+  if (Array.isArray(payload.boundaries)) state.boundaries = payload.boundaries;
+  if (Array.isArray(payload.driftAlerts)) state.driftAlerts = payload.driftAlerts;
+
+  if (payload.review) {
+    const isNewReview = payload.review.runId && payload.review.runId !== prevRunId;
+    state.review = payload.review;
+    if (isNewReview && state.view !== 'review') state.unreadReview = true;
+  }
+  if (payload.directive) {
+    const isNewDir = payload.directive.directive_body && payload.directive.directive_body !== prevDirBody;
+    state.directive = payload.directive;
+    if (isNewDir && state.view !== 'direct') state.unreadDirect = true;
+  }
+  if (payload.verification) {
+    const isNewVer = (payload.verification.requirements || []).length !== prevVerCount;
+    state.verification = payload.verification;
+    if (isNewVer && state.view !== 'ship') state.unreadShip = true;
+  }
+  if (typeof payload.proseMarkdown === 'string') state.proseMarkdown = payload.proseMarkdown;
+  if (payload.lastActiveSession !== undefined) state.lastActiveSession = payload.lastActiveSession;
+
+  if (autoSwitchView && payload.view) {
+    state.view = payload.view;
+    if (state.view === 'review') state.unreadReview = false;
+    if (state.view === 'direct') state.unreadDirect = false;
+    if (state.view === 'ship') state.unreadShip = false;
+  }
+  renderAll();
+}
+
 window.addEventListener('message', (event) => {
   const msg = event.data;
   if (!msg || typeof msg !== 'object') return;
@@ -1043,31 +2948,127 @@ window.addEventListener('message', (event) => {
     msg.method === 'ui/notifications/tool-result'
       ? msg.params?.structuredContent || msg.params
       : msg.structuredContent;
-  if (!payload || typeof payload !== 'object') return;
-  if (payload.view) state.view = payload.view;
-  if (payload.scope) state.scope = payload.scope;
-  if (payload.repoPath !== undefined) state.repoPath = payload.repoPath;
-  if (payload.repoName) state.repoName = payload.repoName;
-  if (payload.branch) state.branch = payload.branch;
-  if (Array.isArray(payload.knownWorkspaces)) state.knownWorkspaces = payload.knownWorkspaces;
-  if (typeof payload.objective === 'string') {
-    state.objective = payload.objective;
-    document.getElementById('northStar').value = payload.objective;
-  }
-  if (typeof payload.paused === 'boolean') state.paused = payload.paused;
-  if (Array.isArray(payload.seats) && payload.seats.length > 0) state.seats = payload.seats;
-  if (typeof payload.quorum === 'number') state.quorum = payload.quorum;
-  if (Array.isArray(payload.boundaries)) state.boundaries = payload.boundaries;
-  if (Array.isArray(payload.driftAlerts)) state.driftAlerts = payload.driftAlerts;
-  if (payload.review) state.review = payload.review;
-  if (payload.directive) state.directive = payload.directive;
-  if (typeof payload.proseMarkdown === 'string') state.proseMarkdown = payload.proseMarkdown;
-  if (payload.verification) state.verification = payload.verification;
-  if (payload.lastActiveSession !== undefined) state.lastActiveSession = payload.lastActiveSession;
-  renderAll();
+  applyStructuredPayload(payload);
 });
 
+// Adaptive real-time live sync loop (600ms while reviewing so rings settle live; 2s when idle)
+let pollInFlight = false;
+async function pollLiveLoop() {
+  if (mcpHostReady && !pollInFlight && !document.hidden && (!standaloneCfg || ['reviewing','synthesizing'].includes(state.activity))) {
+    const revision = folderRevision;
+    pollInFlight = true;
+    try {
+      const res = await callMcpTool('council_live_state', {
+        since_rev: state.liveRev,
+        ...(standaloneCfg ? {progress_only:true,session_id:sessionForFolder()} : {}),
+        repo_path: state.scope === 'general' ? undefined : state.repoPath || undefined,
+      });
+      if (res.ok && res.result?.structuredContent && !res.result.structuredContent.unchanged) {
+        const next = res.result.structuredContent;
+        if (!standaloneCfg) applyStructuredPayload(next);
+        else if (revision === folderRevision && ['reviewing','synthesizing'].includes(state.activity)
+          && ['reviewing','synthesizing'].includes(next.activity)) applyStructuredPayload(next);
+      }
+    } finally {
+      pollInFlight = false;
+    }
+  }
+  const active = state.activity === 'reviewing' || state.activity === 'synthesizing';
+  setTimeout(pollLiveLoop, active ? 600 : 2000);
+}
+setTimeout(pollLiveLoop, 1500);
+
+function renderLateReviewNotice() {
+  const bar = document.getElementById('lateReviewNotice');
+  if (!bar) return;
+  const late = state.lateReview;
+  const hide = !late || !late.runId || (state.view === 'review' && state.review?.runId === late.runId);
+  bar.classList.toggle('hidden', hide);
+  if (hide) return;
+  const txt = document.getElementById('lateReviewText');
+  if (txt) {
+    txt.textContent = 'Review finished' + (late.repoName ? ' for ' + late.repoName : '') + '.';
+  }
+}
+
+document.getElementById('openLateReviewBtn')?.addEventListener('click', () => {
+  const late = state.lateReview;
+  if (!late) return;
+  state.lateReview = null;
+  if (standaloneCfg && late.folder && late.folder !== currentFolder()) {
+    selectFolder(late.repoPath || late.folder, late.runId);
+    return;
+  }
+  if (late.review) {
+    state.review = late.review;
+    state.unreadReview = false;
+    state.chamberReady = false;
+    state.proseMode = false;
+    state.view = 'review';
+    renderAll();
+  } else if (late.runId) {
+    openHistoricalRun(late.runId);
+  }
+});
+
+document.getElementById('dismissLateReviewBtn')?.addEventListener('click', () => {
+  state.lateReview = null;
+  renderLateReviewNotice();
+});
+
+let tabRestoring = Boolean(standaloneCfg);
+function persistTabState() {
+  if (!standaloneCfg || folderLoading || tabRestoring) return;
+  try {
+    sessionStorage.setItem('council-tab-state', JSON.stringify({
+      scope: state.scope,
+      repoPath: state.scope === 'general' ? '' : state.repoPath,
+      folder: currentFolder(),
+      runId: state.review?.runId || '',
+      view: state.view === 'review' ? 'review' : 'start',
+      objective: state.objective || '',
+      parentRunId: state.parentRunId || '',
+      parentRunTitle: state.parentRunTitle || '',
+    }));
+  } catch {}
+}
+
+async function restoreTabState() {
+  try {
+    if (!standaloneCfg || !mcpHostReady) return;
+    let saved = null;
+    try {
+      const raw = sessionStorage.getItem('council-tab-state');
+      if (raw) saved = JSON.parse(raw);
+    } catch {}
+    if (!saved || typeof saved !== 'object') return;
+    const targetScope = saved.scope === 'general' ? 'general' : 'repo';
+    const targetRepo = targetScope === 'general' ? '__general__' : (saved.repoPath || '');
+    if (!targetRepo) return;
+    const targetFolder = folderKey(targetRepo);
+    const res = await callMcpTool('council_workspace_view', {
+      scope: targetScope,
+      repo_path: targetScope === 'general' ? undefined : targetRepo,
+      run_id: saved.runId || undefined,
+      session_id: sessionForFolder(targetFolder),
+    });
+    if (!res.ok || !res.result?.structuredContent) return;
+    const data = res.result.structuredContent;
+    Object.assign(state, data);
+    state.objective = typeof saved.objective === 'string' ? saved.objective : '';
+    state.parentRunId = saved.parentRunId || '';
+    state.parentRunTitle = saved.parentRunTitle || '';
+    state.view = saved.view === 'review' && data.review ? 'review' : 'start';
+    const field = document.getElementById('northStar');
+    if (field) field.value = state.objective;
+  } finally {
+    tabRestoring = false;
+    renderAll();
+  }
+}
+
 renderAll();
+restoreTabState();
 </script>
 </body>
 </html>`;

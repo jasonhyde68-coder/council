@@ -2,45 +2,57 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { checkProviderStatus } from './providers.mjs';
+import { addTrustedWorkspace, isAppInstallDir, isOverbroadRoot } from './workspace.mjs';
 
 const HOME = os.homedir();
 const SERVER_PATH = path.resolve(import.meta.dirname, 'server.mjs').replaceAll('\\', '/');
 
 export const COUNCIL_SKILL_MD = `---
 name: council
-description: Start or resume a guided Council session (Claude + Codex + Gemini) that preserves intent, consults at key milestones, authors authorization-checked directives, and verifies completion across any IDE or agent.
-argument-hint: your objective and constraints (or omit to resume previous task)
+description: One-shot multi-model second opinion or opt-in tracked Council session (Claude + Codex + Gemini) with a live sidebar panel, Plain English/Technical mode, instant On/Off toggle, and blind same-model variance.
+argument-hint: your question, "start <objective>", "off", "on", or omit to open/resume
 ---
 
-# Council — Guided Multi-Model Continuity Layer
+# Council — Seamless Multi-Model Continuity Layer
 
-> **Rule:** Invoke once. Preserve intent. Consult when necessary. Verify before completion.
+> **Rule:** Stay out of the user's way. One-shot by default. Opt-in for tracked sessions. Always show the bottom line in under 30 seconds.
 
-Coordinate in the current conversation. Accept follow-ups without asking the user to copy reports between hosts. Respect the selected providers and sharing permissions. Offline tasks use only local checks and handoffs.
+Coordinate in the current conversation and keep the persistent **Council** sidebar panel live. Respect selected providers and sharing permissions. Offline/local tasks (\`preset: "local"\` or empty \`allowedProviders\`) never call external providers and use only local checks and handoffs.
 
-## 1. Live Mode Indicator, Zero-Ceremony Quick Questions & Off/Resume Toggle
-- **Quick questions stay fast & read-only:** If the user asks a simple read-only question (e.g., \`/council is this function safe?\` or \`/council compare these two approaches\`), call \`council_ask\` directly **without** creating a git branch or task setup ceremony.
-- **Implementation objectives get branch protection:** Only when the user asks to build, refactor, or fix code in a repository, call \`council_start\` with \`auto_branch: true\` so Council isolates work on \`council/<slug>\` and keeps \`main\` untouched.
-- **Always show live mode:** While a Council session is active, begin responses with a single status line: \`[COUNCIL ● ACTIVE · N/M present]\`.
-- **Card or Prose — user's choice:** Interactive MCP App cards render by default in supported hosts (with a 1-click \`Prose\` toggle), and if the user asks for prose (e.g. \`/council prose\` or "just give me prose"), present clean Markdown prose directly.
-- **Turn off cleanly:** If the user says \`/council off\` or "pause council", call \`council_resume(repo_path, paused: true)\`, print \`[COUNCIL ⏸ PAUSED — Solo Mode]\` once, and operate normally until they type \`/council\` again.
-- **Works immediately on ONE subscription:** If only one provider account is connected (e.g., only Claude, only Codex, or only Gemini), automatically run a 3-seat blind Council on that account using distinct Role Lenses (\`Architect\`, \`Red-Team Skeptic\`, \`Minimalist\`) and mention once—quietly—that connecting a second provider adds cross-vendor diversity.
-- **Host-guided walkthrough on demand:** If the user asks how Council works or seems new, give a brief 3-bullet walkthrough tailored to their *exact current repo or task*.
-- **Anti-Drift Alert:** If \`driftAlerts\` is non-empty, halt and surface \`⚠ DRIFT DETECTED\` immediately before continuing.
+## 1. One-Shot by Default, Opt-In Session Mode & Instant On/Off
+- **One-shot consult (default for \`/council <question>\`):** When the user is in an outside workflow and asks \`/council <question>\`, call \`council_ask\` directly **without** \`council_start\` or creating a git branch. Do **not** hijack the rest of the session — after answering, the user is back in their normal solo workflow unless they invoke \`/council\` again or opt into a tracked session. Always attach \`files\` or \`diff_mode\` when asking about code.
+- **Opt-in tracked session (\`/council start <objective>\` or \`/council on\`):** Only when the user asks to track a build/refactor/fix across turns or hosts, call \`council_start\` with \`auto_branch: true\` so work is isolated on \`council/<slug>\` and \`main\` stays untouched. For non-git folders or brainstorming, use \`scope: "general"\`.
+- **Instant On/Off toggle (works with or without an active task):**
+  - On \`/council off\` or "pause council": call \`council_resume(paused: true)\`, print \`[COUNCIL ⏸ PAUSED — Solo Mode]\` once, and operate solo with zero Council interruptions until they type \`/council\` or \`/council on\`.
+  - On \`/council on\`: call \`council_resume(paused: false)\` to wake Council back up.
+- **Be honest about Solo vs. Reviewed replies:** Begin Council replies with the exact state line:
+  - \`[COUNCIL ● REVIEWED · N/M]\` — when this reply includes a live \`council_ask\` / \`council_verify\` run
+  - \`[COUNCIL ● ACTIVE · N/M present]\` — when a tracked Council session is active (host reply without a new review call)
+  - \`[COUNCIL ○ READY · N/M present]\` — when no tracked session is active
+  - \`[COUNCIL ⏸ PAUSED — Solo Mode]\` — when switched off via \`/council off\`
+  - \`[SOLO · host only]\` — if answering directly without consulting Council
+- **Plain English vs. Technical & Sidebar First:** Check \`detailLevel\` from Council state (default \`plain\`, toggleable anytime on the sidebar panel):
+  - **Plain English (\`plain\`):** Keep chat replies to a crisp 30-second summary (3–4 short bullets, zero jargon: what they agreed on, any single-model catch, and the single next step) and let the live **Council** sidebar panel display the full interactive details. Never dump a wall of raw technical prose over the chat unless the user asks (\`/council prose\`).
+  - **Technical (\`technical\`):** Show the full Council comparison card verbatim without softening disagreements or minority catches.
+- **Per-issue advanced runs & Same-Model Blind Variance:** If the user asks to run the same model multiple times blind on a single issue (e.g., \`/council 3x gemini-4-neon on this race condition\`), pass \`variance: { model, runs: 3, temperature: 0.7 }\` (or custom \`seats\` with \`temperature\`) to \`council_ask\`.
+- **Skip Council on trivial edits:** Do not burn \`council_ask\` calls on typos, renames, formatting, or obvious 1-line fixes.
+- **Works immediately on 1 connected provider:** Codex supports either the local ChatGPT Codex CLI or \`OPENAI_API_KEY\`; Claude uses \`ANTHROPIC_API_KEY\` or \`OPENROUTER_API_KEY\`; Gemini uses \`GEMINI_API_KEY\` or \`GOOGLE_API_KEY\`. With only 1 provider connected, Council automatically runs 3 blind seats with distinct Role Lenses (\`Architect\`, \`Red-Team Skeptic\`, \`Minimalist\`).
+- **Anti-Drift Alert:** If \`driftAlerts\` is non-empty, halt immediately and surface \`⚠ DRIFT DETECTED\` before continuing or calling providers.
 
-## 2. Independent Review & Authorization-Checked Directive
-- Run \`council_ask\` for independent blind review when starting a non-trivial objective, before major architectural changes, or when stuck in repeated failed fixes.
-- Display the Council comparison card cleanly (or let the MCP App interactive review card render)—never paraphrase or soften disagreements or minority catches.
+## 2. Independent Review, Secret Gate & Authorization-Checked Directive
+- **Secret Gate — never auto-redact silently:** If \`council_ask\`, \`council_start\`, or \`council_handoff\` returns \`BLOCKED BY SECRET GATE\`, stop and ask the user before retrying with \`allow_redact: true\` (or use \`preview: true\` to inspect what would be sent).
+- **Workspace trust is human-only:** If a folder is outside authorized roots, tell the user to run \`node "${path.resolve(import.meta.dirname, 'cli.mjs').replaceAll('\\', '/')}" trust "<folder>"\` in their terminal (never attempt to bypass workspace boundaries).
 - Call \`council_direct(run_id)\` to convert a review into one executable directive. Developer constraints are enforced programmatically; if unsafe model prose is withheld, present the decision request to the developer.
 
-## 3. Branch-Bound Continuity, Progressive Learning & Verified Merge Gate
-- **Protect main automatically:** For repository implementation tasks, pass \`auto_branch: true\` to \`council_start\` so Council isolates work on \`council/<slug>\`. Every agent (Claude Code, Codex, Antigravity) continues on that exact same branch automatically—no manual handoff ceremony needed.
-- **Auto-checkpoints:** Every time \`council_resume\` runs across any host, Council automatically checkpoints working-tree changes and carries forward promoted repository guardrails so round-tripping drops every session.
-- **Verified Merge Gate:** Before merging back to \`main\`, run \`council_verify\` against the actual diff. Only after verification passes with 0 failures and 0 demonstrated regressions—and with explicit developer approval—call \`council_merge(approved_by_developer: true)\`.
-- **Consensus is NOT correctness:** surface \`Failed\`, \`Unverified\`, and \`Independent Concerns\` honestly alongside any \`Satisfied\` requirements.
+## 3. Branch-Bound Continuity, Handoffs & Verified Merge Gate
+- **Protect main automatically:** With \`auto_branch: true\`, every host (Claude Code, Codex, Antigravity) continues on the same \`council/<slug>\` branch automatically.
+- **Verified Merge Gate (no self-attestation):** Before merging back to \`main\`, run \`council_verify\` against the actual diff. Only after verification passes with 0 failures and 0 demonstrated regressions—and ONLY after the human user explicitly confirms the merge in the current conversation—call \`council_merge(approved_by_developer: true)\`.
+- **Consensus is NOT correctness:** Surface \`Failed\`, \`Unverified\`, and \`Independent Concerns\` honestly alongside any \`Satisfied\` requirements.
 
 ## Fallback (if MCP tools are not yet loaded)
-Run \`node "${path.resolve(import.meta.dirname, 'cli.mjs').replaceAll('\\', '/')}" resume --json\` from the authorized project directory. Use start, status or handoff as appropriate. Check evidence locally and summarize the next action here. A handoff never grants permission to merge.
+Tell the user briefly that Council MCP tools are not loaded in this session (re-run \`node "${path.resolve(import.meta.dirname, 'cli.mjs').replaceAll('\\', '/')}" init\` and restart the host to enable them), then use the CLI fallback from the authorized project directory:
+- \`node "${path.resolve(import.meta.dirname, 'cli.mjs').replaceAll('\\', '/')}" resume --json\`
+- \`node "${path.resolve(import.meta.dirname, 'cli.mjs').replaceAll('\\', '/')}" ask "<question>" --file <path> --mode quick|deep\`
 `;
 
 function ensureDir(dir) {
@@ -104,7 +116,7 @@ function installGlobalSkill(skillPath, label) {
 
 export function runInit() {
   const hosts = [
-    patchJsonMcpConfig(path.join(HOME, '.gemini', 'antigravity', 'mcp_config.json'), 'Antigravity'),
+    patchJsonMcpConfig(path.join(HOME, '.gemini', 'config', 'mcp_config.json'), 'Antigravity'),
     patchJsonMcpConfig(path.join(HOME, '.claude.json'), 'Claude Code'),
     patchJsonMcpConfig(path.join(HOME, '.cursor', 'mcp.json'), 'Cursor'),
     patchCodexToml(path.join(HOME, '.codex', 'config.toml')),
@@ -114,6 +126,17 @@ export function runInit() {
     installGlobalSkill(path.join(HOME, '.claude', 'skills', 'council', 'SKILL.md'), 'Global Claude /council'),
     installGlobalSkill(path.join(HOME, '.agents', 'skills', 'council', 'SKILL.md'), 'Global Agents /council'),
   ];
+
+  // Auto-trust current working directory when invoked from a real project folder
+  let trustedCwd = '';
+  const cwd = process.cwd();
+  if (!isAppInstallDir(cwd) && !isOverbroadRoot(cwd)) {
+    try {
+      trustedCwd = addTrustedWorkspace(cwd);
+    } catch {
+      // ignore
+    }
+  }
 
   const providers = checkProviderStatus();
 
@@ -129,6 +152,9 @@ export function runInit() {
   console.log('\nGlobal /council Skills:');
   for (const s of skills) {
     console.log(`  • ${s.target.padEnd(23)} ${s.status}`);
+  }
+  if (trustedCwd) {
+    console.log(`\nTrusted Workspace:\n  • ${trustedCwd}`);
   }
   console.log('\nDone! Restart your AI app (or open a new session) and type `/council <your question>` in ANY repo.\n');
 }

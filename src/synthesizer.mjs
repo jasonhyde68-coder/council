@@ -101,6 +101,15 @@ export const VerificationContractSchema = z.object({
   reviewer_disagreement: z.array(z.string()).default([]),
 });
 
+const PLAIN_ENGLISH_SYNTH_ADDON = `
+
+PLAIN ENGLISH MODE (ACTIVE):
+Write for a smart builder who wants clear, fast decisions WITHOUT engineering jargon.
+- Keep every bullet short (max 18 words), everyday English, and concrete.
+- Explain WHAT it does for the user and WHY it matters so they can decide in 5 seconds whether to keep or skip it.
+- Translate jargon into plain everyday impact (never use phrases like "typed adapter", "optimistic UI state", "abstraction boundary", or "partial-quorum harness" — say what the user actually sees or avoids).
+- Keep "only_one" and "agree" to the top 4-5 highest-impact items so the user is never overwhelmed.`;
+
 const SYNTHESIZER_SYSTEM_PROMPT = `You are an anonymous, neutral technical synthesizer.
 You receive blind structured JSON reviews labeled Reviewer A, Reviewer B, Reviewer C.
 Do NOT guess which company built which reviewer. Do NOT pick a winner by majority vote.
@@ -240,7 +249,7 @@ export function extractTraceableHighFindings(results) {
   const highFindings = [];
   let seq = 1;
   for (const r of results || []) {
-    const provider = r.provider || 'Unknown';
+    const provider = r.seatLabel || r.provider || 'Unknown';
     const risks = Array.isArray(r.parsed?.bugs_or_risks) ? r.parsed.bugs_or_risks : [];
     for (const b of risks) {
       if (String(b?.severity || '').toLowerCase() === 'high' && b?.issue) {
@@ -297,6 +306,263 @@ export function enforceSynthesisIntegrity(synthesis, highFindings) {
  *    the unsafe executable prose is WITHHELD completely and replaced with a safe
  *    investigation / human-decision directive.
  */
+export function buildEvidenceProvenance(manifest = {}) {
+  const includedFilesCount = Array.isArray(manifest?.includedFiles) ? manifest.includedFiles.length : 0;
+  const diffHunks = Number(manifest?.diffHunks || 0);
+  const reviewersSawSourceFiles = includedFilesCount > 0 || diffHunks > 0;
+  return {
+    reviewersSawSourceFiles,
+    includedFilesCount,
+    diffHunks,
+    summaryOnly: !reviewersSawSourceFiles,
+    note: reviewersSawSourceFiles
+      ? `Reviewers inspected ${includedFilesCount} file(s) and ${diffHunks} diff hunk(s).`
+      : 'Summary-only review — reviewers did not inspect source files or git diffs.',
+  };
+}
+
+function stripInventedConfidence(text) {
+  return String(text || '')
+    .replace(/\b\d{1,3}%\s*(?:confident|confidence|certain|sure|likely)\b/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+/**
+ * 0ms Deterministic Synthesis Integrity Gate (zero extra LLM calls).
+ * - Never allows overstated unanimity when fewer than all responding reviewers agreed.
+ * - Preserves every HIGH-severity minority finding and unresolved conflict.
+ * - Explicitly stamps summary-only reviews so code inspection is never implied.
+ * - Strips invented numerical confidence percentages.
+ */
+export function verifySynthesisIntegrity({
+  synthesis,
+  results = [],
+  failures = [],
+  manifest = {},
+}) {
+  const respondedCount = Array.isArray(results) ? results.length : 0;
+  const totalSeats = respondedCount + (Array.isArray(failures) ? failures.length : 0);
+  const highFindings = extractTraceableHighFindings(results);
+  const enforced = enforceSynthesisIntegrity(synthesis, highFindings);
+  const evidenceProvenance = buildEvidenceProvenance(manifest);
+  const integrityNotes = [];
+  const claimLedger = [];
+
+  if (evidenceProvenance.summaryOnly) {
+    integrityNotes.push(evidenceProvenance.note);
+  }
+  if (failures.length > 0) {
+    integrityNotes.push(`Partial participation: ${respondedCount}/${totalSeats} reviewers responded.`);
+  }
+
+  const validReviewerLabels = new Set(
+    results.map((r) => String(r.seatLabel || r.provider || '').toLowerCase()).filter(Boolean)
+  );
+
+  // Verify agreement entries: downgrade any overstated unanimity
+  const conflictTopicsBlob = (enforced.conflicts || [])
+    .map((c) => `${c.topic} ${(c.positions || []).map((p) => p.stance).join(' ')}`)
+    .join(' ')
+    .toLowerCase();
+
+  let downgradedConsensusCount = 0;
+  const verifiedAgree = (enforced.agree || []).map((a) => {
+    const cleanPoint = stripInventedConfidence(a.point || '');
+    const rawSupporters = Array.isArray(a.reviewers) ? a.reviewers : [];
+    const matchedSupporters = [...new Set(
+      rawSupporters.filter((s) => {
+        const low = String(s || '').toLowerCase();
+        return validReviewerLabels.has(low) || [...validReviewerLabels].some((v) => v.includes(low) || low.includes(v));
+      })
+    )];
+    const isUnanimous =
+      respondedCount >= 2 &&
+      failures.length === 0 &&
+      matchedSupporters.length >= respondedCount &&
+      !/\bunanimous\b/i.test(cleanPoint) ? true : (respondedCount >= 2 && failures.length === 0 && matchedSupporters.length >= respondedCount);
+
+    // Check if raw point falsely claims "unanimous" or "all reviewers" when fewer agreed
+    const claimsUnanimous = /\b(?:unanimous(?:ly)?|all\s+\d*\s*reviewers?|every\s+reviewer)\b/i.test(cleanPoint);
+    let finalPoint = cleanPoint;
+    let tag = isUnanimous ? 'independent_agreement' : matchedSupporters.length >= 2 ? 'partial_agreement' : 'minority_finding';
+
+    if (claimsUnanimous && !isUnanimous) {
+      downgradedConsensusCount += 1;
+      finalPoint = cleanPoint.replace(/\b(?:unanimous(?:ly)?|all\s+\d*\s*reviewers?|every\s+reviewer)\b/gi, 'some reviewers');
+      integrityNotes.push(
+        `Downgraded overstated unanimity on "${cleanPoint.slice(0, 60)}" (${matchedSupporters.length}/${totalSeats} reviewers).`
+      );
+    }
+
+    // Check if an explicit conflict exists on the exact same keywords
+    const keyWords = cleanPoint.toLowerCase().split(/\W+/).filter((w) => w.length >= 5);
+    const hasConflictOverlap = keyWords.length >= 2 && keyWords.filter((w) => conflictTopicsBlob.includes(w)).length >= 2;
+    if (hasConflictOverlap && tag === 'independent_agreement') {
+      tag = 'partial_agreement';
+      downgradedConsensusCount += 1;
+    }
+
+    claimLedger.push({
+      claim: finalPoint,
+      tag,
+      supporters: matchedSupporters,
+      respondedCount,
+      totalSeats,
+    });
+    return { ...a, point: finalPoint, reviewers: matchedSupporters, provenanceTag: tag };
+  });
+
+  const verifiedOnlyOne = (enforced.only_one || []).map((o) => {
+    const cleanPoint = stripInventedConfidence(o.point || '');
+    claimLedger.push({
+      claim: cleanPoint,
+      tag: 'minority_finding',
+      supporters: o.reviewer ? [o.reviewer] : [],
+      severity: o.severity || 'medium',
+      respondedCount,
+      totalSeats,
+    });
+    return { ...o, point: cleanPoint, provenanceTag: 'minority_finding' };
+  });
+
+  const verifiedConflicts = (enforced.conflicts || []).map((c) => {
+    claimLedger.push({
+      claim: c.topic || 'Disagreement',
+      tag: 'unresolved_disagreement',
+      supporters: (c.positions || []).map((p) => p.reviewer).filter(Boolean),
+      respondedCount,
+      totalSeats,
+    });
+    return { ...c, provenanceTag: 'unresolved_disagreement' };
+  });
+
+  const verifiedSynthesis = {
+    ...enforced,
+    do_first: stripInventedConfidence(enforced.do_first || ''),
+    agree: verifiedAgree,
+    only_one: verifiedOnlyOne,
+    conflicts: verifiedConflicts,
+  };
+
+  return {
+    synthesis: verifiedSynthesis,
+    evidenceProvenance,
+    claimLedger,
+    integrityNotes,
+    downgradedConsensusCount,
+  };
+}
+
+/**
+ * 0ms Deterministic Directive Scope Guard.
+ * Verifies directive items trace back to the originating run's question, findings,
+ * agreements, or explicit developer constraints — flagging untraced scope expansion.
+ */
+export function verifyDirectiveScope({ directive, run, requiredConstraints = [] }) {
+  const sourceBlob = [
+    run?.question || '',
+    run?.synthesis?.do_first || '',
+    ...(run?.synthesis?.agree || []).map((a) => a.point || ''),
+    ...(run?.synthesis?.only_one || []).map((o) => o.point || ''),
+    ...(run?.synthesis?.conflicts || []).map((c) => `${c.topic} ${c.settle_check || ''}`),
+    ...(run?.highFindings || []).map((h) => `${h.issue} ${h.location || ''}`),
+    ...requiredConstraints,
+  ]
+    .join(' ')
+    .toLowerCase();
+
+  const sourceTokens = new Set(sourceBlob.split(/[^a-z0-9_]+/).filter((w) => w.length >= 4));
+  const stopWords = new Set([
+    'that', 'this', 'with', 'from', 'into', 'your', 'have', 'will', 'should', 'must',
+    'ensure', 'verify', 'test', 'tests', 'pass', 'existing', 'changes', 'update',
+    'check', 'code', 'file', 'files', 'before', 'after', 'only', 'using', 'based',
+    'review', 'council', 'findings', 'directive', 'implementation', 'all', 'none',
+  ]);
+
+  const candidates = String(directive?.directive_body || '')
+    .split(/\r?\n|(?<=[.!?])\s+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 18);
+
+  const untracedScopeItems = [];
+  for (const line of candidates) {
+    const tokens = line
+      .toLowerCase()
+      .split(/[^a-z0-9_]+/)
+      .filter((w) => w.length >= 4 && !stopWords.has(w));
+    if (tokens.length < 3) continue;
+    const overlap = tokens.filter((t) => sourceTokens.has(t));
+    if (overlap.length === 0) {
+      untracedScopeItems.push(line);
+    }
+  }
+
+  return {
+    scopeExpansionDetected: untracedScopeItems.length > 0,
+    untracedScopeItems,
+  };
+}
+
+/**
+ * Renders one canonical Council run for different audiences (zero extra LLM calls):
+ * - 'founder' (default): concise Plain English decision brief (What happened, Next step, Risks, Decision)
+ * - 'developer': evidence provenance matrix, traceable findings, missing context, disagreements
+ */
+export function renderDecisionBrief(run, audience = 'founder') {
+  const prov = run?.evidenceProvenance || buildEvidenceProvenance(run?.manifest || {});
+  const syn = run?.synthesis || {};
+  const responded = run?.results?.length || 0;
+  const total = responded + (run?.failures?.length || 0);
+  const topRisks = (syn.only_one || []).slice(0, 3);
+  const conflicts = (syn.conflicts || []).slice(0, 3);
+  const missing = (syn.missing_context || []).slice(0, 4);
+
+  if (audience === 'developer') {
+    return {
+      audience: 'developer',
+      provenance: prov.note,
+      summaryOnly: prov.summaryOnly,
+      participation: `${responded}/${total} blind reviewers`,
+      recommendedNext: syn.do_first || 'Inspect individual verdicts.',
+      claimLedger: run?.claimLedger || [],
+      disagreements: conflicts,
+      minorityCatches: syn.only_one || [],
+      missingContext: missing,
+      integrityNotes: run?.integrityNotes || [],
+    };
+  }
+
+  // Default: Founder / Decision-Maker brief (scannable in 15 seconds)
+  const decisionNeeded = conflicts.length > 0
+    ? `Choose direction on: ${conflicts[0].topic}`
+    : prov.summaryOnly
+      ? 'Attach source files or git diff if you want code-level verification before acting.'
+      : 'Approve the recommended next step or click Show details to inspect individual findings.';
+
+  return {
+    audience: 'founder',
+    summaryOnly: prov.summaryOnly,
+    provenanceBadge: prov.summaryOnly
+      ? 'Summary-only review (no source files attached)'
+      : `Verified against ${prov.includedFilesCount} file(s), ${prov.diffHunks} diff hunk(s)`,
+    participation: `${responded} of ${total} reviewers`,
+    conclusion: syn.do_first || 'Review the key findings below.',
+    topRisks: topRisks.map((r) => ({
+      reviewer: r.reviewer,
+      severity: r.severity || 'medium',
+      point: r.point,
+    })),
+    disagreements: conflicts.map((c) => ({
+      topic: c.topic,
+      settleCheck: c.settle_check || '',
+    })),
+    uncertain: missing,
+    decisionNeeded,
+    integrityNotes: run?.integrityNotes || [],
+  };
+}
+
 export function enforceDirectiveIntegrity(
   directive,
   { requiredConstraints = [], highFindings = [], synthesis = null }
@@ -397,11 +663,18 @@ export function shuffleWithLabels(results) {
     const j = crypto.randomInt(i + 1);
     [copy[i], copy[j]] = [copy[j], copy[i]];
   }
-  const labels = ['Reviewer A', 'Reviewer B', 'Reviewer C'];
+  const labels = ['Reviewer A', 'Reviewer B', 'Reviewer C', 'Reviewer D', 'Reviewer E', 'Reviewer F', 'Reviewer G'];
   const labelToProvider = {};
+  const usedNames = new Map();
   const labeled = copy.map((r, idx) => {
     const label = labels[idx] || `Reviewer ${idx + 1}`;
-    labelToProvider[label] = r.provider;
+    let display = r.seatLabel || r.provider || `Seat ${idx + 1}`;
+    const prevCount = usedNames.get(display) || 0;
+    usedNames.set(display, prevCount + 1);
+    if (prevCount > 0) {
+      display = `${display} #${prevCount + 1}`;
+    }
+    labelToProvider[label] = display;
     return { label, review: r.parsed };
   });
   return { labeled, labelToProvider };
@@ -443,8 +716,8 @@ function deterministicFallbackSynthesis(results, highFindings) {
     do_first: results[0]?.parsed?.recommended_action || 'Inspect individual verdicts below.',
     agree: [],
     conflicts: results.map((r) => ({
-      topic: `${r.provider} verdict`,
-      positions: [{ reviewer: r.provider, stance: r.parsed?.verdict || String(r.rawText || '').slice(0, 160) }],
+      topic: `${r.seatLabel || r.provider} verdict`,
+      positions: [{ reviewer: r.seatLabel || r.provider, stance: r.parsed?.verdict || String(r.rawText || '').slice(0, 160) }],
       settle_check: r.parsed?.recommended_action || 'Review raw output',
     })),
     only_one: highFindings.map((hf) => ({
@@ -473,7 +746,7 @@ export function renderCompactCard({
   ];
 
   const metaParts = [
-    results.map((r) => `${r.provider} (${r.model})`).join(' · '),
+    results.map((r) => `${r.seatLabel || r.provider} (${r.model})`).join(' · '),
     `${(totalDurationMs / 1000).toFixed(1)}s`,
     `~${manifest.estimatedTokens.toLocaleString()} tok/model`,
     `run \`${runId}\``,
@@ -533,6 +806,10 @@ export async function synthesizeAndSave({
   allowedProviders = ['claude', 'codex', 'gemini'],
   workspacePath = '',
   taskId = '',
+  workstreamId = '',
+  sessionId = '',
+  parentRunId = '',
+  detailLevel = 'technical',
   runsDir = getDefaultRunsDir(),
   customCallers = null,
 }) {
@@ -547,10 +824,13 @@ export async function synthesizeAndSave({
     const payload = `# ORIGINAL QUESTION\n${safeQuestion}\n\n# ANONYMOUS REVIEWS\n${JSON.stringify(labeled, null, 2)}`;
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 30000);
+    const synthPrompt = detailLevel === 'plain'
+      ? `${SYNTHESIZER_SYSTEM_PROMPT}${PLAIN_ENGLISH_SYNTH_ADDON}`
+      : SYNTHESIZER_SYSTEM_PROMPT;
     try {
       const judged = await callAuthorizedSynthesizer(
         payload,
-        SYNTHESIZER_SYSTEM_PROMPT,
+        synthPrompt,
         allowedProviders,
         ctrl.signal,
         customCallers
@@ -568,6 +848,15 @@ export async function synthesizeAndSave({
 
   if (!synthesis) synthesis = deterministicFallbackSynthesis(results, highFindings);
 
+  // 0ms Deterministic Self-Verification Gate
+  const verified = verifySynthesisIntegrity({
+    synthesis,
+    results,
+    failures,
+    manifest,
+  });
+  synthesis = verified.synthesis;
+
   const card = renderCompactCard({
     runId,
     synthesis,
@@ -584,33 +873,90 @@ export async function synthesizeAndSave({
       : path.resolve(workspacePath)
     : manifest?.repoPath || '';
 
+  const runRecord = {
+    runId,
+    createdAt: new Date().toISOString(),
+    workspacePath: normalizedWorkspace,
+    taskId: taskId || undefined,
+    workstreamId: workstreamId || taskId || undefined,
+    sessionId: sessionId || undefined,
+    parentRunId: parentRunId || undefined,
+    question: safeQuestion,
+    allowedProviders,
+    highFindings,
+    evidenceProvenance: verified.evidenceProvenance,
+    claimLedger: verified.claimLedger,
+    integrityNotes: verified.integrityNotes,
+    manifest,
+    judgeModel,
+    totalDurationMs,
+    synthesis,
+    results,
+    failures,
+  };
+  const decisionBrief = renderDecisionBrief(runRecord, 'founder');
+  runRecord.decisionBrief = decisionBrief;
+
   const runDir = path.join(runsDir, runId);
   fs.mkdirSync(runDir, { recursive: true });
-  fs.writeFileSync(
-    path.join(runDir, 'run.json'),
-    JSON.stringify(
-      {
-        runId,
-        createdAt: new Date().toISOString(),
-        workspacePath: normalizedWorkspace,
-        taskId: taskId || undefined,
-        question: safeQuestion,
-        allowedProviders,
-        highFindings,
-        manifest,
-        judgeModel,
-        totalDurationMs,
-        synthesis,
-        results,
-        failures,
-      },
-      null,
-      2
-    )
-  );
+  fs.writeFileSync(path.join(runDir, 'run.json'), JSON.stringify(runRecord, null, 2));
   fs.writeFileSync(path.join(runDir, 'card.md'), card);
 
-  return { runId, runDir, card, synthesis, highFindings };
+  return {
+    runId,
+    runDir,
+    card,
+    synthesis,
+    highFindings,
+    evidenceProvenance: verified.evidenceProvenance,
+    claimLedger: verified.claimLedger,
+    integrityNotes: verified.integrityNotes,
+    decisionBrief,
+  };
+}
+
+function makeShortRunTitle(question = '', fallback = '') {
+  let clean = String(question || '')
+    .replace(/\s+/g, ' ')
+    .replace(/^(?:please\s+)?(?:can you\s+)?(?:could you\s+)?(?:help me\s+)?(?:evaluate|review|audit|check|compare|design|analyze)\s+(?:this|the|my|our)?\s*/i, '')
+    .trim();
+  if (!clean) clean = String(fallback || 'Council review').trim();
+  const sentence = clean.split(/[?!.\n]/)[0].trim() || clean;
+  const titled = sentence[0] ? sentence[0].toUpperCase() + sentence.slice(1) : sentence;
+  return titled.length > 44 ? titled.slice(0, 43).trimEnd() + '…' : titled;
+}
+
+export function listRecentRuns({ limit = 15, runsDir = getDefaultRunsDir() } = {}) {
+  if (!fs.existsSync(runsDir)) return [];
+  const entries = fs.readdirSync(runsDir, { withFileTypes: true }).filter((d) => d.isDirectory());
+  const runs = [];
+  for (const ent of entries) {
+    const file = path.join(runsDir, ent.name, 'run.json');
+    if (!fs.existsSync(file)) continue;
+    try {
+      const r = JSON.parse(fs.readFileSync(file, 'utf8'));
+      const total = (r.results?.length || 0) + (r.failures?.length || 0);
+      runs.push({
+        runId: r.runId || ent.name,
+        createdAt: r.createdAt || '',
+        title: makeShortRunTitle(r.question, r.synthesis?.do_first || r.runId),
+        question: String(r.question || '').slice(0, 120),
+        doFirst: String(r.synthesis?.do_first || '').slice(0, 140),
+        workspacePath: r.workspacePath || '',
+        sessionId: r.sessionId || '',
+        workstreamId: r.workstreamId || r.taskId || '',
+        repoName: r.workspacePath && r.workspacePath !== '__general__' ? path.basename(r.workspacePath) : 'General',
+        respondedCount: r.results?.length || 0,
+        totalSeats: total || r.results?.length || 0,
+        onlyOneCount: Array.isArray(r.synthesis?.only_one) ? r.synthesis.only_one.length : 0,
+      });
+    } catch {
+      // skip malformed run files
+    }
+  }
+  return runs
+    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+    .slice(0, limit);
 }
 
 export function loadSavedRun(runId, { runsDir = getDefaultRunsDir(), workspacePath = '' } = {}) {
@@ -750,6 +1096,13 @@ export async function generateDirective({
     highFindings,
     synthesis: run.synthesis,
   });
+  const scopeAudit = verifyDirectiveScope({
+    directive,
+    run,
+    requiredConstraints: safeConstraints,
+  });
+  directive.scope_expansion_detected = scopeAudit.scopeExpansionDetected;
+  directive.untraced_scope_items = scopeAudit.untracedScopeItems;
 
   const mdLines = [
     `### Council Directive — \`${directive.directive_type.toUpperCase()}\``,

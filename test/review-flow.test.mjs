@@ -1,0 +1,67 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {runInNewContext} from 'node:vm';
+import {renderInteractiveFlightCard} from '../src/card-ui.mjs';
+
+const page = renderInteractiveFlightCard();
+const slice = (a,b) => page.slice(page.indexOf(a),page.indexOf(b,page.indexOf(a)));
+function fixture(){
+  const state={view:'review',objective:'long directive',review:{question:'long directive',runId:'original',doFirst:'Check answer visibility'}};
+  const els={};
+  function element() {
+    return {style:{},focus(){},scrollIntoView(){},append(){},select(){},showModal(){this.open=true;}};
+  }
+  const getElementById = id => els[id] ??= element();
+  const navigator={clipboard:{}};
+  const document={getElementById,createElement:element,body:{append(el){els.dialog=el;}}};
+  const api=runInNewContext([
+    slice('function previousRecommendation()', "document.getElementById('reviewCodeBtn').onclick"),
+    slice('function presentAnswer(', 'let checkingContext'),
+    slice('async function copyReviewText(', "document.getElementById('copyReviewBtn').onclick"),
+    '({beginFollowUp, previousRecommendation, presentAnswer, copyReviewText})'
+  ].join('\n'),{document,state,navigator,standaloneCfg:true,renderAll(){},setToast(){},
+    applyStructuredPayload(payload,{autoSwitchView}){
+      state.review=payload.review;
+      if(autoSwitchView) state.view=payload.view;
+    }});
+  return {...api,state,els,navigator};
+}
+
+test('a follow-up starts blank, references the recommendation and opens its own answer',()=>{
+  const f=fixture();
+  f.beginFollowUp();
+  assert.equal(f.els.northStar.value,'');
+  assert.equal(f.previousRecommendation(),'Check answer visibility');
+  f.state.objective='Where did it go?';
+  f.presentAnswer({review:{runId:'response',parentRunId:'original'}},f.state.objective,'original');
+  assert.equal(f.state.review.runId,'response');
+  assert.equal(f.state.view,'review');
+  assert.equal(f.state.objective,'');
+  assert.equal(f.state.parentRunId,'');
+});
+test('late results preserve work in progress, expose Open review notice, and do not replace an open historical review',()=>{
+  const f=fixture();
+  f.presentAnswer({review:{runId:'late'}},'old','');
+  assert.equal(f.state.review.runId,'original');
+  assert.equal(f.state.lateReview?.runId,'late');
+  f.state.lateReview=null;
+  f.state.view='start';
+  f.state.objective='different question';
+  f.presentAnswer({review:{runId:'late2'}},'old','');
+  assert.equal(f.state.objective,'different question');
+  assert.equal(f.state.view,'start');
+  assert.equal(f.state.lateReview?.runId,'late2');
+});
+test('clipboard success requires confirmation and failure presents a manual copy dialog',async()=>{
+  const f=fixture();
+  let resolve;
+  f.navigator.clipboard.writeText=()=>new Promise(r=>resolve=r);
+  const copy=f.copyReviewText('prompt');
+  assert.ok(!f.els.clipboardFeedback.textContent);
+  resolve();await copy;
+  assert.match(f.els.clipboardFeedback.textContent,/Copied/);
+  f.navigator.clipboard.writeText=async()=>{throw Error('denied');};
+  await f.copyReviewText('prompt');
+  assert.equal(f.els.dialog.open,true);
+  assert.match(f.els.clipboardFeedback.textContent,/manually/);
+});

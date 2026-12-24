@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { renderInteractiveFlightCard } from '../src/card-ui.mjs';
+import { startStandaloneWebApp } from '../src/web-app.mjs';
 import {
   estimateRunCost,
   formatUsageOneLiner,
@@ -14,6 +15,8 @@ import {
 } from '../src/usage.mjs';
 import { buildContextPacket, scanSecrets } from '../src/context.mjs';
 import {
+  buildVarianceSeats,
+  checkProviderStatus,
   clearProviderCooldown,
   detectQuotaLimit,
   fanOutBlind,
@@ -21,35 +24,53 @@ import {
   getUnannouncedReturns,
   recordProviderCooldown,
 } from '../src/providers.mjs';
+import { COUNCIL_SKILL_MD } from '../src/setup.mjs';
 import {
+  buildEvidenceProvenance,
   evaluateEvidenceVerification,
   generateDirective,
+  listRecentRuns,
   loadSavedRun,
+  renderDecisionBrief,
   restoreLabels,
   shuffleWithLabels,
   synthesizeAndSave,
+  verifyDirectiveScope,
+  verifySynthesisIntegrity,
 } from '../src/synthesizer.mjs';
 import {
+  addTrustedWorkspace,
   appendTaskDecision,
+  bindSessionWorkstream,
   buildAutoRoster,
   captureRepoSnapshot,
   detectSessionDrift,
   getLastActiveSession,
   getProgressiveSummary,
+  getSessionWorkstream,
   getWorkspaceStateDir,
   enforceProviderCeiling,
+  isAppInstallDir,
+  isOverbroadRoot,
+  isPathWithinRoot,
   listKnownWorkspaces,
+  loadDeveloperMemory,
+  loadTrustedWorkspaces,
   mergeVerifiedTask,
   recommendCouncilStrength,
   recordLearningSignal,
   renderSessionBanner,
+  resolveAskPreflight,
   resolveAuthorizedWorkspace,
   resolvePreset,
   resumeWorkspaceTask,
   saveDeveloperMemory,
   saveTaskVerification,
+  setCouncilPaused,
   setTaskPaused,
   startWorkspaceTask,
+  updateTaskWithRevision,
+  workspaceKeyFor,
 } from '../src/workspace.mjs';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -481,8 +502,12 @@ test('provider ceiling & live MCP stdio + CLI entry points enforce authorization
         'council_direct',
         'council_handoff',
         'council_inspect',
+        'council_live_state',
         'council_merge',
+        'council_open_run',
+        'council_preview',
         'council_resume',
+        'council_set_prefs',
         'council_start',
         'council_status',
         'council_verify',
@@ -1756,7 +1781,7 @@ test('v0.5.0: Single-account auto-roster, 5-seat dynamic quorum with role lenses
   const councilHome = fs.mkdtempSync(path.join(os.tmpdir(), 'council-mcp-app-home-'));
   const transport = new StdioClientTransport({
     command: process.execPath,
-    args: [path.resolve('src/server.mjs'), '--workspace', repoDir],
+    args: [path.resolve(import.meta.dirname, '..', 'src', 'server.mjs'), '--workspace', repoDir],
     env: { ...process.env, COUNCIL_HOME: councilHome },
   });
   const client = new Client({ name: 'council-v050-test', version: '0.5.0' });
@@ -2051,4 +2076,549 @@ test('v0.7.3: Editable Directive Card and 1-click [Card | Prose] toggle', () => 
   assert.ok(html.includes('id="toggleProseBtn"'));
   assert.ok(html.includes('id="proseView"'));
   assert.ok(html.includes('Implement retry guard cleanly.'));
+});
+
+test('v0.7.4: council_ask preflight (paused/drift/offline/seat-filtering/readOnly), codex API-mode readiness, CLI resume/handoff guards, and SKILL.md alignment', () => {
+  const repoDir = initTempGitRepo('council-v074-');
+  const councilHome = fs.mkdtempSync(path.join(os.tmpdir(), 'council-v074-home-'));
+  const cliPath = path.resolve(import.meta.dirname, '..', 'src', 'cli.mjs');
+
+  try {
+    // 1. readOnly resumeWorkspaceTask does NOT write auto_checkpoint on working-tree changes
+    const started = startWorkspaceTask({
+      repoPath: repoDir,
+      objective: 'Test preflight invariants',
+      taskConstraints: ['Read only.'],
+      providers: ['claude', 'gemini'],
+      seats: [
+        { id: 'claude-1', provider: 'claude', model: 'anthropic/claude-sonnet-5.6', roleLens: 'architect' },
+        { id: 'gemini-1', provider: 'gemini', model: 'gemini-4-neon', roleLens: 'red_team' },
+      ],
+      councilHome,
+    });
+    fs.writeFileSync(path.join(repoDir, 'dirty.js'), 'export const x = 1;\n');
+    const roState = resumeWorkspaceTask({ repoPath: repoDir, readOnly: true, councilHome });
+    assert.equal(roState.decisions.filter((d) => d.type === 'auto_checkpoint').length, 0);
+    assert.ok(roState.driftAlerts.length > 0);
+
+    // 2. resolveAskPreflight blocks on driftAlerts, paused, and offline/local mode
+    const driftRes = resolveAskPreflight({ state: roState });
+    assert.equal(driftRes.blocked, true);
+    assert.equal(driftRes.code, 'drift');
+    assert.ok(driftRes.reason.includes('DRIFT DETECTED'));
+
+    fs.rmSync(path.join(repoDir, 'dirty.js'));
+    const pausedState = setTaskPaused({ repoPath: repoDir, paused: true, councilHome });
+    const pausedRes = resolveAskPreflight({ state: pausedState });
+    assert.equal(pausedRes.blocked, true);
+    assert.equal(pausedRes.code, 'paused');
+
+    const activeState = setTaskPaused({ repoPath: repoDir, paused: false, councilHome });
+
+    // 3. resolveAskPreflight filters stored task seats by explicitly requested models
+    const filteredRes = resolveAskPreflight({
+      state: activeState,
+      requestedModels: ['claude'],
+    });
+    assert.equal(filteredRes.blocked, false);
+    assert.deepEqual(filteredRes.selectedModels, ['claude']);
+    assert.equal(filteredRes.activeSeats.length, 1);
+    assert.equal(filteredRes.activeSeats[0].provider, 'claude');
+    assert.equal(filteredRes.totalSeats, 1);
+
+    // 4. Quick question with no active task and 1 ready provider auto-expands to 3 blind role-lens seats
+    const soloQuick = resolveAskPreflight({
+      state: { task: null, driftAlerts: [] },
+      providers: {
+        claude: { ready: false },
+        codex: { ready: false },
+        gemini: { ready: true },
+      },
+    });
+    assert.equal(soloQuick.blocked, false);
+    assert.equal(soloQuick.activeSeats.length, 3);
+    assert.equal(soloQuick.totalSeats, 3);
+    assert.ok(soloQuick.activeSeats.every((s) => s.provider === 'gemini'));
+
+    // 5. Offline/local mode blocks external provider calls
+    const offlineRes = resolveAskPreflight({
+      state: { task: { paused: false, preset: 'local', allowedProviders: [] }, driftAlerts: [] },
+    });
+    assert.equal(offlineRes.blocked, true);
+    assert.equal(offlineRes.code, 'offline');
+
+    // 6. COUNCIL_CODEX_MODE=api with no OPENAI_API_KEY reports codex.ready === false and accurate metadata
+    const prevCodexMode = process.env.COUNCIL_CODEX_MODE;
+    const prevOpenAIKey = process.env.OPENAI_API_KEY;
+    const prevHomeEnv = process.env.COUNCIL_HOME;
+    process.env.COUNCIL_CODEX_MODE = 'api';
+    delete process.env.OPENAI_API_KEY;
+    process.env.COUNCIL_HOME = councilHome;
+    try {
+      const st = checkProviderStatus();
+      if (!st.codex.transport.includes('OpenAI API')) {
+        assert.equal(st.codex.ready, false);
+        assert.ok(st.codex.transport.includes('COUNCIL_CODEX_MODE=api'));
+        assert.notEqual(st.codex.model, 'ChatGPT app default');
+      }
+    } finally {
+      if (prevCodexMode === undefined) delete process.env.COUNCIL_CODEX_MODE;
+      else process.env.COUNCIL_CODEX_MODE = prevCodexMode;
+      if (prevOpenAIKey === undefined) delete process.env.OPENAI_API_KEY;
+      else process.env.OPENAI_API_KEY = prevOpenAIKey;
+      if (prevHomeEnv === undefined) delete process.env.COUNCIL_HOME;
+      else process.env.COUNCIL_HOME = prevHomeEnv;
+    }
+
+    // 7. CLI resume --json includes effectiveConstraints, allowedProviders, and providers
+    const resumeOut = execFileSync(
+      process.execPath,
+      [cliPath, 'resume', '--repo', repoDir, '--json'],
+      { cwd: repoDir, encoding: 'utf8', env: { ...process.env, COUNCIL_HOME: councilHome } }
+    );
+    const resumeJson = JSON.parse(resumeOut);
+    assert.ok(Array.isArray(resumeJson.effectiveConstraints));
+    assert.ok(resumeJson.effectiveConstraints.includes('Read only.'));
+    assert.deepEqual(resumeJson.allowedProviders, ['claude', 'gemini']);
+    assert.ok(resumeJson.providers && typeof resumeJson.providers.claude === 'object');
+
+    // 8. CLI handoff rejects invalid --origin, non-integer --test-exit, and missing active task
+    assert.throws(
+      () =>
+        execFileSync(
+          process.execPath,
+          [cliPath, 'handoff', '--repo', repoDir, '--by', 'Claude', '--summary', 'done', '--origin', 'spoofed'],
+          { cwd: repoDir, encoding: 'utf8', stdio: 'pipe', env: { ...process.env, COUNCIL_HOME: councilHome } }
+        ),
+      /Invalid --origin/
+    );
+    assert.throws(
+      () =>
+        execFileSync(
+          process.execPath,
+          [cliPath, 'handoff', '--repo', repoDir, '--by', 'Claude', '--summary', 'done', '--test-exit', 'abc'],
+          { cwd: repoDir, encoding: 'utf8', stdio: 'pipe', env: { ...process.env, COUNCIL_HOME: councilHome } }
+        ),
+      /Invalid --test-exit/
+    );
+    const emptyRepo = initTempGitRepo('council-empty-');
+    try {
+      assert.throws(
+        () =>
+          execFileSync(
+            process.execPath,
+            [cliPath, 'handoff', '--repo', emptyRepo, '--by', 'Claude', '--summary', 'done'],
+            { cwd: emptyRepo, encoding: 'utf8', stdio: 'pipe', env: { ...process.env, COUNCIL_HOME: councilHome } }
+          ),
+        /no active task/i
+      );
+    } finally {
+      fs.rmSync(emptyRepo, { recursive: true, force: true });
+    }
+
+    // 9. SKILL.md documents key guardrails accurately
+    assert.ok(COUNCIL_SKILL_MD.includes('[COUNCIL ● REVIEWED'));
+    assert.ok(COUNCIL_SKILL_MD.includes('[SOLO · host only]'));
+    assert.ok(COUNCIL_SKILL_MD.includes('BLOCKED BY SECRET GATE'));
+    assert.ok(COUNCIL_SKILL_MD.includes('allow_redact: true'));
+    assert.ok(COUNCIL_SKILL_MD.includes('OPENAI_API_KEY'));
+    assert.ok(COUNCIL_SKILL_MD.includes('ANTHROPIC_API_KEY'));
+
+    // 10. Interactive Flight Card includes live /council invoke bar and MCP Apps ui/message push-invoke
+    const cardHtml = renderInteractiveFlightCard(
+      { snapshot: { repoName: 'demo', branch: 'main', dirtyFiles: [] }, task: { objective: 'Audit auth flow' } },
+      { claude: { ready: true }, gemini: { ready: true } }
+    );
+    assert.ok(cardHtml.includes('id="invokeBar"'));
+    assert.ok(cardHtml.includes('id="invokeCommand"'));
+    assert.ok(cardHtml.includes('id="copyInvokeBtn"'));
+    assert.ok(cardHtml.includes("method: 'ui/message'"));
+    assert.ok(cardHtml.includes('hostCapabilities'));
+  } finally {
+    fs.rmSync(repoDir, { recursive: true, force: true });
+    fs.rmSync(councilHome, { recursive: true, force: true });
+  }
+});
+
+test('v0.8.0: Workspace trust & MCP roots, taskless On/Off toggle, Plain English mode, blind same-model variance, and live sidebar panel', async () => {
+  const repoDir = initTempGitRepo('council-v080-');
+  const siblingDir = fs.mkdtempSync(path.join(os.tmpdir(), 'council-v080-sibling-'));
+  const councilHome = fs.mkdtempSync(path.join(os.tmpdir(), 'council-v080-home-'));
+
+  try {
+    // 1. Overbroad roots (home dir, drive root) are rejected; valid dirs are trusted cleanly
+    assert.equal(isOverbroadRoot(os.homedir()), true);
+    assert.equal(isOverbroadRoot(path.parse(repoDir).root), true);
+    assert.throws(() => addTrustedWorkspace(os.homedir(), councilHome), /overbroad/i);
+
+    const trusted = addTrustedWorkspace(repoDir, councilHome);
+    assert.ok(loadTrustedWorkspaces(councilHome).includes(trusted));
+    // listKnownWorkspaces auto-discovers git repos inside trusted roots
+    const discovered = listKnownWorkspaces(councilHome);
+    assert.ok(discovered.some((w) => w.path === trusted));
+
+    // Prefix collision and sibling traversal blocked; trusted root & MCP roots allowed
+    assert.equal(isPathWithinRoot(siblingDir, repoDir), false);
+    assert.equal(isPathWithinRoot(path.join(repoDir, '..', path.basename(siblingDir)), repoDir), false);
+    assert.equal(
+      resolveAuthorizedWorkspace(repoDir, null, { councilHome }),
+      fs.realpathSync(repoDir)
+    );
+    assert.equal(
+      resolveAuthorizedWorkspace(siblingDir, null, { councilHome, mcpRoots: [siblingDir] }),
+      fs.realpathSync(siblingDir)
+    );
+    assert.throws(
+      () => resolveAuthorizedWorkspace(siblingDir, null, { councilHome, mcpRoots: [] }),
+      /council trust/i
+    );
+    assert.equal(isAppInstallDir('C:\\Users\\jason\\AppData\\Local\\Programs\\antigravity'), true);
+
+    // 2. Taskless On/Off toggle works without an active task and gates council_ask
+    const offState = setCouncilPaused({ repoPath: repoDir, paused: true, councilHome });
+    assert.equal(offState.task, null);
+    assert.equal(offState.paused, true);
+    assert.equal(loadDeveloperMemory(councilHome).paused, true);
+    const blocked = resolveAskPreflight({ state: offState });
+    assert.equal(blocked.blocked, true);
+    assert.equal(blocked.code, 'paused');
+
+    const onState = setCouncilPaused({ repoPath: repoDir, paused: false, councilHome });
+    assert.equal(onState.paused, false);
+    const unblocked = resolveAskPreflight({ state: onState });
+    assert.equal(unblocked.blocked, false);
+
+    // 3. Same-model blind variance runs pass temperature & assign unique seat labels (no collision)
+    const varianceSeats = buildVarianceSeats({
+      model: 'gemini-4-neon',
+      runs: 3,
+      temperature: 0.7,
+    });
+    assert.equal(varianceSeats.length, 3);
+    assert.equal(varianceSeats[0].provider, 'gemini');
+    assert.equal(varianceSeats[0].temperature, 0.7);
+
+    const seenTemps = [];
+    const seenLabels = [];
+    const customCallers = {
+      gemini: async (_pkt, opts) => {
+        seenTemps.push(opts.temperature);
+        seenLabels.push(opts.label);
+        return {
+          provider: 'Gemini',
+          model: opts.modelOverride,
+          parsed: {
+            verdict: `Independent take from ${opts.label}`,
+            key_points: [],
+            bugs_or_risks: [{ severity: 'high', location: 'x.js:1', issue: `Issue from ${opts.label}` }],
+          },
+        };
+      },
+    };
+    const fan = await fanOutBlind('Test race condition', ['gemini'], 'quick', customCallers, varianceSeats, 2);
+    assert.equal(fan.results.length, 3);
+    assert.deepEqual(seenTemps, [0.7, 0.7, 0.7]);
+    assert.deepEqual(seenLabels.sort(), ['Gemini #1', 'Gemini #2', 'Gemini #3']);
+
+    // shuffleWithLabels preserves unique seat attribution instead of collapsing to "Gemini"
+    const { labelToProvider } = shuffleWithLabels(fan.results);
+    const uniqueRestored = new Set(Object.values(labelToProvider));
+    assert.equal(uniqueRestored.size, 3);
+    assert.ok(uniqueRestored.has('Gemini #1'));
+    assert.ok(uniqueRestored.has('Gemini #2'));
+    assert.ok(uniqueRestored.has('Gemini #3'));
+
+    // 4. Live sidebar panel HTML includes Plain English/Technical toggle, Off view, Variance preset, and live polling
+    const html = renderInteractiveFlightCard(
+      {
+        paused: false,
+        detailLevel: 'plain',
+        snapshot: { repoName: 'demo', branch: 'main', dirtyFiles: [] },
+      },
+      { claude: { ready: true }, gemini: { ready: true } }
+    );
+    assert.ok(html.includes('id="tonePlainBtn"'));
+    assert.ok(html.includes('id="toneTechBtn"'));
+    assert.ok(html.includes('id="pausedView"'));
+    assert.ok(html.includes('id="variancePresetBtn"'));
+    assert.ok(html.includes('id="tempSelect"'));
+    assert.ok(html.includes('id="trackSessionBtn"'));
+    assert.ok(html.includes('council_live_state'));
+    assert.ok(html.includes('council_set_prefs'));
+    // Ensure generated inline <script> has zero JS syntax errors (e.g. unescaped newlines in template literals)
+    const inlineScript = html.match(/<script>([\s\S]*)<\/script>/)?.[1] || '';
+    assert.ok(inlineScript.length > 500);
+    assert.doesNotThrow(() => new Function(inlineScript));
+  } finally {
+    fs.rmSync(repoDir, { recursive: true, force: true });
+    fs.rmSync(siblingDir, { recursive: true, force: true });
+    fs.rmSync(councilHome, { recursive: true, force: true });
+  }
+});
+
+test('v0.8.1: Standalone local web app serves Council UI on loopback with CSRF token protection', async () => {
+  const repoDir = initTempGitRepo('council-web-');
+  const councilHome = fs.mkdtempSync(path.join(os.tmpdir(), 'council-web-home-'));
+  const { server, url, sessionToken } = await startStandaloneWebApp({
+    port: 0,
+    allowedWorkspaces: [repoDir],
+    councilHome,
+    openBrowser: false,
+  });
+  try {
+    // 1. Serves standalone HTML with injected session token
+    const homeRes = await fetch(url);
+    assert.equal(homeRes.status, 200);
+    const html = await homeRes.text();
+    assert.ok(html.includes('window.__COUNCIL_STANDALONE__'));
+    assert.ok(html.includes('COUNCIL — Interactive Flight Card'));
+
+    // 2. Rejects POST /api/tool without valid X-Council-Token (CSRF protection)
+    const badRes = await fetch(`${url}/api/tool`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'council_set_prefs', arguments: { detail_level: 'technical' } }),
+    });
+    assert.equal(badRes.status, 403);
+
+    // 3. Accepts POST /api/tool with valid token and updates preferences + live state
+    const okRes = await fetch(`${url}/api/tool`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-council-token': sessionToken },
+      body: JSON.stringify({ name: 'council_set_prefs', arguments: { detail_level: 'technical', paused: true } }),
+    });
+    assert.equal(okRes.status, 200);
+    const data = await okRes.json();
+    assert.equal(data.ok, true);
+    assert.equal(data.result.structuredContent.detailLevel, 'technical');
+    assert.equal(data.result.structuredContent.paused, true);
+
+    const liveRes = await fetch(`${url}/api/tool`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-council-token': sessionToken },
+      body: JSON.stringify({ name: 'council_live_state', arguments: { since_rev: 0 } }),
+    });
+    assert.equal(liveRes.status, 200);
+    const liveData = await liveRes.json();
+    assert.equal(liveData.result.structuredContent.paused, true);
+  } finally {
+    await new Promise((r) => server.close(r));
+    fs.rmSync(repoDir, { recursive: true, force: true });
+    fs.rmSync(councilHome, { recursive: true, force: true });
+  }
+});
+
+test('v0.9.0: Decision Delivery & Self-Verification regression suite (overstated consensus, summary-only stamp, omitted minority, directive scope guard)', async () => {
+  const results = [
+    {
+      provider: 'Claude',
+      seatLabel: 'Claude',
+      model: 'anthropic/claude-sonnet-5.6',
+      parsed: {
+        verdict: 'Use explicit workstreamId; defer SQLite until scan is slow.',
+        bugs_or_risks: [
+          { severity: 'high', location: 'active-task.json', issue: 'Concurrent sessions clobber active-task.json' },
+        ],
+      },
+    },
+    {
+      provider: 'Codex',
+      seatLabel: 'Codex',
+      model: 'codex-cli',
+      parsed: {
+        verdict: 'Use explicit workstreamId and rebuildable FTS5.',
+        bugs_or_risks: [],
+      },
+    },
+    {
+      provider: 'Gemini',
+      seatLabel: 'Gemini',
+      model: 'gemini-3.8-flash',
+      parsed: {
+        verdict: 'Use explicit workstreamId and SQLite.',
+        bugs_or_risks: [],
+      },
+    },
+  ];
+
+  // 1. Overstated consensus downgraded + invented numeric confidence stripped + omitted HIGH minority preserved
+  const fakeSynth = {
+    do_first: 'Add explicit workstreamId routing (94% confident).',
+    agree: [
+      { point: 'All reviewers unanimously agreed to ship SQLite FTS5 immediately.', reviewers: ['Codex', 'Gemini'] },
+    ],
+    conflicts: [{ topic: 'SQLite FTS5 timing', positions: [{ reviewer: 'Claude', stance: 'Defer' }, { reviewer: 'Codex', stance: 'Add FTS5' }], settle_check: 'Benchmark' }],
+    only_one: [], // Deliberately omitted Claude's HIGH finding!
+    missing_context: [],
+  };
+  const verified = verifySynthesisIntegrity({
+    synthesis: fakeSynth,
+    results,
+    failures: [],
+    manifest: { includedFiles: [], diffHunks: 0 },
+  });
+
+  // Overstated unanimity was downgraded and numeric confidence stripped
+  assert.ok(verified.downgradedConsensusCount >= 1);
+  assert.equal(verified.synthesis.agree[0].provenanceTag, 'partial_agreement');
+  assert.ok(!/unanimously/i.test(verified.synthesis.agree[0].point));
+  assert.ok(!/94%/.test(verified.synthesis.do_first));
+
+  // 2. Summary-only provenance stamp applied when 0 files & 0 diff hunks were sent
+  assert.equal(verified.evidenceProvenance.summaryOnly, true);
+  assert.ok(verified.evidenceProvenance.note.includes('Summary-only'));
+
+  // 3. Omitted HIGH minority finding was deterministically restored
+  assert.ok(verified.synthesis.only_one.some((o) => o.point.includes('active-task.json')));
+
+  // 4. Multi-audience Decision Brief renders founder brief without extra LLM calls
+  const brief = renderDecisionBrief(
+    {
+      results,
+      failures: [],
+      synthesis: verified.synthesis,
+      evidenceProvenance: verified.evidenceProvenance,
+      claimLedger: verified.claimLedger,
+      integrityNotes: verified.integrityNotes,
+    },
+    'founder'
+  );
+  assert.equal(brief.summaryOnly, true);
+  assert.ok(brief.provenanceBadge.includes('Summary-only'));
+  assert.ok(brief.topRisks.some((r) => r.point.includes('active-task.json')));
+
+  // 5. Unauthorized directive scope expansion guard flags unrelated additions
+  const scopeCheck = verifyDirectiveScope({
+    directive: {
+      directive_body:
+        'Add explicit workstreamId routing to stop active-task.json clobbering.\nRewrite the marketing landing page gradients and deploy a new Stripe billing portal.',
+    },
+    run: {
+      question: 'Fix active-task.json concurrency',
+      synthesis: verified.synthesis,
+      highFindings: [],
+    },
+  });
+  assert.equal(scopeCheck.scopeExpansionDetected, true);
+  assert.ok(scopeCheck.untracedScopeItems.some((s) => s.includes('Stripe')));
+});
+
+test('v0.9.0: Per-session workstream isolation (8 sessions), git-common-dir worktree identity, optimistic revision conflict, non-git parent branch honesty, and UI fixes', async () => {
+  const repoDir = initTempGitRepo('council-v090-');
+  const nonGitParent = fs.mkdtempSync(path.join(os.tmpdir(), 'council-v090-nogit-'));
+  const councilHome = fs.mkdtempSync(path.join(os.tmpdir(), 'council-v090-home-'));
+  const runsDir = path.join(councilHome, 'runs');
+
+  try {
+    // 1. 8 concurrent sessions in 1 repo stay completely isolated (no active-task.json clobbering)
+    const createdIds = [];
+    for (let i = 1; i <= 8; i++) {
+      const st = startWorkspaceTask({
+        repoPath: repoDir,
+        sessionId: `sess-${i}`,
+        objective: `Concurrent objective #${i}`,
+        councilHome,
+      });
+      createdIds.push(st.task.taskId);
+    }
+    for (let i = 1; i <= 8; i++) {
+      const resumed = resumeWorkspaceTask({
+        repoPath: repoDir,
+        sessionId: `sess-${i}`,
+        readOnly: true,
+        councilHome,
+      });
+      assert.equal(resumed.task.taskId, createdIds[i - 1]);
+      assert.equal(resumed.task.objective, `Concurrent objective #${i}`);
+    }
+    // An unbound new session does NOT silently inherit another client's active task
+    const unbound = resumeWorkspaceTask({
+      repoPath: repoDir,
+      sessionId: 'sess-fresh-unbound',
+      readOnly: true,
+      councilHome,
+    });
+    assert.equal(unbound.task, null);
+
+    // 2. Optimistic revision check rejects stale concurrent updates
+    const updated = updateTaskWithRevision({
+      repoPath: repoDir,
+      taskId: createdIds[0],
+      expectedRevision: 1,
+      patch: { objective: 'Updated objective #1' },
+      councilHome,
+    });
+    assert.equal(updated.revision, 2);
+    assert.throws(
+      () =>
+        updateTaskWithRevision({
+          repoPath: repoDir,
+          taskId: createdIds[0],
+          expectedRevision: 1,
+          patch: { objective: 'Stale overwrite' },
+          councilHome,
+        }),
+      /Revision conflict/i
+    );
+
+    // 3. Non-git parent directory honestly reports branchStatus.created === false
+    const nonGitState = startWorkspaceTask({
+      repoPath: nonGitParent,
+      objective: 'Try tracking branch in non-git parent',
+      autoBranch: true,
+      councilHome,
+    });
+    assert.equal(nonGitState.task.branchStatus.requested, true);
+    assert.equal(nonGitState.task.branchStatus.created, false);
+    assert.equal(nonGitState.task.taskBranch, null);
+    assert.ok(nonGitState.task.branchStatus.reason.includes('not a Git repository'));
+
+    // 4. Runs persist workstreamId, sessionId, and parentRunId lineage
+    const run1 = await synthesizeAndSave({
+      safeQuestion: 'Initial architecture review',
+      manifest: { includedFiles: [], diffHunks: 0, estimatedTokens: 100 },
+      results: [{ provider: 'Claude', seatLabel: 'Claude', model: 'm1', parsed: { verdict: 'ok', bugs_or_risks: [] }, durationMs: 100 }],
+      failures: [],
+      totalDurationMs: 100,
+      workspacePath: repoDir,
+      workstreamId: createdIds[0],
+      sessionId: 'sess-1',
+      runsDir,
+    });
+    const run2 = await synthesizeAndSave({
+      safeQuestion: 'Follow-up on caching',
+      manifest: { includedFiles: [], diffHunks: 0, estimatedTokens: 100 },
+      results: [{ provider: 'Claude', seatLabel: 'Claude', model: 'm1', parsed: { verdict: 'ok', bugs_or_risks: [] }, durationMs: 100 }],
+      failures: [],
+      totalDurationMs: 100,
+      workspacePath: repoDir,
+      workstreamId: createdIds[0],
+      sessionId: 'sess-1',
+      parentRunId: run1.runId,
+      runsDir,
+    });
+    const loaded2 = loadSavedRun(run2.runId, { runsDir, workspacePath: repoDir });
+    assert.equal(loaded2.parentRunId, run1.runId);
+    assert.equal(loaded2.workstreamId, createdIds[0]);
+    assert.equal(loaded2.sessionId, 'sess-1');
+    assert.equal(loaded2.evidenceProvenance.summaryOnly, true);
+
+    // 5. UI includes default Decision Brief, Show details toggle (hidden by default), expanded SVG viewBox, and Open Review CTA
+    const html = renderInteractiveFlightCard(
+      { snapshot: { repoName: 'demo', branch: 'main', dirtyFiles: [] } },
+      { claude: { ready: true }, codex: { ready: true }, gemini: { ready: true } }
+    );
+    assert.ok(html.includes('id="toggleDetailsBtn"'));
+    assert.ok(html.includes('id="reviewFullDetails" class="hidden"'));
+    assert.ok(html.includes('id="openReadyReviewBtn"'));
+    assert.ok(html.includes('id="diffManifestChip"'));
+    assert.ok(html.includes('id="followUpPill"'));
+    assert.ok(html.includes('viewBox="-14 -14 108 98"'));
+    const inlineScript = html.match(/<script>([\s\S]*)<\/script>/)?.[1] || '';
+    assert.doesNotThrow(() => new Function(inlineScript));
+  } finally {
+    fs.rmSync(repoDir, { recursive: true, force: true });
+    fs.rmSync(nonGitParent, { recursive: true, force: true });
+    fs.rmSync(councilHome, { recursive: true, force: true });
+  }
 });

@@ -1,0 +1,698 @@
+import path from 'node:path';
+import crypto from 'node:crypto';
+import http from 'node:http';
+import { execFile, execFileSync } from 'node:child_process';
+import { renderInteractiveFlightCard } from './card-ui.mjs';
+import { buildContextPacket, isExcludedPath, loadCouncilIgnore } from './context.mjs';
+import { buildVarianceSeats, checkProviderStatus, fanOutBlind } from './providers.mjs';
+import {
+  evaluateEvidenceVerification,
+  generateDirective,
+  listRecentRuns,
+  loadSavedRun,
+  renderDecisionBrief,
+  synthesizeAndSave,
+} from './synthesizer.mjs';
+import { computeNextAction } from './orchestrator.mjs';
+import { getUsageSummary } from './usage.mjs';
+import {
+  appendTaskDecision,
+  captureRepoSnapshot,
+  enforceProviderCeiling,
+  getCouncilHome,
+  getLastActiveSession,
+  isAppInstallDir,
+  listKnownWorkspaces,
+  loadDeveloperMemory,
+  loadTrustedWorkspaces,
+  mergeVerifiedTask,
+  resolveAskPreflight,
+  resolveAuthorizedWorkspace,
+  resumeWorkspaceTask,
+  saveDeveloperMemory,
+  saveTaskVerification,
+  setCouncilPaused,
+  startWorkspaceTask,
+} from './workspace.mjs';
+
+function openBrowserUrl(url) {
+  try {
+    if (process.platform === 'win32') {
+      execFile('cmd.exe', ['/c', 'start', '', url], { windowsHide: true });
+    } else if (process.platform === 'darwin') {
+      execFile('open', [url]);
+    } else {
+      execFile('xdg-open', [url]);
+    }
+  } catch {
+    // Non-fatal if browser cannot be opened automatically
+  }
+}
+
+/**
+ * Starts the standalone local Council web app (loopback 127.0.0.1 only,
+ * CSRF-protected via per-launch session token, sharing ~/.council/ with all IDEs).
+ */
+export function startStandaloneWebApp({
+  port = 4173,
+  allowedWorkspaces = null,
+  councilHome = getCouncilHome(),
+  openBrowser = false,
+} = {}) {
+  const sessionToken = crypto.randomBytes(16).toString('hex');
+  // Bind confirmation to the exact local packet and repository shown in the preview.
+  const previewKey = packet => crypto.createHash('sha256')
+    .update(JSON.stringify([packet.manifest.repoPath, packet.text])).digest('hex');
+  function untrackedSources(repo) {
+    try {
+      const ignore = loadCouncilIgnore(repo);
+      const output = execFileSync('git', ['ls-files', '--others', '--exclude-standard', '-z', '--', '.'],
+        { cwd: repo, encoding: 'utf8', windowsHide: true, maxBuffer: 1048576, stdio: ['ignore','pipe','ignore'] });
+      return output.split('\0').filter(file => /\.(?:[cm]?[jt]sx?|py|rs|go|swift|java|kt|rb|php|cs|cpp|c|h|css|html|vue|svelte)$/i.test(file)
+        && !/[\x00-\x1f]/.test(file) && !isExcludedPath(file, ignore));
+    } catch { return null; }
+  }
+  const sameFolder = (a,b) => Boolean(a && b) && (a === '__general__' || b === '__general__'
+    ? a === b : path.relative(a,b) === '');
+  const liveUiState = {
+    rev: 1,
+    owner: null,
+    workspacePath: null,
+    view: 'start',
+    activity: 'idle',
+    activityMessage: '',
+    liveProgress: null,
+    review: null,
+    directive: null,
+    verification: null,
+    proseMarkdown: '',
+    updatedAt: new Date().toISOString(),
+  };
+
+  const publishLive = (patch = {}) => {
+    Object.assign(liveUiState, patch, {
+      rev: liveUiState.rev + 1,
+      updatedAt: new Date().toISOString(),
+    });
+  };
+
+  const resolveRepo = (repoPath) => {
+    const explicit = Array.isArray(allowedWorkspaces) && allowedWorkspaces.length ? allowedWorkspaces : null;
+    if (!repoPath && !explicit && !process.env.COUNCIL_ALLOWED_WORKSPACES) {
+      const trusted = loadTrustedWorkspaces(councilHome);
+      if (trusted.length === 0 && isAppInstallDir(process.cwd())) {
+        return '__general__';
+      }
+    }
+    return resolveAuthorizedWorkspace(repoPath || '', explicit, { councilHome });
+  };
+
+  const buildStructured = (state, providers, extra = {}) => {
+    const devMem = loadDeveloperMemory(councilHome);
+    const isGeneral =
+      state.task?.scope === 'general' ||
+      state.snapshot?.repoPath === '__general__' ||
+      state.snapshot?.branch === 'general';
+    const targetRepo = isGeneral ? '__general__' : state.snapshot?.repoPath || '';
+    const liveMatchesWorkspace =
+      Boolean(liveUiState.workspacePath) && sameFolder(liveUiState.workspacePath, targetRepo);
+    const liveMatchesSession =
+      !extra.sessionId || !liveUiState.owner || liveUiState.owner === extra.sessionId;
+    const canShareLive = liveMatchesWorkspace && liveMatchesSession;
+    return {
+      liveRev: liveUiState.rev,
+      view: extra.view || (canShareLive ? liveUiState.view : 'start') || 'start',
+      activity: canShareLive ? liveUiState.activity : 'idle',
+      activityMessage: canShareLive ? liveUiState.activityMessage : '',
+      liveProgress: canShareLive ? liveUiState.liveProgress : null,
+      taskId: state.task?.taskId || null,
+      workstreamId: state.task?.workstreamId || state.task?.taskId || null,
+      branchStatus: state.task?.branchStatus || null,
+      scope: isGeneral ? 'general' : state.task?.scope || 'repo',
+      repoPath: isGeneral ? '' : state.snapshot?.repoPath || '',
+      repoName: state.snapshot?.repoName || 'General Workspace',
+      branch: state.snapshot?.branch || 'general',
+      knownWorkspaces: listKnownWorkspaces(councilHome),
+      resumedFromGlobal: Boolean(state.resumedFromGlobal),
+      paused: Boolean(state.paused || state.task?.paused || devMem.paused),
+      detailLevel: devMem.detailLevel || 'plain',
+      objective: state.task?.objective || '',
+      tier: state.task?.preset || state.task?.strengthRecommendation?.tier || 'balanced',
+      seats: state.task?.seats || [],
+      quorum: state.task?.quorum || 2,
+      boundaries: state.effectiveConstraints || [],
+      providers,
+      usage: getUsageSummary(councilHome),
+      recentRuns: listRecentRuns({ limit: 15 }),
+      review: extra.review !== undefined ? extra.review : canShareLive ? liveUiState.review : null,
+      directive: extra.directive !== undefined ? extra.directive : canShareLive ? liveUiState.directive : null,
+      verification: extra.verification !== undefined ? extra.verification : canShareLive ? liveUiState.verification : null,
+      proseMarkdown: extra.proseMarkdown !== undefined ? extra.proseMarkdown : canShareLive ? liveUiState.proseMarkdown : '',
+      driftAlerts: state.driftAlerts || [],
+      nextAction: state.nextAction || computeNextAction(state),
+    };
+  };
+
+  async function dispatchTool(name, args = {}) {
+    if (name === 'council_workspace_view') {
+      const repo = args.scope === 'general' ? '__general__' : resolveRepo(args.repo_path);
+      const scope = repo === '__general__' ? 'general' : 'repo';
+      const local = resumeWorkspaceTask({
+        repoPath: repo,
+        scope,
+        sessionId: args.session_id || '',
+        workstreamId: args.workstream_id || '',
+        readOnly: true,
+        fallbackToLastActive: false,
+        allowedWorkspaces,
+        councilHome,
+      });
+      let targetRunId = args.run_id || '';
+      if (!targetRunId) {
+        const repoRuns = listRecentRuns({ limit: Infinity }).filter((r) => sameFolder(r.workspacePath, repo));
+        if (args.session_id) {
+          targetRunId = repoRuns.find((r) => r.sessionId === args.session_id)?.runId || '';
+        } else {
+          targetRunId = repoRuns[0]?.runId || '';
+        }
+      }
+      const review = targetRunId
+        ? (await dispatchTool('council_open_run', { run_id: targetRunId, folder: repo })).structuredContent.review
+        : null;
+      return {
+        structuredContent: {
+          scope,
+          repoPath: scope === 'general' ? '' : repo,
+          repoName: local.snapshot.repoName,
+          branch: local.snapshot.branch,
+          driftAlerts: local.driftAlerts || [],
+          boundaries: local.effectiveConstraints || [],
+          review,
+          savedObjective: local.task?.objective || '',
+          lastActiveSession: local.task
+            ? { scope, workspacePath: repo, taskId: local.task.taskId, objective: local.task.objective }
+            : null,
+        },
+      };
+    }
+    if (name === 'council_live_state') {
+      if (args.progress_only) {
+        if (!args.session_id || args.session_id !== liveUiState.owner || args.since_rev === liveUiState.rev)
+          return {structuredContent:{unchanged:true}};
+        const {rev, activity, liveProgress} = liveUiState;
+        return {structuredContent:{liveRev:rev, activity, liveProgress}};
+      }
+      if (typeof args.since_rev === 'number' && args.since_rev === liveUiState.rev) {
+        return { structuredContent: { unchanged: true, liveRev: liveUiState.rev } };
+      }
+      const providers = checkProviderStatus();
+      let state;
+      try {
+        const repo = resolveRepo(args.repo_path);
+        state = resumeWorkspaceTask({
+          repoPath: repo,
+          scope: repo === '__general__' ? 'general' : 'repo',
+          sessionId: args.session_id || '',
+          workstreamId: args.workstream_id || '',
+          fallbackToLastActive: false,
+          readOnly: true,
+          allowedWorkspaces,
+          councilHome,
+        });
+      } catch {
+        const devMem = loadDeveloperMemory(councilHome);
+        state = {
+          paused: devMem.paused,
+          detailLevel: devMem.detailLevel,
+          snapshot: { repoName: 'General Workspace', branch: 'general', headSha: 'none', diffHash: 'general', snapshotComplete: true },
+          effectiveConstraints: [],
+        };
+      }
+      return { structuredContent: { unchanged: false, ...buildStructured(state, providers, { sessionId: args.session_id || '' }) } };
+    }
+
+    if (name === 'council_open_run') {
+      const run = loadSavedRun(args.run_id);
+      if (args.folder && !sameFolder(args.folder,run.workspacePath)) throw new Error('Review belongs to a different workspace.');
+      const totalSeats = (run.results?.length || 0) + (run.failures?.length || 0);
+      const reviewPayload = {
+        runId: run.runId,
+        parentRunId: run.parentRunId || null,
+        question: run.question || '',
+        respondedCount: run.results?.length || 0,
+        totalSeats,
+        failures: run.failures || [],
+        evidenceProvenance: run.evidenceProvenance || null,
+        decisionBrief: run.decisionBrief || renderDecisionBrief(run, 'founder'),
+        integrityNotes: run.integrityNotes || [],
+        doFirst: run.synthesis?.do_first || '',
+        onlyOne: run.synthesis?.only_one || [],
+        conflicts: run.synthesis?.conflicts || [],
+        agree: run.synthesis?.agree || [],
+        rawSeats: (run.results || []).map((r) => ({
+          id: r.seatKey || r.id,
+          provider: r.seatLabel || r.provider,
+          model: r.model,
+          roleLens: r.roleLens || 'neutral',
+          temperature: r.temperature,
+          durationMs: r.durationMs || 0,
+          parsed: r.parsed || {},
+        })),
+      };
+      if (!args.folder) {
+        publishLive({
+          owner: args.session_id || null,
+          workspacePath: run.workspacePath || '__general__',
+          view: 'review',
+          activity: 'idle',
+          activityMessage: '',
+          review: reviewPayload,
+        });
+      }
+      return { structuredContent: { liveRev: liveUiState.rev, view: 'review', review: reviewPayload } };
+    }
+
+    if (name === 'council_preview') {
+      const repo = resolveRepo(args.repo_path);
+      if (repo === '__general__') {
+        return { structuredContent: { isGeneral: true, diffHunks: 0, includedFiles: [], excludedFiles: [], estimatedTokens: 0, secretCount: 0 } };
+      }
+      const packet = buildContextPacket({
+        question: args.question || 'Preview context',
+        contextSummary: args.context_summary || '',
+        repoPath: repo,
+        diffMode: args.diff_mode || 'head',
+        files: args.files || [],
+        mode: 'quick',
+        allowRedact: false,
+      });
+      return {
+        structuredContent: {
+          ...(args.check_context ? {
+            previewKey: previewKey(packet),
+            untracked: untrackedSources(repo),
+            diffFiles: [...packet.text.slice(('# QUESTION\n' + packet.safeQuestion).length)
+              .split('\n# FILE: ')[0].matchAll(/^diff --git .+? b\/(.+)$/gm)].map(m => m[1]),
+          } : {}),
+          diffMode: packet.manifest.diffMode,
+          diffHunks: packet.manifest.diffHunks,
+          includedFiles: packet.manifest.includedFiles,
+          excludedFiles: packet.manifest.excludedFiles,
+          droppedFiles: packet.manifest.droppedFiles,
+          estimatedTokens: packet.manifest.estimatedTokens,
+          truncated: packet.manifest.truncated,
+          secretCount: packet.secretFindings.reduce((sum, f) => sum + f.count, 0),
+          secretFindings: packet.secretFindings,
+        },
+      };
+    }
+
+    if (name === 'council_set_prefs') {
+      if (args.detail_level === 'plain' || args.detail_level === 'technical') {
+        saveDeveloperMemory({ detailLevel: args.detail_level }, councilHome);
+      }
+      let state = null;
+      if (typeof args.paused === 'boolean') {
+        let repo = '__general__';
+        if (args.scope !== 'general') {
+          try {
+            repo = resolveRepo(args.repo_path);
+          } catch {
+            repo = '__general__';
+          }
+        }
+        state = setCouncilPaused({
+          repoPath: repo,
+          paused: args.paused,
+          scope: repo === '__general__' ? 'general' : 'repo',
+          councilHome,
+        });
+      }
+      publishLive({});
+      const devMem = loadDeveloperMemory(councilHome);
+      return {
+        structuredContent: {
+          liveRev: liveUiState.rev,
+          detailLevel: devMem.detailLevel,
+          paused: state ? Boolean(state.paused) : devMem.paused,
+        },
+      };
+    }
+
+    if (name === 'council_resume') {
+      const repo = args.scope === 'general' ? '__general__' : resolveRepo(args.repo_path);
+      const effectiveScope = repo === '__general__' ? 'general' : args.scope || 'repo';
+      const state =
+        typeof args.paused === 'boolean'
+          ? setCouncilPaused({ repoPath: repo, paused: args.paused, taskId: args.task_id || '', scope: effectiveScope, councilHome })
+          : resumeWorkspaceTask({
+              repoPath: repo,
+              scope: effectiveScope,
+              taskId: args.task_id || '',
+              workstreamId: args.workstream_id || '',
+              sessionId: args.session_id || '',
+              fallbackToLastActive: args.fallback_to_last_active !== false,
+              allowedWorkspaces,
+              councilHome,
+            });
+      publishLive({ owner: args.session_id || null, workspacePath: repo, activity: 'idle', activityMessage: '' });
+      return { structuredContent: buildStructured(state, checkProviderStatus(), { sessionId: args.session_id || '' }) };
+    }
+
+    if (name === 'council_start') {
+      const repo = args.scope === 'general' ? '__general__' : resolveRepo(args.repo_path);
+      const effectiveScope = repo === '__general__' ? 'general' : args.scope || 'repo';
+      saveDeveloperMemory({ paused: false }, councilHome);
+      const state = startWorkspaceTask({
+        repoPath: repo,
+        scope: effectiveScope,
+        sessionId: args.session_id || '',
+        objective: args.objective,
+        taskConstraints: args.constraints || [],
+        providers: args.seats?.length ? [...new Set(args.seats.map((s) => s.provider))] : args.models,
+        seats: args.seats || null,
+        quorum: args.quorum ?? null,
+        autoBranch: Boolean(args.auto_branch),
+        preset: args.preset || '',
+        councilHome,
+      });
+      publishLive({ view: 'start', activity: 'idle', activityMessage: '' });
+      return { structuredContent: buildStructured(state, checkProviderStatus(), { view: 'start' }) };
+    }
+
+    if (name === 'council_ask') {
+      const repo = args.scope === 'general' ? '__general__' : resolveRepo(args.repo_path);
+      const isGeneral = repo === '__general__';
+      const state = resumeWorkspaceTask({
+        repoPath: repo,
+        scope: isGeneral ? 'general' : 'repo',
+        workstreamId: args.workstream_id || '',
+        sessionId: args.session_id || '',
+        readOnly: true,
+        councilHome,
+      });
+      let requestedSeats = args.seats || null;
+      if (!requestedSeats && args.variance?.model) {
+        requestedSeats = buildVarianceSeats({
+          provider: args.variance.provider || '',
+          model: args.variance.model,
+          runs: args.variance.runs,
+          temperature: args.variance.temperature,
+          roleLens: args.variance.role_lens,
+          reasoningEffort: args.variance.reasoning_effort,
+        });
+      }
+      if (typeof args.temperature === 'number' && Array.isArray(requestedSeats)) {
+        requestedSeats = requestedSeats.map((s) => ({ ...s, temperature: s.temperature ?? args.temperature }));
+      }
+      const preflight = resolveAskPreflight({
+        state,
+        requestedModels: args.models,
+        requestedSeats,
+        providers: checkProviderStatus(),
+      });
+      if (preflight.blocked) throw new Error(preflight.reason);
+
+      const { selectedModels, activeSeats, totalSeats } = preflight;
+      if (args.parent_run_id && args.context_summary) {
+        const parent = loadSavedRun(args.parent_run_id);
+        if (!sameFolder(repo, parent.workspacePath) || !parent.allowedProviders?.length) {
+          throw new Error('Open the original workspace or start a new question.');
+        }
+        enforceProviderCeiling(selectedModels, parent.allowedProviders);
+      }
+      const packet = buildContextPacket({
+        question: args.question,
+        contextSummary: args.context_summary || '',
+        repoPath: isGeneral ? process.cwd() : repo,
+        diffMode: isGeneral ? 'none' : args.diff_mode || 'none',
+        files: isGeneral ? [] : args.files || [],
+        mode: args.mode || 'quick',
+        allowRedact: Boolean(args.allow_redact),
+      });
+      if (args.preview_key && args.preview_key !== previewKey(packet)) {
+        throw new Error('Review context changed. Check the preview again before sending.');
+      }
+      if (packet.blocked) {
+        const found = packet.secretFindings.map((s) => `${s.type} (${s.count})`).join(', ');
+        throw new Error(`BLOCKED BY SECRET GATE: Detected ${found}.`);
+      }
+
+      publishLive({ owner: args.session_id || null, workspacePath: repo, activity: 'reviewing', activityMessage: `Consulting ${totalSeats} blind seats...` });
+      const fan = await fanOutBlind(
+        packet.text,
+        selectedModels,
+        args.mode || 'quick',
+        null,
+        activeSeats,
+        args.quorum ?? null,
+        (prog) => publishLive({ owner: args.session_id || null, workspacePath: repo, activity: 'reviewing', liveProgress: prog })
+      );
+      if (fan.results.length === 0) {
+        publishLive({ owner: args.session_id || null, workspacePath: repo, activity: 'idle', activityMessage: '', liveProgress: null });
+        throw new Error(`All Council models failed: ${fan.failures.map((f) => `${f.id}: ${f.error}`).join('; ')}`);
+      }
+      publishLive({
+        owner: args.session_id || null, workspacePath: repo, activity: 'synthesizing',
+        activityMessage: 'Converging findings into one direction...',
+        liveProgress: liveUiState.liveProgress ? { ...liveUiState.liveProgress, phase: 'synthesizing' } : { phase: 'synthesizing', seats: [] },
+      });
+      const saved = await synthesizeAndSave({
+        safeQuestion: packet.safeQuestion,
+        manifest: packet.manifest,
+        results: fan.results,
+        failures: fan.failures,
+        totalDurationMs: fan.totalDurationMs,
+        allowedProviders: selectedModels,
+        workspacePath: repo,
+        taskId: state.task?.taskId || '',
+        workstreamId: args.workstream_id || state.task?.taskId || '',
+        sessionId: args.session_id || '',
+        parentRunId: args.parent_run_id || '',
+        detailLevel: loadDeveloperMemory(councilHome).detailLevel || 'plain',
+      });
+      if (state.task?.taskId) {
+        appendTaskDecision(
+          repo,
+          state.task.taskId,
+          {
+            type: 'review',
+            runId: saved.runId,
+            summary: `Council review (${fan.results.length}/${totalSeats}): ${saved.synthesis.do_first || packet.safeQuestion.slice(0, 80)}`,
+          },
+          councilHome
+        );
+      }
+      const reviewPayload = {
+        runId: saved.runId,
+        parentRunId: args.parent_run_id || null,
+        question: packet.safeQuestion,
+        respondedCount: fan.results.length,
+        totalSeats,
+        failures: fan.failures || [],
+        evidenceProvenance: saved.evidenceProvenance,
+        decisionBrief: saved.decisionBrief,
+        integrityNotes: saved.integrityNotes || [],
+        doFirst: saved.synthesis?.do_first || '',
+        onlyOne: saved.synthesis?.only_one || [],
+        conflicts: saved.synthesis?.conflicts || [],
+        agree: saved.synthesis?.agree || [],
+        rawSeats: fan.results.map((r) => ({
+          id: r.seatKey || r.id,
+          provider: r.seatLabel || r.provider,
+          model: r.model,
+          roleLens: r.roleLens || 'neutral',
+          temperature: r.temperature,
+          durationMs: r.durationMs || 0,
+          parsed: r.parsed || {},
+        })),
+      };
+      publishLive({
+        owner: args.session_id || null,
+        workspacePath: repo,
+        view: 'review',
+        activity: 'idle',
+        activityMessage: '',
+        liveProgress: null,
+        review: reviewPayload,
+        proseMarkdown: saved.card,
+      });
+      return {
+        structuredContent: buildStructured(state, checkProviderStatus(), {
+          sessionId: args.session_id || '',
+          view: 'review',
+          review: reviewPayload,
+          proseMarkdown: saved.card,
+        }),
+      };
+    }
+
+    if (name === 'council_direct') {
+      const repo = resolveRepo(args.repo_path);
+      const state = resumeWorkspaceTask({
+        repoPath: repo,
+        scope: repo === '__general__' ? 'general' : 'repo',
+        sessionId: args.session_id || '',
+        workstreamId: args.workstream_id || '',
+        councilHome,
+      });
+      const mergedConstraints = [...new Set([...state.effectiveConstraints, ...(args.constraints || [])])];
+      const out = await generateDirective({
+        runId: args.run_id,
+        workspacePath: repo,
+        taskId: state.task?.taskId || '',
+        taskProviderCeiling: state.task?.allowedProviders || null,
+        constraints: mergedConstraints,
+        targetExecutor: args.target_executor || '',
+        allowRedact: Boolean(args.allow_redact),
+      });
+      publishLive({ owner: args.session_id || null, workspacePath: repo, view: 'direct', activity: 'idle', activityMessage: '', directive: out.directive, proseMarkdown: out.markdown });
+      return {
+        structuredContent: buildStructured(state, checkProviderStatus(), {
+          sessionId: args.session_id || '',
+          view: 'direct',
+          directive: out.directive,
+          proseMarkdown: out.markdown,
+        }),
+      };
+    }
+
+    if (name === 'council_verify') {
+      const repo = resolveRepo(args.repo_path);
+      const state = resumeWorkspaceTask({
+        repoPath: repo,
+        sessionId: args.session_id || '',
+        workstreamId: args.workstream_id || '',
+        councilHome,
+      });
+      if (!state.task) throw new Error('No active task in this workspace.');
+      const selectedModels = enforceProviderCeiling(args.models, state.task.allowedProviders);
+      const preSnapshot = captureRepoSnapshot(repo);
+      const reqText = state.task.acceptanceCriteria?.length
+        ? state.task.acceptanceCriteria.map((r) => `${r.id}: ${r.text}`).join('\n')
+        : `REQ-01: ${state.task.objective}`;
+      const packet = buildContextPacket({
+        question: `VERIFICATION AUDIT:\nOBJECTIVE: ${state.task.objective}\nREQUIREMENTS:\n${reqText}`,
+        repoPath: repo,
+        diffMode: args.diff_mode || 'head',
+        files: args.files || [],
+        mode: 'deep',
+        allowRedact: Boolean(args.allow_redact),
+      });
+      const fan = await fanOutBlind(packet.text, selectedModels, 'deep', null, state.task?.seats || null);
+      const evaluated = await evaluateEvidenceVerification({
+        objective: state.task.objective,
+        acceptanceCriteria: state.task.acceptanceCriteria,
+        constraints: state.effectiveConstraints,
+        results: fan.results,
+        allowedProviders: selectedModels,
+      });
+      saveTaskVerification(repo, state.task.taskId, { runId: `verify-${Date.now()}`, ...evaluated.report }, councilHome, preSnapshot);
+      publishLive({ view: 'ship', activity: 'idle', activityMessage: '', verification: evaluated.report, proseMarkdown: evaluated.markdown });
+      return {
+        structuredContent: buildStructured(state, checkProviderStatus(), {
+          view: 'ship',
+          verification: evaluated.report,
+          proseMarkdown: evaluated.markdown,
+        }),
+      };
+    }
+
+    if (name === 'council_merge') {
+      const repo = resolveRepo(args.repo_path);
+      const res = mergeVerifiedTask({
+        repoPath: repo,
+        taskId: args.task_id || '',
+        approvedByDeveloper: Boolean(args.approved_by_developer),
+        deleteBranch: Boolean(args.delete_branch),
+        councilHome,
+      });
+      return { structuredContent: { merged: true, ...res } };
+    }
+
+    throw new Error(`Unsupported tool "${name}".`);
+  }
+
+  const server = http.createServer(async (req, res) => {
+    const urlPath = (req.url || '/').split('?')[0];
+
+    if (req.method === 'GET' && urlPath === '/') {
+      const providers = checkProviderStatus();
+      const devMem = loadDeveloperMemory(councilHome);
+      let state = {
+        paused: devMem.paused,
+        detailLevel: devMem.detailLevel,
+        snapshot: { repoName: 'General Workspace', branch: 'general', dirtyFiles: [] },
+        effectiveConstraints: [],
+      };
+      try {
+        const repo = resolveRepo('');
+        state = resumeWorkspaceTask({
+          repoPath: repo,
+          scope: repo === '__general__' ? 'general' : 'repo',
+          fallbackToLastActive: true,
+          readOnly: true,
+          allowedWorkspaces,
+          councilHome,
+        });
+      } catch {
+        // default general state
+      }
+      const rawHtml = renderInteractiveFlightCard(
+        {
+          ...state,
+          liveRev: liveUiState.rev,
+          view: 'start', activity: 'idle',
+          lastActiveSession: getLastActiveSession(councilHome),
+          usage: getUsageSummary(councilHome),
+          recentRuns: listRecentRuns({ limit: 15 }),
+        },
+        providers,
+        listKnownWorkspaces(councilHome)
+      );
+      const bootstrap = `<script>window.__COUNCIL_STANDALONE__ = { token: ${JSON.stringify(sessionToken)} };</script>`;
+      const html = rawHtml.replace('<script>', `${bootstrap}\n<script>`);
+      res.writeHead(200, {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-store',
+      });
+      res.end(html);
+      return;
+    }
+
+    if (req.method === 'POST' && urlPath === '/api/tool') {
+      const token = req.headers['x-council-token'];
+      if (token !== sessionToken) {
+        res.writeHead(403, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, error: 'Forbidden: invalid session token.' }));
+        return;
+      }
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      try {
+        const parsed = JSON.parse(body || '{}');
+        const result = await dispatchTool(parsed.name, parsed.arguments || {});
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, result }));
+      } catch (err) {
+        res.writeHead(400, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, error: err?.message || String(err) }));
+      }
+      return;
+    }
+
+    res.writeHead(404, { 'content-type': 'text/plain' });
+    res.end('Not found');
+  });
+
+  return new Promise((resolve, reject) => {
+    server.on('error', reject);
+    server.listen(port, '127.0.0.1', () => {
+      const addr = server.address();
+      const actualPort = typeof addr === 'object' && addr ? addr.port : port;
+      const url = `http://127.0.0.1:${actualPort}`;
+      if (openBrowser) openBrowserUrl(url);
+      resolve({ server, url, port: actualPort, sessionToken });
+    });
+  });
+}

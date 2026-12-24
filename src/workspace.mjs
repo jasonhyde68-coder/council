@@ -21,43 +21,207 @@ export function getCouncilHome() {
 
 function canonicalPath(p) {
   const abs = path.resolve(p);
-  return fs.existsSync(abs) ? fs.realpathSync(abs) : abs;
+  if (fs.existsSync(abs)) return fs.realpathSync(abs);
+  // Resolve deepest existing ancestor to prevent symlink/junction bypass on non-existent leaf paths
+  const parent = path.dirname(abs);
+  if (parent && parent !== abs && fs.existsSync(parent)) {
+    return path.join(fs.realpathSync(parent), path.basename(abs));
+  }
+  return abs;
+}
+
+export function isAppInstallDir(dirPath) {
+  if (!dirPath) return false;
+  const norm = canonicalPath(dirPath).replaceAll('\\', '/').toLowerCase();
+  return (
+    norm.includes('/appdata/local/programs/') ||
+    norm.startsWith('/applications/') ||
+    /^[a-z]:\/program files(?: \(x86\))?\//.test(norm) ||
+    norm.startsWith('/usr/') ||
+    norm.startsWith('/opt/')
+  );
+}
+
+export function isOverbroadRoot(dirPath) {
+  if (!dirPath) return true;
+  const norm = canonicalPath(dirPath);
+  const parsed = path.parse(norm);
+  if (norm === parsed.root) return true;
+  const home = canonicalPath(os.homedir());
+  if (process.platform === 'win32') {
+    if (norm.toLowerCase() === home.toLowerCase()) return true;
+  } else if (norm === home) {
+    return true;
+  }
+  return false;
+}
+
+function configFilePath(councilHome = getCouncilHome()) {
+  return path.join(councilHome, 'config.json');
+}
+
+export function loadTrustedWorkspaces(councilHome = getCouncilHome()) {
+  const cfg = readJsonSafe(configFilePath(councilHome), {});
+  const list = Array.isArray(cfg.trustedWorkspaces) ? cfg.trustedWorkspaces : [];
+  return list
+    .map((p) => String(p || '').trim())
+    .filter((p) => p && fs.existsSync(p) && !isOverbroadRoot(p))
+    .map((p) => canonicalPath(p));
+}
+
+/**
+ * Human-only workspace trust grant (CLI `council trust <path>` / `council init`).
+ * NEVER expose this as a model-callable MCP tool.
+ */
+export function addTrustedWorkspace(dirPath, councilHome = getCouncilHome()) {
+  if (!dirPath || !String(dirPath).trim()) {
+    throw new Error('Provide a directory path to trust.');
+  }
+  const resolved = canonicalPath(dirPath);
+  if (!fs.existsSync(resolved) || !fs.statSync(resolved).isDirectory()) {
+    throw new Error(`Directory not found: "${resolved}".`);
+  }
+  if (isOverbroadRoot(resolved)) {
+    throw new Error(`Refusing to trust overbroad root "${resolved}" (drive roots and home directory are not allowed).`);
+  }
+  fs.mkdirSync(councilHome, { recursive: true });
+  const cfgPath = configFilePath(councilHome);
+  const cfg = readJsonSafe(cfgPath, {});
+  const existing = Array.isArray(cfg.trustedWorkspaces) ? cfg.trustedWorkspaces : [];
+  const normKey = (p) => (process.platform === 'win32' ? canonicalPath(p).toLowerCase() : canonicalPath(p));
+  if (!existing.some((p) => normKey(p) === normKey(resolved))) {
+    existing.push(resolved);
+  }
+  cfg.trustedWorkspaces = existing;
+  fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2) + '\n');
+  return resolved;
+}
+
+export function isPathWithinRoot(targetPath, rootPath) {
+  const t = canonicalPath(targetPath);
+  const r = canonicalPath(rootPath);
+  const tCmp = process.platform === 'win32' ? t.toLowerCase() : t;
+  const rCmp = process.platform === 'win32' ? r.toLowerCase() : r;
+  const rel = path.relative(rCmp, tCmp);
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
 }
 
 /**
  * Trusted workspace boundary enforcement shared by MCP and CLI.
- * Uses explicit startup allowlist (COUNCIL_ALLOWED_WORKSPACES or passed allowedWorkspaces).
+ * Uses explicit startup allowlist (COUNCIL_ALLOWED_WORKSPACES or passed allowedWorkspaces),
+ * or combines MCP host roots + human-only ~/.council/config.json trustedWorkspaces + safe cwd.
  * Never silently disables isolation when repo_path is omitted.
  */
-export function resolveAuthorizedWorkspace(requestedRepoPath, allowedWorkspaces = null) {
-  const rawList =
-    Array.isArray(allowedWorkspaces) && allowedWorkspaces.length > 0
-      ? allowedWorkspaces
-      : process.env.COUNCIL_ALLOWED_WORKSPACES
-        ? process.env.COUNCIL_ALLOWED_WORKSPACES.split(path.delimiter).filter(Boolean)
-        : [process.cwd()];
+export function resolveAuthorizedWorkspace(
+  requestedRepoPath,
+  allowedWorkspaces = null,
+  { councilHome = getCouncilHome(), mcpRoots = [] } = {}
+) {
+  let rawList;
+  if (Array.isArray(allowedWorkspaces) && allowedWorkspaces.length > 0) {
+    rawList = allowedWorkspaces;
+  } else if (process.env.COUNCIL_ALLOWED_WORKSPACES) {
+    rawList = process.env.COUNCIL_ALLOWED_WORKSPACES.split(path.delimiter).filter(Boolean);
+  } else {
+    const validMcpRoots = (Array.isArray(mcpRoots) ? mcpRoots : [])
+      .map((p) => String(p || '').trim())
+      .filter((p) => p && fs.existsSync(p) && !isOverbroadRoot(p));
+    const trusted = loadTrustedWorkspaces(councilHome);
+    const cwd = process.cwd();
+    const combined = [...validMcpRoots, ...trusted];
+    if (!isAppInstallDir(cwd) && !isOverbroadRoot(cwd)) {
+      combined.unshift(cwd);
+    }
+    rawList = combined.length > 0 ? combined : [cwd];
+  }
 
-  const allowed = rawList.map((p) => canonicalPath(p));
+  const allowed = [...new Set(rawList.map((p) => canonicalPath(p)))];
   const target = requestedRepoPath ? canonicalPath(requestedRepoPath) : allowed[0];
 
-  const isAllowed = allowed.some((root) => {
-    const rel = path.relative(root, target);
-    return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
-  });
+  const isAllowed = allowed.some((root) => isPathWithinRoot(target, root));
 
   if (!isAllowed) {
     throw new Error(
-      `Workspace authorization denied: "${target}" is outside authorized workspace boundary (${allowed.join(', ')}).`
+      `Workspace authorization denied: "${target}" is outside authorized workspace boundary (${allowed.join(', ')}). Run \`council trust "${target}"\` in your terminal to authorize this folder.`
     );
   }
   return target;
 }
 
-export function workspaceKeyFor(repoPath) {
+export function writeJsonAtomic(filePath, data) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const tmp = `${filePath}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n');
+  fs.renameSync(tmp, filePath);
+}
+
+function resolveGitCommonDir(repoPath) {
+  try {
+    const resolved = canonicalPath(repoPath);
+    if (!fs.existsSync(resolved)) return '';
+    const out = execFileSync('git', ['rev-parse', '--git-common-dir'], {
+      cwd: resolved,
+      encoding: 'utf8',
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    if (!out) return '';
+    return canonicalPath(path.isAbsolute(out) ? out : path.resolve(resolved, out));
+  } catch {
+    return '';
+  }
+}
+
+export function workspaceKeyFor(repoPath, councilHome = getCouncilHome()) {
   const norm = canonicalPath(repoPath).toLowerCase();
-  const hash = crypto.createHash('sha256').update(norm).digest('hex').slice(0, 12);
+  const legacyHash = crypto.createHash('sha256').update(norm).digest('hex').slice(0, 12);
   const base = path.basename(repoPath).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 24);
-  return `${base}-${hash}`;
+  const legacyKey = `${base}-${legacyHash}`;
+  // Preserve 100% read/write compatibility with existing legacy path-hashed workspaces
+  if (fs.existsSync(path.join(councilHome, 'workspaces', legacyKey))) {
+    return legacyKey;
+  }
+  // For Git repos (including linked worktrees), key by canonical git-common-dir so worktrees share repo identity
+  const commonDir = resolveGitCommonDir(repoPath);
+  if (commonDir) {
+    const commonNorm = commonDir.toLowerCase();
+    const commonHash = crypto.createHash('sha256').update(commonNorm).digest('hex').slice(0, 12);
+    const repoBase = path.basename(path.dirname(commonDir)).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 24) || base;
+    return `${repoBase}-${commonHash}`;
+  }
+  return legacyKey;
+}
+
+/* --- Per-Session Workstream Bindings (~/.council/sessions/<sessionId>.json) --- */
+function sessionFilePath(sessionId, councilHome = getCouncilHome()) {
+  const safe = String(sessionId || '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
+  if (!safe) throw new Error('Invalid sessionId.');
+  return path.join(councilHome, 'sessions', `${safe}.json`);
+}
+
+export function bindSessionWorkstream(
+  { sessionId, repoPath = '', workstreamId = null, scope = 'repo' },
+  councilHome = getCouncilHome()
+) {
+  const file = sessionFilePath(sessionId, councilHome);
+  const record = {
+    sessionId,
+    scope: scope === 'general' || repoPath === '__general__' ? 'general' : 'repo',
+    repoPath: scope === 'general' || repoPath === '__general__' ? '__general__' : canonicalPath(repoPath),
+    workstreamId: workstreamId || null,
+    updatedAt: new Date().toISOString(),
+  };
+  writeJsonAtomic(file, record);
+  return record;
+}
+
+export function getSessionWorkstream(sessionId, councilHome = getCouncilHome()) {
+  if (!sessionId) return null;
+  try {
+    return readJsonSafe(sessionFilePath(sessionId, councilHome), null);
+  } catch {
+    return null;
+  }
 }
 
 export function getGeneralWorkspaceDir(councilHome = getCouncilHome()) {
@@ -68,7 +232,7 @@ export function getWorkspaceStateDir(repoPath, councilHome = getCouncilHome(), s
   if (scope === 'general' || repoPath === '__general__') {
     return getGeneralWorkspaceDir(councilHome);
   }
-  return path.join(councilHome, 'workspaces', workspaceKeyFor(repoPath));
+  return path.join(councilHome, 'workspaces', workspaceKeyFor(repoPath, councilHome));
 }
 
 function lastActiveFilePath(councilHome = getCouncilHome()) {
@@ -102,28 +266,65 @@ export function getLastActiveSession(councilHome = getCouncilHome()) {
 }
 
 /**
- * Lists known repositories tracked under ~/.council/workspaces/ so interactive
- * UI cards can offer a real Repo Selector dropdown.
+ * Lists known repositories tracked under ~/.council/workspaces/ AND auto-discovers
+ * Git repos inside trusted workspaces / MCP host roots (depth 0–1) so the sidebar
+ * Repo dropdown automatically shows the user's projects.
  */
-export function listKnownWorkspaces(councilHome = getCouncilHome()) {
-  const wsRoot = path.join(councilHome, 'workspaces');
-  if (!fs.existsSync(wsRoot)) return [];
+export function listKnownWorkspaces(
+  councilHome = getCouncilHome(),
+  { extraRoots = [] } = {}
+) {
   const seen = new Set();
   const list = [];
-  for (const entry of fs.readdirSync(wsRoot, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    const dir = path.join(wsRoot, entry.name);
-    let repoPath = readJsonSafe(path.join(dir, 'repo.json'), null)?.repoPath || '';
-    if (!repoPath) {
-      const activeId = readJsonSafe(path.join(dir, 'active-task.json'), null)?.taskId;
-      if (activeId) {
-        repoPath = readJsonSafe(path.join(dir, 'tasks', activeId, 'task.json'), null)?.repoPath || '';
+  const normKey = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
+  const addRepo = (p) => {
+    if (!p || p === '__general__' || !fs.existsSync(p)) return;
+    const resolved = canonicalPath(p);
+    const key = normKey(resolved);
+    if (seen.has(key)) return;
+    seen.add(key);
+    list.push({ name: path.basename(resolved), path: resolved });
+  };
+
+  // 1. Previously used Council workspaces
+  const wsRoot = path.join(councilHome, 'workspaces');
+  if (fs.existsSync(wsRoot)) {
+    for (const entry of fs.readdirSync(wsRoot, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const dir = path.join(wsRoot, entry.name);
+      let repoPath = readJsonSafe(path.join(dir, 'repo.json'), null)?.repoPath || '';
+      if (!repoPath) {
+        const activeId = readJsonSafe(path.join(dir, 'active-task.json'), null)?.taskId;
+        if (activeId) {
+          repoPath = readJsonSafe(path.join(dir, 'tasks', activeId, 'task.json'), null)?.repoPath || '';
+        }
       }
+      addRepo(repoPath);
     }
-    if (!repoPath || repoPath === '__general__' || seen.has(repoPath)) continue;
-    seen.add(repoPath);
-    list.push({ name: path.basename(repoPath), path: repoPath });
   }
+
+  // 2. Auto-discover Git repos (and trusted roots themselves) from trustedWorkspaces + MCP roots
+  const scanRoots = [...loadTrustedWorkspaces(councilHome), ...(Array.isArray(extraRoots) ? extraRoots : [])];
+  for (const root of scanRoots) {
+    if (!root || !fs.existsSync(root) || isOverbroadRoot(root)) continue;
+    const resolvedRoot = canonicalPath(root);
+    if (fs.existsSync(path.join(resolvedRoot, '.git'))) {
+      addRepo(resolvedRoot);
+    }
+    try {
+      const entries = fs.readdirSync(resolvedRoot, { withFileTypes: true });
+      for (const ent of entries) {
+        if (!ent.isDirectory() || ent.name.startsWith('.') || ent.name === 'node_modules') continue;
+        const child = path.join(resolvedRoot, ent.name);
+        if (fs.existsSync(path.join(child, '.git'))) {
+          addRepo(child);
+        }
+      }
+    } catch {
+      // ignore unreadable directories
+    }
+  }
+
   return list.sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -493,7 +694,7 @@ const SINGLE_ACCOUNT_SEATS = {
   codex: [
     { id: 'codex-architect', provider: 'codex', model: 'codex-cli', reasoningEffort: 'high', roleLens: 'architect' },
     { id: 'codex-redteam', provider: 'codex', model: 'codex-cli', reasoningEffort: 'medium', roleLens: 'red_team' },
-    { id: 'codex-minimalist', provider: 'codex', model: 'gpt-4o-mini', reasoningEffort: 'low', roleLens: 'minimalist' },
+    { id: 'codex-minimalist', provider: 'codex', model: 'codex-cli', reasoningEffort: 'low', roleLens: 'minimalist' },
   ],
   gemini: [
     { id: 'gemini-architect', provider: 'gemini', model: 'gemini-4-neon', reasoningEffort: 'high', roleLens: 'architect' },
@@ -575,13 +776,86 @@ export function buildAutoRoster(providers = {}, tier = 'balanced') {
   };
 }
 
+/**
+ * Shared preflight for council_ask / cli ask:
+ * enforces paused, anti-drift, and offline/local blocks before calling any external provider,
+ * filters final seats against both the task provider ceiling and explicit models,
+ * and auto-expands single-provider 3-seat role lenses on quick questions without an active task.
+ */
+export function resolveAskPreflight({
+  state,
+  requestedModels = null,
+  requestedSeats = null,
+  providers = null,
+}) {
+  if (state?.paused || state?.task?.paused) {
+    return {
+      blocked: true,
+      code: 'paused',
+      reason: '[COUNCIL ⏸ PAUSED — Solo Mode] Council is currently Off/Paused. Turn Council back on (/council on) to run a review.',
+    };
+  }
+  if (Array.isArray(state?.driftAlerts) && state.driftAlerts.length > 0) {
+    return {
+      blocked: true,
+      code: 'drift',
+      reason: `⚠ DRIFT DETECTED — halting before calling providers:\n${state.driftAlerts.map((a) => `- ${a}`).join('\n')}`,
+    };
+  }
+  const isOffline =
+    (Array.isArray(state?.task?.allowedProviders) && state.task.allowedProviders.length === 0) ||
+    state?.task?.preset === 'local';
+  if (isOffline) {
+    return {
+      blocked: true,
+      code: 'offline',
+      reason: 'Offline/local mode is active for this task; external provider calls are blocked.',
+    };
+  }
+
+  const normalizedModels = Array.isArray(requestedModels) && requestedModels.length > 0
+    ? requestedModels.map((m) => String(m).trim().toLowerCase()).filter(Boolean)
+    : null;
+  const requestedProviders = Array.isArray(requestedSeats) && requestedSeats.length > 0
+    ? [...new Set(requestedSeats.map((s) => String(s.provider || s.id).toLowerCase()))]
+    : normalizedModels;
+  const selectedModels = enforceProviderCeiling(requestedProviders, state?.task?.allowedProviders);
+
+  let candidateSeats = null;
+  if (Array.isArray(requestedSeats) && requestedSeats.length > 0) {
+    candidateSeats = requestedSeats;
+  } else if (Array.isArray(state?.task?.seats) && state.task.seats.length > 0) {
+    candidateSeats = state.task.seats;
+  } else if (!normalizedModels && !state?.task && providers) {
+    const auto = buildAutoRoster(providers);
+    if (auto.connected.length > 0) candidateSeats = auto.seats;
+  }
+
+  let activeSeats = null;
+  if (Array.isArray(candidateSeats) && candidateSeats.length > 0) {
+    const filtered = candidateSeats.filter((s) =>
+      selectedModels.includes(String(s.provider || s.id).toLowerCase())
+    );
+    activeSeats = filtered.length > 0 ? filtered : null;
+  }
+
+  return {
+    blocked: false,
+    selectedModels,
+    activeSeats,
+    totalSeats: activeSeats ? activeSeats.length : selectedModels.length,
+  };
+}
+
 export function loadDeveloperMemory(councilHome = getCouncilHome()) {
   const file = path.join(councilHome, 'developer.json');
   const saved = readJsonSafe(file, {});
   return {
     defaultProviders: saved.defaultProviders || ['claude', 'codex', 'gemini'],
-    defaultMode: saved.defaultMode || 'guided',
-    defaultPreset: saved.defaultPreset || 'deep',
+    defaultMode: saved.defaultMode || 'on_demand',
+    defaultPreset: saved.defaultPreset || 'balanced',
+    detailLevel: saved.detailLevel === 'technical' ? 'technical' : 'plain',
+    paused: Boolean(saved.paused),
     presets: { ...DEFAULT_PRESETS, ...(saved.presets || {}) },
     persistentPreferences: saved.persistentPreferences || [],
   };
@@ -711,8 +985,21 @@ function createTaskBranch(repoPath, objective, taskId) {
   const resolved = canonicalPath(repoPath);
   const baseBranch = gitSafe(resolved, ['rev-parse', '--abbrev-ref', 'HEAD']);
   const headSha = gitSafe(resolved, ['rev-parse', '--short', 'HEAD']);
-  if (!baseBranch || !headSha || baseBranch === 'HEAD') {
-    return { created: false, baseBranch: baseBranch || 'no-git', taskBranch: baseBranch || 'no-git' };
+  if (!baseBranch || !headSha) {
+    return {
+      created: false,
+      baseBranch: 'no-git',
+      taskBranch: '',
+      reason: `"${path.basename(resolved)}" is not a Git repository (select a Git repo or track without a branch).`,
+    };
+  }
+  if (baseBranch === 'HEAD') {
+    return {
+      created: false,
+      baseBranch: 'HEAD',
+      taskBranch: '',
+      reason: 'Repository is in detached HEAD state; checkout a branch first.',
+    };
   }
   const suffix = String(taskId).slice(-4);
   const branchName = `council/${slugifyObjective(objective)}-${suffix}`;
@@ -722,7 +1009,7 @@ function createTaskBranch(repoPath, objective, taskId) {
     windowsHide: true,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  return { created: true, baseBranch, taskBranch: branchName };
+  return { created: true, baseBranch, taskBranch: branchName, reason: '' };
 }
 
 export function updateRepoMemory(
@@ -834,6 +1121,7 @@ function writeTaskHandoff(repoPath, taskId, councilHome = getCouncilHome(), scop
 export function startWorkspaceTask({
   repoPath = '',
   scope = 'repo',
+  sessionId = '',
   objective,
   acceptanceCriteria = [],
   taskConstraints = [],
@@ -911,10 +1199,18 @@ export function startWorkspaceTask({
 
   const taskRecord = {
     taskId,
+    workstreamId: taskId,
+    revision: 1,
     scope: effectiveScope,
     repoPath: effectiveScope === 'general' ? '__general__' : snapshot.repoPath,
     baseBranch: branchInfo.created ? branchInfo.baseBranch : snapshot.branch,
     taskBranch: branchInfo.created ? branchInfo.taskBranch : null,
+    branchStatus: {
+      requested: Boolean(autoBranch),
+      created: Boolean(branchInfo.created),
+      branchName: branchInfo.created ? branchInfo.taskBranch : null,
+      reason: branchInfo.reason || '',
+    },
     objective: safeObjective,
     acceptanceCriteria: normalizedCriteria,
     taskConstraints: [...new Set(safeTaskConstraints)],
@@ -938,11 +1234,20 @@ export function startWorkspaceTask({
     },
   };
 
-  fs.writeFileSync(path.join(taskDir, 'task.json'), JSON.stringify(taskRecord, null, 2));
-  fs.writeFileSync(
-    path.join(wsDir, 'active-task.json'),
-    JSON.stringify({ taskId, updatedAt: new Date().toISOString() }, null, 2)
-  );
+  writeJsonAtomic(path.join(taskDir, 'task.json'), taskRecord);
+  if (sessionId) {
+    bindSessionWorkstream(
+      {
+        sessionId,
+        repoPath: effectiveScope === 'general' ? '__general__' : snapshot.repoPath,
+        workstreamId: taskId,
+        scope: effectiveScope,
+      },
+      councilHome
+    );
+  }
+  // Keep active-task.json updated for legacy single-session callers
+  writeJsonAtomic(path.join(wsDir, 'active-task.json'), { taskId, updatedAt: new Date().toISOString() });
   recordLastActiveSession(
     {
       scope: effectiveScope,
@@ -976,50 +1281,117 @@ export function startWorkspaceTask({
   };
 }
 
-export function setTaskPaused({
-  repoPath,
+export function setCouncilPaused({
+  repoPath = '',
   paused,
   taskId = '',
+  scope = 'repo',
   councilHome = getCouncilHome(),
 }) {
-  const targetId = taskId || getActiveTaskId(repoPath, councilHome);
-  if (!targetId) {
-    throw new Error('No active task to pause or resume.');
+  const nextPaused = Boolean(paused);
+  saveDeveloperMemory({ paused: nextPaused }, councilHome);
+
+  const effectiveScope = scope === 'general' || repoPath === '__general__' || !repoPath ? 'general' : 'repo';
+  const effectiveRepo = effectiveScope === 'general' ? '__general__' : repoPath;
+  const targetId = taskId || getActiveTaskId(effectiveRepo, councilHome, effectiveScope);
+
+  if (targetId) {
+    const taskDir = getTaskDir(effectiveRepo, targetId, councilHome, effectiveScope);
+    const taskPath = path.join(taskDir, 'task.json');
+    const task = readJsonSafe(taskPath, null);
+    if (task) {
+      task.paused = nextPaused;
+      task.updatedAt = new Date().toISOString();
+      fs.writeFileSync(taskPath, JSON.stringify(task, null, 2));
+      appendTaskDecision(
+        effectiveRepo,
+        targetId,
+        {
+          type: nextPaused ? 'pause' : 'resume',
+          summary: nextPaused ? 'Council mode paused (switched to Solo Mode).' : 'Council mode resumed.',
+        },
+        councilHome
+      );
+    }
   }
-  const taskDir = getTaskDir(repoPath, targetId, councilHome);
-  const taskPath = path.join(taskDir, 'task.json');
-  const task = readJsonSafe(taskPath, null);
-  if (!task) throw new Error(`Task "${targetId}" not found.`);
-  task.paused = Boolean(paused);
-  task.updatedAt = new Date().toISOString();
-  fs.writeFileSync(taskPath, JSON.stringify(task, null, 2));
-  appendTaskDecision(
-    repoPath,
-    targetId,
-    {
-      type: paused ? 'pause' : 'resume',
-      summary: paused ? 'Council mode paused (switched to Solo Mode).' : 'Council mode resumed.',
-    },
-    councilHome
-  );
-  return resumeWorkspaceTask({ repoPath, taskId: targetId, councilHome });
+
+  return resumeWorkspaceTask({
+    repoPath: effectiveRepo,
+    scope: effectiveScope,
+    taskId: targetId || '',
+    readOnly: true,
+    councilHome,
+  });
+}
+
+export function setTaskPaused({
+  repoPath = '',
+  paused,
+  taskId = '',
+  scope = 'repo',
+  councilHome = getCouncilHome(),
+}) {
+  return setCouncilPaused({ repoPath, paused, taskId, scope, councilHome });
+}
+
+export function updateTaskWithRevision({
+  repoPath,
+  taskId,
+  expectedRevision,
+  patch = {},
+  scope = 'repo',
+  councilHome = getCouncilHome(),
+}) {
+  const effectiveScope = scope === 'general' || repoPath === '__general__' ? 'general' : 'repo';
+  const taskPath = path.join(getTaskDir(repoPath, taskId, councilHome, effectiveScope), 'task.json');
+  const current = readJsonSafe(taskPath, null);
+  if (!current) throw new Error(`Task "${taskId}" not found.`);
+  const currentRev = typeof current.revision === 'number' ? current.revision : 1;
+  if (typeof expectedRevision === 'number' && currentRev !== expectedRevision) {
+    throw new Error(
+      `Revision conflict on workstream "${taskId}": expected revision ${expectedRevision}, found ${currentRev}. Reload before saving to avoid lost updates.`
+    );
+  }
+  const next = {
+    ...current,
+    ...patch,
+    taskId: current.taskId,
+    revision: currentRev + 1,
+    updatedAt: new Date().toISOString(),
+  };
+  writeJsonAtomic(taskPath, next);
+  return next;
 }
 
 /**
- * Resumes either a specific taskId or the active task for the workspace.
+ * Resumes either a specific workstream/taskId, a per-session bound workstream,
+ * or (for legacy single-session callers) the workspace active task.
  * Detects branch drift and working-tree changes since the task started or was verified.
  */
 export function resumeWorkspaceTask({
   repoPath = '',
   scope = 'repo',
   taskId = '',
+  workstreamId = '',
+  sessionId = '',
   fallbackToLastActive = false,
   allowedWorkspaces = null,
+  readOnly = false,
   councilHome = getCouncilHome(),
 }) {
   let effectiveScope = scope === 'general' || repoPath === '__general__' ? 'general' : 'repo';
   let effectiveRepo = repoPath;
-  let targetId = taskId || getActiveTaskId(effectiveRepo, councilHome, effectiveScope);
+  let targetId = workstreamId || taskId || '';
+  if (!targetId && sessionId) {
+    const sess = getSessionWorkstream(sessionId, councilHome);
+    if (sess) {
+      targetId = sess.workstreamId || '';
+    }
+    // When a sessionId is explicitly provided and unbound, do NOT silently fall back
+    // to another client's workspace-global active-task.json!
+  } else if (!targetId) {
+    targetId = getActiveTaskId(effectiveRepo, councilHome, effectiveScope);
+  }
   let resumedFromGlobal = false;
 
   // Living Handoff: when invoked from a blank/fresh session with no local task,
@@ -1058,6 +1430,8 @@ export function resumeWorkspaceTask({
     return {
       isResume: false,
       resumedFromGlobal: false,
+      paused: Boolean(devMem.paused),
+      detailLevel: devMem.detailLevel,
       task: null,
       repoMemory: repoMem,
       developerMemory: devMem,
@@ -1078,25 +1452,27 @@ export function resumeWorkspaceTask({
   }
 
   const wsDir = getWorkspaceStateDir(effectiveRepo, councilHome, effectiveScope);
-  fs.mkdirSync(wsDir, { recursive: true });
-  fs.writeFileSync(
-    path.join(wsDir, 'active-task.json'),
-    JSON.stringify({ taskId: targetId, updatedAt: new Date().toISOString() }, null, 2)
-  );
-  recordLastActiveSession(
-    {
-      scope: effectiveScope,
-      workspacePath: effectiveScope === 'general' ? '__general__' : snapshot.repoPath,
-      taskId: targetId,
-      objective: task.objective,
-    },
-    councilHome
-  );
+  if (!readOnly) {
+    fs.mkdirSync(wsDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(wsDir, 'active-task.json'),
+      JSON.stringify({ taskId: targetId, updatedAt: new Date().toISOString() }, null, 2)
+    );
+    recordLastActiveSession(
+      {
+        scope: effectiveScope,
+        workspacePath: effectiveScope === 'general' ? '__general__' : snapshot.repoPath,
+        taskId: targetId,
+        objective: task.objective,
+      },
+      councilHome
+    );
+  }
 
   const decisions = readJsonlSafe(path.join(taskDir, 'decisions.jsonl'));
   // Zero-friction auto-checkpoint: when working tree changes on the active task branch
   // across sessions/IDEs, record the live state automatically without requiring a manual handoff.
-  if (effectiveScope === 'repo' && snapshot.diffHash) {
+  if (!readOnly && effectiveScope === 'repo' && snapshot.diffHash) {
     const lastCheckpoint = [...decisions].reverse().find((d) => d.type === 'auto_checkpoint');
     const baselineHash = lastCheckpoint?.diffHash || task.initialSnapshot?.diffHash || '';
     if (baselineHash && snapshot.diffHash !== baselineHash) {
@@ -1156,6 +1532,8 @@ export function resumeWorkspaceTask({
   const baseState = {
     isResume: true,
     resumedFromGlobal,
+    paused: Boolean(task.paused || devMem.paused),
+    detailLevel: devMem.detailLevel,
     task,
     repoMemory: repoMem,
     developerMemory: devMem,
@@ -1377,17 +1755,18 @@ export function renderSessionBanner(state, providers) {
       return `✓ ${label} has returned to Council${prev ? ` (cooldown ended ${prev})` : ''}.`;
     });
 
-  const statusTag = !state.task
-    ? '○ READY'
-    : state.task.paused
-      ? '⏸ PAUSED — Solo Mode'
+  const isPaused = Boolean(state.paused || state.task?.paused);
+  const statusTag = isPaused
+    ? '⏸ PAUSED — Solo Mode'
+    : !state.task
+      ? '○ READY'
       : state.isResume
         ? '↻ RESUMED'
         : '● ACTIVE';
-  const modeBadge = !state.task
-    ? `[COUNCIL ○ READY · ${activeCount}/${memberIds.length} present]`
-    : state.task.paused
-      ? `[COUNCIL ⏸ PAUSED — Solo Mode]`
+  const modeBadge = isPaused
+    ? `[COUNCIL ⏸ PAUSED — Solo Mode]`
+    : !state.task
+      ? `[COUNCIL ○ READY · ${activeCount}/${memberIds.length} present]`
       : `[COUNCIL ● ACTIVE · ${activeCount}/${memberIds.length} present]`;
 
   const lines = [

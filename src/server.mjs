@@ -1,13 +1,17 @@
 #!/usr/bin/env node
+import { fileURLToPath } from 'node:url';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { RootsListChangedNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { buildContextPacket, formatPreviewManifest } from './context.mjs';
-import { checkProviderStatus, fanOutBlind } from './providers.mjs';
+import { buildVarianceSeats, checkProviderStatus, fanOutBlind } from './providers.mjs';
 import {
   evaluateEvidenceVerification,
   generateDirective,
+  listRecentRuns,
   loadSavedRun,
+  renderDecisionBrief,
   synthesizeAndSave,
 } from './synthesizer.mjs';
 import {
@@ -20,13 +24,18 @@ import {
   enforceProviderCeiling,
   getLastActiveSession,
   getProgressiveSummary,
+  isAppInstallDir,
   listKnownWorkspaces,
+  loadDeveloperMemory,
+  loadTrustedWorkspaces,
   mergeVerifiedTask,
   renderSessionBanner,
+  resolveAskPreflight,
   resolveAuthorizedWorkspace,
   resumeWorkspaceTask,
+  saveDeveloperMemory,
   saveTaskVerification,
-  setTaskPaused,
+  setCouncilPaused,
   startWorkspaceTask,
 } from './workspace.mjs';
 import { getUsageSummary } from './usage.mjs';
@@ -40,14 +49,64 @@ for (let i = 2; i < process.argv.length; i++) {
   }
 }
 
+// Host-provided MCP workspace roots (refreshed on connect and notifications/roots/list_changed)
+let mcpClientRoots = [];
+
+function uriToLocalPath(uri) {
+  try {
+    if (typeof uri === 'string' && uri.startsWith('file://')) {
+      return fileURLToPath(uri);
+    }
+  } catch {
+    // ignore malformed file URI
+  }
+  return '';
+}
+
 function authorizedRepo(repoPath) {
-  return resolveAuthorizedWorkspace(
-    repoPath || '',
-    startupAllowedWorkspaces.length ? startupAllowedWorkspaces : null
-  );
+  const explicitAllow = startupAllowedWorkspaces.length ? startupAllowedWorkspaces : null;
+  if (!repoPath && !explicitAllow && !process.env.COUNCIL_ALLOWED_WORKSPACES) {
+    const trusted = loadTrustedWorkspaces();
+    if (mcpClientRoots.length === 0 && trusted.length === 0 && isAppInstallDir(process.cwd())) {
+      return '__general__';
+    }
+  }
+  return resolveAuthorizedWorkspace(repoPath || '', explicitAllow, {
+    mcpRoots: mcpClientRoots,
+  });
+}
+
+// Live state for the always-on Council sidebar tab (polled by council_live_state, 0ms, zero LLM cost)
+const liveUiState = {
+  rev: 1,
+  view: 'start',
+  activity: 'idle',
+  activityMessage: '',
+  liveProgress: null,
+  review: null,
+  directive: null,
+  verification: null,
+  proseMarkdown: '',
+  updatedAt: new Date().toISOString(),
+};
+
+function publishLiveUi(patch = {}) {
+  Object.assign(liveUiState, patch, {
+    rev: liveUiState.rev + 1,
+    updatedAt: new Date().toISOString(),
+  });
 }
 
 const COUNCIL_APP_URI = 'ui://council/app.html';
+const AUX_PANE_META = {
+  ui: { resourceUri: COUNCIL_APP_URI },
+  'com.google.antigravity/ui': {
+    entrypoints: [
+      { type: 'aux_pane', title: 'Council', hideFloatingComposer: true },
+      { type: 'global', title: 'Council' },
+    ],
+  },
+};
 const PROVIDER_ENUM = z.enum(['claude', 'codex', 'gemini', 'openrouter', 'deepseek', 'grok', 'qwen']);
 const SEAT_SCHEMA = z.object({
   id: z.string().min(1),
@@ -56,18 +115,29 @@ const SEAT_SCHEMA = z.object({
   model: z.string().min(1),
   reasoningEffort: z.enum(['low', 'medium', 'high']).optional().default('medium'),
   roleLens: z.enum(['neutral', 'architect', 'red_team', 'minimalist', 'security']).optional().default('neutral'),
+  temperature: z.number().min(0).max(1.5).optional(),
 });
 
-function buildAppStructuredContent(state, providers) {
+function buildAppStructuredContent(state, providers, extra = {}) {
+  const devMem = loadDeveloperMemory();
+  const isGeneral = state.task?.scope === 'general' || state.snapshot?.repoPath === '__general__' || state.snapshot?.branch === 'general';
   return {
+    liveRev: liveUiState.rev,
+    view: extra.view || liveUiState.view || 'start',
+    activity: liveUiState.activity,
+    activityMessage: liveUiState.activityMessage,
+    liveProgress: liveUiState.liveProgress,
     taskId: state.task?.taskId || null,
-    scope: state.task?.scope || 'repo',
-    repoPath: state.task?.scope === 'general' ? '' : state.snapshot?.repoPath || '',
+    workstreamId: state.task?.workstreamId || state.task?.taskId || null,
+    branchStatus: state.task?.branchStatus || null,
+    scope: isGeneral ? 'general' : state.task?.scope || 'repo',
+    repoPath: isGeneral ? '' : state.snapshot?.repoPath || '',
     repoName: state.snapshot?.repoName || 'General Workspace',
     branch: state.snapshot?.branch || 'general',
-    knownWorkspaces: listKnownWorkspaces(),
+    knownWorkspaces: listKnownWorkspaces(undefined, { extraRoots: mcpClientRoots }),
     resumedFromGlobal: Boolean(state.resumedFromGlobal),
-    paused: Boolean(state.task?.paused),
+    paused: Boolean(state.paused || state.task?.paused || devMem.paused),
+    detailLevel: devMem.detailLevel || 'plain',
     objective: state.task?.objective || '',
     tier: state.task?.preset || state.task?.strengthRecommendation?.tier || 'balanced',
     seats: state.task?.seats || [],
@@ -75,6 +145,11 @@ function buildAppStructuredContent(state, providers) {
     boundaries: state.effectiveConstraints || [],
     providers,
     usage: getUsageSummary(),
+    recentRuns: listRecentRuns({ limit: 15 }),
+    review: extra.review !== undefined ? extra.review : liveUiState.review,
+    directive: extra.directive !== undefined ? extra.directive : liveUiState.directive,
+    verification: extra.verification !== undefined ? extra.verification : liveUiState.verification,
+    proseMarkdown: extra.proseMarkdown !== undefined ? extra.proseMarkdown : liveUiState.proseMarkdown,
     revision: {
       branch: state.snapshot.branch,
       headSha: state.snapshot.headSha,
@@ -103,26 +178,58 @@ function buildAppStructuredContent(state, providers) {
 
 const server = new McpServer({
   name: 'council',
-  version: '0.7.3',
+  version: '0.8.0',
 });
 
-/* MCP App UI Resource (renders live editable Council Flight Card inside Antigravity) */
+async function refreshMcpRoots() {
+  try {
+    const res = await server.server.listRoots();
+    const roots = (res?.roots || []).map((r) => uriToLocalPath(r.uri)).filter(Boolean);
+    if (roots.length > 0) {
+      mcpClientRoots = roots;
+      publishLiveUi({});
+    }
+  } catch {
+    // Host does not advertise roots capability; fall back to trustedWorkspaces / cwd
+  }
+}
+
+server.server.oninitialized = () => {
+  refreshMcpRoots();
+};
+try {
+  server.server.setNotificationHandler(RootsListChangedNotificationSchema, async () => {
+    await refreshMcpRoots();
+  });
+} catch {
+  // Older SDK or host without roots notifications
+}
+
+/* MCP App UI Resource (renders live always-on Council Sidebar Panel inside Antigravity) */
 server.registerResource(
   'council-flight-card',
   COUNCIL_APP_URI,
   {
-    title: 'Council Interactive Flight Card',
-    description: 'Editable Council session card with [Repo | General] switcher, Repo Selector, 2-7 dynamic seats, Quorum, and Role Lenses.',
+    title: 'Council Live Sidebar Panel',
+    description: 'Always-on Council sidebar with On/Off switch, Plain English/Technical tone, One-Shot consult, 2-7 seats, and Same-Model Blind Variance.',
     mimeType: 'text/html;profile=mcp-app',
   },
   async () => {
     const providers = checkProviderStatus();
-    let state = { snapshot: { repoName: 'General Workspace', branch: 'general', dirtyFiles: [] }, effectiveConstraints: [] };
+    const devMem = loadDeveloperMemory();
+    let state = {
+      paused: devMem.paused,
+      detailLevel: devMem.detailLevel,
+      snapshot: { repoName: 'General Workspace', branch: 'general', dirtyFiles: [] },
+      effectiveConstraints: [],
+    };
     try {
       const repo = authorizedRepo('');
       state = resumeWorkspaceTask({
         repoPath: repo,
+        scope: repo === '__general__' ? 'general' : 'repo',
         fallbackToLastActive: true,
+        readOnly: true,
         allowedWorkspaces: startupAllowedWorkspaces.length ? startupAllowedWorkspaces : null,
       });
     } catch {
@@ -134,12 +241,219 @@ server.registerResource(
           uri: COUNCIL_APP_URI,
           mimeType: 'text/html;profile=mcp-app',
           text: renderMcpAppHtml(
-            { ...state, lastActiveSession: getLastActiveSession(), usage: getUsageSummary() },
+            {
+              ...state,
+              liveRev: liveUiState.rev,
+              view: liveUiState.view,
+              activity: liveUiState.activity,
+              activityMessage: liveUiState.activityMessage,
+              review: liveUiState.review,
+              directive: liveUiState.directive,
+              verification: liveUiState.verification,
+              proseMarkdown: liveUiState.proseMarkdown,
+              lastActiveSession: getLastActiveSession(),
+              usage: getUsageSummary(),
+              recentRuns: listRecentRuns({ limit: 15 }),
+            },
             providers,
-            listKnownWorkspaces()
+            listKnownWorkspaces(undefined, { extraRoots: mcpClientRoots })
           ),
         },
       ],
+    };
+  }
+);
+
+/* 0a. App-only live state polling tool (invisible to model, 0ms, zero LLM cost) */
+server.registerTool(
+  'council_live_state',
+  {
+    description: 'App-only live state sync for the always-on Council sidebar panel.',
+    inputSchema: {
+      since_rev: z.number().int().optional(),
+      repo_path: z.string().optional(),
+    },
+    _meta: { ui: { visibility: ['app'] } },
+  },
+  async ({ since_rev, repo_path } = {}) => {
+    if (typeof since_rev === 'number' && since_rev === liveUiState.rev) {
+      return {
+        content: [{ type: 'text', text: 'unchanged' }],
+        structuredContent: { unchanged: true, liveRev: liveUiState.rev },
+      };
+    }
+    const providers = checkProviderStatus();
+    let state;
+    try {
+      const repo = authorizedRepo(repo_path);
+      state = resumeWorkspaceTask({
+        repoPath: repo,
+        scope: repo === '__general__' ? 'general' : 'repo',
+        fallbackToLastActive: false,
+        readOnly: true,
+        allowedWorkspaces: startupAllowedWorkspaces.length ? startupAllowedWorkspaces : null,
+      });
+    } catch {
+      const devMem = loadDeveloperMemory();
+      state = {
+        paused: devMem.paused,
+        detailLevel: devMem.detailLevel,
+        snapshot: { repoName: 'General Workspace', branch: 'general', headSha: 'none', diffHash: 'general', snapshotComplete: true },
+        effectiveConstraints: [],
+      };
+    }
+    const structured = buildAppStructuredContent(state, providers);
+    return {
+      content: [{ type: 'text', text: 'synced' }],
+      structuredContent: { unchanged: false, ...structured },
+    };
+  }
+);
+
+/* 0b. App-only user preference tool (Plain English / Technical, On / Off) */
+server.registerTool(
+  'council_set_prefs',
+  {
+    description: 'App-only preference saver for Plain English/Technical mode and global On/Off toggle.',
+    inputSchema: {
+      detail_level: z.enum(['plain', 'technical']).optional(),
+      paused: z.boolean().optional(),
+      repo_path: z.string().optional(),
+      scope: z.enum(['repo', 'general']).optional(),
+    },
+    _meta: { ui: { visibility: ['app'] } },
+  },
+  async ({ detail_level, paused, repo_path, scope } = {}) => {
+    if (detail_level) {
+      saveDeveloperMemory({ detailLevel: detail_level });
+    }
+    let state = null;
+    if (typeof paused === 'boolean') {
+      const isGeneral = scope === 'general';
+      let repo = '__general__';
+      if (!isGeneral) {
+        try {
+          repo = authorizedRepo(repo_path);
+        } catch {
+          repo = '__general__';
+        }
+      }
+      state = setCouncilPaused({
+        repoPath: repo,
+        paused,
+        scope: repo === '__general__' ? 'general' : 'repo',
+      });
+    }
+    publishLiveUi({});
+    const devMem = loadDeveloperMemory();
+    return {
+      content: [{ type: 'text', text: `Updated Council preferences (detailLevel=${devMem.detailLevel}, paused=${devMem.paused}).` }],
+      structuredContent: {
+        liveRev: liveUiState.rev,
+        detailLevel: devMem.detailLevel,
+        paused: state ? Boolean(state.paused) : devMem.paused,
+      },
+    };
+  }
+);
+
+/* 0c. App-only historical review loader (opens any saved run in the Review view) */
+server.registerTool(
+  'council_open_run',
+  {
+    description: 'App-only tool to open a previously saved Council review from Review History.',
+    inputSchema: {
+      run_id: z.string().min(6),
+    },
+    _meta: { ui: { visibility: ['app'] } },
+  },
+  async ({ run_id }) => {
+    const run = loadSavedRun(run_id);
+    const totalSeats = (run.results?.length || 0) + (run.failures?.length || 0);
+    const reviewPayload = {
+      runId: run.runId,
+      parentRunId: run.parentRunId || null,
+      question: run.question || '',
+      respondedCount: run.results?.length || 0,
+      totalSeats,
+      failures: run.failures || [],
+      evidenceProvenance: run.evidenceProvenance || null,
+      decisionBrief: run.decisionBrief || renderDecisionBrief(run, 'founder'),
+      integrityNotes: run.integrityNotes || [],
+      doFirst: run.synthesis?.do_first || '',
+      onlyOne: run.synthesis?.only_one || [],
+      conflicts: run.synthesis?.conflicts || [],
+      agree: run.synthesis?.agree || [],
+      rawSeats: (run.results || []).map((r) => ({
+        id: r.seatKey || r.id,
+        provider: r.seatLabel || r.provider,
+        model: r.model,
+        roleLens: r.roleLens || 'neutral',
+        temperature: r.temperature,
+        durationMs: r.durationMs || 0,
+        parsed: r.parsed || {},
+      })),
+    };
+    publishLiveUi({
+      view: 'review',
+      activity: 'idle',
+      activityMessage: '',
+      review: reviewPayload,
+    });
+    return {
+      content: [{ type: 'text', text: `Loaded review ${run.runId}` }],
+      structuredContent: {
+        liveRev: liveUiState.rev,
+        view: 'review',
+        review: reviewPayload,
+      },
+    };
+  }
+);
+
+/* 0d. App-only 0ms Share Manifest preview (for Add Diff before sending) */
+server.registerTool(
+  'council_preview',
+  {
+    description: 'App-only 0ms dry-run preview showing exact files, diff hunks, exclusions, tokens, and secret findings before sending.',
+    inputSchema: {
+      repo_path: z.string().optional(),
+      diff_mode: z.enum(['none', 'unstaged', 'staged', 'head']).optional().default('head'),
+      files: z.array(z.string()).optional().default([]),
+      question: z.string().optional().default('Preview context'),
+    },
+    _meta: { ui: { visibility: ['app'] } },
+  },
+  async ({ repo_path, diff_mode, files, question } = {}) => {
+    const repo = authorizedRepo(repo_path);
+    if (repo === '__general__') {
+      return {
+        content: [{ type: 'text', text: 'General workspace — no repository diff.' }],
+        structuredContent: { isGeneral: true, diffHunks: 0, includedFiles: [], excludedFiles: [], estimatedTokens: 0, secretCount: 0 },
+      };
+    }
+    const packet = buildContextPacket({
+      question: question || 'Preview context',
+      repoPath: repo,
+      diffMode: diff_mode || 'head',
+      files: files || [],
+      mode: 'quick',
+      allowRedact: false,
+    });
+    return {
+      content: [{ type: 'text', text: formatPreviewManifest(packet.manifest, ['preview']) }],
+      structuredContent: {
+        repoName: packet.manifest.repoPath,
+        diffMode: packet.manifest.diffMode,
+        diffHunks: packet.manifest.diffHunks,
+        includedFiles: packet.manifest.includedFiles,
+        excludedFiles: packet.manifest.excludedFiles,
+        droppedFiles: packet.manifest.droppedFiles,
+        estimatedTokens: packet.manifest.estimatedTokens,
+        truncated: packet.manifest.truncated,
+        secretCount: packet.secretFindings.reduce((sum, f) => sum + f.count, 0),
+        secretFindings: packet.secretFindings,
+      },
     };
   }
 );
@@ -162,6 +476,7 @@ server.registerTool(
         .optional()
         .describe('Optional roster/cost tier preset (e.g., "light", "balanced", "heavy", "local").'),
       repo_path: z.string().optional().describe('Target repository path (omit when scope is "general").'),
+      session_id: z.string().optional().describe('Optional client session ID to bind this workstream without clobbering other concurrent sessions.'),
       acceptance_criteria: z
         .array(z.string())
         .optional()
@@ -212,14 +527,17 @@ server.registerTool(
       mode: z.enum(['on_demand', 'guided', 'continuous']).optional().default('guided'),
       allow_redact: z.boolean().optional().default(false),
     },
-    _meta: { ui: { resourceUri: COUNCIL_APP_URI } },
+    _meta: AUX_PANE_META,
   },
   async (args) => {
     const isGeneral = args.scope === 'general';
     const repo = isGeneral ? '__general__' : authorizedRepo(args.repo_path);
+    const effectiveScope = repo === '__general__' ? 'general' : args.scope || 'repo';
+    saveDeveloperMemory({ paused: false });
     const state = startWorkspaceTask({
       repoPath: repo,
-      scope: args.scope || 'repo',
+      scope: effectiveScope,
+      sessionId: args.session_id || '',
       objective: args.objective,
       acceptanceCriteria: args.acceptance_criteria,
       taskConstraints: args.constraints,
@@ -235,9 +553,10 @@ server.registerTool(
       allowRedact: Boolean(args.allow_redact),
     });
     const providers = checkProviderStatus();
+    publishLiveUi({ view: 'start', activity: 'idle', activityMessage: '' });
     return {
       content: [{ type: 'text', text: renderSessionBanner(state, providers) }],
-      structuredContent: buildAppStructuredContent(state, providers),
+      structuredContent: buildAppStructuredContent(state, providers, { view: 'start' }),
     };
   }
 );
@@ -247,9 +566,12 @@ server.registerTool(
   'council_resume',
   {
     description:
-      'Resume the active task (or recover the last active Living Handoff across any host), returning concise Flight Card, latest handoff, drift alerts, and structured nextAction.',
+      'Resume the active task (or recover the last active Living Handoff across any host), or toggle Council On/Off even when no task is active.',
     inputSchema: {
       repo_path: z.string().optional().describe('Target repository path (must be within authorized workspace boundary).'),
+      workstream_id: z.string().optional().describe('Optional explicit workstream/task ID to attach this review to.'),
+      session_id: z.string().optional().describe('Optional client session ID for isolated per-session routing.'),
+      parent_run_id: z.string().optional().describe('Optional parent run_id when asking a follow-up on an existing review.'),
       scope: z.enum(['repo', 'general']).optional().default('repo'),
       task_id: z.string().optional().describe('Optional historical taskId to switch back to.'),
       fallback_to_last_active: z
@@ -260,24 +582,26 @@ server.registerTool(
       paused: z
         .boolean()
         .optional()
-        .describe('Set true to pause Council into Solo Mode (/council off), or false to resume Council Mode.'),
+        .describe('Set true to pause Council into Solo Mode (/council off), or false to resume Council Mode (/council on). Works even without an active task.'),
     },
-    _meta: { ui: { resourceUri: COUNCIL_APP_URI } },
+    _meta: AUX_PANE_META,
   },
   async ({ repo_path, scope, task_id, fallback_to_last_active, paused }) => {
     const isGeneral = scope === 'general';
     const repo = isGeneral ? '__general__' : authorizedRepo(repo_path);
+    const effectiveScope = repo === '__general__' ? 'general' : scope || 'repo';
     const state =
       typeof paused === 'boolean'
-        ? setTaskPaused({ repoPath: repo, paused, taskId: task_id || '' })
+        ? setCouncilPaused({ repoPath: repo, paused, taskId: task_id || '', scope: effectiveScope })
         : resumeWorkspaceTask({
             repoPath: repo,
-            scope: scope || 'repo',
+            scope: effectiveScope,
             taskId: task_id || '',
             fallbackToLastActive: Boolean(fallback_to_last_active),
             allowedWorkspaces: startupAllowedWorkspaces.length ? startupAllowedWorkspaces : null,
           });
     const providers = checkProviderStatus();
+    publishLiveUi({ activity: 'idle', activityMessage: '' });
     const banner = renderSessionBanner(state, providers);
     const structured = buildAppStructuredContent(state, providers);
     return {
@@ -369,18 +693,15 @@ server.registerTool(
     inputSchema: {
       repo_path: z.string().optional().describe('Optional workspace path within authorized boundary.'),
     },
-    _meta: {
-      ui: { resourceUri: COUNCIL_APP_URI },
-      'com.google.antigravity/ui': {
-        entrypoints: [{ type: 'aux_pane', title: 'Council' }],
-      },
-    },
+    _meta: AUX_PANE_META,
   },
   async ({ repo_path } = {}) => {
     const repo = authorizedRepo(repo_path);
     const state = resumeWorkspaceTask({
       repoPath: repo,
+      scope: repo === '__general__' ? 'general' : 'repo',
       fallbackToLastActive: true,
+      readOnly: true,
       allowedWorkspaces: startupAllowedWorkspaces.length ? startupAllowedWorkspaces : null,
     });
     const providers = checkProviderStatus();
@@ -396,39 +717,97 @@ server.registerTool(
   'council_ask',
   {
     description:
-      'Ask 2-7 blind Council seats (Claude, Codex, Gemini, OpenRouter DeepSeek/Grok/Qwen, or multi-seat lenses) the exact same question in parallel, optionally attaching git diff or specific files, and return one compact actionable comparison card.',
+      'One-shot blind review across 2-7 seats (multi-vendor, multi-lens, or same-model blind variance) without hijacking the session. Optionally attaches git diff or specific files.',
     inputSchema: {
       question: z.string().min(3).describe('The exact question or decision for the models to evaluate blind.'),
       context_summary: z.string().optional().describe('Optional 2-4 sentence summary of active context.'),
       repo_path: z.string().optional().describe('Target repository path (must be within authorized workspace boundary).'),
+      workstream_id: z.string().optional().describe('Optional explicit workstream/task ID to attach this review to.'),
+      session_id: z.string().optional().describe('Optional client session ID for isolated per-session routing.'),
+      parent_run_id: z.string().optional().describe('Optional parent run_id when asking a follow-up on an existing review.'),
       diff_mode: z.enum(['none', 'unstaged', 'staged', 'head']).optional().default('none'),
       files: z.array(z.string()).optional().default([]),
       mode: z.enum(['quick', 'deep']).optional().default('quick'),
       models: z.array(PROVIDER_ENUM).optional(),
       seats: z.array(SEAT_SCHEMA).min(2).max(7).optional(),
+      variance: z
+        .object({
+          provider: PROVIDER_ENUM.optional(),
+          model: z.string().min(1),
+          runs: z.number().int().min(2).max(7).optional().default(3),
+          temperature: z.number().min(0).max(1.5).optional().default(0.7),
+          role_lens: z.enum(['neutral', 'architect', 'red_team', 'minimalist', 'security']).optional().default('neutral'),
+          reasoning_effort: z.enum(['low', 'medium', 'high']).optional().default('medium'),
+        })
+        .optional()
+        .describe('Shorthand to run the exact same model N times blind on this single issue for variance.'),
+      temperature: z.number().min(0).max(1.5).optional().describe('Optional sampling temperature applied to all seats in this run.'),
       quorum: z.number().int().min(2).max(7).optional(),
       preview: z.boolean().optional().default(false),
       allow_redact: z.boolean().optional().default(false),
     },
-    _meta: { ui: { resourceUri: COUNCIL_APP_URI } },
+    _meta: AUX_PANE_META,
   },
   async (args) => {
     const repo = authorizedRepo(args.repo_path);
-    const state = resumeWorkspaceTask({ repoPath: repo });
-    const requestedProviders = args.seats?.length
-      ? [...new Set(args.seats.map((s) => s.provider))]
-      : args.models;
-    const selectedModels = enforceProviderCeiling(
-      requestedProviders,
-      state.task?.allowedProviders
-    );
+    const isGeneral = repo === '__general__';
+    const state = resumeWorkspaceTask({
+      repoPath: repo,
+      scope: isGeneral ? 'general' : 'repo',
+      workstreamId: args.workstream_id || '',
+      sessionId: args.session_id || '',
+      readOnly: true,
+    });
+    let requestedSeats = args.seats || null;
+    if (!requestedSeats && args.variance?.model) {
+      requestedSeats = buildVarianceSeats({
+        provider: args.variance.provider || '',
+        model: args.variance.model,
+        runs: args.variance.runs,
+        temperature: args.variance.temperature,
+        roleLens: args.variance.role_lens,
+        reasoningEffort: args.variance.reasoning_effort,
+      });
+    }
+    if (typeof args.temperature === 'number' && Array.isArray(requestedSeats)) {
+      requestedSeats = requestedSeats.map((s) => ({
+        ...s,
+        temperature: s.temperature ?? args.temperature,
+      }));
+    }
+    const preflight = resolveAskPreflight({
+      state,
+      requestedModels: args.models,
+      requestedSeats,
+      providers: checkProviderStatus(),
+    });
+    if (preflight.blocked) {
+      return {
+        isError: true,
+        content: [{ type: 'text', text: preflight.reason }],
+      };
+    }
+    const { selectedModels, totalSeats } = preflight;
+    let { activeSeats } = preflight;
+    if (typeof args.temperature === 'number') {
+      if (Array.isArray(activeSeats) && activeSeats.length > 0) {
+        activeSeats = activeSeats.map((s) => ({ ...s, temperature: s.temperature ?? args.temperature }));
+      } else {
+        activeSeats = selectedModels.map((p, idx) => ({
+          id: `${p}-${idx + 1}`,
+          provider: p,
+          temperature: args.temperature,
+          roleLens: 'neutral',
+        }));
+      }
+    }
 
     const packet = buildContextPacket({
       question: args.question,
       contextSummary: args.context_summary || '',
-      repoPath: repo,
-      diffMode: args.diff_mode || 'none',
-      files: args.files || [],
+      repoPath: isGeneral ? process.cwd() : repo,
+      diffMode: isGeneral ? 'none' : args.diff_mode || 'none',
+      files: isGeneral ? [] : args.files || [],
       mode: args.mode || 'quick',
       allowRedact: Boolean(args.allow_redact),
     });
@@ -450,13 +829,32 @@ server.registerTool(
       };
     }
 
-    const activeSeats = args.seats || state.task?.seats || null;
+    publishLiveUi({
+      activity: 'reviewing',
+      activityMessage: `Consulting ${totalSeats} blind seats...`,
+    });
+
     const quorum = args.quorum ?? state.task?.quorum ?? null;
-    const fan = await fanOutBlind(packet.text, selectedModels, args.mode, null, activeSeats, quorum);
+    const fan = await fanOutBlind(
+      packet.text,
+      selectedModels,
+      args.mode,
+      null,
+      activeSeats,
+      quorum,
+      (prog) => publishLiveUi({ activity: 'reviewing', liveProgress: prog })
+    );
     if (fan.results.length === 0) {
+      publishLiveUi({ activity: 'idle', activityMessage: '', liveProgress: null });
       const errs = fan.failures.map((f) => `- ${f.id}: ${f.error}`).join('\n');
       return { isError: true, content: [{ type: 'text', text: `All Council models failed:\n${errs}` }] };
     }
+
+    publishLiveUi({
+      activity: 'synthesizing',
+      activityMessage: 'Converging findings into one direction...',
+      liveProgress: liveUiState.liveProgress ? { ...liveUiState.liveProgress, phase: 'synthesizing' } : { phase: 'synthesizing', seats: [] },
+    });
 
     const saved = await synthesizeAndSave({
       safeQuestion: packet.safeQuestion,
@@ -467,44 +865,61 @@ server.registerTool(
       allowedProviders: selectedModels,
       workspacePath: repo,
       taskId: state.task?.taskId || '',
+      workstreamId: args.workstream_id || state.task?.taskId || '',
+      sessionId: args.session_id || '',
+      parentRunId: args.parent_run_id || '',
+      detailLevel: loadDeveloperMemory().detailLevel || 'plain',
     });
 
     if (state.task?.taskId) {
       appendTaskDecision(repo, state.task.taskId, {
         type: 'review',
         runId: saved.runId,
-        summary: `Council review (${fan.results.length}/${selectedModels.length}): ${saved.synthesis.do_first || packet.safeQuestion.slice(0, 80)}`,
+        summary: `Council review (${fan.results.length}/${totalSeats}): ${saved.synthesis.do_first || packet.safeQuestion.slice(0, 80)}`,
       });
     }
 
+    const reviewPayload = {
+      runId: saved.runId,
+      parentRunId: args.parent_run_id || null,
+      question: packet.safeQuestion,
+      respondedCount: fan.results.length,
+      totalSeats,
+      failures: fan.failures || [],
+      evidenceProvenance: saved.evidenceProvenance,
+      decisionBrief: saved.decisionBrief,
+      integrityNotes: saved.integrityNotes || [],
+      doFirst: saved.synthesis?.do_first || '',
+      onlyOne: saved.synthesis?.only_one || [],
+      conflicts: saved.synthesis?.conflicts || [],
+      agree: saved.synthesis?.agree || [],
+      rawSeats: fan.results.map((r) => ({
+        id: r.seatKey || r.id,
+        provider: r.seatLabel || r.provider,
+        model: r.model,
+        roleLens: r.roleLens || 'neutral',
+        temperature: r.temperature,
+        durationMs: r.durationMs || 0,
+        parsed: r.parsed || {},
+      })),
+    };
+    publishLiveUi({
+      view: 'review',
+      activity: 'idle',
+      activityMessage: '',
+      liveProgress: null,
+      review: reviewPayload,
+      proseMarkdown: saved.card,
+    });
+
+    const providers = checkProviderStatus();
     return {
       content: [{ type: 'text', text: saved.card }],
-      structuredContent: {
+      structuredContent: buildAppStructuredContent(state, providers, {
         view: 'review',
-        scope: state.task?.scope || 'repo',
-        repoPath: repo,
-        repoName: state.snapshot?.repoName || 'Repo',
-        branch: state.snapshot?.branch || 'main',
-        boundaries: state.effectiveConstraints || [],
+        review: reviewPayload,
         proseMarkdown: saved.card,
-        review: {
-          runId: saved.runId,
-          respondedCount: fan.results.length,
-          totalSeats: (activeSeats || selectedModels).length,
-          doFirst: saved.synthesis?.do_first || '',
-          onlyOne: saved.synthesis?.only_one || [],
-          conflicts: saved.synthesis?.conflicts || [],
-          agree: saved.synthesis?.agree || [],
-          rawSeats: fan.results.map((r) => ({
-            id: r.id,
-            provider: r.provider,
-            model: r.model,
-            roleLens: r.roleLens || 'neutral',
-            durationMs: r.durationMs || 0,
-            parsed: r.parsed || {},
-          })),
-        },
-      },
+      }),
     };
   }
 );
@@ -518,6 +933,9 @@ server.registerTool(
     inputSchema: {
       run_id: z.string().describe('The run_id from a previous council_ask run.'),
       repo_path: z.string().optional().describe('Target repository path (must be within authorized workspace boundary).'),
+      workstream_id: z.string().optional().describe('Optional explicit workstream/task ID to attach this review to.'),
+      session_id: z.string().optional().describe('Optional client session ID for isolated per-session routing.'),
+      parent_run_id: z.string().optional().describe('Optional parent run_id when asking a follow-up on an existing review.'),
       constraints: z
         .array(z.string())
         .optional()
@@ -526,11 +944,11 @@ server.registerTool(
       target_executor: z.string().optional(),
       allow_redact: z.boolean().optional().default(false),
     },
-    _meta: { ui: { resourceUri: COUNCIL_APP_URI } },
+    _meta: AUX_PANE_META,
   },
   async ({ run_id, repo_path, constraints, target_executor, allow_redact }) => {
     const repo = authorizedRepo(repo_path);
-    const state = resumeWorkspaceTask({ repoPath: repo });
+    const state = resumeWorkspaceTask({ repoPath: repo, scope: repo === '__general__' ? 'general' : 'repo' });
     const mergedConstraints = [...new Set([...state.effectiveConstraints, ...(constraints || [])])];
 
     const out = await generateDirective({
@@ -556,17 +974,21 @@ server.registerTool(
       });
     }
 
+    publishLiveUi({
+      view: 'direct',
+      activity: 'idle',
+      activityMessage: '',
+      directive: out.directive,
+      proseMarkdown: out.markdown,
+    });
+
     return {
       content: [{ type: 'text', text: out.markdown }],
-      structuredContent: {
+      structuredContent: buildAppStructuredContent(state, checkProviderStatus(), {
         view: 'direct',
-        scope: state.task?.scope || 'repo',
-        repoPath: repo,
-        repoName: state.snapshot?.repoName || 'Repo',
-        branch: state.snapshot?.branch || 'main',
         directive: out.directive,
         proseMarkdown: out.markdown,
-      },
+      }),
     };
   }
 );
@@ -579,12 +1001,15 @@ server.registerTool(
       'Independently verify actual implementation changes (git diff / files) against the active task objective and requirements using evidence-based dispositions (Satisfied / Failed / Unverified / Not applicable).',
     inputSchema: {
       repo_path: z.string().optional().describe('Target repository path (must be within authorized workspace boundary).'),
+      workstream_id: z.string().optional().describe('Optional explicit workstream/task ID to attach this review to.'),
+      session_id: z.string().optional().describe('Optional client session ID for isolated per-session routing.'),
+      parent_run_id: z.string().optional().describe('Optional parent run_id when asking a follow-up on an existing review.'),
       diff_mode: z.enum(['unstaged', 'staged', 'head', 'none']).optional().default('head'),
       files: z.array(z.string()).optional().default([]),
       models: z.array(PROVIDER_ENUM).optional(),
       allow_redact: z.boolean().optional().default(false),
     },
-    _meta: { ui: { resourceUri: COUNCIL_APP_URI } },
+    _meta: AUX_PANE_META,
   },
   async ({ repo_path, diff_mode, files, models, allow_redact }) => {
     const repo = authorizedRepo(repo_path);
@@ -652,17 +1077,21 @@ server.registerTool(
       preSnapshot
     );
 
+    publishLiveUi({
+      view: 'ship',
+      activity: 'idle',
+      activityMessage: '',
+      verification: evaluated.report,
+      proseMarkdown: evaluated.markdown,
+    });
+
     return {
       content: [{ type: 'text', text: evaluated.markdown }],
-      structuredContent: {
+      structuredContent: buildAppStructuredContent(state, checkProviderStatus(), {
         view: 'ship',
-        scope: state.task?.scope || 'repo',
-        repoPath: repo,
-        repoName: state.snapshot?.repoName || 'Repo',
-        branch: state.snapshot?.branch || 'main',
-        proseMarkdown: evaluated.markdown,
         verification: evaluated.report,
-      },
+        proseMarkdown: evaluated.markdown,
+      }),
     };
   }
 );

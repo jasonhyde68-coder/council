@@ -2030,3 +2030,25 @@ test('v0.7.2: Review Card includes collapsed 1-click Inspect Raw Seat Answers dr
   assert.ok(html.includes('Verbatim Claude verdict'));
   assert.ok(html.includes('Verbatim Gemini verdict'));
 });
+
+test('v0.7.3: Editable Directive Card and 1-click [Card | Prose] toggle', () => {
+  const html = renderInteractiveFlightCard(
+    {
+      view: 'direct',
+      snapshot: { repoName: 'demo', branch: 'main', dirtyFiles: [] },
+      proseMarkdown: '### Council Directive\nImplement retry guard cleanly.',
+      directive: {
+        directive_type: 'implementation',
+        recommended_executor: 'Claude',
+        authorization_withheld: false,
+        directive_body: 'Implement retry guard cleanly.',
+        preserved_constraints: ['No database migrations.'],
+      },
+    },
+    { claude: { ready: true }, gemini: { ready: true } }
+  );
+  assert.ok(html.includes('id="viewDirect"'));
+  assert.ok(html.includes('id="toggleProseBtn"'));
+  assert.ok(html.includes('id="proseView"'));
+  assert.ok(html.includes('Implement retry guard cleanly.'));
+});

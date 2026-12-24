@@ -111,6 +111,9 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     usageOneLiner: formatUsageOneLiner(state.usage),
     pricing: MODEL_PRICING_PER_1M,
     review: state.review || null,
+    directive: state.directive || null,
+    proseMarkdown: state.proseMarkdown || '',
+    proseMode: false,
     verification: state.verification || null,
     seats,
     quorum,
@@ -197,7 +200,16 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     </div>
     <div style="display:flex;align-items:center;gap:8px;">
       <span id="modeBadge" class="badge ${paused ? 'paused' : ''}">${paused ? '[COUNCIL ⏸ PAUSED — Solo Mode]' : '[COUNCIL ● ACTIVE]'}</span>
+      <button id="toggleProseBtn" class="btn" title="Switch between interactive Card and plain Markdown Prose">Prose</button>
       <button id="togglePause" class="btn">${paused ? 'Resume Council' : '/council off'}</button>
+    </div>
+  </div>
+
+  <!-- PROSE VIEW (1-click toggle for users who prefer plain Markdown) -->
+  <div id="proseView" class="hidden">
+    <div class="section">
+      <div class="label"><span>Plain Markdown Prose</span><button id="copyProseBtn" class="btn">Copy Markdown</button></div>
+      <pre id="proseBody" style="margin:0;padding:12px;border-radius:8px;background:var(--panel);border:1px solid var(--border);font-size:12px;white-space:pre-wrap;word-break:break-word;max-height:420px;overflow:auto;"></pre>
     </div>
   </div>
 
@@ -330,7 +342,23 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     </div>
   </div>
 
-  <!-- VIEW 3: CONFIDENT SHIP / VERIFY CARD -->
+  <!-- VIEW 3: EDITABLE DIRECTIVE CARD -->
+  <div id="viewDirect" class="hidden">
+    <div class="section">
+      <div class="label"><span id="directTypeBadge" style="color:var(--amber);">Engineering Directive</span><span id="directExecutor" class="sub"></span></div>
+      <div id="directWithheld" class="drift hidden" style="margin-bottom:10px;"></div>
+      <textarea id="directBody" rows="6" placeholder="Editable engineering directive..."></textarea>
+      <div id="directConstraints" class="chips" style="margin-top:8px;"></div>
+    </div>
+    <div class="footer">
+      <button id="directBackBtn" class="btn">← Back</button>
+      <div style="display:flex;gap:8px;">
+        <button id="copyDirectBtn" class="btn primary">Copy Approved Directive</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- VIEW 4: CONFIDENT SHIP / VERIFY CARD -->
   <div id="viewShip" class="hidden">
     <div class="section">
       <div class="label"><span style="color:var(--green);">Verification Report</span><span id="shipMeta" class="sub"></span></div>
@@ -453,9 +481,43 @@ function pickModelsForConnectedProviders(tierName) {
 }
 
 function renderViewSwitch() {
-  document.getElementById('viewStart').classList.toggle('hidden', state.view !== 'start');
-  document.getElementById('viewReview').classList.toggle('hidden', state.view !== 'review');
-  document.getElementById('viewShip').classList.toggle('hidden', state.view !== 'ship');
+  const proseOn = Boolean(state.proseMode);
+  document.getElementById('proseView').classList.toggle('hidden', !proseOn);
+  document.getElementById('viewStart').classList.toggle('hidden', proseOn || state.view !== 'start');
+  document.getElementById('viewReview').classList.toggle('hidden', proseOn || state.view !== 'review');
+  document.getElementById('viewDirect').classList.toggle('hidden', proseOn || state.view !== 'direct');
+  document.getElementById('viewShip').classList.toggle('hidden', proseOn || state.view !== 'ship');
+  document.getElementById('toggleProseBtn').textContent = proseOn ? 'Card' : 'Prose';
+  if (proseOn) {
+    document.getElementById('proseBody').textContent =
+      state.proseMarkdown || document.getElementById('nextPrompt')?.value || 'No prose report loaded yet.';
+  }
+}
+
+function renderDirectView() {
+  const d = state.directive;
+  if (!d) return;
+  document.getElementById('directTypeBadge').textContent =
+    String(d.directive_type || 'directive').toUpperCase() + ' DIRECTIVE';
+  document.getElementById('directExecutor').textContent = d.recommended_executor
+    ? 'Recommended executor: ' + d.recommended_executor
+    : '';
+  const withheldEl = document.getElementById('directWithheld');
+  if (d.authorization_withheld) {
+    withheldEl.classList.remove('hidden');
+    withheldEl.textContent = '⚠ Authorization withheld: model prose contradicted preserved constraints.';
+  } else {
+    withheldEl.classList.add('hidden');
+  }
+  document.getElementById('directBody').value = d.directive_body || '';
+  const chips = document.getElementById('directConstraints');
+  chips.innerHTML = '';
+  (d.preserved_constraints || []).forEach((c) => {
+    const span = document.createElement('span');
+    span.className = 'chip';
+    span.textContent = '✓ ' + c;
+    chips.appendChild(span);
+  });
 }
 
 function renderReviewView() {
@@ -630,6 +692,7 @@ function renderRepoSelector() {
 function renderAll() {
   renderViewSwitch();
   renderReviewView();
+  renderDirectView();
   renderShipView();
 
   const maxQ = Math.max(2, Math.min(7, state.seats.length));
@@ -921,6 +984,19 @@ document.getElementById('copyCmd').onclick = () => {
   setToast('Copied portable CLI command!');
 };
 
+document.getElementById('toggleProseBtn').onclick = () => {
+  state.proseMode = !state.proseMode;
+  renderViewSwitch();
+};
+document.getElementById('copyProseBtn').onclick = () => {
+  navigator.clipboard?.writeText(document.getElementById('proseBody').textContent || '');
+  setToast('Copied Markdown prose!');
+};
+document.getElementById('directBackBtn').onclick = () => { state.view = 'start'; renderAll(); };
+document.getElementById('copyDirectBtn').onclick = () => {
+  navigator.clipboard?.writeText(document.getElementById('directBody').value || '');
+  setToast('Copied directive to clipboard!');
+};
 document.getElementById('backToStartBtn').onclick = () => { state.view = 'start'; renderAll(); };
 document.getElementById('shipBackBtn').onclick = () => { state.view = 'start'; renderAll(); };
 
@@ -984,6 +1060,8 @@ window.addEventListener('message', (event) => {
   if (Array.isArray(payload.boundaries)) state.boundaries = payload.boundaries;
   if (Array.isArray(payload.driftAlerts)) state.driftAlerts = payload.driftAlerts;
   if (payload.review) state.review = payload.review;
+  if (payload.directive) state.directive = payload.directive;
+  if (typeof payload.proseMarkdown === 'string') state.proseMarkdown = payload.proseMarkdown;
   if (payload.verification) state.verification = payload.verification;
   if (payload.lastActiveSession !== undefined) state.lastActiveSession = payload.lastActiveSession;
   renderAll();

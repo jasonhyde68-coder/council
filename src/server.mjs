@@ -103,7 +103,7 @@ function buildAppStructuredContent(state, providers) {
 
 const server = new McpServer({
   name: 'council',
-  version: '0.7.2',
+  version: '0.7.3',
 });
 
 /* MCP App UI Resource (renders live editable Council Flight Card inside Antigravity) */
@@ -486,6 +486,7 @@ server.registerTool(
         repoName: state.snapshot?.repoName || 'Repo',
         branch: state.snapshot?.branch || 'main',
         boundaries: state.effectiveConstraints || [],
+        proseMarkdown: saved.card,
         review: {
           runId: saved.runId,
           respondedCount: fan.results.length,
@@ -509,19 +510,23 @@ server.registerTool(
 );
 
 /* 5. council_direct */
-server.tool(
+server.registerTool(
   'council_direct',
-  'Convert a Council review run into one authorization-checked engineering directive that automatically inherits session constraints and programmatically preserves HIGH-severity minority findings.',
   {
-    run_id: z.string().describe('The run_id from a previous council_ask run.'),
-    repo_path: z.string().optional().describe('Target repository path (must be within authorized workspace boundary).'),
-    constraints: z
-      .array(z.string())
-      .optional()
-      .default([])
-      .describe('Additional constraints (automatically merged with active repository & task constraints).'),
-    target_executor: z.string().optional(),
-    allow_redact: z.boolean().optional().default(false),
+    description:
+      'Convert a Council review run into one authorization-checked engineering directive that automatically inherits session constraints and programmatically preserves HIGH-severity minority findings.',
+    inputSchema: {
+      run_id: z.string().describe('The run_id from a previous council_ask run.'),
+      repo_path: z.string().optional().describe('Target repository path (must be within authorized workspace boundary).'),
+      constraints: z
+        .array(z.string())
+        .optional()
+        .default([])
+        .describe('Additional constraints (automatically merged with active repository & task constraints).'),
+      target_executor: z.string().optional(),
+      allow_redact: z.boolean().optional().default(false),
+    },
+    _meta: { ui: { resourceUri: COUNCIL_APP_URI } },
   },
   async ({ run_id, repo_path, constraints, target_executor, allow_redact }) => {
     const repo = authorizedRepo(repo_path);
@@ -551,7 +556,18 @@ server.tool(
       });
     }
 
-    return { content: [{ type: 'text', text: out.markdown }] };
+    return {
+      content: [{ type: 'text', text: out.markdown }],
+      structuredContent: {
+        view: 'direct',
+        scope: state.task?.scope || 'repo',
+        repoPath: repo,
+        repoName: state.snapshot?.repoName || 'Repo',
+        branch: state.snapshot?.branch || 'main',
+        directive: out.directive,
+        proseMarkdown: out.markdown,
+      },
+    };
   }
 );
 
@@ -644,6 +660,7 @@ server.registerTool(
         repoPath: repo,
         repoName: state.snapshot?.repoName || 'Repo',
         branch: state.snapshot?.branch || 'main',
+        proseMarkdown: evaluated.markdown,
         verification: evaluated.report,
       },
     };

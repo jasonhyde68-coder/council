@@ -219,6 +219,9 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     ambiguousOwnership: Boolean(state.ambiguousOwnership),
     knownWorkspaces: workspaceOptions,
     recentRuns: Array.isArray(state.recentRuns) ? state.recentRuns : [],
+    prompts: Array.isArray(state.prompts) ? state.prompts : [],
+    promptFilter: '',
+    promptFavOnly: false,
     paused,
     detailLevel,
     surface,
@@ -945,6 +948,12 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .adv-footer { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-top:14px; padding-top:12px; border-top:1px solid var(--line); }
   @keyframes pillFlash { 0% { box-shadow:0 0 0 0 rgba(52, 211, 153, .7); } 100% { box-shadow:0 0 0 10px rgba(52, 211, 153, 0); } }
   .pill-seat.just-activated { animation:pillFlash .65s ease-out; }
+  .prompt-grid { display:flex; flex-direction:column; gap:10px; margin-top:12px; }
+  .prompt-card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px; display:flex; flex-direction:column; gap:6px; }
+  .prompt-card-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .prompt-card-body { font-size:12.5px; color:var(--muted); white-space:pre-wrap; max-height:100px; overflow:auto; line-height:1.45; }
+  .prompt-card-actions { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-top:4px; }
+  .prompt-tag { font-size:10.5px; padding:2px 7px; border-radius:999px; background:var(--side); border:1px solid var(--line); color:var(--muted); }
   .pulse-head { display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:12.5px; font-weight:600; color:var(--fg); }
   .pulse-state { font-size:11px; font-weight:500; color:var(--green); }
   .pulse-card.warn .pulse-state { color:var(--amber, #d97706); }
@@ -1003,6 +1012,11 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
       <svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
       <span>New review</span>
       <kbd>Alt N</kbd>
+    </button>
+    <button id="railPromptsBtn" class="rail-btn">
+      <svg class="ico" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+      <span>Prompt Library</span>
+      <kbd id="railPromptCount">0</kbd>
     </button>
 
     <div class="rail-section">Workspaces</div>
@@ -1227,7 +1241,8 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
             <option value="variance">3× Same Model</option>
           </select>
           <span class="spacer"></span>
-          <button id="trackSessionBtn" class="btn ghost" title="Save task, create a branch, or create an isolated worktree (shows exact effects first)">Track work</button>
+          <button id="craftPromptBtn" class="btn ghost" title="Turn a rough idea into an expert prompt — converge on one direction or vary wildly into distinct creative worlds">Craft prompt</button>
+          <button id="trackSessionBtn" class="btn ghost" title="Save goal into a remembered thread across sessions (optionally on its own branch or worktree)">Track work</button>
           <button id="copyPrompt" class="btn primary" title="Run a one-shot blind review (Ctrl+Enter)">
             <span id="askBtnText">Ask Council</span>
             <svg class="ico" viewBox="0 0 24 24"><path d="M7 17L17 7M9 7h8v8"/></svg>
@@ -1339,8 +1354,11 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
           <div id="devMetaPanel" class="dev-meta hidden"></div>
           <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
             <button id="toggleDetailsBtn" class="btn ghost" style="padding:4px 8px;font-size:12px;">Show full details (all models &amp; findings)</button>
-            <button id="reviewCodeBtn" class="btn primary hidden">Choose code</button>
-            <button id="followUpFromReviewBtn" class="btn" style="padding:4px 10px;font-size:12px;">Ask follow-up</button>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <button id="saveReviewPromptBtn" class="btn ghost" style="padding:4px 9px;font-size:12px;" title="Save this prompt or recommendation to your Personal Prompt Library">Save to Library</button>
+              <button id="reviewCodeBtn" class="btn primary hidden">Choose code</button>
+              <button id="followUpFromReviewBtn" class="btn" style="padding:4px 10px;font-size:12px;">Ask follow-up</button>
+            </div>
           </div>
         </div>
 
@@ -1409,6 +1427,40 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
         <button id="shipBackBtn" class="btn">Back</button>
         <button id="mergeNowBtn" class="btn emerald" style="flex:1;">Merge Verified Branch</button>
       </div>
+    </div>
+
+    <!-- VIEW 5: PERSONAL PROMPT LIBRARY -->
+    <div id="viewPrompts" class="stage hidden">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+        <div>
+          <h2 style="margin:0 0 3px;font-size:20px;font-weight:600;">Prompt Library</h2>
+          <div class="sub">Save prompts you bring in, write yourself, or craft with Council. Prior versions are preserved automatically.</div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button id="openCraftFromLibBtn" class="btn primary" style="font-size:12px;">Craft with Council</button>
+          <button id="newPromptToggleBtn" class="btn" style="font-size:12px;">+ Save Prompt</button>
+          <button id="promptsBackBtn" class="btn ghost" style="font-size:12px;">Back</button>
+        </div>
+      </div>
+
+      <div id="newPromptForm" class="verdict-card hidden" style="margin-bottom:14px;">
+        <div class="kicker"><span>Save a prompt to your library</span></div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <input id="promptTitleInput" type="text" placeholder="Short title (e.g., Calm luxury UI critic)" />
+          <textarea id="promptBodyInput" rows="4" placeholder="Paste or write the prompt you want to keep and reuse…"></textarea>
+          <input id="promptTagsInput" type="text" placeholder="Tags (comma-separated, e.g., design, architecture, audit)" />
+          <div style="display:flex;gap:8px;justify-content:flex-end;">
+            <button id="cancelSavePromptBtn" class="btn ghost">Cancel</button>
+            <button id="submitSavePromptBtn" class="btn primary">Save Prompt</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px;">
+        <input id="promptSearchInput" type="search" placeholder="Search saved prompts by title, text, or tag…" style="flex:1;min-width:180px;" />
+        <button id="promptFavFilterBtn" class="btn ghost" style="font-size:12px;">Favorites only</button>
+      </div>
+      <div id="promptLibraryList" class="prompt-grid"></div>
     </div>
 
     <!-- QUIET 1-LINE FOOTER -->
@@ -2175,6 +2227,9 @@ function renderViewSwitch() {
   document.getElementById('viewReview').classList.toggle('hidden', pausedOn || proseOn || state.view !== 'review');
   document.getElementById('viewDirect').classList.toggle('hidden', pausedOn || proseOn || state.view !== 'direct');
   document.getElementById('viewShip').classList.toggle('hidden', pausedOn || proseOn || state.view !== 'ship');
+  document.getElementById('viewPrompts')?.classList.toggle('hidden', pausedOn || proseOn || state.view !== 'prompts');
+  document.getElementById('railPromptsBtn')?.classList.toggle('active', state.view === 'prompts');
+  document.getElementById('railNewBtn')?.classList.toggle('active', state.view === 'start');
   document.getElementById('toggleProseBtn').textContent = proseOn ? 'Panel' : 'Prose';
   if (proseOn) {
     document.getElementById('proseBody').textContent =
@@ -2676,6 +2731,7 @@ function renderAll() {
   if (typeof renderLateReviewNotice === 'function') renderLateReviewNotice();
   if (typeof renderTrackingStatusStrip === 'function') renderTrackingStatusStrip();
   if (typeof renderMemberPulseGrid === 'function') renderMemberPulseGrid();
+  if (typeof renderPromptLibrary === 'function') renderPromptLibrary();
   if (typeof persistTabState === 'function') persistTabState();
 
   const maxQ = Math.max(2, Math.min(7, state.seats.length));
@@ -3991,6 +4047,269 @@ document.getElementById('shortcutsBtn')?.addEventListener('click', () => toggleS
 document.getElementById('closeShortcutsBtn')?.addEventListener('click', () => toggleShortcutsModal(false));
 document.getElementById('shortcutsModal')?.addEventListener('click', (e) => {
   if (e.target.id === 'shortcutsModal') toggleShortcutsModal(false);
+});
+
+function renderPromptLibrary() {
+  const list = Array.isArray(state.prompts) ? state.prompts : [];
+  const cnt = document.getElementById('railPromptCount');
+  if (cnt) cnt.textContent = String(list.length);
+  const favBtn = document.getElementById('promptFavFilterBtn');
+  if (favBtn) favBtn.classList.toggle('primary', Boolean(state.promptFavOnly));
+  const wrap = document.getElementById('promptLibraryList');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+  const q = String(state.promptFilter || '').trim().toLowerCase();
+  const filtered = list.filter((p) => {
+    if (state.promptFavOnly && !p.favorite) return false;
+    if (!q) return true;
+    return [p.title, p.body, ...(p.tags || [])].join(' ').toLowerCase().includes(q);
+  });
+  if (filtered.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'sub';
+    empty.style.padding = '12px 4px';
+    empty.textContent = list.length === 0
+      ? 'No saved prompts yet. Click "+ Save Prompt" to bring in your own, or "Craft with Council" to build one.'
+      : 'No prompts match that filter.';
+    wrap.appendChild(empty);
+    return;
+  }
+  filtered.forEach((p) => {
+    const card = document.createElement('div');
+    card.className = 'prompt-card';
+    const head = document.createElement('div');
+    head.className = 'prompt-card-head';
+    const titleWrap = document.createElement('div');
+    titleWrap.style.cssText = 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;';
+    const strong = document.createElement('strong');
+    strong.textContent = p.title || 'Untitled prompt';
+    const ver = document.createElement('span');
+    ver.className = 'prompt-tag';
+    ver.textContent = 'v' + (p.version || 1);
+    titleWrap.append(strong, ver);
+    if (p.mode && p.mode !== 'custom') {
+      const mTag = document.createElement('span');
+      mTag.className = 'prompt-tag';
+      mTag.textContent = p.mode === 'vary' ? 'Vary wildly' : 'Converged';
+      titleWrap.appendChild(mTag);
+    }
+    const fav = document.createElement('button');
+    fav.type = 'button';
+    fav.className = 'btn ghost';
+    fav.style.cssText = 'padding:2px 6px;font-size:14px;';
+    fav.setAttribute('aria-label', p.favorite ? 'Unfavorite prompt' : 'Favorite prompt');
+    fav.textContent = p.favorite ? '★' : '☆';
+    fav.onclick = async () => {
+      const res = await callMcpTool('council_prompts', { op: 'favorite', id: p.id });
+      if (res.ok && res.result?.structuredContent?.prompts) {
+        state.prompts = res.result.structuredContent.prompts;
+        renderPromptLibrary();
+      }
+    };
+    head.append(titleWrap, fav);
+
+    const body = document.createElement('div');
+    body.className = 'prompt-card-body';
+    body.textContent = p.body || '';
+
+    const actions = document.createElement('div');
+    actions.className = 'prompt-card-actions';
+    const useBtn = document.createElement('button');
+    useBtn.type = 'button';
+    useBtn.className = 'btn primary';
+    useBtn.style.cssText = 'padding:4px 10px;font-size:12px;';
+    useBtn.textContent = 'Use in composer';
+    useBtn.onclick = async () => {
+      state.objective = p.body || '';
+      state.proseMode = false;
+      state.view = 'start';
+      const field = document.getElementById('northStar');
+      if (field) { field.value = state.objective; field.focus(); }
+      renderAll();
+      setToast('Loaded prompt "' + p.title + '" into composer.');
+      if (mcpHostReady) {
+        const res = await callMcpTool('council_prompts', { op: 'use', id: p.id });
+        if (res.ok && res.result?.structuredContent?.prompts) state.prompts = res.result.structuredContent.prompts;
+      }
+    };
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'btn ghost';
+    delBtn.style.cssText = 'padding:4px 8px;font-size:12px;';
+    delBtn.textContent = 'Delete';
+    delBtn.onclick = async () => {
+      const res = await callMcpTool('council_prompts', { op: 'delete', id: p.id });
+      if (res.ok && res.result?.structuredContent?.prompts) {
+        state.prompts = res.result.structuredContent.prompts;
+        renderPromptLibrary();
+        setToast('Removed prompt "' + p.title + '".');
+      }
+    };
+    actions.append(useBtn, delBtn);
+    (p.tags || []).forEach((tg) => {
+      const chip = document.createElement('span');
+      chip.className = 'prompt-tag';
+      chip.textContent = '#' + tg;
+      actions.appendChild(chip);
+    });
+
+    card.append(head, body, actions);
+    wrap.appendChild(card);
+  });
+}
+
+function openCraftPromptDialog() {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'context-check';
+  let style = 'converge';
+  const h = document.createElement('h3');
+  h.style.margin = '0 0 6px';
+  h.textContent = 'Craft a Prompt with Council';
+  const intro = document.createElement('p');
+  intro.className = 'sub';
+  intro.style.margin = '0 0 10px';
+  intro.textContent = 'Describe what you want in plain words. Council supplies the expert vocabulary you might not know yet.';
+
+  const ta = document.createElement('textarea');
+  ta.rows = 3;
+  ta.style.cssText = 'width:100%;margin-bottom:10px;';
+  ta.placeholder = 'e.g., Make my app feel calm, alive, and unmistakably high-craft without clutter…';
+  ta.value = state.objective || '';
+
+  const modes = document.createElement('div');
+  modes.style.cssText = 'display:flex;flex-direction:column;gap:8px;margin-bottom:12px;';
+  const addMode = (val, label, desc) => {
+    const lbl = document.createElement('label');
+    lbl.style.cssText = 'display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-radius:8px;border:1px solid var(--line);cursor:pointer;';
+    const r = document.createElement('input');
+    r.type = 'radio';
+    r.name = 'craftStyle';
+    r.value = val;
+    r.checked = val === style;
+    r.onchange = () => { if (r.checked) style = val; };
+    const b = document.createElement('div');
+    const st = document.createElement('div');
+    st.style.cssText = 'font-weight:600;font-size:12.5px;';
+    st.textContent = label;
+    const sm = document.createElement('div');
+    sm.className = 'sub';
+    sm.style.fontSize = '11.5px';
+    sm.textContent = desc;
+    b.append(st, sm);
+    lbl.append(r, b);
+    modes.appendChild(lbl);
+  };
+  addMode('converge', 'Converge on one sharp prompt', 'Multiple minds independently upgrade your vocabulary and combine into one ready-to-use prompt.');
+  addMode('vary', 'Vary wildly (distinct creative worlds)', 'Each mind diverges into a bold, different direction (higher creativity) so you can compare worlds and pick your favorite.');
+
+  const footer = document.createElement('footer');
+  const cancelBtn = document.createElement('button');
+  cancelBtn.className = 'btn ghost';
+  cancelBtn.textContent = 'Cancel';
+  cancelBtn.onclick = () => dialog.close();
+  const loadBtn = document.createElement('button');
+  loadBtn.className = 'btn primary';
+  loadBtn.textContent = 'Prepare in composer';
+  loadBtn.onclick = async () => {
+    const rough = ta.value.trim();
+    if (rough.length < 3) {
+      setToast('Describe what you want the prompt to do first.');
+      ta.focus();
+      return;
+    }
+    let craftedQuestion = rough;
+    if (mcpHostReady) {
+      const res = await callMcpTool('council_prompts', { op: 'craft_brief', rough_intent: rough, style });
+      if (res.ok && res.result?.structuredContent?.question) {
+        craftedQuestion = res.result.structuredContent.question;
+      }
+    }
+    if (style === 'vary') {
+      state.temperature = 0.9;
+      state.seats = (state.seats || []).map((s) => ({ ...s, temperature: 0.9 }));
+    }
+    state.objective = craftedQuestion;
+    state.proseMode = false;
+    state.view = 'start';
+    const field = document.getElementById('northStar');
+    if (field) { field.value = craftedQuestion; field.focus(); }
+    dialog.close();
+    renderAll();
+    setToast(style === 'vary' ? 'Prepared divergent prompt-craft brief (temp 0.9). Click Ask Council when ready.' : 'Prepared convergent prompt-craft brief. Click Ask Council when ready.');
+  };
+  footer.append(cancelBtn, loadBtn);
+  dialog.append(h, intro, ta, modes, footer);
+  document.body.append(dialog);
+  dialog.onclose = () => dialog.remove();
+  dialog.showModal();
+  ta.focus();
+}
+
+document.getElementById('railPromptsBtn')?.addEventListener('click', () => {
+  toggleRail(false);
+  state.proseMode = false;
+  state.view = 'prompts';
+  renderAll();
+});
+document.getElementById('promptsBackBtn')?.addEventListener('click', () => {
+  state.view = 'start';
+  renderAll();
+});
+document.getElementById('craftPromptBtn')?.addEventListener('click', openCraftPromptDialog);
+document.getElementById('openCraftFromLibBtn')?.addEventListener('click', openCraftPromptDialog);
+document.getElementById('newPromptToggleBtn')?.addEventListener('click', () => {
+  document.getElementById('newPromptForm')?.classList.toggle('hidden');
+  document.getElementById('promptTitleInput')?.focus();
+});
+document.getElementById('cancelSavePromptBtn')?.addEventListener('click', () => {
+  document.getElementById('newPromptForm')?.classList.add('hidden');
+});
+document.getElementById('submitSavePromptBtn')?.addEventListener('click', async () => {
+  const title = document.getElementById('promptTitleInput')?.value?.trim() || '';
+  const body = document.getElementById('promptBodyInput')?.value?.trim() || '';
+  const tags = document.getElementById('promptTagsInput')?.value?.trim() || '';
+  if (!body) { setToast('Paste or write a prompt before saving.'); return; }
+  const res = await callMcpTool('council_prompts', { op: 'save', title, body, tags, mode: 'custom' });
+  if (res.ok && res.result?.structuredContent?.prompts) {
+    state.prompts = res.result.structuredContent.prompts;
+    document.getElementById('promptTitleInput').value = '';
+    document.getElementById('promptBodyInput').value = '';
+    document.getElementById('promptTagsInput').value = '';
+    document.getElementById('newPromptForm')?.classList.add('hidden');
+    renderPromptLibrary();
+    setToast('Saved prompt to your library.');
+  } else {
+    setToast(res.error || 'Could not save prompt.');
+  }
+});
+document.getElementById('promptSearchInput')?.addEventListener('input', (e) => {
+  state.promptFilter = String(e.target.value || '');
+  renderPromptLibrary();
+});
+document.getElementById('promptFavFilterBtn')?.addEventListener('click', () => {
+  state.promptFavOnly = !state.promptFavOnly;
+  renderPromptLibrary();
+});
+document.getElementById('saveReviewPromptBtn')?.addEventListener('click', async () => {
+  const r = state.review;
+  if (!r) return;
+  const body = r.doFirst || r.question || '';
+  const title = (r.question || 'Saved from review').split('\\n')[0].slice(0, 56);
+  const res = await callMcpTool('council_prompts', {
+    op: 'save',
+    title,
+    body,
+    tags: ['from-review'],
+    mode: /VARY WILDLY/i.test(r.question || '') ? 'vary' : /CONVERGE ON ONE EXPERT PROMPT/i.test(r.question || '') ? 'converge' : 'custom',
+    sourceRunId: r.runId || '',
+  });
+  if (res.ok && res.result?.structuredContent?.prompts) {
+    state.prompts = res.result.structuredContent.prompts;
+    renderPromptLibrary();
+    setToast('Saved to Prompt Library.');
+  } else {
+    setToast(res.error || 'Could not save to library.');
+  }
 });
 
 let railSearchTimer = null;

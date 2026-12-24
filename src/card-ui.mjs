@@ -184,6 +184,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     : detectSessionDrift(state);
   const paused = Boolean(state.paused || state.task?.paused);
   const detailLevel = state.detailLevel === 'technical' ? 'technical' : 'plain';
+  const surface = state.surface === 'companion' ? 'companion' : 'standalone';
   const currentRepoPath =
     scope === 'general' ? '' : state.snapshot?.repoPath || state.task?.repoPath || '';
   const repoName = state.snapshot?.repoName || 'General Workspace';
@@ -213,7 +214,9 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     recentRuns: Array.isArray(state.recentRuns) ? state.recentRuns : [],
     paused,
     detailLevel,
+    surface,
     attachDiff: false,
+    uncheckedCatches: {},
     temperature: 0.2,
     objective: '',
     savedObjective: objective,
@@ -861,9 +864,27 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .context-check [role=status] { background:var(--side); padding:14px; border-radius:10px; }
   .context-check small { display:block; margin-top:8px; color:var(--muted); }
   .context-check footer { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:8px; }
+  .participant-strip { display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:12px; color:var(--muted); margin:0 0 10px; padding:7px 10px; border-radius:8px; background:var(--side); border:1px solid var(--line); }
+  .participant-strip strong { color:var(--fg); font-weight:600; }
+  .dev-meta { margin:12px 0; padding:12px; border-radius:10px; background:var(--side); border:1px solid var(--line); font-size:12px; display:flex; flex-direction:column; gap:8px; }
+  .dev-meta-row { display:flex; flex-wrap:wrap; gap:6px 14px; color:var(--muted); }
+  .dev-meta-row strong { color:var(--fg); font-weight:600; }
+  .dev-meta-list { margin:2px 0 0; padding-left:16px; color:var(--fg); }
+  .dev-meta-list li { margin-bottom:3px; line-height:1.4; }
+  .companion-only { display:none; }
+  body[data-surface="companion"] .rail,
+  body[data-surface="companion"] #openRailBtn,
+  body[data-surface="companion"] .intro { display:none !important; }
+  body[data-surface="companion"] .companion-only { display:block; }
+  body[data-surface="companion"] .workspace { width:100%; }
+  body[data-surface="companion"] .stage { max-width:100%; padding:14px 16px; }
+  body[data-surface="companion"] #composerCard.companion-collapsed { display:none; }
+  .companion-card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px; }
+  .companion-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
+  .companion-recent { display:flex; flex-direction:column; gap:4px; margin-top:8px; }
 </style>
 </head>
-<body class="dark">
+<body class="dark" data-surface="${surface}">
 <!-- Inline SVG Symbol: 3 intersecting rings converging into 1 center -->
 <svg style="display:none" aria-hidden="true">
   <defs>
@@ -939,22 +960,19 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
       </div>
 
       <div class="top-right">
-        <button id="modeBadge" class="pill-seat ${paused ? 'paused' : ''}" title="Click to configure models, seats, and variance">
+        <div class="segmented" role="tablist" aria-label="View mode">
+          <button id="tonePlainBtn" class="seg-btn ${detailLevel === 'plain' ? 'active' : ''}" data-tone="plain" title="Plain language outcome, why it matters, and one next action">Guided</button>
+          <button id="toneTechBtn" class="seg-btn ${detailLevel === 'technical' ? 'active' : ''}" data-tone="technical" title="Paths, lines, evidence, dissent, and cost up front">Developer</button>
+        </div>
+        <button id="modeBadge" class="pill-seat ${paused ? 'paused' : ''}" title="Configured reviewers — click to configure models, seats, and variance">
           <span class="dot-live"></span>
-          <span id="modeBadgeText">${paused ? 'Off' : 'Claude · Codex · Gemini'}</span>
+          <span id="modeBadgeText">${paused ? 'Off' : 'Configured: Claude · Codex · Gemini'}</span>
         </button>
         <div class="prefs-wrap">
-          <button id="prefsBtn" class="btn ghost" aria-label="Preferences" title="Preferences (Plain/Tech, Theme, Prose, Pause)" style="padding:5px 8px;">
+          <button id="prefsBtn" class="btn ghost" aria-label="Preferences" title="Preferences (Theme, Prose, Pause)" style="padding:5px 8px;">
             <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           </button>
           <div id="prefsMenu" class="prefs-menu hidden" role="menu">
-            <div class="prefs-row">
-              <span>Summary style</span>
-              <div class="segmented" role="tablist" aria-label="Summary style">
-                <button id="tonePlainBtn" class="seg-btn ${detailLevel === 'plain' ? 'active' : ''}" data-tone="plain">Plain</button>
-                <button id="toneTechBtn" class="seg-btn ${detailLevel === 'technical' ? 'active' : ''}" data-tone="technical">Tech</button>
-              </div>
-            </div>
             <div class="prefs-row">
               <span>Appearance</span>
               <button id="themeBtn" class="btn" style="padding:3px 9px;font-size:11.5px;">Light theme</button>
@@ -965,7 +983,11 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
             </div>
             <div class="prefs-divider"></div>
             <div class="prefs-row">
-              <span>Council status</span>
+              <span>Refresh / Restart <kbd style="font-size:10px;border:1px solid var(--line);border-radius:4px;padding:1px 4px;color:var(--muted);">Alt R</kbd></span>
+              <button id="restartCouncilBtn" class="btn" style="padding:3px 10px;font-size:11.5px;">Restart</button>
+            </div>
+            <div class="prefs-row">
+              <span>Council status <kbd style="font-size:10px;border:1px solid var(--line);border-radius:4px;padding:1px 4px;color:var(--muted);">Alt P</kbd></span>
               <button id="togglePause" class="btn" style="padding:3px 10px;font-size:11.5px;">${paused ? 'Turn On' : 'Pause'}</button>
             </div>
           </div>
@@ -1025,6 +1047,16 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
         <p>One invocation. Multiple minds. One direction.</p>
       </div>
 
+      <!-- EMBEDDED COMPANION SIDEBAR OVERVIEW (complements host chat without duplicating standalone app) -->
+      <div id="companionOverview" class="companion-card companion-only">
+        <div class="companion-head">
+          <strong>Council Companion</strong>
+          <button id="toggleCompanionComposerBtn" class="btn ghost" style="padding:3px 8px;font-size:11.5px;">Quick ask</button>
+        </div>
+        <div id="companionStatusText" class="sub">Ready alongside your conversation.</div>
+        <div id="companionRecent" class="companion-recent"></div>
+      </div>
+
       <!-- LIVE 3-RING CONVERGENCE CHAMBER (stays visible with Open Review button on completion!) -->
       <div id="chamberCard" class="chamber hidden">
         <svg class="chamber-rings" viewBox="-14 -14 108 98" aria-hidden="true">
@@ -1063,7 +1095,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
       </div>
 
       <details id="priorContext" class="hidden" style="margin:0 0 12px;overflow-wrap:anywhere"><summary style="cursor:pointer">Previous recommendation included</summary><p id="priorText"></p></details>
-      <div id="composerCard" class="composer">
+      <div id="composerCard" class="composer ${surface === 'companion' ? 'companion-collapsed' : ''}">
         <textarea id="northStar" rows="3" placeholder="Ask a question, compare approaches, or describe a decision…"></textarea>
         <div class="composer-bar">
           <button id="attachDiffBtn" class="btn ghost" title="Attach your current uncommitted git changes">
@@ -1166,6 +1198,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
         <div class="verdict-card">
           <details id="reviewQuestion" style="margin-bottom:16px;overflow-wrap:anywhere"><summary style="cursor:pointer" id="questionTitle"></summary><div id="questionBody" style="white-space:pre-wrap;max-height:180px;overflow:auto;margin-top:10px"></div></details>
           <div id="convergenceStrip" class="convergence-strip"></div>
+          <div id="participantBreakdown" class="participant-strip hidden"></div>
           <div id="provenanceBadge" class="provenance-pill hidden"></div>
           <div class="kicker">
             <span>Recommended next action</span>
@@ -1174,6 +1207,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
           <div tabindex="-1" aria-live="polite" id="reviewDoFirst" class="verdict-title"></div>
           <div id="briefTopRisks" style="margin-top:12px;"></div>
           <div id="briefDecision" class="brief-decision hidden"></div>
+          <div id="devMetaPanel" class="dev-meta hidden"></div>
           <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
             <button id="toggleDetailsBtn" class="btn ghost" style="padding:4px 8px;font-size:12px;">Show full details (all models &amp; findings)</button>
             <button id="reviewCodeBtn" class="btn primary hidden">Choose code</button>
@@ -1251,9 +1285,30 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     <!-- QUIET 1-LINE FOOTER -->
     <footer class="footer">
       <span id="toast" class="toast">${esc(formatUsageOneLiner(state.usage))}</span>
-      <span>Local-first · Read-only until approved</span>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <button id="shortcutsBtn" class="btn ghost" style="padding:2px 7px;font-size:11.5px;" title="View keyboard shortcuts (?)">Shortcuts <kbd style="font-size:10px;border:1px solid var(--line);border-radius:4px;padding:0 4px;margin-left:3px;">?</kbd></button>
+        <span>Local-first · Read-only until approved</span>
+      </div>
     </footer>
   </main>
+</div>
+
+<!-- KEYBOARD SHORTCUTS CHEATSHEET MODAL -->
+<div id="shortcutsModal" class="hidden" style="position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.48);display:grid;place-items:center;padding:16px;">
+  <div style="width:min(380px,100%);background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:16px 18px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <strong style="font-size:14px;">Keyboard Shortcuts</strong>
+      <button id="closeShortcutsBtn" class="btn ghost" style="padding:2px 7px;" aria-label="Close shortcuts">×</button>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px;font-size:13px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;"><span>Ask Council (submit)</span><kbd style="font-family:ui-monospace,monospace;font-size:11.5px;border:1px solid var(--line);border-radius:5px;padding:2px 7px;background:var(--side);">Ctrl + Enter</kbd></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;"><span>Pause / Resume Council (Off / On)</span><kbd style="font-family:ui-monospace,monospace;font-size:11.5px;border:1px solid var(--line);border-radius:5px;padding:2px 7px;background:var(--side);">Alt + P</kbd></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;"><span>Restart &amp; re-sync Council</span><kbd style="font-family:ui-monospace,monospace;font-size:11.5px;border:1px solid var(--line);border-radius:5px;padding:2px 7px;background:var(--side);">Alt + R</kbd></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;"><span>New review</span><kbd style="font-family:ui-monospace,monospace;font-size:11.5px;border:1px solid var(--line);border-radius:5px;padding:2px 7px;background:var(--side);">Alt + N</kbd></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;"><span>Close menus / modals</span><kbd style="font-family:ui-monospace,monospace;font-size:11.5px;border:1px solid var(--line);border-radius:5px;padding:2px 7px;background:var(--side);">Esc</kbd></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;"><span>Show / hide this cheatsheet</span><kbd style="font-family:ui-monospace,monospace;font-size:11.5px;border:1px solid var(--line);border-radius:5px;padding:2px 7px;background:var(--side);">?</kbd></div>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -1831,9 +1886,133 @@ function seatToneClass(name) {
   return '';
 }
 
+function renderParticipantBreakdown(r, isDev) {
+  const el = document.getElementById('participantBreakdown');
+  if (!el || !r) return;
+  const raw = Array.isArray(r.rawSeats) ? r.rawSeats : [];
+  const failures = Array.isArray(r.failures) ? r.failures : [];
+  const configuredKeys = Object.entries(state.providers || {})
+    .filter(([, info]) => info && info.ready)
+    .map(([k]) => k[0].toUpperCase() + k.slice(1));
+  const actualNames = raw.map((s) => s.provider || s.id).filter(Boolean);
+  const failedNames = failures.map((f) => (f.provider || f.id || 'Reviewer') + (f.status === 'cooldown' ? ' (cooldown)' : ' (unavailable)'));
+  const actualLower = new Set(actualNames.map((n) => String(n).toLowerCase().split(/\s+/)[0]));
+  const failedLower = new Set(failures.map((f) => String(f.provider || f.id || '').toLowerCase().split(/\s+/)[0]));
+  const notIncluded = configuredKeys.filter((c) => !actualLower.has(c.toLowerCase()) && !failedLower.has(c.toLowerCase()));
+
+  el.innerHTML = '';
+  const actualSpan = document.createElement('span');
+  const actualStrong = document.createElement('strong');
+  actualStrong.textContent = 'Participated: ';
+  actualSpan.append(actualStrong, document.createTextNode(actualNames.length ? actualNames.join(', ') : 'None'));
+  el.appendChild(actualSpan);
+
+  if (configuredKeys.length > 0) {
+    const cfgSpan = document.createElement('span');
+    cfgSpan.textContent = '· Configured: ' + configuredKeys.join(', ');
+    el.appendChild(cfgSpan);
+  }
+  if (failedNames.length > 0) {
+    const failSpan = document.createElement('span');
+    failSpan.textContent = '· Unavailable: ' + failedNames.join(', ');
+    el.appendChild(failSpan);
+  } else if (notIncluded.length > 0) {
+    const skipSpan = document.createElement('span');
+    skipSpan.textContent = '· Not included: ' + notIncluded.join(', ');
+    el.appendChild(skipSpan);
+  }
+  if (isDev && Array.isArray(r.allowedProviders) && r.allowedProviders.length > 0) {
+    const ceilSpan = document.createElement('span');
+    ceilSpan.textContent = '· Allowed ceiling: ' + r.allowedProviders.join(', ');
+    el.appendChild(ceilSpan);
+  }
+  el.classList.remove('hidden');
+}
+
+function renderDeveloperMeta(r, isDev) {
+  const panel = document.getElementById('devMetaPanel');
+  if (!panel) return;
+  if (!isDev || !r) {
+    panel.classList.add('hidden');
+    panel.innerHTML = '';
+    return;
+  }
+  panel.innerHTML = '';
+  const addRow = (pairs) => {
+    const row = document.createElement('div');
+    row.className = 'dev-meta-row';
+    pairs.forEach(([label, val]) => {
+      if (!val) return;
+      const item = document.createElement('span');
+      const strong = document.createElement('strong');
+      strong.textContent = label + ': ';
+      item.append(strong, document.createTextNode(String(val)));
+      row.appendChild(item);
+    });
+    if (row.childNodes.length) panel.appendChild(row);
+  };
+
+  addRow([
+    ['Run', r.runId || 'unsaved'],
+    ['Parent', r.parentRunId || 'none'],
+    ['Workspace', r.workspacePath || state.repoPath || 'General'],
+    ['Branch', state.branch || 'n/a'],
+    ['Workstream', r.workstreamId || state.workstreamId || 'unassigned'],
+  ]);
+
+  const manifest = r.manifest || {};
+  const filesList = Array.isArray(manifest.includedFiles) && manifest.includedFiles.length
+    ? manifest.includedFiles.join(', ')
+    : 'none';
+  const diffInfo = manifest.diffHunks ? ((manifest.diffMode || 'diff') + ' (' + manifest.diffHunks + ' hunks)') : 'none';
+  const verStatus = state.verification
+    ? ((state.verification.demonstrated_regressions || []).length ? 'Failed / regressions' : 'Verified')
+    : 'Not yet verified';
+  addRow([
+    ['Files inspected', filesList],
+    ['Diff', diffInfo],
+    ['Verification', verStatus],
+    ['Cost / Usage', state.usageOneLiner || 'Local / $0'],
+    ['Authority', 'Read-only presentation (permissions unchanged)'],
+  ]);
+
+  const raw = Array.isArray(r.rawSeats) ? r.rawSeats : [];
+  if (raw.length) {
+    addRow([
+      ['Models & timing', raw.map((s) => (s.provider || s.id) + ' (' + (s.model || 'default') + ', ' + (((s.durationMs || 0) / 1000).toFixed(1)) + 's)').join(' · ')],
+    ]);
+  }
+
+  const cited = [];
+  raw.forEach((s) => {
+    (s.parsed?.bugs_or_risks || []).forEach((b) => {
+      if (b && (b.location || b.issue)) {
+        cited.push('[' + String(b.severity || 'med').toUpperCase() + '] ' + (b.location ? b.location + ' — ' : '') + (b.issue || ''));
+      }
+    });
+  });
+  if (cited.length) {
+    const lbl = document.createElement('strong');
+    lbl.textContent = 'Cited paths & findings:';
+    const ul = document.createElement('ul');
+    ul.className = 'dev-meta-list';
+    cited.slice(0, 8).forEach((line) => {
+      const li = document.createElement('li');
+      li.textContent = line;
+      ul.appendChild(li);
+    });
+    panel.append(lbl, ul);
+  }
+  if (Array.isArray(r.integrityNotes) && r.integrityNotes.length) {
+    addRow([['Integrity notes', r.integrityNotes.join(' · ')]]);
+  }
+  panel.classList.remove('hidden');
+}
+
 function renderReviewView() {
   const r = state.review;
   if (!r) return;
+  const isDev = state.detailLevel === 'technical';
   const question = String(r.question || '').trim();
   const questionBox = document.getElementById('reviewQuestion');
   if (questionBox.dataset.run !== r.runId) {
@@ -1849,8 +2028,13 @@ function renderReviewView() {
     Boolean(r.evidenceProvenance?.summaryOnly || r.decisionBrief?.summaryOnly);
   document.getElementById('reviewCodeBtn').classList.toggle('hidden', !needsCode);
   document.getElementById('followUpFromReviewBtn').classList.toggle('primary', !needsCode);
-  document.getElementById('reviewRunMeta').textContent = (r.respondedCount || 0) + ' of ' + (r.totalSeats || 0) + ' blind';
+  document.getElementById('reviewRunMeta').textContent = isDev
+    ? (r.respondedCount || 0) + '/' + (r.totalSeats || 0) + ' blind · ' + (r.runId || '')
+    : (r.respondedCount || 0) + ' of ' + (r.totalSeats || 0) + ' participated';
   document.getElementById('reviewDoFirst').textContent = r.doFirst || 'Review findings below.';
+
+  renderParticipantBreakdown(r, isDev);
+  renderDeveloperMeta(r, isDev);
 
   // 3-Mind Convergence Visual Strip
   const convEl = document.getElementById('convergenceStrip');
@@ -1919,8 +2103,10 @@ function renderReviewView() {
 
   const detWrap = document.getElementById('reviewFullDetails');
   const detBtn = document.getElementById('toggleDetailsBtn');
+  const showDetails = isDev || Boolean(state.showFullDetails);
   if (detWrap && detBtn) {
-    detWrap.classList.toggle('hidden', !state.showFullDetails);
+    detWrap.classList.toggle('hidden', !showDetails);
+    detBtn.classList.toggle('hidden', isDev);
     detBtn.textContent = state.showFullDetails
       ? 'Hide full details'
       : 'Show full details (all models & findings)';
@@ -1948,14 +2134,19 @@ function renderReviewView() {
   };
   catches.forEach((c, idx) => {
     const tone = seatToneClass(c.reviewer);
+    const catchKey = (r.runId || 'cur') + ':' + idx;
+    const isChecked = !(state.uncheckedCatches && state.uncheckedCatches[catchKey]);
     const row = document.createElement('label');
-    row.className = 'signal-row catch' + (tone ? ' by-' + tone : '');
+    row.className = 'signal-row catch' + (tone ? ' by-' + tone : '') + (isChecked ? '' : ' unchecked');
     row.style.cursor = 'pointer';
     const cb = document.createElement('input');
     cb.type = 'checkbox';
-    cb.checked = true;
+    cb.checked = isChecked;
     cb.dataset.idx = String(idx);
     cb.onchange = () => {
+      if (!state.uncheckedCatches) state.uncheckedCatches = {};
+      if (cb.checked) delete state.uncheckedCatches[catchKey];
+      else state.uncheckedCatches[catchKey] = true;
       row.classList.toggle('unchecked', !cb.checked);
       updateSelectedLabel();
     };
@@ -2157,8 +2348,26 @@ function renderAll() {
   const badge = document.getElementById('modeBadge');
   badge.className = 'pill-seat' + (state.paused ? ' paused' : '');
   const seatNames = [...new Set(state.seats.map((s) => (s.provider || 'seat')[0].toUpperCase() + (s.provider || 'seat').slice(1)))];
-  document.getElementById('modeBadgeText').textContent = state.paused ? 'Paused' : seatNames.join(' · ');
+  document.getElementById('modeBadgeText').textContent = state.paused ? 'Paused' : 'Configured: ' + seatNames.join(' · ');
   document.getElementById('togglePause').textContent = state.paused ? 'Turn On' : 'Pause';
+
+  const compStatus = document.getElementById('companionStatusText');
+  if (compStatus) {
+    compStatus.textContent = state.paused
+      ? 'Council is paused — host chat runs solo.'
+      : 'Configured: ' + seatNames.join(', ') + ' · ' + (state.repoName || 'General');
+  }
+  const compRecent = document.getElementById('companionRecent');
+  if (compRecent) {
+    compRecent.innerHTML = '';
+    (state.recentRuns || []).slice(0, 4).forEach((run) => {
+      const btn = document.createElement('button');
+      btn.className = 'rail-btn';
+      btn.textContent = (run.title || run.runId) + ' (' + run.respondedCount + '/' + run.totalSeats + ')';
+      btn.onclick = () => openHistoricalRun(run.runId);
+      compRecent.appendChild(btn);
+    });
+  }
 
   const isPlain = state.detailLevel !== 'technical';
   document.getElementById('tonePlainBtn')?.classList.toggle('active', isPlain);
@@ -2178,7 +2387,7 @@ function renderAll() {
   if (expectEl) {
     const hasHistory = Array.isArray(state.recentRuns) && state.recentRuns.length > 0;
     expectEl.classList.toggle('hidden', hasHistory);
-    const toneWord = isPlain ? 'Plain English' : 'Technical detail';
+    const toneWord = isPlain ? 'Guided view' : 'Developer view';
     const diffPart = state.scope === 'repo' && state.attachDiff ? ' using your current git changes' : '';
     const rosterPart = ensemble.tier === 'variance'
       ? state.seats.length + ' blind runs of the same model for variety'
@@ -2543,14 +2752,53 @@ async function toggleCouncilPaused(nextPaused) {
 document.getElementById('togglePause').onclick = () => toggleCouncilPaused(!state.paused);
 document.getElementById('wakeCouncilBtn').onclick = () => toggleCouncilPaused(false);
 
+async function restartCouncilPanel() {
+  state.paused = false;
+  state.proseMode = false;
+  state.chamberReady = false;
+  state.parentRunId = '';
+  state.parentRunTitle = '';
+  state.attachDiff = false;
+  state.diffManifest = null;
+  state.objective = '';
+  state.view = 'start';
+  const box = document.getElementById('northStar');
+  if (box) box.value = '';
+  renderAll();
+  if (mcpHostReady) {
+    await callMcpTool('council_set_prefs', { paused: false });
+    const res = await callMcpTool('council_live_state', {
+      since_rev: 0,
+      repo_path: state.scope === 'general' ? undefined : state.repoPath || undefined,
+    });
+    if (res.ok && res.result?.structuredContent && !res.result.structuredContent.unchanged) {
+      applyStructuredPayload(res.result.structuredContent);
+    }
+  }
+  setToast('Council restarted & synced.');
+  document.getElementById('northStar')?.focus();
+}
+document.getElementById('restartCouncilBtn').onclick = () => {
+  document.getElementById('prefsMenu')?.classList.add('hidden');
+  restartCouncilPanel();
+};
+
 async function setDetailLevel(level) {
   state.detailLevel = level;
   renderAll();
   const res = await callMcpTool('council_set_prefs', { detail_level: level });
-  setToast(res.ok ? (level === 'plain' ? 'Plain English mode' : 'Technical mode') : 'Updated locally.');
+  setToast(res.ok ? (level === 'plain' ? 'Guided view' : 'Developer view') : 'Updated locally.');
 }
 document.getElementById('tonePlainBtn').onclick = () => setDetailLevel('plain');
 document.getElementById('toneTechBtn').onclick = () => setDetailLevel('technical');
+document.getElementById('toggleCompanionComposerBtn')?.addEventListener('click', () => {
+  const card = document.getElementById('composerCard');
+  if (!card) return;
+  const collapsed = card.classList.toggle('companion-collapsed');
+  const btn = document.getElementById('toggleCompanionComposerBtn');
+  if (btn) btn.textContent = collapsed ? 'Quick ask' : 'Hide ask';
+  if (!collapsed) document.getElementById('northStar')?.focus();
+});
 
 document.getElementById('tempSelect').onchange = (e) => {
   const t = Number(e.target.value);
@@ -2865,15 +3113,47 @@ document.getElementById('mergeNowBtn').onclick = async () => {
   setToast(res.ok ? 'Verified branch merged.' : 'Run council_merge in chat.');
 };
 
+function toggleShortcutsModal(force) {
+  const modal = document.getElementById('shortcutsModal');
+  if (!modal) return;
+  const open = typeof force === 'boolean' ? force : modal.classList.contains('hidden');
+  modal.classList.toggle('hidden', !open);
+}
+document.getElementById('shortcutsBtn')?.addEventListener('click', () => toggleShortcutsModal());
+document.getElementById('closeShortcutsBtn')?.addEventListener('click', () => toggleShortcutsModal(false));
+document.getElementById('shortcutsModal')?.addEventListener('click', (e) => {
+  if (e.target.id === 'shortcutsModal') toggleShortcutsModal(false);
+});
+
 // Keyboard shortcuts (obey exact same disabled/paused guards as buttons!)
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') toggleRail(false);
-  if (e.altKey && e.key.toLowerCase() === 'n') {
+  if (e.key === 'Escape') {
+    toggleRail(false);
+    toggleShortcutsModal(false);
+    document.getElementById('prefsMenu')?.classList.add('hidden');
+  }
+  const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
+  if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey && e.key === '?') {
+    e.preventDefault();
+    toggleShortcutsModal();
+  }
+  if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'n') {
     e.preventDefault();
     state.proseMode = false;
+    state.parentRunId = '';
+    state.parentRunTitle = '';
+    state.chamberReady = false;
     state.view = 'start';
     renderAll();
     document.getElementById('northStar').focus();
+  }
+  if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'p') {
+    e.preventDefault();
+    toggleCouncilPaused(!state.paused);
+  }
+  if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'r') {
+    e.preventDefault();
+    restartCouncilPanel();
   }
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && state.view === 'start' && !state.paused) {
     const askBtn = document.getElementById('copyPrompt');
@@ -3075,5 +3355,5 @@ restoreTabState();
 }
 
 export function renderMcpAppHtml(defaultState = {}, defaultProviders = {}, knownWorkspaces = []) {
-  return renderInteractiveFlightCard(defaultState, defaultProviders, knownWorkspaces);
+  return renderInteractiveFlightCard({ ...defaultState, surface: 'companion' }, defaultProviders, knownWorkspaces);
 }

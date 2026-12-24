@@ -882,6 +882,12 @@ server.registerTool(
     const reviewPayload = {
       runId: saved.runId,
       parentRunId: args.parent_run_id || null,
+      createdAt: new Date().toISOString(),
+      workspacePath: repo,
+      workstreamId: args.workstream_id || state.task?.taskId || null,
+      allowedProviders: selectedModels,
+      manifest: packet.manifest || null,
+      totalDurationMs: fan.totalDurationMs || 0,
       question: packet.safeQuestion,
       respondedCount: fan.results.length,
       totalSeats,

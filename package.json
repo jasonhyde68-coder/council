@@ -1,6 +1,6 @@
 {
   "name": "council-mcp",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "One invocation. Multiple minds. One direction. Local-first MCP server and CLI for blind multi-model peer review, authorization-checked directives, evidence-based verification, and cross-agent continuity.",
   "license": "MIT",
   "type": "module",

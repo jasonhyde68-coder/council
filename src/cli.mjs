@@ -240,7 +240,7 @@ if (cmd === 'verify') {
     console.error('BLOCKED BY SECRET GATE:', packet.secretFindings);
     process.exit(2);
   }
-  const fan = await fanOutBlind(packet.text, selectedModels, 'deep');
+  const fan = await fanOutBlind(packet.text, selectedModels, 'deep', null, state.task?.seats || null);
   if (fan.results.length === 0) {
     console.error('Verification failed: all providers returned errors.', fan.failures);
     process.exit(1);
@@ -302,7 +302,7 @@ if (cmd === 'ask') {
     process.exit(2);
   }
 
-  const fan = await fanOutBlind(packet.text, selectedModels, mode);
+  const fan = await fanOutBlind(packet.text, selectedModels, mode, null, state.task?.seats || null);
   if (fan.results.length === 0) {
     console.error('All providers failed:', fan.failures);
     process.exit(1);

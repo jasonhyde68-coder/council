@@ -1627,6 +1627,27 @@ test('0ms Task-Strength Recommender, per-seat model/reasoning propagation, and X
   assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
   assert.ok(html.includes('Claude Opus 5.6'));
   assert.ok(html.includes('Reasoning: '));
+  // [F-01] Shell-safe single-quoting in copyCmd (no JSON.stringify shell interpolation)
+  assert.ok(html.includes('shellQuoteSingle'));
+  assert.ok(!html.includes('JSON.stringify(state.objective)'));
+
+  // [F-03] local tier fails closed with zero cloud seats (never silently routes to cloud Codex)
+  const localRec = recommendCouncilStrength('Audit confidential air-gapped service');
+  assert.equal(localRec.tier, 'local');
+  assert.deepEqual(localRec.seats, []);
+
+  // [F-04] Scoped constraints ("Do not modify ios/", "Do not change the public API") must NOT mark whole repo read-only
+  const scopedDrift = detectSessionDrift({
+    task: {
+      initialSnapshot: { branch: 'main', diffHash: 'old' },
+      allowedPaths: ['src/'],
+      protectedPaths: ['ios/'],
+    },
+    snapshot: { branch: 'main', diffHash: 'new', dirtyFiles: ['src/app.js'] },
+    effectiveConstraints: ['Do not modify ios/', 'Do not change the public API.'],
+  });
+  assert.equal(scopedDrift.some((a) => a.kind === 'read_only_breach'), false);
+  assert.equal(scopedDrift.length, 0);
 });
 
 test('latest handoff follows append order even when timestamps tie and names sort backwards', () => {

@@ -322,7 +322,7 @@ server.tool(
       };
     }
 
-    const fan = await fanOutBlind(packet.text, selectedModels, args.mode);
+    const fan = await fanOutBlind(packet.text, selectedModels, args.mode, null, state.task?.seats || null);
     if (fan.results.length === 0) {
       const errs = fan.failures.map((f) => `- ${f.id}: ${f.error}`).join('\n');
       return { isError: true, content: [{ type: 'text', text: `All Council models failed:\n${errs}` }] };
@@ -451,7 +451,7 @@ server.tool(
       };
     }
 
-    const fan = await fanOutBlind(packet.text, selectedModels, 'deep');
+    const fan = await fanOutBlind(packet.text, selectedModels, 'deep', null, state.task?.seats || null);
     if (fan.results.length === 0) {
       return { isError: true, content: [{ type: 'text', text: 'Verification failed: all providers failed.' }] };
     }

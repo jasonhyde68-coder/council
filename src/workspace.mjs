@@ -244,11 +244,17 @@ export function detectSessionDrift(state) {
 
   const dirtyFiles = Array.isArray(snap.dirtyFiles) ? snap.dirtyFiles : [];
   const constraints = state.effectiveConstraints || [];
-  const joinedConstraints = constraints.join('\n').toLowerCase();
-  const isReadOnly =
-    /\bread[\s-]*only\b|\bdo not (?:edit|modify|change|alter|write)\b|\bno code (?:edits|changes)\b/.test(
-      joinedConstraints
+  // 1. Read-Only Breach (HIGH) — ONLY trigger on repo-wide read-only constraints,
+  // NOT scoped constraints like "Do not modify ios/" or "Do not change the public API".
+  const isReadOnly = constraints.some((c) => {
+    const t = String(c || '').trim().toLowerCase();
+    return (
+      /^\s*read[\s-]*only\.?\s*$/.test(t) ||
+      /\b(?:strictly\s+)?read[\s-]*only\b/.test(t) ||
+      /\bno code (?:edits|changes)\b/.test(t) ||
+      /\bdo not (?:edit|modify|change|alter|write)\s+(?:any\s+)?(?:files?|code|repo|repository)\b/.test(t)
     );
+  });
 
   // 1. Read-Only Breach (HIGH)
   if (
@@ -394,10 +400,10 @@ export const DEFAULT_PRESETS = {
     ],
   },
   local: {
-    label: 'Local-Only (Private)',
-    models: ['codex'],
+    label: 'Local-Only (Requires Local Ollama / Air-Gapped Provider)',
+    models: [],
     mode: 'quick',
-    seats: [{ id: 'codex', provider: 'codex', model: 'codex-cli', reasoningEffort: 'medium' }],
+    seats: [],
   },
 };
 
@@ -412,9 +418,9 @@ export function recommendCouncilStrength(objective = '', { dirtyFiles = [], cons
   if (/\b(?:air[\s-]*gapped|local[\s-]*only|confidential|no external)\b/i.test(text)) {
     return {
       tier: 'local',
-      reason: 'Sensitive boundary detected — restricted to local/approved private seats.',
-      estLatency: '~10s',
-      seats: DEFAULT_PRESETS.local.seats,
+      reason: 'Sensitive boundary detected — fail-closed (configure a local Ollama provider; cloud providers are excluded).',
+      estLatency: 'local',
+      seats: [],
     };
   }
 

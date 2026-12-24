@@ -330,16 +330,31 @@ export function checkProviderStatus() {
   };
 }
 
-export async function callClaude(packetText, { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, maxTokens = 900 } = {}) {
+export async function callClaude(
+  packetText,
+  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, maxTokens = 900, modelOverride, reasoningEffort } = {}
+) {
   const apiKey = resolveSecretKey(['ANTHROPIC_API_KEY']);
   if (!apiKey) {
     const orKey = resolveSecretKey(['OPENROUTER_API_KEY']);
     if (!orKey) throw new Error('ANTHROPIC_API_KEY (or OPENROUTER_API_KEY) not found');
-    const orModels = process.env.COUNCIL_CLAUDE_MODEL
-      ? [process.env.COUNCIL_CLAUDE_MODEL]
-      : ['anthropic/claude-sonnet-5.6', 'anthropic/claude-opus-5.6'];
+    const orModels = modelOverride
+      ? [modelOverride]
+      : process.env.COUNCIL_CLAUDE_MODEL
+        ? [process.env.COUNCIL_CLAUDE_MODEL]
+        : ['anthropic/claude-sonnet-5.6', 'anthropic/claude-opus-5.6'];
     let lastOrErr = '';
     for (const model of orModels) {
+      const body = {
+        model,
+        max_tokens: Math.max(4096, maxTokens),
+        temperature: 0.2,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: packetText },
+        ],
+      };
+      if (reasoningEffort) body.reasoning = { effort: reasoningEffort };
       const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
         method: 'POST',
         signal,
@@ -348,15 +363,7 @@ export async function callClaude(packetText, { signal, systemPrompt = REVIEWER_S
           authorization: `Bearer ${orKey}`,
           'x-title': 'Council MCP',
         },
-        body: JSON.stringify({
-          model,
-          max_tokens: Math.max(4096, maxTokens),
-          temperature: 0.2,
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: packetText },
-          ],
-        }),
+        body: JSON.stringify(body),
       });
       if (res.status === 404 || res.status === 400) {
         lastOrErr = `${model}: HTTP ${res.status} ${(await res.text()).slice(0, 200)}`;
@@ -371,9 +378,11 @@ export async function callClaude(packetText, { signal, systemPrompt = REVIEWER_S
     throw new Error(`Claude (via OpenRouter) failed: ${lastOrErr}`);
   }
 
-  const models = process.env.COUNCIL_CLAUDE_MODEL
-    ? [process.env.COUNCIL_CLAUDE_MODEL]
-    : ['claude-sonnet-4-6', 'claude-opus-4-6', 'claude-sonnet-4-5', 'claude-3-7-sonnet-latest', 'claude-3-5-sonnet-latest'];
+  const models = modelOverride
+    ? [modelOverride.replace(/^anthropic\//, '')]
+    : process.env.COUNCIL_CLAUDE_MODEL
+      ? [process.env.COUNCIL_CLAUDE_MODEL]
+      : ['claude-sonnet-4-6', 'claude-opus-4-6', 'claude-sonnet-4-5', 'claude-3-7-sonnet-latest', 'claude-3-5-sonnet-latest'];
 
   let lastErr = '';
   for (const model of models) {
@@ -411,36 +420,43 @@ export async function callClaude(packetText, { signal, systemPrompt = REVIEWER_S
   throw new Error(`Claude failed: ${lastErr}`);
 }
 
-async function callCodexCli(packetText, { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT } = {}) {
+async function callCodexCli(
+  packetText,
+  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, modelOverride, reasoningEffort } = {}
+) {
   const exe = findLocalCodexExe();
   if (!exe) throw new Error('Codex CLI not found');
   const room = fs.mkdtempSync(path.join(os.tmpdir(), 'council-codex-'));
   const outFile = path.join(room, 'reply.json');
   const fullPrompt = `${systemPrompt}\n\n${packetText}`;
 
+  const cliArgs = [
+    'exec',
+    '--sandbox',
+    'read-only',
+    '--ephemeral',
+    '--skip-git-repo-check',
+    '--ignore-user-config',
+    '--ignore-rules',
+    '--no-read-memories',
+    '--no-subagents',
+    '--web-search',
+    'disabled',
+    '--color',
+    'never',
+    '-C',
+    room,
+    '-o',
+    outFile,
+    ...(modelOverride && modelOverride !== 'codex-cli' ? ['--model', modelOverride] : []),
+    ...(reasoningEffort ? ['--effort', reasoningEffort] : []),
+    '-',
+  ];
+
   return new Promise((resolve, reject) => {
     const child = spawn(
       exe,
-      [
-        'exec',
-        '--sandbox',
-        'read-only',
-        '--ephemeral',
-        '--skip-git-repo-check',
-        '--ignore-user-config',
-        '--ignore-rules',
-        '--no-read-memories',
-        '--no-subagents',
-        '--web-search',
-        'disabled',
-        '--color',
-        'never',
-        '-C',
-        room,
-        '-o',
-        outFile,
-        '-',
-      ],
+      cliArgs,
       {
         cwd: room,
         windowsHide: true,
@@ -475,19 +491,25 @@ async function callCodexCli(packetText, { signal, systemPrompt = REVIEWER_SYSTEM
   });
 }
 
-export async function callCodex(packetText, { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, maxTokens = 900 } = {}) {
+export async function callCodex(
+  packetText,
+  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, maxTokens = 900, modelOverride, reasoningEffort } = {}
+) {
   const localExe = findLocalCodexExe();
-  if (process.env.COUNCIL_CODEX_MODE !== 'api' && localExe) {
-    return callCodexCli(packetText, { signal, systemPrompt });
+  if (process.env.COUNCIL_CODEX_MODE !== 'api' && localExe && (!modelOverride || modelOverride === 'codex-cli')) {
+    return callCodexCli(packetText, { signal, systemPrompt, modelOverride, reasoningEffort });
   }
   const apiKey = resolveSecretKey(['OPENAI_API_KEY']);
   if (!apiKey) {
+    if (localExe) return callCodexCli(packetText, { signal, systemPrompt, modelOverride, reasoningEffort });
     throw new Error('Codex CLI not found and OPENAI_API_KEY not set');
   }
 
-  const models = process.env.COUNCIL_OPENAI_MODEL
-    ? [process.env.COUNCIL_OPENAI_MODEL]
-    : ['gpt-4.1', 'gpt-4o', 'gpt-4o-mini'];
+  const models = modelOverride && modelOverride !== 'codex-cli'
+    ? [modelOverride]
+    : process.env.COUNCIL_OPENAI_MODEL
+      ? [process.env.COUNCIL_OPENAI_MODEL]
+      : ['gpt-4.1', 'gpt-4o', 'gpt-4o-mini'];
 
   let lastErr = '';
   for (const model of models) {
@@ -523,16 +545,31 @@ export async function callCodex(packetText, { signal, systemPrompt = REVIEWER_SY
   throw new Error(`Codex/OpenAI failed: ${lastErr}`);
 }
 
-export async function callGemini(packetText, { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, maxTokens = 1024 } = {}) {
+export async function callGemini(
+  packetText,
+  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, maxTokens = 1024, modelOverride, reasoningEffort } = {}
+) {
   const apiKey = resolveSecretKey(['GEMINI_API_KEY', 'GOOGLE_API_KEY']);
   if (!apiKey) throw new Error('GEMINI_API_KEY not found');
 
-  const models = process.env.COUNCIL_GEMINI_MODEL
-    ? [process.env.COUNCIL_GEMINI_MODEL]
-    : ['gemini-4-neon', 'gemini-3.8-flash', 'gemini-2.5-pro'];
+  const models = modelOverride
+    ? [modelOverride]
+    : process.env.COUNCIL_GEMINI_MODEL
+      ? [process.env.COUNCIL_GEMINI_MODEL]
+      : ['gemini-4-neon', 'gemini-3.8-flash', 'gemini-2.5-pro'];
 
   let lastErr = '';
   for (const model of models) {
+    const genConfig = {
+      temperature: 0.2,
+      maxOutputTokens: Math.max(16384, maxTokens),
+      responseMimeType: 'application/json',
+    };
+    if (reasoningEffort && /gemini-4|gemini-3/i.test(model)) {
+      genConfig.thinkingConfig = {
+        thinkingLevel: String(reasoningEffort).toUpperCase(),
+      };
+    }
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
       {
@@ -545,11 +582,7 @@ export async function callGemini(packetText, { signal, systemPrompt = REVIEWER_S
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: systemPrompt }] },
           contents: [{ role: 'user', parts: [{ text: packetText }] }],
-          generationConfig: {
-            temperature: 0.2,
-            maxOutputTokens: Math.max(8192, maxTokens),
-            responseMimeType: 'application/json',
-          },
+          generationConfig: genConfig,
         }),
       }
     );

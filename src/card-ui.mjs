@@ -259,10 +259,14 @@ document.getElementById('copyPrompt').onclick = () => {
   navigator.clipboard?.writeText(document.getElementById('nextPrompt').value);
   document.getElementById('toast').textContent = 'Copied approved prompt to clipboard!';
 };
+function shellQuoteSingle(str) {
+  return "'" + String(str ?? '').replaceAll("'", "'\\''") + "'";
+}
+
 document.getElementById('copyCmd').onclick = () => {
-  const cmd = 'node src/cli.mjs start ' + JSON.stringify(state.objective) + ' --preset ' + state.tier + state.boundaries.map(b => ' --constraint ' + JSON.stringify(b)).join('');
+  const cmd = 'node src/cli.mjs start ' + shellQuoteSingle(state.objective) + ' --preset ' + shellQuoteSingle(state.tier) + state.boundaries.map(b => ' --constraint ' + shellQuoteSingle(b)).join('');
   navigator.clipboard?.writeText(cmd);
-  document.getElementById('toast').textContent = 'Copied CLI command!';
+  document.getElementById('toast').textContent = 'Copied shell-safe CLI command!';
 };
 
 renderAll();

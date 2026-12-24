@@ -16,6 +16,14 @@ import {
 } from './synthesizer.mjs';
 import { computeNextAction } from './orchestrator.mjs';
 import {
+  buildPromptCraftQuestion,
+  deletePrompt,
+  listPrompts,
+  recordPromptUse,
+  savePrompt,
+  togglePromptFavorite,
+} from './prompts.mjs';
+import {
   captureIdea,
   loadIdeasInbox,
   loadShiplist,
@@ -159,6 +167,7 @@ export function startStandaloneWebApp({
       providers,
       usage: getUsageSummary(councilHome),
       usageOneLiner: formatUsageOneLiner(getUsageSummary(councilHome)),
+      prompts: listPrompts({ councilHome }),
       recentRuns: listRecentRuns({ limit: 15 }),
       review: extra.review !== undefined ? extra.review : canShareLive ? liveUiState.review : null,
       directive: extra.directive !== undefined ? extra.directive : canShareLive ? liveUiState.directive : null,
@@ -649,6 +658,35 @@ export function startStandaloneWebApp({
       };
     }
 
+    if (name === 'council_prompts') {
+      const op = args.op || 'list';
+      if (op === 'save') {
+        const prompt = savePrompt({ ...args, councilHome });
+        return { structuredContent: { prompt, prompts: listPrompts({ councilHome }) } };
+      }
+      if (op === 'favorite') {
+        const prompt = togglePromptFavorite({ id: args.id, councilHome });
+        return { structuredContent: { prompt, prompts: listPrompts({ councilHome }) } };
+      }
+      if (op === 'delete') {
+        const res = deletePrompt({ id: args.id, councilHome });
+        return { structuredContent: { ...res, prompts: listPrompts({ councilHome }) } };
+      }
+      if (op === 'use') {
+        const prompt = recordPromptUse({ id: args.id, councilHome });
+        return { structuredContent: { prompt, prompts: listPrompts({ councilHome }) } };
+      }
+      if (op === 'craft_brief') {
+        const question = buildPromptCraftQuestion({ roughIntent: args.rough_intent, style: args.style || 'converge' });
+        return { structuredContent: { question, style: args.style || 'converge' } };
+      }
+      return {
+        structuredContent: {
+          prompts: listPrompts({ query: args.query || '', favoritesOnly: Boolean(args.favorites_only), councilHome }),
+        },
+      };
+    }
+
     if (name === 'council_shiplist') {
       const repo = args.scope === 'general' ? '__general__' : resolveRepo(args.repo_path);
       const scope = repo === '__general__' ? 'general' : 'repo';
@@ -761,6 +799,7 @@ export function startStandaloneWebApp({
           view: 'start', activity: 'idle',
           lastActiveSession: getLastActiveSession(councilHome),
           usage: getUsageSummary(councilHome),
+          prompts: listPrompts({ councilHome }),
           recentRuns: listRecentRuns({ limit: 15 }),
         },
         providers,

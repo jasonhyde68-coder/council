@@ -28,6 +28,9 @@ test('three-ring logo has symmetric bounds, reduced-motion guard, focus-visible 
   assert.match(script, /function replaceUnavailableSeat\(providerId\)/);
   assert.match(script, /Replace seat/);
   assert.match(html, /repeat\(auto-fit, minmax\(195px, 1fr\)\)/);
+  assert.match(html, /@keyframes councilIdleOrbit/);
+  assert.match(html, /@keyframes composerRimPulse/);
+  assert.match(html, /\.composer\.thinking/);
 });
 
 test('Activity feed deduplicates notifications, keeps persistent warnings on clear, and supports dismissal', () => {

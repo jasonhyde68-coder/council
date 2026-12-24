@@ -19,7 +19,11 @@ test('three-ring logo has symmetric bounds, reduced-motion guard, focus-visible 
   assert.match(html, /id="activityDrawer"/);
   assert.match(html, /id="activityBtn"/);
   assert.match(html, /id="closeModelsBtn"/);
-  assert.match(script, /if \(panel && state\.view === 'start' && !state\.proseMode && !state\.paused && panel\.open\)[\s\S]*panel\.open = false;/);
+  assert.match(script, /if \(!providerKey && panel && state\.view === 'start' && !state\.proseMode && !state\.paused && panel\.open\)[\s\S]*panel\.open = false;/);
+  assert.match(script, /function syncPulseGridVisibility\(\)/);
+  assert.match(script, /function replaceUnavailableSeat\(providerId\)/);
+  assert.match(script, /Replace seat/);
+  assert.match(html, /repeat\(auto-fit, minmax\(195px, 1fr\)\)/);
 });
 
 test('Activity feed deduplicates notifications, keeps persistent warnings on clear, and supports dismissal', () => {

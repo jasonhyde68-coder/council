@@ -914,11 +914,14 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .activity-item { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; padding:6px 8px; border-radius:8px; background:var(--side); border:1px solid var(--line); margin-bottom:5px; font-size:12px; }
   .activity-item.persistent { border-left:3px solid var(--accent); }
   .activity-badge { display:inline-flex; align-items:center; justify-content:center; min-width:16px; height:16px; padding:0 4px; border-radius:999px; background:var(--accent); color:#fff; font-size:10px; font-weight:700; margin-left:4px; }
-  .member-pulse-grid { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; margin-top:16px; }
+  .member-pulse-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(195px, 1fr)); gap:10px; margin-top:16px; }
   .pulse-card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:11px 12px; text-align:left; cursor:pointer; transition:.15s; display:flex; flex-direction:column; gap:6px; width:100%; }
   .pulse-card:hover { border-color:var(--accent); }
   .pulse-card.warn { border-color:var(--amber, #d97706); }
   .pulse-card.cooldown { border-color:var(--rose); }
+  .pulse-seat-count { font-size:10.5px; font-weight:600; padding:1px 6px; border-radius:999px; background:var(--side); border:1px solid var(--line); color:var(--muted); margin-left:5px; }
+  .pulse-swap-btn { margin-top:2px; align-self:flex-start; padding:3px 8px; font-size:11px; border-radius:7px; border:1px solid var(--line); background:var(--side); color:var(--fg); cursor:pointer; }
+  .pulse-swap-btn:hover { border-color:var(--accent); color:var(--accent); }
   .pulse-head { display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:12.5px; font-weight:600; color:var(--fg); }
   .pulse-state { font-size:11px; font-weight:500; color:var(--green); }
   .pulse-card.warn .pulse-state { color:var(--amber, #d97706); }
@@ -2739,11 +2742,13 @@ function syncPrompt() {
   if (invokeEl) invokeEl.textContent = buildInvokeCommand();
 }
 
-function openModelsConfigurator() {
+function openModelsConfigurator(focusProvider = '') {
   const panel = document.getElementById('advancedPanel');
-  if (panel && state.view === 'start' && !state.proseMode && !state.paused && panel.open) {
+  const providerKey = typeof focusProvider === 'string' ? focusProvider.toLowerCase() : '';
+  if (!providerKey && panel && state.view === 'start' && !state.proseMode && !state.paused && panel.open) {
     panel.open = false;
     document.getElementById('modeBadge')?.setAttribute('aria-expanded', 'false');
+    syncPulseGridVisibility();
     return;
   }
   if (state.paused) toggleCouncilPaused(false);
@@ -2754,14 +2759,24 @@ function openModelsConfigurator() {
   if (panel) {
     panel.open = true;
     document.getElementById('modeBadge')?.setAttribute('aria-expanded', 'true');
+    syncPulseGridVisibility();
     panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (providerKey) {
+      const idx = (state.seats || []).findIndex((s) => String(s.provider || '').toLowerCase() === providerKey);
+      const seatCards = document.querySelectorAll('#seatList .seat-card');
+      if (idx >= 0 && seatCards[idx]) {
+        seatCards[idx].querySelector('select')?.focus();
+      }
+    }
   }
 }
 document.getElementById('closeModelsBtn')?.addEventListener('click', () => {
   const panel = document.getElementById('advancedPanel');
   if (panel) panel.open = false;
   document.getElementById('modeBadge')?.setAttribute('aria-expanded', 'false');
+  syncPulseGridVisibility();
 });
+document.getElementById('advancedPanel')?.addEventListener('toggle', syncPulseGridVisibility);
 
 // --- Event Listeners ---
 document.getElementById('openRailBtn').onclick = () => toggleRail(true);
@@ -2827,9 +2842,9 @@ document.getElementById('clearFollowUpBtn').onclick = () => {
   }
   renderAll();
 };
-document.getElementById('railModelsBtn').onclick = openModelsConfigurator;
-document.getElementById('modeBadge').onclick = openModelsConfigurator;
-document.getElementById('reviewerMetaBtn').onclick = openModelsConfigurator;
+document.getElementById('railModelsBtn').onclick = () => openModelsConfigurator();
+document.getElementById('modeBadge').onclick = () => openModelsConfigurator();
+document.getElementById('reviewerMetaBtn').onclick = () => openModelsConfigurator();
 document.getElementById('themeBtn').onclick = toggleTheme;
 document.getElementById('railThemeBtn').onclick = toggleTheme;
 document.getElementById('prefsBtn').onclick = (e) => {
@@ -3359,13 +3374,56 @@ document.getElementById('copyPrompt').onclick = async () => {
   setToast('Copied /council command.');
 };
 
+function syncPulseGridVisibility() {
+  const grid = document.getElementById('memberPulseGrid');
+  const panel = document.getElementById('advancedPanel');
+  if (!grid) return;
+  const hide = Boolean(panel && panel.open);
+  grid.classList.toggle('hidden', hide);
+}
+
+function replaceUnavailableSeat(providerId) {
+  const seats = Array.isArray(state.seats) ? state.seats : [];
+  const idx = seats.findIndex((s) => String(s.provider || '').toLowerCase() === providerId);
+  if (idx < 0) return false;
+  const provs = state.providers || {};
+  const readyAlt = Object.entries(provs).find(([k, info]) => k !== providerId && info && info.ready && !info.cooldownUntil)?.[0];
+  if (!readyAlt) {
+    setToast('No other ready reviewer available to swap in.');
+    return false;
+  }
+  const match = (state.catalog || []).find((c) => c.provider === readyAlt) || { provider: readyAlt, value: provs[readyAlt]?.model || readyAlt };
+  seats[idx] = {
+    ...seats[idx],
+    id: readyAlt + '-swap-' + (idx + 1),
+    provider: match.provider,
+    model: match.value,
+  };
+  const oldName = providerId[0].toUpperCase() + providerId.slice(1);
+  const newName = readyAlt[0].toUpperCase() + readyAlt.slice(1);
+  setToast('Replaced ' + oldName + ' seat with ' + newName + '.');
+  renderAll();
+  return true;
+}
+
 function renderMemberPulseGrid() {
   const grid = document.getElementById('memberPulseGrid');
   if (!grid) return;
+  syncPulseGridVisibility();
   const provs = state.providers || {};
   const byProv = state.usage?.today?.byProvider || {};
   const softCapUsd = Number(state.usage?.softDailyCapUsd || 5);
-  const ids = ['claude', 'codex', 'gemini'];
+  const activeSeats = Array.isArray(state.seats) ? state.seats : [];
+  const seatCounts = {};
+  activeSeats.forEach((s) => {
+    const p = String(s.provider || '').toLowerCase();
+    if (p) seatCounts[p] = (seatCounts[p] || 0) + 1;
+  });
+  const ids = [...new Set([
+    ...activeSeats.map((s) => String(s.provider || '').toLowerCase()).filter(Boolean),
+    ...Object.keys(provs).filter((k) => provs[k]?.ready || provs[k]?.cooldownUntil),
+  ])];
+  if (ids.length === 0) ids.push('claude', 'codex', 'gemini');
   grid.innerHTML = '';
 
   ids.forEach((id) => {
@@ -3373,6 +3431,8 @@ function renderMemberPulseGrid() {
     const u = byProv[id] || { calls: 0, totalTokens: 0, costUsd: 0, billing: id === 'codex' ? 'subscription' : 'api', rateLimit: null };
     const name = id[0].toUpperCase() + id.slice(1);
     const inCooldown = Boolean(info.cooldownUntil);
+    const isUnavailable = inCooldown || !info.ready;
+    const heldSeats = seatCounts[id] || 0;
     const rl = u.rateLimit && typeof u.rateLimit.pctRemaining === 'number' ? u.rateLimit : null;
     const isApi = u.billing === 'api' || (id !== 'codex' && u.billing !== 'subscription');
     const spendPct = isApi && softCapUsd > 0 ? Math.min(100, Math.round(((u.costUsd || 0) / softCapUsd) * 100)) : null;
@@ -3392,20 +3452,29 @@ function renderMemberPulseGrid() {
       stateLabel = 'Returned';
     }
 
-    const card = document.createElement('button');
-    card.type = 'button';
+    const card = document.createElement('div');
     card.className = cardClass;
-    card.title = 'Click to adjust ' + name + ' seat or model';
-    card.onclick = () => openModelsConfigurator();
+    card.setAttribute('role', 'button');
+    card.setAttribute('tabindex', '0');
+    card.title = 'Click to configure ' + name + ' seat';
+    const openForMember = () => openModelsConfigurator(id);
+    card.onclick = openForMember;
+    card.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openForMember(); } };
 
     const head = document.createElement('div');
     head.className = 'pulse-head';
-    const nEl = document.createElement('span');
-    nEl.textContent = name;
+    const left = document.createElement('span');
+    left.textContent = name;
+    if (heldSeats > 1) {
+      const cnt = document.createElement('span');
+      cnt.className = 'pulse-seat-count';
+      cnt.textContent = '×' + heldSeats + ' seats';
+      left.appendChild(cnt);
+    }
     const sEl = document.createElement('span');
     sEl.className = 'pulse-state';
     sEl.textContent = stateLabel;
-    head.append(nEl, sEl);
+    head.append(left, sEl);
     card.appendChild(head);
 
     const metric = document.createElement('div');
@@ -3423,7 +3492,7 @@ function renderMemberPulseGrid() {
       track.appendChild(fill);
       card.appendChild(track);
       metric.textContent = 'Paused until ' + info.cooldownUntil;
-      sub.textContent = (u.calls || 0) + ' calls today · ' + tokLabel + ' · Click to swap seat';
+      sub.textContent = (u.calls || 0) + ' calls today · ' + tokLabel;
     } else if (rl) {
       const track = document.createElement('div');
       track.className = 'pulse-track';
@@ -3450,6 +3519,17 @@ function renderMemberPulseGrid() {
     }
 
     card.append(metric, sub);
+    if (isUnavailable && heldSeats > 0) {
+      const swapBtn = document.createElement('button');
+      swapBtn.type = 'button';
+      swapBtn.className = 'pulse-swap-btn';
+      swapBtn.textContent = 'Replace seat';
+      swapBtn.onclick = (e) => {
+        e.stopPropagation();
+        replaceUnavailableSeat(id);
+      };
+      card.appendChild(swapBtn);
+    }
     grid.appendChild(card);
   });
 }

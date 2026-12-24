@@ -225,6 +225,11 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     knownWorkspaces: workspaceOptions,
     recentRuns: Array.isArray(state.recentRuns) ? state.recentRuns : [],
     prompts: Array.isArray(state.prompts) ? state.prompts : [],
+    journalMeta: state.journalMeta || { starred: {}, pinned: {} },
+    shiplistItems: [],
+    ideasList: [],
+    shiplistTab: 'shiplist',
+    whereWereWeSummary: null,
     promptFilter: '',
     promptFavOnly: false,
     paused,
@@ -1038,6 +1043,10 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
       <span>Prompt Library</span>
       <kbd id="railPromptCount">0</kbd>
     </button>
+    <button id="railShiplistBtn" class="rail-btn">
+      <svg class="ico" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+      <span>Shiplist &amp; Ideas</span>
+    </button>
 
     <div class="rail-section">Workspaces</div>
     <div id="railWorkspaces"></div>
@@ -1377,6 +1386,8 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
           <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
             <button id="toggleDetailsBtn" class="btn ghost" style="padding:4px 8px;font-size:12px;">Show full details (all models &amp; findings)</button>
             <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <button id="starReviewBtn" class="btn ghost" style="padding:4px 8px;font-size:13px;" title="Star this review in your Journal">☆</button>
+              <button id="exportReviewBtn" class="btn ghost" style="padding:4px 9px;font-size:12px;" title="Export this review to Markdown, HTML, JSON, or printable PDF">Export</button>
               <button id="saveReviewPromptBtn" class="btn ghost" style="padding:4px 9px;font-size:12px;" title="Save this prompt or recommendation to your Personal Prompt Library">Save to Library</button>
               <button id="reviewCodeBtn" class="btn primary hidden">Choose code</button>
               <button id="followUpFromReviewBtn" class="btn" style="padding:4px 10px;font-size:12px;">Ask follow-up</button>
@@ -1483,6 +1494,43 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
         <button id="promptFavFilterBtn" class="btn ghost" style="font-size:12px;">Favorites only</button>
       </div>
       <div id="promptLibraryList" class="prompt-grid"></div>
+    </div>
+
+    <!-- VIEW 6: FULL-SCREEN SHIPLIST & IDEAS INBOX -->
+    <div id="viewShiplist" class="stage hidden">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+        <div>
+          <h2 style="margin:0 0 3px;font-size:20px;font-weight:600;">Shiplist &amp; Ideas Inbox</h2>
+          <div class="sub">Protect your original goals through interruptions and capture tangents quietly without derailing your work.</div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button id="whereWereWeBtn" class="btn primary" style="font-size:12px;">Where were we?</button>
+          <button id="shiplistBackBtn" class="btn ghost" style="font-size:12px;">Back</button>
+        </div>
+      </div>
+
+      <div id="whereWereWeCard" class="verdict-card hidden" style="margin-bottom:14px;"></div>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+        <div class="segmented" role="tablist" aria-label="Workspace memory tabs">
+          <button id="tabShiplistBtn" class="seg-btn active">Shiplist</button>
+          <button id="tabIdeasBtn" class="seg-btn">Ideas Inbox</button>
+        </div>
+        <button id="addShiplistToggleBtn" class="btn" style="font-size:12px;">+ Add item</button>
+      </div>
+
+      <div id="addShiplistForm" class="verdict-card hidden" style="margin-bottom:12px;">
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <input id="shipItemTitleInput" type="text" placeholder="Short title…" />
+          <textarea id="shipItemDetailInput" rows="2" placeholder="Original intent or rationale…"></textarea>
+          <div style="display:flex;gap:8px;justify-content:flex-end;">
+            <button id="cancelShipItemBtn" class="btn ghost">Cancel</button>
+            <button id="submitShipItemBtn" class="btn primary">Save</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="shiplistContent" class="prompt-grid"></div>
     </div>
 
     <!-- QUIET 1-LINE FOOTER -->
@@ -2109,7 +2157,8 @@ function renderRailAndRecent() {
         t.title = r.question || r.runId;
         const m = document.createElement('span');
         m.className = 'rail-run-meta';
-        m.textContent = r.repoName + ' · ' + r.respondedCount + '/' + r.totalSeats;
+        const isStarred = Boolean(state.journalMeta?.starred?.[r.runId]);
+        m.textContent = (isStarred ? '★ ' : '') + r.repoName + ' · ' + r.respondedCount + '/' + r.totalSeats;
         wrap.append(t, m);
         if (isSearching && Array.isArray(r.snippets) && r.snippets.length > 0) {
           const sn = document.createElement('div');
@@ -2264,7 +2313,9 @@ function renderViewSwitch() {
   document.getElementById('viewDirect').classList.toggle('hidden', pausedOn || proseOn || state.view !== 'direct');
   document.getElementById('viewShip').classList.toggle('hidden', pausedOn || proseOn || state.view !== 'ship');
   document.getElementById('viewPrompts')?.classList.toggle('hidden', pausedOn || proseOn || state.view !== 'prompts');
+  document.getElementById('viewShiplist')?.classList.toggle('hidden', pausedOn || proseOn || state.view !== 'shiplist');
   document.getElementById('railPromptsBtn')?.classList.toggle('active', state.view === 'prompts');
+  document.getElementById('railShiplistBtn')?.classList.toggle('active', state.view === 'shiplist');
   document.getElementById('railNewBtn')?.classList.toggle('active', state.view === 'start');
   document.getElementById('toggleProseBtn').textContent = proseOn ? 'Panel' : 'Prose';
   if (proseOn) {
@@ -2510,6 +2561,12 @@ function renderReviewView() {
   renderParticipantBreakdown(r, isDev);
   renderDeveloperMeta(r, isDev);
   if (typeof renderReviewMatchCallout === 'function') renderReviewMatchCallout(r);
+  const starBtn = document.getElementById('starReviewBtn');
+  if (starBtn) {
+    const starred = Boolean(state.journalMeta?.starred?.[r.runId]);
+    starBtn.textContent = starred ? '★' : '☆';
+    starBtn.setAttribute?.('aria-label', starred ? 'Unstar review' : 'Star review');
+  }
 
   // 3-Mind Convergence Visual Strip
   const convEl = document.getElementById('convergenceStrip');
@@ -4463,6 +4520,242 @@ document.getElementById('saveReviewPromptBtn')?.addEventListener('click', async 
   } else {
     setToast(res.error || 'Could not save to library.');
   }
+});
+
+async function loadShiplistAndIdeas() {
+  if (!mcpHostReady) return;
+  const repoArgs = { scope: state.scope, repo_path: state.scope === 'general' ? undefined : (state.repoPath || undefined) };
+  const [sRes, iRes] = await Promise.all([
+    callMcpTool('council_shiplist', { op: 'list', ...repoArgs }),
+    callMcpTool('council_ideas', { op: 'list', ...repoArgs }),
+  ]);
+  if (sRes.ok && sRes.result?.structuredContent?.shiplist) {
+    state.shiplistItems = sRes.result.structuredContent.shiplist.items || [];
+  }
+  if (iRes.ok && iRes.result?.structuredContent?.inbox) {
+    state.ideasList = iRes.result.structuredContent.inbox.ideas || [];
+  }
+  renderShiplistView();
+}
+
+function renderShiplistView() {
+  const wrap = document.getElementById('shiplistContent');
+  if (!wrap) return;
+  const isIdeas = state.shiplistTab === 'ideas';
+  document.getElementById('tabShiplistBtn')?.classList.toggle('active', !isIdeas);
+  document.getElementById('tabIdeasBtn')?.classList.toggle('active', isIdeas);
+  const addBtn = document.getElementById('addShiplistToggleBtn');
+  if (addBtn) addBtn.textContent = isIdeas ? '+ Capture idea' : '+ Add objective';
+
+  const wwwEl = document.getElementById('whereWereWeCard');
+  if (wwwEl) {
+    const w = state.whereWereWeSummary;
+    wwwEl.classList.toggle('hidden', !w);
+    if (w) {
+      wwwEl.innerHTML = '';
+      const k = document.createElement('div');
+      k.className = 'kicker';
+      k.textContent = 'Where were we? (' + (w.branch || 'workspace') + ')';
+      const obj = document.createElement('div');
+      obj.style.cssText = 'font-weight:600;margin-bottom:6px;';
+      obj.textContent = w.objective || 'No active objective yet';
+      const next = document.createElement('div');
+      next.className = 'sub';
+      next.textContent = 'Next action: ' + (w.nextAction || 'Pick an objective') + (w.changesSinceLeaving?.length ? ' · Changes: ' + w.changesSinceLeaving.join('; ') : '');
+      wwwEl.append(k, obj, next);
+    }
+  }
+
+  wrap.innerHTML = '';
+  const repoArgs = { scope: state.scope, repo_path: state.scope === 'general' ? undefined : (state.repoPath || undefined) };
+  if (!isIdeas) {
+    const items = Array.isArray(state.shiplistItems) ? state.shiplistItems : [];
+    if (items.length === 0) {
+      const e = document.createElement('div');
+      e.className = 'sub';
+      e.textContent = 'No shiplist objectives saved for this workspace yet. Click "+ Add objective" to start one.';
+      wrap.appendChild(e);
+      return;
+    }
+    items.forEach((it) => {
+      const card = document.createElement('div');
+      card.className = 'prompt-card';
+      const head = document.createElement('div');
+      head.className = 'prompt-card-head';
+      const st = document.createElement('strong');
+      st.textContent = it.title;
+      const stageTag = document.createElement('span');
+      stageTag.className = 'prompt-tag';
+      stageTag.textContent = String(it.stage || 'observed').toUpperCase();
+      head.append(st, stageTag);
+      const body = document.createElement('div');
+      body.className = 'prompt-card-body';
+      body.textContent = it.originalIntent + (it.evidence?.length ? ' — Evidence: ' + it.evidence.join('; ') : '');
+      card.append(head, body);
+      wrap.appendChild(card);
+    });
+  } else {
+    const ideas = Array.isArray(state.ideasList) ? state.ideasList : [];
+    if (ideas.length === 0) {
+      const e = document.createElement('div');
+      e.className = 'sub';
+      e.textContent = 'Ideas Inbox is empty. Capture tangents here without losing focus on your main objective.';
+      wrap.appendChild(e);
+      return;
+    }
+    ideas.forEach((idea) => {
+      const card = document.createElement('div');
+      card.className = 'prompt-card';
+      const head = document.createElement('div');
+      head.className = 'prompt-card-head';
+      const st = document.createElement('strong');
+      st.textContent = idea.title;
+      const statusTag = document.createElement('span');
+      statusTag.className = 'prompt-tag';
+      statusTag.textContent = idea.status || 'open';
+      head.append(st, statusTag);
+      const body = document.createElement('div');
+      body.className = 'prompt-card-body';
+      body.textContent = idea.rationale || idea.sourcePassage || '';
+      const acts = document.createElement('div');
+      acts.className = 'prompt-card-actions';
+      ['explore', 'promote', 'defer', 'dismiss', 'restore'].forEach((act) => {
+        if (act === 'restore' && idea.status === 'open') return;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn ghost';
+        b.style.cssText = 'padding:3px 8px;font-size:11.5px;';
+        b.textContent = act[0].toUpperCase() + act.slice(1);
+        b.onclick = async () => {
+          const res = await callMcpTool('council_ideas', { op: 'update', ideaId: idea.id, action: act, ...repoArgs });
+          if (res.ok && res.result?.structuredContent?.inbox) {
+            state.ideasList = res.result.structuredContent.inbox.ideas || [];
+            renderShiplistView();
+            setToast('Idea marked "' + act + '".');
+          }
+        };
+        acts.appendChild(b);
+      });
+      card.append(head, body, acts);
+      wrap.appendChild(card);
+    });
+  }
+}
+
+document.getElementById('railShiplistBtn')?.addEventListener('click', () => {
+  toggleRail(false);
+  state.proseMode = false;
+  state.view = 'shiplist';
+  renderAll();
+  loadShiplistAndIdeas();
+});
+document.getElementById('shiplistBackBtn')?.addEventListener('click', () => { state.view = 'start'; renderAll(); });
+document.getElementById('tabShiplistBtn')?.addEventListener('click', () => { state.shiplistTab = 'shiplist'; renderShiplistView(); });
+document.getElementById('tabIdeasBtn')?.addEventListener('click', () => { state.shiplistTab = 'ideas'; renderShiplistView(); });
+document.getElementById('addShiplistToggleBtn')?.addEventListener('click', () => {
+  document.getElementById('addShiplistForm')?.classList.toggle('hidden');
+  document.getElementById('shipItemTitleInput')?.focus();
+});
+document.getElementById('cancelShipItemBtn')?.addEventListener('click', () => {
+  document.getElementById('addShiplistForm')?.classList.add('hidden');
+});
+document.getElementById('submitShipItemBtn')?.addEventListener('click', async () => {
+  const title = document.getElementById('shipItemTitleInput')?.value?.trim() || '';
+  const detail = document.getElementById('shipItemDetailInput')?.value?.trim() || '';
+  if (!title) { setToast('Enter a title first.'); return; }
+  const repoArgs = { scope: state.scope, repo_path: state.scope === 'general' ? undefined : (state.repoPath || undefined) };
+  if (state.shiplistTab === 'ideas') {
+    const res = await callMcpTool('council_ideas', { op: 'capture', title, rationale: detail, ...repoArgs });
+    if (res.ok && res.result?.structuredContent?.inbox) {
+      state.ideasList = res.result.structuredContent.inbox.ideas || [];
+      setToast('Captured idea quietly in Inbox.');
+    }
+  } else {
+    const res = await callMcpTool('council_shiplist', { op: 'upsert', title, originalIntent: detail || title, stage: 'proposed', ...repoArgs });
+    if (res.ok && res.result?.structuredContent?.shiplist) {
+      state.shiplistItems = res.result.structuredContent.shiplist.items || [];
+      setToast('Saved objective to Shiplist.');
+    }
+  }
+  document.getElementById('shipItemTitleInput').value = '';
+  document.getElementById('shipItemDetailInput').value = '';
+  document.getElementById('addShiplistForm')?.classList.add('hidden');
+  renderShiplistView();
+});
+document.getElementById('whereWereWeBtn')?.addEventListener('click', async () => {
+  const repoArgs = { scope: state.scope, repo_path: state.scope === 'general' ? undefined : (state.repoPath || undefined), session_id: sessionForFolder() };
+  const res = await callMcpTool('council_where_were_we', repoArgs);
+  if (res.ok && res.result?.structuredContent) {
+    state.whereWereWeSummary = res.result.structuredContent;
+    renderShiplistView();
+    setToast('Restored workspace summary.');
+  }
+});
+
+document.getElementById('starReviewBtn')?.addEventListener('click', async () => {
+  if (!state.review?.runId) return;
+  const res = await callMcpTool('council_journal', { op: 'star', run_id: state.review.runId });
+  if (res.ok && res.result?.structuredContent?.meta) {
+    state.journalMeta = res.result.structuredContent.meta;
+    renderAll();
+    setToast(res.result.structuredContent.starred ? 'Starred review in Journal.' : 'Removed star.');
+  }
+});
+
+document.getElementById('exportReviewBtn')?.addEventListener('click', () => {
+  if (!state.review?.runId) return;
+  const dialog = document.createElement('dialog');
+  dialog.className = 'context-check';
+  let format = 'markdown';
+  let detail = state.detailLevel === 'technical' ? 'detailed' : 'short';
+  const h = document.createElement('h3');
+  h.style.margin = '0 0 8px';
+  h.textContent = 'Export Review';
+  const fmtSel = document.createElement('select');
+  fmtSel.style.cssText = 'width:100%;margin-bottom:8px;';
+  [['markdown', 'Markdown (.md)'], ['html', 'HTML / Printable PDF (.html)'], ['json', 'JSON (.json)']].forEach(([v, l]) => {
+    const o = document.createElement('option'); o.value = v; o.textContent = l; fmtSel.appendChild(o);
+  });
+  fmtSel.onchange = () => { format = fmtSel.value; };
+  const detSel = document.createElement('select');
+  detSel.style.cssText = 'width:100%;margin-bottom:12px;';
+  [['short', 'Short (Guided brief)'], ['detailed', 'Detailed (Developer evidence)']].forEach(([v, l]) => {
+    const o = document.createElement('option'); o.value = v; o.textContent = l; if (v === detail) o.selected = true; detSel.appendChild(o);
+  });
+  detSel.onchange = () => { detail = detSel.value; };
+  const footer = document.createElement('footer');
+  const cancelBtn = document.createElement('button');
+  cancelBtn.className = 'btn ghost';
+  cancelBtn.textContent = 'Cancel';
+  cancelBtn.onclick = () => dialog.close();
+  const printBtn = document.createElement('button');
+  printBtn.className = 'btn';
+  printBtn.textContent = 'Print / PDF';
+  printBtn.onclick = () => { dialog.close(); window.print(); };
+  const dlBtn = document.createElement('button');
+  dlBtn.className = 'btn primary';
+  dlBtn.textContent = 'Download';
+  dlBtn.onclick = async () => {
+    const res = await callMcpTool('council_journal', { op: 'export', run_id: state.review.runId, format, detail });
+    if (res.ok && res.result?.structuredContent) {
+      const exp = res.result.structuredContent;
+      const blob = new Blob([exp.content], { type: exp.mimeType || 'text/plain' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = exp.filename || 'council-export.md';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+      setToast('Exported ' + exp.filename + (exp.redactedSecretCount ? ' (redacted ' + exp.redactedSecretCount + ' secret)' : '') + '.');
+    } else {
+      setToast(res.error || 'Could not export review.');
+    }
+    dialog.close();
+  };
+  footer.append(cancelBtn, printBtn, dlBtn);
+  dialog.append(h, fmtSel, detSel, footer);
+  document.body.append(dialog);
+  dialog.onclose = () => dialog.remove();
+  dialog.showModal();
 });
 
 let railSearchTimer = null;

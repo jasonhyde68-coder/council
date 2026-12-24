@@ -16,6 +16,12 @@ import {
 } from './synthesizer.mjs';
 import { computeNextAction } from './orchestrator.mjs';
 import {
+  exportRunJournal,
+  loadJournalMeta,
+  toggleRunPin,
+  toggleRunStar,
+} from './journal.mjs';
+import {
   buildPromptCraftQuestion,
   deletePrompt,
   listPrompts,
@@ -168,6 +174,7 @@ export function startStandaloneWebApp({
       usage: getUsageSummary(councilHome),
       usageOneLiner: formatUsageOneLiner(getUsageSummary(councilHome)),
       prompts: listPrompts({ councilHome }),
+      journalMeta: loadJournalMeta(councilHome),
       recentRuns: listRecentRuns({ limit: 15 }),
       review: extra.review !== undefined ? extra.review : canShareLive ? liveUiState.review : null,
       directive: extra.directive !== undefined ? extra.directive : canShareLive ? liveUiState.directive : null,
@@ -662,6 +669,27 @@ export function startStandaloneWebApp({
       };
     }
 
+    if (name === 'council_journal') {
+      const op = args.op || 'meta';
+      if (op === 'star') {
+        return { structuredContent: toggleRunStar({ runId: args.run_id, councilHome }) };
+      }
+      if (op === 'pin') {
+        return { structuredContent: toggleRunPin({ runId: args.run_id, councilHome }) };
+      }
+      if (op === 'export') {
+        return {
+          structuredContent: exportRunJournal({
+            runId: args.run_id,
+            format: args.format || 'markdown',
+            detail: args.detail || 'short',
+            allowRedact: args.allow_redact !== false,
+          }),
+        };
+      }
+      return { structuredContent: { meta: loadJournalMeta(councilHome) } };
+    }
+
     if (name === 'council_prompts') {
       const op = args.op || 'list';
       if (op === 'save') {
@@ -808,6 +836,7 @@ export function startStandaloneWebApp({
           lastActiveSession: getLastActiveSession(councilHome),
           usage: getUsageSummary(councilHome),
           prompts: listPrompts({ councilHome }),
+          journalMeta: loadJournalMeta(councilHome),
           recentRuns: listRecentRuns({ limit: 15 }),
         },
         providers,

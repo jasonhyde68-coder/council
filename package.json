@@ -1,0 +1,20 @@
+{
+  "name": "council-mcp",
+  "version": "0.1.0",
+  "description": "Universal local MCP server for blind 3-model (Claude + Codex + Gemini) repo reviews and brainstorming.",
+  "type": "module",
+  "bin": {
+    "council-mcp": "./src/server.mjs",
+    "council": "./src/cli.mjs"
+  },
+  "scripts": {
+    "init": "node src/cli.mjs init",
+    "start": "node src/server.mjs",
+    "cli": "node src/cli.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.1",
+    "zod": "^3.24.2"
+  }
+}

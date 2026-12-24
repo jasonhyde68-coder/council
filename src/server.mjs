@@ -1,0 +1,466 @@
+#!/usr/bin/env node
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { z } from 'zod';
+import { buildContextPacket, formatPreviewManifest } from './context.mjs';
+import { checkProviderStatus, fanOutBlind } from './providers.mjs';
+import {
+  evaluateEvidenceVerification,
+  generateDirective,
+  loadSavedRun,
+  synthesizeAndSave,
+} from './synthesizer.mjs';
+import {
+  computeNextAction,
+  submitCompletionHandoff,
+} from './orchestrator.mjs';
+import {
+  appendTaskDecision,
+  captureRepoSnapshot,
+  enforceProviderCeiling,
+  renderSessionBanner,
+  resolveAuthorizedWorkspace,
+  resumeWorkspaceTask,
+  saveTaskVerification,
+  startWorkspaceTask,
+} from './workspace.mjs';
+
+// Parse optional startup --workspace <dir> allowlist flags
+const startupAllowedWorkspaces = [];
+for (let i = 2; i < process.argv.length; i++) {
+  if (process.argv[i] === '--workspace' && process.argv[i + 1]) {
+    startupAllowedWorkspaces.push(process.argv[++i]);
+  }
+}
+
+function authorizedRepo(repoPath) {
+  return resolveAuthorizedWorkspace(
+    repoPath || '',
+    startupAllowedWorkspaces.length ? startupAllowedWorkspaces : null
+  );
+}
+
+const server = new McpServer({
+  name: 'council',
+  version: '0.2.0',
+});
+
+/* 1. council_start */
+server.tool(
+  'council_start',
+  'Start a new isolated Council task in an authorized workspace. Establishes objective, acceptance criteria, task constraints, repository persistent boundaries, and operating mode without modifying tracked repo files.',
+  {
+    objective: z.string().min(3).describe('The task objective to preserve across the session.'),
+    repo_path: z.string().optional().describe('Target repository path (must be within authorized workspace boundary).'),
+    acceptance_criteria: z
+      .array(z.string())
+      .optional()
+      .default([])
+      .describe('Measurable requirements (assigned stable IDs REQ-01, REQ-02, ...).'),
+    constraints: z
+      .array(z.string())
+      .optional()
+      .default([])
+      .describe('Task-specific temporary constraints (e.g., "Read only.", "Do not deploy.").'),
+    repo_constraints: z
+      .array(z.string())
+      .optional()
+      .default([])
+      .describe('Persistent repository-level boundaries inherited by future tasks in this repo.'),
+    models: z
+      .array(z.enum(['claude', 'codex', 'gemini']))
+      .optional()
+      .default(['claude', 'codex', 'gemini']),
+    mode: z.enum(['on_demand', 'guided', 'continuous']).optional().default('guided'),
+    allow_redact: z.boolean().optional().default(false),
+  },
+  async (args) => {
+    const repo = authorizedRepo(args.repo_path);
+    const state = startWorkspaceTask({
+      repoPath: repo,
+      objective: args.objective,
+      acceptanceCriteria: args.acceptance_criteria,
+      taskConstraints: args.constraints,
+      repoConstraints: args.repo_constraints,
+      providers: args.models,
+      mode: args.mode,
+      allowRedact: Boolean(args.allow_redact),
+    });
+    const providers = checkProviderStatus();
+    return { content: [{ type: 'text', text: renderSessionBanner(state, providers) }] };
+  }
+);
+
+/* 2. council_resume */
+server.tool(
+  'council_resume',
+  'Resume the active task (or switch back to a historical task_id) in an authorized workspace, returning concise summary, latest handoff, revision, evidence references, drift warnings, and structured nextAction.',
+  {
+    repo_path: z.string().optional().describe('Target repository path (must be within authorized workspace boundary).'),
+    task_id: z.string().optional().describe('Optional historical taskId to switch back to.'),
+  },
+  async ({ repo_path, task_id }) => {
+    const repo = authorizedRepo(repo_path);
+    const state = resumeWorkspaceTask({ repoPath: repo, taskId: task_id || '' });
+    const providers = checkProviderStatus();
+    const banner = renderSessionBanner(state, providers);
+    const structured = {
+      taskId: state.task?.taskId || null,
+      revision: {
+        branch: state.snapshot.branch,
+        headSha: state.snapshot.headSha,
+        diffHash: state.snapshot.diffHash,
+        snapshotComplete: state.snapshot.snapshotComplete !== false,
+      },
+      latestHandoff: state.latestHandoff
+        ? {
+            handoffId: state.latestHandoff.handoffId,
+            submittedBy: state.latestHandoff.submittedBy,
+            directiveId: state.latestHandoff.directiveId || null,
+            evidenceOrigin: state.latestHandoff.rawEvidence?.evidenceOrigin || 'agent_supplied',
+            changedFiles: state.latestHandoff.rawEvidence?.changedFiles || [],
+            revision: state.latestHandoff.rawEvidence?.revision || null,
+            testCommand: state.latestHandoff.rawEvidence?.testCommand || '',
+            testExitCode: state.latestHandoff.rawEvidence?.testExitCode ?? null,
+            implementationSummary: state.latestHandoff.agentClaims?.implementationSummary || '',
+            evidenceRef: state.latestHandoff._path || null,
+          }
+        : null,
+      staleReasons: state.staleReasons,
+      nextAction: state.nextAction || computeNextAction(state),
+    };
+    return {
+      content: [
+        {
+          type: 'text',
+          text: `${banner}\n\n\`\`\`json\n${JSON.stringify(structured, null, 2)}\n\`\`\``,
+        },
+      ],
+    };
+  }
+);
+
+/* 2b. council_handoff */
+server.tool(
+  'council_handoff',
+  'Submit a structured completion handoff for the active task so another coding host can pick up and independently verify the actual changes without copying conversations.',
+  {
+    repo_path: z.string().optional().describe('Target repository path (must be within authorized workspace boundary).'),
+    task_id: z.string().optional().describe('Optional explicit taskId (rejected if it does not match).'),
+    directive_id: z.string().optional().describe('Optional originating directive ID.'),
+    submitted_by: z.string().min(1).describe('Name of the submitting agent or developer (e.g., "Gemini", "Claude", "Codex").'),
+    scope: z.string().optional().default('').describe('Brief scope of what was attempted.'),
+    changed_files: z.array(z.string()).optional().default([]).describe('Relative paths of files modified or created.'),
+    test_command: z.string().optional().default('').describe('Command run to test changes (if any).'),
+    test_exit_code: z.number().nullable().optional().default(null).describe('Exit code of the test command.'),
+    raw_test_output: z.string().optional().default('').describe('Raw test output snippet (scanned for secrets).'),
+    evidence_origin: z
+      .enum(['agent_supplied', 'independently_reproduced'])
+      .optional()
+      .default('agent_supplied')
+      .describe('Distinguishes agent-supplied output from independently reproduced results.'),
+    implementation_summary: z.string().min(1).describe('Concise summary of what the agent claims it changed.'),
+    unresolved_issues: z.array(z.string()).optional().default([]),
+    recommended_next_action: z.string().optional().default(''),
+    allow_redact: z.boolean().optional().default(false),
+  },
+  async (args) => {
+    const repo = authorizedRepo(args.repo_path);
+    const active = resumeWorkspaceTask({ repoPath: repo });
+    if (args.task_id && active.task && active.task.taskId !== args.task_id) {
+      return {
+        isError: true,
+        content: [
+          {
+            type: 'text',
+            text: `Task isolation blocked: handoff task_id "${args.task_id}" does not match active task "${active.task.taskId}".`,
+          },
+        ],
+      };
+    }
+
+    const record = submitCompletionHandoff({
+      repoPath: repo,
+      taskId: args.task_id || active.task?.taskId || '',
+      directiveId: args.directive_id || '',
+      submittedBy: args.submitted_by,
+      scope: args.scope,
+      changedFiles: args.changed_files,
+      testCommand: args.test_command,
+      testExitCode: args.test_exit_code ?? null,
+      rawTestOutput: args.raw_test_output,
+      evidenceOrigin: args.evidence_origin,
+      implementationSummary: args.implementation_summary,
+      unresolvedIssues: args.unresolved_issues,
+      recommendedNextAction: args.recommended_next_action,
+      allowRedact: Boolean(args.allow_redact),
+    });
+
+    const updated = resumeWorkspaceTask({ repoPath: repo, taskId: record.taskId });
+    return {
+      content: [
+        {
+          type: 'text',
+          text: `### Council Handoff Recorded — \`${record.handoffId}\`\n- **Task:** \`${record.taskId}\`\n- **Submitted by:** ${record.submittedBy}\n- **Evidence origin:** \`${record.rawEvidence.evidenceOrigin}\`\n- **Revision:** \`${record.rawEvidence.revision.branch}\` @ \`${record.rawEvidence.revision.headSha}\` (\`${record.rawEvidence.revision.diffHash}\`)\n- **Next:** ${updated.nextAction.label}`,
+        },
+      ],
+    };
+  }
+);
+
+/* 3. council_status */
+server.tool(
+  'council_status',
+  'Report Council provider readiness, active workspace task state, preserved boundaries, and verification staleness.',
+  {
+    repo_path: z.string().optional().describe('Optional workspace path within authorized boundary.'),
+  },
+  async ({ repo_path }) => {
+    const repo = authorizedRepo(repo_path);
+    const state = resumeWorkspaceTask({ repoPath: repo });
+    const providers = checkProviderStatus();
+    return { content: [{ type: 'text', text: renderSessionBanner(state, providers) }] };
+  }
+);
+
+/* 4. council_ask */
+server.tool(
+  'council_ask',
+  'Ask Claude, Codex, and Gemini the exact same question blind in parallel, optionally attaching git diff or specific files, and return one compact comparison card.',
+  {
+    question: z.string().min(3).describe('The exact question or decision for the models to evaluate blind.'),
+    context_summary: z.string().optional().describe('Optional 2-4 sentence summary of active context.'),
+    repo_path: z.string().optional().describe('Target repository path (must be within authorized workspace boundary).'),
+    diff_mode: z.enum(['none', 'unstaged', 'staged', 'head']).optional().default('none'),
+    files: z.array(z.string()).optional().default([]),
+    mode: z.enum(['quick', 'deep']).optional().default('quick'),
+    models: z.array(z.enum(['claude', 'codex', 'gemini'])).optional(),
+    preview: z.boolean().optional().default(false),
+    allow_redact: z.boolean().optional().default(false),
+  },
+  async (args) => {
+    const repo = authorizedRepo(args.repo_path);
+    const state = resumeWorkspaceTask({ repoPath: repo });
+    const selectedModels = enforceProviderCeiling(
+      args.models,
+      state.task?.allowedProviders
+    );
+
+    const packet = buildContextPacket({
+      question: args.question,
+      contextSummary: args.context_summary || '',
+      repoPath: repo,
+      diffMode: args.diff_mode || 'none',
+      files: args.files || [],
+      mode: args.mode || 'quick',
+      allowRedact: Boolean(args.allow_redact),
+    });
+
+    if (args.preview) {
+      return { content: [{ type: 'text', text: formatPreviewManifest(packet.manifest, selectedModels) }] };
+    }
+
+    if (packet.blocked) {
+      const found = packet.secretFindings.map((s) => `${s.type} (${s.count})`).join(', ');
+      return {
+        isError: true,
+        content: [
+          {
+            type: 'text',
+            text: `BLOCKED BY SECRET GATE: Detected ${found}. Nothing was sent to any provider.`,
+          },
+        ],
+      };
+    }
+
+    const fan = await fanOutBlind(packet.text, selectedModels, args.mode);
+    if (fan.results.length === 0) {
+      const errs = fan.failures.map((f) => `- ${f.id}: ${f.error}`).join('\n');
+      return { isError: true, content: [{ type: 'text', text: `All Council models failed:\n${errs}` }] };
+    }
+
+    const saved = await synthesizeAndSave({
+      safeQuestion: packet.safeQuestion,
+      manifest: packet.manifest,
+      results: fan.results,
+      failures: fan.failures,
+      totalDurationMs: fan.totalDurationMs,
+      allowedProviders: selectedModels,
+      workspacePath: repo,
+      taskId: state.task?.taskId || '',
+    });
+
+    if (state.task?.taskId) {
+      appendTaskDecision(repo, state.task.taskId, {
+        type: 'review',
+        runId: saved.runId,
+        summary: `Council review (${fan.results.length}/${selectedModels.length}): ${saved.synthesis.do_first || packet.safeQuestion.slice(0, 80)}`,
+      });
+    }
+
+    return { content: [{ type: 'text', text: saved.card }] };
+  }
+);
+
+/* 5. council_direct */
+server.tool(
+  'council_direct',
+  'Convert a Council review run into one authorization-checked engineering directive that automatically inherits session constraints and programmatically preserves HIGH-severity minority findings.',
+  {
+    run_id: z.string().describe('The run_id from a previous council_ask run.'),
+    repo_path: z.string().optional().describe('Target repository path (must be within authorized workspace boundary).'),
+    constraints: z
+      .array(z.string())
+      .optional()
+      .default([])
+      .describe('Additional constraints (automatically merged with active repository & task constraints).'),
+    target_executor: z.string().optional(),
+    allow_redact: z.boolean().optional().default(false),
+  },
+  async ({ run_id, repo_path, constraints, target_executor, allow_redact }) => {
+    const repo = authorizedRepo(repo_path);
+    const state = resumeWorkspaceTask({ repoPath: repo });
+    const mergedConstraints = [...new Set([...state.effectiveConstraints, ...(constraints || [])])];
+
+    const out = await generateDirective({
+      runId: run_id,
+      workspacePath: repo,
+      taskId: state.task?.taskId || '',
+      taskProviderCeiling: state.task?.allowedProviders || null,
+      constraints: mergedConstraints,
+      targetExecutor: target_executor || '',
+      allowRedact: Boolean(allow_redact),
+    });
+
+    if (state.task?.taskId) {
+      const disposition = out.directive.authorization_withheld ? 'withheld' : 'awaiting_approval';
+      appendTaskDecision(repo, state.task.taskId, {
+        type: 'directive',
+        runId: run_id,
+        directiveId: `dir-${run_id}`,
+        directiveDisposition: disposition,
+        authorizationWithheld: out.directive.authorization_withheld,
+        targetExecutor: target_executor || out.directive.recommended_executor,
+        summary: `Generated ${out.directive.directive_type.toUpperCase()} directive (${disposition}).`,
+      });
+    }
+
+    return { content: [{ type: 'text', text: out.markdown }] };
+  }
+);
+
+/* 6. council_verify */
+server.tool(
+  'council_verify',
+  'Independently verify actual implementation changes (git diff / files) against the active task objective and requirements using evidence-based dispositions (Satisfied / Failed / Unverified / Not applicable).',
+  {
+    repo_path: z.string().optional().describe('Target repository path (must be within authorized workspace boundary).'),
+    diff_mode: z.enum(['unstaged', 'staged', 'head', 'none']).optional().default('head'),
+    files: z.array(z.string()).optional().default([]),
+    models: z.array(z.enum(['claude', 'codex', 'gemini'])).optional(),
+    allow_redact: z.boolean().optional().default(false),
+  },
+  async ({ repo_path, diff_mode, files, models, allow_redact }) => {
+    const repo = authorizedRepo(repo_path);
+    const state = resumeWorkspaceTask({ repoPath: repo });
+    if (!state.task) {
+      return {
+        isError: true,
+        content: [{ type: 'text', text: 'No active task in this workspace. Call council_start first.' }],
+      };
+    }
+
+    const selectedModels = enforceProviderCeiling(
+      models,
+      state.task.allowedProviders
+    );
+    const preSnapshot = captureRepoSnapshot(repo);
+
+    const reqText = state.task.acceptanceCriteria?.length
+      ? state.task.acceptanceCriteria.map((r) => `${r.id}: ${r.text}`).join('\n')
+      : `REQ-01: ${state.task.objective}`;
+
+    const verifyPrompt = `VERIFICATION AUDIT: Evaluate the attached implementation changes against these requirements and constraints. Report concrete evidence of pass, failure, or missing proof.\n\nOBJECTIVE: ${state.task.objective}\n\nREQUIREMENTS:\n${reqText}`;
+
+    const packet = buildContextPacket({
+      question: verifyPrompt,
+      contextSummary: state.effectiveConstraints.length
+        ? `Preserved boundaries:\n${state.effectiveConstraints.map((c) => `- ${c}`).join('\n')}`
+        : '',
+      repoPath: repo,
+      diffMode: diff_mode || 'head',
+      files: files || [],
+      mode: 'deep',
+      allowRedact: Boolean(allow_redact),
+    });
+
+    if (packet.blocked) {
+      const found = packet.secretFindings.map((s) => `${s.type} (${s.count})`).join(', ');
+      return {
+        isError: true,
+        content: [{ type: 'text', text: `BLOCKED BY SECRET GATE: Detected ${found}.` }],
+      };
+    }
+
+    const fan = await fanOutBlind(packet.text, selectedModels, 'deep');
+    if (fan.results.length === 0) {
+      return { isError: true, content: [{ type: 'text', text: 'Verification failed: all providers failed.' }] };
+    }
+
+    const evaluated = await evaluateEvidenceVerification({
+      objective: state.task.objective,
+      acceptanceCriteria: state.task.acceptanceCriteria,
+      constraints: state.effectiveConstraints,
+      results: fan.results,
+      allowedProviders: selectedModels,
+    });
+
+    saveTaskVerification(
+      repo,
+      state.task.taskId,
+      {
+        runId: `verify-${Date.now()}`,
+        ...evaluated.report,
+      },
+      undefined,
+      preSnapshot
+    );
+
+    return { content: [{ type: 'text', text: evaluated.markdown }] };
+  }
+);
+
+/* 7. council_inspect */
+server.tool(
+  'council_inspect',
+  'Inspect full raw answers and context manifest from a previous Council run (strictly workspace-isolated).',
+  {
+    run_id: z.string().describe('The run_id returned in the Council comparison card.'),
+    repo_path: z.string().optional().describe('Target repository path (must match the run workspace).'),
+    model: z.enum(['all', 'claude', 'codex', 'gemini']).optional().default('all'),
+  },
+  async ({ run_id, repo_path, model }) => {
+    const repo = authorizedRepo(repo_path);
+    const run = loadSavedRun(run_id, { workspacePath: repo });
+    const selected =
+      model === 'all'
+        ? run.results
+        : run.results.filter((r) => r.provider.toLowerCase() === model.toLowerCase());
+
+    const lines = [
+      `### Council Run \`${run.runId}\``,
+      `**Question:** ${run.question}`,
+      `**Files Sent:** ${run.manifest.includedFiles?.join(', ') || 'none'} (diff: ${run.manifest.diffMode})`,
+      '',
+      ...selected.map(
+        (r) =>
+          `#### ${r.provider} (${r.model}, ${(r.durationMs / 1000).toFixed(1)}s)\n\`\`\`json\n${JSON.stringify(r.parsed, null, 2)}\n\`\`\``
+      ),
+    ];
+
+    return { content: [{ type: 'text', text: lines.join('\n') }] };
+  }
+);
+
+const transport = new StdioServerTransport();
+await server.connect(transport);

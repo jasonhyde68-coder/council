@@ -1,0 +1,300 @@
+#!/usr/bin/env node
+import { buildContextPacket, formatPreviewManifest } from './context.mjs';
+import { checkProviderStatus, fanOutBlind } from './providers.mjs';
+import { runInit } from './setup.mjs';
+import {
+  evaluateEvidenceVerification,
+  generateDirective,
+  loadSavedRun,
+  synthesizeAndSave,
+} from './synthesizer.mjs';
+import {
+  computeNextAction,
+  submitCompletionHandoff,
+} from './orchestrator.mjs';
+import {
+  appendTaskDecision,
+  captureRepoSnapshot,
+  enforceProviderCeiling,
+  renderSessionBanner,
+  resolveAuthorizedWorkspace,
+  resumeWorkspaceTask,
+  saveTaskVerification,
+  startWorkspaceTask,
+} from './workspace.mjs';
+
+const [cmd, ...args] = process.argv.slice(2);
+
+if (!cmd || cmd === 'help' || cmd === '--help') {
+  console.log(`Council CLI (Claude + Codex + Gemini universal continuity & review)
+
+Usage:
+  node src/cli.mjs init
+  node src/cli.mjs status [--repo path]
+  node src/cli.mjs start "<objective>" [--repo path] [--req "..."] [--constraint "..."] [--repo-constraint "..."] [--models claude,codex,gemini] [--mode on_demand|guided|continuous]
+  node src/cli.mjs resume [--repo path] [--task <task_id>] [--json]
+  node src/cli.mjs handoff --by <agent> --summary "<summary>" [--repo path] [--task <id>] [--directive <id>] [--scope "..."] [--file path] [--test-cmd "..."] [--test-exit 0] [--test-out "..."] [--origin agent_supplied|independently_reproduced] [--redact]
+  node src/cli.mjs ask "<question>" [--diff unstaged|staged|head] [--file path[:start-end]] [--models claude,codex,gemini] [--repo path] [--mode quick|deep] [--preview] [--redact]
+  node src/cli.mjs direct <run_id> [--repo path] [--executor Claude|Codex|Gemini] [--constraint "..."] [--redact]
+  node src/cli.mjs verify [--repo path] [--diff unstaged|staged|head] [--file path] [--models claude,codex,gemini] [--redact]
+  node src/cli.mjs inspect <run_id> [--repo path]`);
+  process.exit(0);
+}
+
+function getFlag(list, flag, fallback = '') {
+  const idx = list.indexOf(flag);
+  return idx !== -1 && list[idx + 1] ? list[idx + 1] : fallback;
+}
+
+function getAllFlags(list, flag) {
+  const out = [];
+  for (let i = 0; i < list.length; i++) {
+    if (list[i] === flag && list[i + 1]) out.push(list[++i]);
+  }
+  return out;
+}
+
+if (cmd === 'init') {
+  runInit();
+  process.exit(0);
+}
+
+const requestedRepo = getFlag(args, '--repo', '');
+const authorizedRepo = resolveAuthorizedWorkspace(requestedRepo);
+
+if (cmd === 'status') {
+  const state = resumeWorkspaceTask({ repoPath: authorizedRepo });
+  console.log(renderSessionBanner(state, checkProviderStatus()));
+  process.exit(0);
+}
+
+function parseModelsFlag(list) {
+  const raw = getFlag(list, '--models', '');
+  if (!raw) return null;
+  return raw
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+if (cmd === 'start') {
+  const objectiveParts = [];
+  for (let i = 0; i < args.length; i++) {
+    if (['--repo', '--req', '--constraint', '--repo-constraint', '--mode', '--models'].includes(args[i])) {
+      i++;
+    } else if (args[i] !== '--redact') {
+      objectiveParts.push(args[i]);
+    }
+  }
+  const state = startWorkspaceTask({
+    repoPath: authorizedRepo,
+    objective: objectiveParts.join(' ').trim(),
+    acceptanceCriteria: getAllFlags(args, '--req'),
+    taskConstraints: getAllFlags(args, '--constraint'),
+    repoConstraints: getAllFlags(args, '--repo-constraint'),
+    providers: parseModelsFlag(args) || ['claude', 'codex', 'gemini'],
+    mode: getFlag(args, '--mode', 'guided'),
+    allowRedact: args.includes('--redact'),
+  });
+  console.log(renderSessionBanner(state, checkProviderStatus()));
+  process.exit(0);
+}
+
+if (cmd === 'resume') {
+  const state = resumeWorkspaceTask({
+    repoPath: authorizedRepo,
+    taskId: getFlag(args, '--task', ''),
+  });
+  if (args.includes('--json')) {
+    console.log(
+      JSON.stringify(
+        {
+          taskId: state.task?.taskId || null,
+          revision: state.snapshot,
+          latestHandoff: state.latestHandoff,
+          staleReasons: state.staleReasons,
+          nextAction: state.nextAction || computeNextAction(state),
+        },
+        null,
+        2
+      )
+    );
+  } else {
+    console.log(renderSessionBanner(state, checkProviderStatus()));
+  }
+  process.exit(0);
+}
+
+if (cmd === 'handoff') {
+  const active = resumeWorkspaceTask({ repoPath: authorizedRepo });
+  const explicitTask = getFlag(args, '--task', '');
+  if (explicitTask && active.task && active.task.taskId !== explicitTask) {
+    console.error(`Task isolation blocked: handoff task "${explicitTask}" does not match active task "${active.task.taskId}".`);
+    process.exit(1);
+  }
+  const exitRaw = getFlag(args, '--test-exit', '');
+  const record = submitCompletionHandoff({
+    repoPath: authorizedRepo,
+    taskId: explicitTask || active.task?.taskId || '',
+    directiveId: getFlag(args, '--directive', ''),
+    submittedBy: getFlag(args, '--by', 'agent'),
+    scope: getFlag(args, '--scope', ''),
+    changedFiles: getAllFlags(args, '--file'),
+    testCommand: getFlag(args, '--test-cmd', ''),
+    testExitCode: exitRaw !== '' ? Number(exitRaw) : null,
+    rawTestOutput: getFlag(args, '--test-out', ''),
+    evidenceOrigin: getFlag(args, '--origin', 'agent_supplied'),
+    implementationSummary: getFlag(args, '--summary', ''),
+    unresolvedIssues: getAllFlags(args, '--issue'),
+    recommendedNextAction: getFlag(args, '--next', ''),
+    allowRedact: args.includes('--redact'),
+  });
+  console.log(`Handoff recorded: ${record.handoffId} (task ${record.taskId}, origin ${record.rawEvidence.evidenceOrigin})`);
+  process.exit(0);
+}
+
+if (cmd === 'inspect') {
+  const run = loadSavedRun(args[0] || '', { workspacePath: authorizedRepo });
+  console.log(JSON.stringify(run, null, 2));
+  process.exit(0);
+}
+
+if (cmd === 'direct') {
+  const runId = args[0] || '';
+  const state = resumeWorkspaceTask({ repoPath: authorizedRepo });
+  const merged = [...new Set([...state.effectiveConstraints, ...getAllFlags(args, '--constraint')])];
+  const out = await generateDirective({
+    runId,
+    workspacePath: authorizedRepo,
+    taskId: state.task?.taskId || '',
+    taskProviderCeiling: state.task?.allowedProviders || null,
+    constraints: merged,
+    targetExecutor: getFlag(args, '--executor', ''),
+    allowRedact: args.includes('--redact'),
+  });
+  if (state.task?.taskId) {
+    appendTaskDecision(authorizedRepo, state.task.taskId, {
+      type: 'directive',
+      runId,
+      summary: `Generated ${out.directive.directive_type.toUpperCase()} directive.`,
+    });
+  }
+  console.log(out.markdown);
+  process.exit(0);
+}
+
+if (cmd === 'verify') {
+  const state = resumeWorkspaceTask({ repoPath: authorizedRepo });
+  if (!state.task) {
+    console.error('No active task. Run `start` first.');
+    process.exit(1);
+  }
+  const selectedModels = enforceProviderCeiling(
+    parseModelsFlag(args),
+    state.task.allowedProviders
+  );
+  const preSnapshot = captureRepoSnapshot(authorizedRepo);
+  const packet = buildContextPacket({
+    question: `VERIFICATION AUDIT: Evaluate changes against objective: ${state.task.objective}`,
+    contextSummary: state.effectiveConstraints.join('\n'),
+    repoPath: authorizedRepo,
+    diffMode: getFlag(args, '--diff', 'head'),
+    files: getAllFlags(args, '--file'),
+    mode: 'deep',
+    allowRedact: args.includes('--redact'),
+  });
+  if (packet.blocked) {
+    console.error('BLOCKED BY SECRET GATE:', packet.secretFindings);
+    process.exit(2);
+  }
+  const fan = await fanOutBlind(packet.text, selectedModels, 'deep');
+  if (fan.results.length === 0) {
+    console.error('Verification failed: all providers returned errors.', fan.failures);
+    process.exit(1);
+  }
+  const evaluated = await evaluateEvidenceVerification({
+    objective: state.task.objective,
+    acceptanceCriteria: state.task.acceptanceCriteria,
+    constraints: state.effectiveConstraints,
+    results: fan.results,
+    allowedProviders: selectedModels,
+  });
+  saveTaskVerification(
+    authorizedRepo,
+    state.task.taskId,
+    {
+      runId: `verify-${Date.now()}`,
+      ...evaluated.report,
+    },
+    undefined,
+    preSnapshot
+  );
+  console.log(evaluated.markdown);
+  process.exit(0);
+}
+
+if (cmd === 'ask') {
+  const questionParts = [];
+  for (let i = 0; i < args.length; i++) {
+    if (['--diff', '--file', '--repo', '--mode', '--models'].includes(args[i])) i++;
+    else if (!['--preview', '--redact'].includes(args[i])) questionParts.push(args[i]);
+  }
+  const question = questionParts.join(' ').trim();
+  if (!question) {
+    console.error('Missing question.');
+    process.exit(1);
+  }
+  const state = resumeWorkspaceTask({ repoPath: authorizedRepo });
+  const selectedModels = enforceProviderCeiling(
+    parseModelsFlag(args),
+    state.task?.allowedProviders
+  );
+  const mode = getFlag(args, '--mode', 'quick');
+
+  const packet = buildContextPacket({
+    question,
+    repoPath: authorizedRepo,
+    diffMode: getFlag(args, '--diff', 'none'),
+    files: getAllFlags(args, '--file'),
+    mode,
+    allowRedact: args.includes('--redact'),
+  });
+
+  if (args.includes('--preview')) {
+    console.log(formatPreviewManifest(packet.manifest, selectedModels));
+    process.exit(0);
+  }
+  if (packet.blocked) {
+    console.error('BLOCKED BY SECRET GATE:', packet.secretFindings);
+    process.exit(2);
+  }
+
+  const fan = await fanOutBlind(packet.text, selectedModels, mode);
+  if (fan.results.length === 0) {
+    console.error('All providers failed:', fan.failures);
+    process.exit(1);
+  }
+
+  const saved = await synthesizeAndSave({
+    safeQuestion: packet.safeQuestion,
+    manifest: packet.manifest,
+    results: fan.results,
+    failures: fan.failures,
+    totalDurationMs: fan.totalDurationMs,
+    allowedProviders: selectedModels,
+    workspacePath: authorizedRepo,
+    taskId: state.task?.taskId || '',
+  });
+  if (state.task?.taskId) {
+    appendTaskDecision(authorizedRepo, state.task.taskId, {
+      type: 'review',
+      runId: saved.runId,
+      summary: saved.synthesis.do_first || packet.safeQuestion.slice(0, 80),
+    });
+  }
+  console.log(saved.card);
+  process.exit(0);
+}
+
+console.error(`Unknown command: ${cmd}`);
+process.exit(1);

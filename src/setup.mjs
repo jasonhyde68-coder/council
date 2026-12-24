@@ -1,0 +1,129 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { checkProviderStatus } from './providers.mjs';
+
+const HOME = os.homedir();
+const SERVER_PATH = path.resolve(import.meta.dirname, 'server.mjs').replaceAll('\\', '/');
+
+export const COUNCIL_SKILL_MD = `---
+name: council
+description: Start or resume a guided Council session (Claude + Codex + Gemini) that preserves intent, consults at key milestones, authors authorization-checked directives, and verifies completion across any IDE or agent.
+argument-hint: your objective and constraints (or omit to resume previous task)
+---
+
+# Council — Guided Multi-Model Continuity Layer
+
+> **Rule:** Invoke once. Preserve intent. Consult when necessary. Verify before completion.
+
+The user invoked \`/council\`.
+
+## 1. First-Message Start or Cross-Agent Resume
+- If the user states a **new objective**, call \`council_start\` with \`repo_path\`, \`objective\`, any explicit \`acceptance_criteria\`, and verbatim \`constraints\` (default \`mode: "guided"\`; use \`mode: "on_demand"\` if they only want occasional reviews).
+- If the user invokes \`/council\` with **no new objective**, call \`council_resume\` to recover the active task, preserved boundaries, decisions, and any stale-verification warnings.
+- Display the returned session banner concisely.
+
+## 2. Independent Review & Authorization-Checked Directive
+- Run \`council_ask\` for blind 3-brain review when starting a non-trivial objective, before major architectural changes, or when stuck in repeated failed fixes.
+- Display the Council comparison card **verbatim**—never paraphrase or soften disagreements or minority catches.
+- Call \`council_direct(run_id)\` to generate the next executable directive. Developer constraints are enforced programmatically; if unsafe model prose is withheld, present the decision request to the developer.
+
+## 3. Cross-Agent Handoff & Evidence-Based Verification
+- When you finish an implementation pass, call \`council_handoff\` with changed files, revision context, test command/exit/output (\`evidence_origin: "agent_supplied"\`), and a brief summary so another coding host can pick up the work without pasting conversations.
+- When resuming in a different host via \`/council\` (\`council_resume\`), inspect the returned \`latestHandoff\`, check for any drift warnings, and verify the actual changed files on disk (never take agent claims at face value).
+- When external verification is authorized, before declaring a task complete or merging, call \`council_verify\` against the actual \`git diff\` / files.
+- Consensus is NOT correctness: surface \`Failed\`, \`Unverified\`, and \`Independent Concerns\` honestly alongside any \`Satisfied\` requirements.
+
+## Fallback (if MCP tools are not yet loaded)
+Run \`node "${path.resolve(import.meta.dirname, 'cli.mjs').replaceAll('\\', '/')}" resume --json\` from the authorized project directory. Use start, status or handoff as appropriate. Check evidence locally and summarize the next action here. A handoff never grants permission to merge.
+`;
+
+function ensureDir(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+}
+
+function patchJsonMcpConfig(filePath, hostName) {
+  try {
+    const dir = path.dirname(filePath);
+    if (!fs.existsSync(dir)) return { host: hostName, status: 'skipped (host not installed)' };
+
+    let data = {};
+    if (fs.existsSync(filePath)) {
+      const raw = fs.readFileSync(filePath, 'utf8').trim();
+      if (raw) {
+        fs.copyFileSync(filePath, `${filePath}.bak`);
+        data = JSON.parse(raw);
+      }
+    }
+    if (!data.mcpServers || typeof data.mcpServers !== 'object') {
+      data.mcpServers = {};
+    }
+    data.mcpServers.council = {
+      command: 'node',
+      args: [SERVER_PATH],
+    };
+    fs.writeFileSync(filePath, JSON.stringify(data, null, 2) + '\n');
+    return { host: hostName, status: `connected (${filePath})` };
+  } catch (err) {
+    return { host: hostName, status: `skipped (${err?.message?.split('\n')[0] || 'error'})` };
+  }
+}
+
+function patchCodexToml(filePath) {
+  try {
+    const dir = path.dirname(filePath);
+    if (!fs.existsSync(dir)) return { host: 'Codex', status: 'skipped (host not installed)' };
+
+    let raw = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : '';
+    if (raw.includes('[mcp_servers.council]')) {
+      return { host: 'Codex', status: `already connected (${filePath})` };
+    }
+    if (raw) fs.copyFileSync(filePath, `${filePath}.bak`);
+    const block = `\n[mcp_servers.council]\ncommand = "node"\nargs = ["${SERVER_PATH}"]\n`;
+    fs.writeFileSync(filePath, raw.trimEnd() + '\n' + block);
+    return { host: 'Codex', status: `connected (${filePath})` };
+  } catch (err) {
+    return { host: 'Codex', status: `skipped (${err?.message?.split('\n')[0] || 'error'})` };
+  }
+}
+
+function installGlobalSkill(skillPath, label) {
+  try {
+    ensureDir(path.dirname(skillPath));
+    fs.writeFileSync(skillPath, COUNCIL_SKILL_MD);
+    return { target: label, status: `installed (${skillPath})` };
+  } catch (err) {
+    return { target: label, status: `skipped (${err?.message?.split('\n')[0] || 'error'})` };
+  }
+}
+
+export function runInit() {
+  const hosts = [
+    patchJsonMcpConfig(path.join(HOME, '.gemini', 'antigravity', 'mcp_config.json'), 'Antigravity'),
+    patchJsonMcpConfig(path.join(HOME, '.claude.json'), 'Claude Code'),
+    patchJsonMcpConfig(path.join(HOME, '.cursor', 'mcp.json'), 'Cursor'),
+    patchCodexToml(path.join(HOME, '.codex', 'config.toml')),
+  ];
+
+  const skills = [
+    installGlobalSkill(path.join(HOME, '.claude', 'skills', 'council', 'SKILL.md'), 'Global Claude /council'),
+    installGlobalSkill(path.join(HOME, '.agents', 'skills', 'council', 'SKILL.md'), 'Global Agents /council'),
+  ];
+
+  const providers = checkProviderStatus();
+
+  console.log('\n=== Council 1-Command Setup ===\n');
+  console.log('Brains:');
+  for (const [name, info] of Object.entries(providers)) {
+    console.log(`  ${info.ready ? '✓' : '✗'} ${name.padEnd(7)} ${info.transport} (${info.model})`);
+  }
+  console.log('\nMCP Hosts:');
+  for (const h of hosts) {
+    console.log(`  • ${h.host.padEnd(12)} ${h.status}`);
+  }
+  console.log('\nGlobal /council Skills:');
+  for (const s of skills) {
+    console.log(`  • ${s.target.padEnd(23)} ${s.status}`);
+  }
+  console.log('\nDone! Restart your AI app (or open a new session) and type `/council <your question>` in ANY repo.\n');
+}

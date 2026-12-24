@@ -1,0 +1,651 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { isExcludedPath, loadCouncilIgnore, scanSecrets } from './context.mjs';
+import { computeNextAction, listTaskHandoffs, loadTaskApprovals } from './orchestrator.mjs';
+
+const DEFAULT_COUNCIL_HOME = path.join(os.homedir(), '.council');
+const INSTRUCTION_CANDIDATES = [
+  'AGENTS.md',
+  'CLAUDE.md',
+  'GEMINI.md',
+  'README.md',
+  'CONTRIBUTING.md',
+];
+
+export function getCouncilHome() {
+  return process.env.COUNCIL_HOME || DEFAULT_COUNCIL_HOME;
+}
+
+function canonicalPath(p) {
+  const abs = path.resolve(p);
+  return fs.existsSync(abs) ? fs.realpathSync(abs) : abs;
+}
+
+/**
+ * Trusted workspace boundary enforcement shared by MCP and CLI.
+ * Uses explicit startup allowlist (COUNCIL_ALLOWED_WORKSPACES or passed allowedWorkspaces).
+ * Never silently disables isolation when repo_path is omitted.
+ */
+export function resolveAuthorizedWorkspace(requestedRepoPath, allowedWorkspaces = null) {
+  const rawList =
+    Array.isArray(allowedWorkspaces) && allowedWorkspaces.length > 0
+      ? allowedWorkspaces
+      : process.env.COUNCIL_ALLOWED_WORKSPACES
+        ? process.env.COUNCIL_ALLOWED_WORKSPACES.split(path.delimiter).filter(Boolean)
+        : [process.cwd()];
+
+  const allowed = rawList.map((p) => canonicalPath(p));
+  const target = requestedRepoPath ? canonicalPath(requestedRepoPath) : allowed[0];
+
+  const isAllowed = allowed.some((root) => {
+    const rel = path.relative(root, target);
+    return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+  });
+
+  if (!isAllowed) {
+    throw new Error(
+      `Workspace authorization denied: "${target}" is outside authorized workspace boundary (${allowed.join(', ')}).`
+    );
+  }
+  return target;
+}
+
+export function workspaceKeyFor(repoPath) {
+  const norm = canonicalPath(repoPath).toLowerCase();
+  const hash = crypto.createHash('sha256').update(norm).digest('hex').slice(0, 12);
+  const base = path.basename(repoPath).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 24);
+  return `${base}-${hash}`;
+}
+
+export function getWorkspaceStateDir(repoPath, councilHome = getCouncilHome()) {
+  return path.join(councilHome, 'workspaces', workspaceKeyFor(repoPath));
+}
+
+function gitSafe(repoPath, args) {
+  try {
+    return execFileSync('git', args, {
+      cwd: repoPath,
+      encoding: 'utf8',
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Enforces task provider authorization ceiling.
+ * Individual calls may narrow participation, never expand beyond the task's ceiling.
+ */
+export function enforceProviderCeiling(requestedModels, taskCeiling) {
+  const ceiling =
+    Array.isArray(taskCeiling) && taskCeiling.length > 0
+      ? taskCeiling
+      : ['claude', 'codex', 'gemini'];
+
+  if (!Array.isArray(requestedModels) || requestedModels.length === 0) {
+    return [...ceiling];
+  }
+
+  const unauthorized = requestedModels.filter((m) => !ceiling.includes(m));
+  if (unauthorized.length > 0) {
+    throw new Error(
+      `Provider authorization denied: ${unauthorized.join(', ')} is outside the active task provider ceiling (${ceiling.join(', ')}).`
+    );
+  }
+  return [...requestedModels];
+}
+
+export function captureRepoSnapshot(repoPath) {
+  const resolved = canonicalPath(repoPath);
+  const repoName = path.basename(resolved);
+  const branch = gitSafe(resolved, ['rev-parse', '--abbrev-ref', 'HEAD']) || 'no-git';
+  const headSha = gitSafe(resolved, ['rev-parse', '--short', 'HEAD']) || 'none';
+  const statusOut = gitSafe(resolved, ['status', '--short']);
+  const dirtyFiles = statusOut ? statusOut.split(/\r?\n/).filter(Boolean) : [];
+  const diffRaw = gitSafe(resolved, ['diff', 'HEAD', '--no-color']);
+
+  // Hash contents of relevant untracked files (respecting exclusions, boundaries, and size limits)
+  const ignorePatterns = loadCouncilIgnore(resolved);
+  const untrackedRaw = gitSafe(resolved, ['ls-files', '--others', '--exclude-standard']);
+  const untrackedFiles = untrackedRaw ? untrackedRaw.split(/\r?\n/).filter(Boolean).sort() : [];
+  const MAX_UNTRACKED_FILE_BYTES = 256 * 1024;
+  const MAX_TOTAL_UNTRACKED_BYTES = 2 * 1024 * 1024;
+  let totalBytes = 0;
+  let snapshotComplete = true;
+  const incompleteReasons = [];
+
+  const hash = crypto.createHash('sha256');
+  hash.update(`${branch}|${headSha}|${statusOut}|${diffRaw}`);
+
+  for (const rel of untrackedFiles) {
+    if (isExcludedPath(rel, ignorePatterns)) continue;
+    const abs = path.resolve(resolved, rel);
+    try {
+      const real = fs.realpathSync(abs);
+      const relCheck = path.relative(resolved, real);
+      if (relCheck.startsWith('..') || path.isAbsolute(relCheck) || isExcludedPath(relCheck, ignorePatterns)) {
+        continue;
+      }
+      const stat = fs.statSync(real);
+      if (!stat.isFile()) continue;
+      if (stat.size > MAX_UNTRACKED_FILE_BYTES || totalBytes + stat.size > MAX_TOTAL_UNTRACKED_BYTES) {
+        snapshotComplete = false;
+        incompleteReasons.push(`${rel} exceeded untracked snapshot size limit`);
+        hash.update(`|UNTRACKED_OVERSIZE:${rel}:${stat.size}:${stat.mtimeMs}`);
+        continue;
+      }
+      const buf = fs.readFileSync(real);
+      totalBytes += buf.length;
+      hash.update(`|UNTRACKED:${rel}:`);
+      hash.update(buf);
+    } catch {
+      snapshotComplete = false;
+      incompleteReasons.push(`${rel} could not be read`);
+    }
+  }
+
+  const diffHash = hash.digest('hex').slice(0, 16);
+  const instructions = INSTRUCTION_CANDIDATES.filter((f) =>
+    fs.existsSync(path.join(resolved, f))
+  );
+  return {
+    repoPath: resolved,
+    repoName,
+    branch,
+    headSha,
+    dirtyCount: dirtyFiles.length,
+    diffHash,
+    snapshotComplete,
+    incompleteReasons,
+    instructions,
+  };
+}
+
+function readJsonSafe(filePath, fallback) {
+  if (!fs.existsSync(filePath)) return fallback;
+  try {
+    return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  } catch {
+    return fallback;
+  }
+}
+
+function readJsonlSafe(filePath) {
+  if (!fs.existsSync(filePath)) return [];
+  return fs
+    .readFileSync(filePath, 'utf8')
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .flatMap((line) => {
+      try {
+        return [JSON.parse(line)];
+      } catch {
+        return [];
+      }
+    });
+}
+
+function assertNoSecrets(values, label, allowRedact = false) {
+  const joined = values.filter(Boolean).join('\n');
+  const scan = scanSecrets(joined, allowRedact);
+  if (scan.findings.length > 0 && !allowRedact) {
+    const found = scan.findings.map((s) => `${s.type} (${s.count})`).join(', ');
+    throw new Error(
+      `BLOCKED BY SECRET GATE: Detected ${found} in ${label}. Remove secrets or pass allow_redact: true.`
+    );
+  }
+  return values.map((v) => scanSecrets(String(v), allowRedact).text);
+}
+
+/* --- Tier 1: Developer Memory (~/.council/developer.json) --- */
+export function loadDeveloperMemory(councilHome = getCouncilHome()) {
+  const file = path.join(councilHome, 'developer.json');
+  return readJsonSafe(file, {
+    defaultProviders: ['claude', 'codex', 'gemini'],
+    defaultMode: 'guided',
+    persistentPreferences: [],
+  });
+}
+
+export function saveDeveloperMemory(patch, councilHome = getCouncilHome()) {
+  const current = loadDeveloperMemory(councilHome);
+  const next = { ...current, ...patch, updatedAt: new Date().toISOString() };
+  fs.mkdirSync(councilHome, { recursive: true });
+  fs.writeFileSync(path.join(councilHome, 'developer.json'), JSON.stringify(next, null, 2));
+  return next;
+}
+
+/* --- Tier 2: Repository Memory (~/.council/workspaces/<key>/repo.json) --- */
+export function loadRepoMemory(repoPath, councilHome = getCouncilHome()) {
+  const dir = getWorkspaceStateDir(repoPath, councilHome);
+  return readJsonSafe(path.join(dir, 'repo.json'), {
+    repoPath: canonicalPath(repoPath),
+    conventions: [],
+    persistentConstraints: [],
+    architecturalDecisions: [],
+  });
+}
+
+export function updateRepoMemory(
+  repoPath,
+  { persistentConstraints = [], conventions = [], architecturalDecisions = [], allowRedact = false },
+  councilHome = getCouncilHome()
+) {
+  const safeConstraints = assertNoSecrets(persistentConstraints, 'repository constraints', allowRedact);
+  const safeConventions = assertNoSecrets(conventions, 'repository conventions', allowRedact);
+  const safeDecisions = assertNoSecrets(architecturalDecisions, 'architectural decisions', allowRedact);
+
+  const dir = getWorkspaceStateDir(repoPath, councilHome);
+  fs.mkdirSync(dir, { recursive: true });
+  const current = loadRepoMemory(repoPath, councilHome);
+  const next = {
+    ...current,
+    repoPath: canonicalPath(repoPath),
+    persistentConstraints: [...new Set([...current.persistentConstraints, ...safeConstraints])],
+    conventions: [...new Set([...current.conventions, ...safeConventions])],
+    architecturalDecisions: [...new Set([...current.architecturalDecisions, ...safeDecisions])],
+    updatedAt: new Date().toISOString(),
+  };
+  fs.writeFileSync(path.join(dir, 'repo.json'), JSON.stringify(next, null, 2));
+  return next;
+}
+
+/* --- Tier 3: Task Memory (~/.council/workspaces/<key>/tasks/<taskId>/) --- */
+function getTaskDir(repoPath, taskId, councilHome = getCouncilHome()) {
+  return path.join(getWorkspaceStateDir(repoPath, councilHome), 'tasks', taskId);
+}
+
+export function getActiveTaskId(repoPath, councilHome = getCouncilHome()) {
+  const ptr = readJsonSafe(
+    path.join(getWorkspaceStateDir(repoPath, councilHome), 'active-task.json'),
+    null
+  );
+  return ptr?.taskId || null;
+}
+
+export function listWorkspaceTasks(repoPath, councilHome = getCouncilHome()) {
+  const tasksRoot = path.join(getWorkspaceStateDir(repoPath, councilHome), 'tasks');
+  if (!fs.existsSync(tasksRoot)) return [];
+  return fs
+    .readdirSync(tasksRoot, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => readJsonSafe(path.join(tasksRoot, d.name, 'task.json'), null))
+    .filter(Boolean)
+    .sort((a, b) => String(b.startedAt || '').localeCompare(String(a.startedAt || '')));
+}
+
+function writeTaskHandoff(repoPath, taskId, councilHome = getCouncilHome()) {
+  const taskDir = getTaskDir(repoPath, taskId, councilHome);
+  const task = readJsonSafe(path.join(taskDir, 'task.json'), null);
+  if (!task) return '';
+  const repoMem = loadRepoMemory(repoPath, councilHome);
+  const decisions = readJsonlSafe(path.join(taskDir, 'decisions.jsonl'));
+  const verification = readJsonSafe(path.join(taskDir, 'verification.json'), null);
+
+  const lines = [
+    `# Council Task Handoff — ${task.taskId}`,
+    `*Updated: ${new Date().toISOString()}*`,
+    '',
+    `## Objective`,
+    task.objective,
+    '',
+    `## Acceptance Criteria`,
+    ...(task.acceptanceCriteria?.length
+      ? task.acceptanceCriteria.map((r) => `- [${r.id}] ${r.text}`)
+      : ['- (None explicitly enumerated)']),
+    '',
+    `## Repository Persistent Boundaries`,
+    ...(repoMem.persistentConstraints.length
+      ? repoMem.persistentConstraints.map((c) => `- ${c}`)
+      : ['- None']),
+    '',
+    `## Task-Specific Constraints`,
+    ...(task.taskConstraints?.length ? task.taskConstraints.map((c) => `- ${c}`) : ['- None']),
+    '',
+    `## Decisions & Runs (${decisions.length})`,
+    ...(decisions.length
+      ? decisions.slice(-6).map((d) => `- [${d.type}] (${d.timestamp?.slice(0, 16)}) ${d.summary}`)
+      : ['- None yet']),
+  ];
+
+  if (verification) {
+    lines.push('', `## Verification (${verification.timestamp?.slice(0, 16)})`);
+    for (const r of verification.requirements || []) {
+      lines.push(`- [${r.id}] **${String(r.disposition).toUpperCase()}**: ${r.requirement} — ${r.evidence || r.justification || ''}`);
+    }
+    if (verification.demonstrated_regressions?.length) {
+      lines.push(`- **Demonstrated Regressions:** ${verification.demonstrated_regressions.join('; ')}`);
+    }
+    if (verification.independent_concerns?.length) {
+      lines.push(`- **Independent Concerns:** ${verification.independent_concerns.join('; ')}`);
+    }
+  }
+
+  const md = lines.join('\n') + '\n';
+  fs.writeFileSync(path.join(taskDir, 'handoff.md'), md);
+  return md;
+}
+
+/**
+ * Starts a brand-new isolated Task with a unique taskId.
+ * Never inherits temporary constraints or verification from previous tasks.
+ * Never modifies tracked files in the target repository.
+ */
+export function startWorkspaceTask({
+  repoPath,
+  objective,
+  acceptanceCriteria = [],
+  taskConstraints = [],
+  repoConstraints = [],
+  providers = ['claude', 'codex', 'gemini'],
+  mode = 'guided',
+  allowRedact = false,
+  councilHome = getCouncilHome(),
+}) {
+  if (!objective || !objective.trim()) {
+    throw new Error('council_start requires a non-empty objective.');
+  }
+  const [safeObjective] = assertNoSecrets([objective.trim()], 'objective', allowRedact);
+  const safeTaskConstraints = assertNoSecrets(taskConstraints, 'task constraints', allowRedact);
+  const safeCriteria = assertNoSecrets(acceptanceCriteria, 'acceptance criteria', allowRedact);
+
+  if (repoConstraints.length > 0) {
+    updateRepoMemory(repoPath, { persistentConstraints: repoConstraints, allowRedact }, councilHome);
+  }
+
+  const snapshot = captureRepoSnapshot(repoPath);
+  const taskId = `task-${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}-${crypto.randomBytes(2).toString('hex')}`;
+  const wsDir = getWorkspaceStateDir(repoPath, councilHome);
+  const taskDir = getTaskDir(repoPath, taskId, councilHome);
+  fs.mkdirSync(taskDir, { recursive: true });
+
+  const normalizedCriteria = safeCriteria.map((text, idx) => ({
+    id: `REQ-${String(idx + 1).padStart(2, '0')}`,
+    text,
+  }));
+
+  const taskRecord = {
+    taskId,
+    repoPath: snapshot.repoPath,
+    objective: safeObjective,
+    acceptanceCriteria: normalizedCriteria,
+    taskConstraints: [...new Set(safeTaskConstraints)],
+    allowedProviders: providers,
+    mode,
+    startedAt: new Date().toISOString(),
+    initialSnapshot: {
+      branch: snapshot.branch,
+      headSha: snapshot.headSha,
+      diffHash: snapshot.diffHash,
+    },
+  };
+
+  fs.writeFileSync(path.join(taskDir, 'task.json'), JSON.stringify(taskRecord, null, 2));
+  fs.writeFileSync(
+    path.join(wsDir, 'active-task.json'),
+    JSON.stringify({ taskId, updatedAt: new Date().toISOString() }, null, 2)
+  );
+  appendTaskDecision(repoPath, taskId, { type: 'start', summary: `Started task: ${safeObjective}` }, councilHome);
+
+  const repoMem = loadRepoMemory(repoPath, councilHome);
+  const devMem = loadDeveloperMemory(councilHome);
+  return {
+    isResume: false,
+    task: taskRecord,
+    repoMemory: repoMem,
+    developerMemory: devMem,
+    effectiveConstraints: [...new Set([...repoMem.persistentConstraints, ...taskRecord.taskConstraints])],
+    snapshot,
+    decisions: readJsonlSafe(path.join(taskDir, 'decisions.jsonl')),
+    verification: null,
+    staleReasons: [],
+    allTasks: listWorkspaceTasks(repoPath, councilHome),
+  };
+}
+
+/**
+ * Resumes either a specific taskId or the active task for the workspace.
+ * Detects branch drift and working-tree changes since the task started or was verified.
+ */
+export function resumeWorkspaceTask({
+  repoPath,
+  taskId = '',
+  councilHome = getCouncilHome(),
+}) {
+  const snapshot = captureRepoSnapshot(repoPath);
+  const targetId = taskId || getActiveTaskId(repoPath, councilHome);
+  const repoMem = loadRepoMemory(repoPath, councilHome);
+  const devMem = loadDeveloperMemory(councilHome);
+  const allTasks = listWorkspaceTasks(repoPath, councilHome);
+
+  if (!targetId) {
+    return {
+      isResume: false,
+      task: null,
+      repoMemory: repoMem,
+      developerMemory: devMem,
+      effectiveConstraints: [...repoMem.persistentConstraints],
+      snapshot,
+      decisions: [],
+      verification: null,
+      staleReasons: [],
+      allTasks,
+    };
+  }
+
+  const taskDir = getTaskDir(repoPath, targetId, councilHome);
+  const task = readJsonSafe(path.join(taskDir, 'task.json'), null);
+  if (!task) {
+    throw new Error(`Task "${targetId}" not found in workspace "${snapshot.repoName}".`);
+  }
+
+  // Update active pointer if caller switched back to a historical task
+  const wsDir = getWorkspaceStateDir(repoPath, councilHome);
+  fs.mkdirSync(wsDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(wsDir, 'active-task.json'),
+    JSON.stringify({ taskId: targetId, updatedAt: new Date().toISOString() }, null, 2)
+  );
+
+  const decisions = readJsonlSafe(path.join(taskDir, 'decisions.jsonl'));
+  const verification = readJsonSafe(path.join(taskDir, 'verification.json'), null);
+  const handoffs = listTaskHandoffs(repoPath, targetId, councilHome);
+  const latestHandoff = handoffs.length > 0 ? handoffs[handoffs.length - 1] : null;
+  const approvals = loadTaskApprovals(repoPath, targetId, councilHome);
+  const staleReasons = [];
+
+  if (task.initialSnapshot?.branch && task.initialSnapshot.branch !== snapshot.branch) {
+    staleReasons.push(
+      `Branch changed from "${task.initialSnapshot.branch}" to "${snapshot.branch}".`
+    );
+  }
+  if (latestHandoff?.rawEvidence?.revision) {
+    if (latestHandoff.rawEvidence.revision.branch !== snapshot.branch) {
+      staleReasons.push(
+        `Handoff drift: branch changed since handoff ${latestHandoff.handoffId} (${latestHandoff.rawEvidence.revision.branch} -> ${snapshot.branch}).`
+      );
+    } else if (latestHandoff.rawEvidence.revision.diffHash !== snapshot.diffHash) {
+      staleReasons.push(
+        `Handoff drift: repository changed since handoff ${latestHandoff.handoffId} by ${latestHandoff.submittedBy}.`
+      );
+    }
+  }
+  if (verification?.snapshot) {
+    if (verification.snapshot.snapshotComplete === false) {
+      staleReasons.push('Verification incomplete: repository snapshot could not hash all untracked files.');
+    }
+    if (verification.snapshot.branch !== snapshot.branch) {
+      staleReasons.push(
+        `Verification stale: branch changed (${verification.snapshot.branch} -> ${snapshot.branch}).`
+      );
+    } else if (
+      verification.snapshot.headSha !== snapshot.headSha ||
+      verification.snapshot.diffHash !== snapshot.diffHash
+    ) {
+      staleReasons.push(
+        `Verification stale: working tree or HEAD changed since last verification.`
+      );
+    }
+  }
+
+  const baseState = {
+    isResume: true,
+    task,
+    repoMemory: repoMem,
+    developerMemory: devMem,
+    effectiveConstraints: [...new Set([...repoMem.persistentConstraints, ...(task.taskConstraints || [])])],
+    snapshot,
+    decisions,
+    handoffs,
+    latestHandoff,
+    approvals,
+    verification,
+    staleReasons,
+    allTasks,
+  };
+  const nextAction = computeNextAction(baseState, { handoffs, approvals });
+  return { ...baseState, nextAction };
+}
+
+export function appendTaskDecision(repoPath, taskId, entry, councilHome = getCouncilHome()) {
+  const id = taskId || getActiveTaskId(repoPath, councilHome);
+  if (!id) return;
+  const taskDir = getTaskDir(repoPath, id, councilHome);
+  if (!fs.existsSync(taskDir)) return;
+  const safeSummary = scanSecrets(String(entry.summary || ''), true).text;
+  const line = JSON.stringify({
+    timestamp: new Date().toISOString(),
+    ...entry,
+    summary: safeSummary,
+  });
+  fs.appendFileSync(path.join(taskDir, 'decisions.jsonl'), line + '\n');
+  writeTaskHandoff(repoPath, id, councilHome);
+}
+
+export function saveTaskVerification(
+  repoPath,
+  taskId,
+  verificationRecord,
+  councilHome = getCouncilHome(),
+  preSnapshot = null
+) {
+  const id = taskId || getActiveTaskId(repoPath, councilHome);
+  if (!id) throw new Error('No active task to attach verification to. Call council_start first.');
+  const taskDir = getTaskDir(repoPath, id, councilHome);
+  fs.mkdirSync(taskDir, { recursive: true });
+  const postSnapshot = captureRepoSnapshot(repoPath);
+  const changedDuringVerification = Boolean(
+    preSnapshot &&
+      (preSnapshot.branch !== postSnapshot.branch ||
+        preSnapshot.headSha !== postSnapshot.headSha ||
+        preSnapshot.diffHash !== postSnapshot.diffHash)
+  );
+  const boundSnapshot = preSnapshot || postSnapshot;
+  const full = {
+    timestamp: new Date().toISOString(),
+    taskId: id,
+    changedDuringVerification,
+    snapshot: {
+      branch: boundSnapshot.branch,
+      headSha: boundSnapshot.headSha,
+      diffHash: boundSnapshot.diffHash,
+      snapshotComplete: boundSnapshot.snapshotComplete !== false,
+    },
+    ...verificationRecord,
+  };
+  fs.writeFileSync(path.join(taskDir, 'verification.json'), JSON.stringify(full, null, 2));
+  const counts = {
+    satisfied: (full.requirements || []).filter((r) => r.disposition === 'satisfied').length,
+    failed: (full.requirements || []).filter((r) => r.disposition === 'failed').length,
+    unverified: (full.requirements || []).filter((r) => r.disposition === 'unverified').length,
+  };
+  appendTaskDecision(
+    repoPath,
+    id,
+    {
+      type: 'verification',
+      runId: full.runId,
+      summary: `Verification: ${counts.satisfied} satisfied, ${counts.failed} failed, ${counts.unverified} unverified, ${full.demonstrated_regressions?.length ?? 0} demonstrated regressions.`,
+    },
+    councilHome
+  );
+  return full;
+}
+
+export function renderSessionBanner(state, providers) {
+  const activeReviewers = (state.task?.allowedProviders || Object.keys(providers))
+    .map((n) => n[0].toUpperCase() + n.slice(1))
+    .join(' · ');
+
+  const statusTag = state.task ? (state.isResume ? '↻ RESUMED' : '● ACTIVE') : '○ READY';
+  const lines = [
+    `### COUNCIL — ${statusTag}`,
+    `*One invocation. Multiple minds. One direction.*`,
+    '',
+    `- **Project:** ${state.snapshot.repoName} (\`${state.snapshot.branch}\`)`,
+  ];
+
+  if (state.task) {
+    lines.push(`- **Objective:** ${state.task.objective}`);
+    lines.push(`- **Reviewers:** ${activeReviewers}`);
+  } else {
+    lines.push(`- **Reviewers:** ${activeReviewers}`);
+    lines.push(`- **Status:** No active task. Start with \`/council <your objective>\` or \`council_start\`.`);
+  }
+
+  if (state.effectiveConstraints.length > 0) {
+    lines.push('', `**Boundaries**`);
+    for (const c of state.effectiveConstraints) {
+      lines.push(`- ✓ ${c}`);
+    }
+  }
+
+  if (state.latestHandoff) {
+    const h = state.latestHandoff;
+    lines.push(
+      '',
+      `**Latest Handoff (\`${h.handoffId}\` by ${h.submittedBy})**`,
+      `- **Claims:** ${h.agentClaims?.implementationSummary || 'none'}`,
+      `- **Changed files:** ${h.rawEvidence?.changedFiles?.length ? h.rawEvidence.changedFiles.join(', ') : 'none listed'}`,
+      `- **Test evidence (${h.rawEvidence?.evidenceOrigin || 'agent_supplied'}):** ${h.rawEvidence?.testCommand || 'none'} (exit: ${h.rawEvidence?.testExitCode ?? 'n/a'})`,
+      `- **Handoff revision:** \`${h.rawEvidence?.revision?.branch || '?'}\` @ \`${h.rawEvidence?.revision?.headSha || '?'}\` (\`${h.rawEvidence?.revision?.diffHash || '?'}\`)`
+    );
+  }
+
+  if (state.verification) {
+    const reqs = state.verification.requirements || [];
+    const sat = reqs.filter((r) => r.disposition === 'satisfied').length;
+    const fail = reqs.filter((r) => r.disposition === 'failed').length;
+    const unv = reqs.filter((r) => r.disposition === 'unverified').length;
+    const regs = state.verification.demonstrated_regressions?.length ?? 0;
+    const concerns = state.verification.independent_concerns?.length ?? 0;
+    const staleTag =
+      state.staleReasons.length || state.verification.changedDuringVerification ? ' (STALE)' : '';
+    lines.push(
+      '',
+      `**Verification${staleTag}:** ${sat} satisfied · ${fail} failed · ${unv} unverified · ${regs} demonstrated regression${regs === 1 ? '' : 's'} · ${concerns} concern${concerns === 1 ? '' : 's'}`
+    );
+    if (regs > 0) {
+      for (const reg of state.verification.demonstrated_regressions) {
+        lines.push(`- **Regression:** ${reg.description}`);
+      }
+    }
+  }
+
+  if (state.staleReasons.length > 0) {
+    lines.push('', `**⚠ Attention**`);
+    for (const s of state.staleReasons) lines.push(`- ${s}`);
+  }
+
+  const nextAction = computeNextAction(state);
+  lines.push('', `**Next:** ${nextAction.label}`);
+  if (nextAction.blockers.length > 0) {
+    lines.push(`- *Blocker:* ${nextAction.blockers[0]}`);
+  }
+  return lines.join('\n');
+}

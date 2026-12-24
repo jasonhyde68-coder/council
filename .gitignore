@@ -1,0 +1,9 @@
+node_modules/
+.env
+.env.*
+.council/
+coverage/
+*.log
+*.pem
+*.key
+.DS_Store

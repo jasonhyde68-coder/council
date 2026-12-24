@@ -20,6 +20,7 @@ import {
   resolveAuthorizedWorkspace,
   resumeWorkspaceTask,
   saveTaskVerification,
+  setTaskPaused,
   startWorkspaceTask,
 } from './workspace.mjs';
 
@@ -31,8 +32,9 @@ if (!cmd || cmd === 'help' || cmd === '--help') {
 Usage:
   node src/cli.mjs init
   node src/cli.mjs status [--repo path]
-  node src/cli.mjs start "<objective>" [--repo path] [--req "..."] [--constraint "..."] [--repo-constraint "..."] [--models claude,codex,gemini] [--mode on_demand|guided|continuous]
+  node src/cli.mjs start "<objective>" [--repo path] [--req "..."] [--constraint "..."] [--repo-constraint "..."] [--allow-path path] [--protect-path path] [--models claude,codex,gemini] [--mode on_demand|guided|continuous]
   node src/cli.mjs resume [--repo path] [--task <task_id>] [--json]
+  node src/cli.mjs off [--repo path]
   node src/cli.mjs handoff --by <agent> --summary "<summary>" [--repo path] [--task <id>] [--directive <id>] [--scope "..."] [--file path] [--test-cmd "..."] [--test-exit 0] [--test-out "..."] [--origin agent_supplied|independently_reproduced] [--redact]
   node src/cli.mjs ask "<question>" [--diff unstaged|staged|head] [--file path[:start-end]] [--models claude,codex,gemini] [--repo path] [--mode quick|deep] [--preview] [--redact]
   node src/cli.mjs direct <run_id> [--repo path] [--executor Claude|Codex|Gemini] [--constraint "..."] [--redact]
@@ -80,7 +82,7 @@ function parseModelsFlag(list) {
 if (cmd === 'start') {
   const objectiveParts = [];
   for (let i = 0; i < args.length; i++) {
-    if (['--repo', '--req', '--constraint', '--repo-constraint', '--mode', '--models'].includes(args[i])) {
+    if (['--repo', '--req', '--constraint', '--repo-constraint', '--allow-path', '--protect-path', '--mode', '--models'].includes(args[i])) {
       i++;
     } else if (args[i] !== '--redact') {
       objectiveParts.push(args[i]);
@@ -92,9 +94,21 @@ if (cmd === 'start') {
     acceptanceCriteria: getAllFlags(args, '--req'),
     taskConstraints: getAllFlags(args, '--constraint'),
     repoConstraints: getAllFlags(args, '--repo-constraint'),
+    allowedPaths: getAllFlags(args, '--allow-path'),
+    protectedPaths: getAllFlags(args, '--protect-path'),
     providers: parseModelsFlag(args) || ['claude', 'codex', 'gemini'],
     mode: getFlag(args, '--mode', 'guided'),
     allowRedact: args.includes('--redact'),
+  });
+  console.log(renderSessionBanner(state, checkProviderStatus()));
+  process.exit(0);
+}
+
+if (cmd === 'off' || cmd === 'pause') {
+  const state = setTaskPaused({
+    repoPath: authorizedRepo,
+    paused: true,
+    taskId: getFlag(args, '--task', ''),
   });
   console.log(renderSessionBanner(state, checkProviderStatus()));
   process.exit(0);
@@ -110,7 +124,9 @@ if (cmd === 'resume') {
       JSON.stringify(
         {
           taskId: state.task?.taskId || null,
+          paused: Boolean(state.task?.paused),
           revision: state.snapshot,
+          driftAlerts: state.driftAlerts || [],
           latestHandoff: state.latestHandoff,
           staleReasons: state.staleReasons,
           nextAction: state.nextAction || computeNextAction(state),

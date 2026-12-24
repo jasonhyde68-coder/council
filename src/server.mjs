@@ -22,6 +22,7 @@ import {
   resolveAuthorizedWorkspace,
   resumeWorkspaceTask,
   saveTaskVerification,
+  setTaskPaused,
   startWorkspaceTask,
 } from './workspace.mjs';
 
@@ -67,6 +68,16 @@ server.tool(
       .optional()
       .default([])
       .describe('Persistent repository-level boundaries inherited by future tasks in this repo.'),
+    allowed_paths: z
+      .array(z.string())
+      .optional()
+      .default([])
+      .describe('Optional relative paths/directories allowed for edits; edits outside trigger drift alerts.'),
+    protected_paths: z
+      .array(z.string())
+      .optional()
+      .default([])
+      .describe('Optional relative paths/directories that must never be modified during this task.'),
     models: z
       .array(z.enum(['claude', 'codex', 'gemini']))
       .optional()
@@ -82,6 +93,8 @@ server.tool(
       acceptanceCriteria: args.acceptance_criteria,
       taskConstraints: args.constraints,
       repoConstraints: args.repo_constraints,
+      allowedPaths: args.allowed_paths,
+      protectedPaths: args.protected_paths,
       providers: args.models,
       mode: args.mode,
       allowRedact: Boolean(args.allow_redact),
@@ -98,20 +111,29 @@ server.tool(
   {
     repo_path: z.string().optional().describe('Target repository path (must be within authorized workspace boundary).'),
     task_id: z.string().optional().describe('Optional historical taskId to switch back to.'),
+    paused: z
+      .boolean()
+      .optional()
+      .describe('Set true to pause Council into Solo Mode (/council off), or false to resume Council Mode.'),
   },
-  async ({ repo_path, task_id }) => {
+  async ({ repo_path, task_id, paused }) => {
     const repo = authorizedRepo(repo_path);
-    const state = resumeWorkspaceTask({ repoPath: repo, taskId: task_id || '' });
+    const state =
+      typeof paused === 'boolean'
+        ? setTaskPaused({ repoPath: repo, paused, taskId: task_id || '' })
+        : resumeWorkspaceTask({ repoPath: repo, taskId: task_id || '' });
     const providers = checkProviderStatus();
     const banner = renderSessionBanner(state, providers);
     const structured = {
       taskId: state.task?.taskId || null,
+      paused: Boolean(state.task?.paused),
       revision: {
         branch: state.snapshot.branch,
         headSha: state.snapshot.headSha,
         diffHash: state.snapshot.diffHash,
         snapshotComplete: state.snapshot.snapshotComplete !== false,
       },
+      driftAlerts: state.driftAlerts || [],
       latestHandoff: state.latestHandoff
         ? {
             handoffId: state.latestHandoff.handoffId,

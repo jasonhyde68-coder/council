@@ -105,8 +105,13 @@ export function captureRepoSnapshot(repoPath) {
   const repoName = path.basename(resolved);
   const branch = gitSafe(resolved, ['rev-parse', '--abbrev-ref', 'HEAD']) || 'no-git';
   const headSha = gitSafe(resolved, ['rev-parse', '--short', 'HEAD']) || 'none';
-  const statusOut = gitSafe(resolved, ['status', '--short']);
-  const dirtyFiles = statusOut ? statusOut.split(/\r?\n/).filter(Boolean) : [];
+  const statusOut = gitSafe(resolved, ['status', '--short', '-uall']);
+  const dirtyLines = statusOut ? statusOut.split(/\r?\n/).filter(Boolean) : [];
+  const dirtyFiles = dirtyLines.map((line) => {
+    const raw = line.replace(/^[ MARCUD?!]{1,2}\s+/, '').trim();
+    const arrowIdx = raw.indexOf(' -> ');
+    return (arrowIdx !== -1 ? raw.slice(arrowIdx + 4) : raw).replace(/^"|"$/g, '').replaceAll('\\', '/');
+  });
   const diffRaw = gitSafe(resolved, ['diff', 'HEAD', '--no-color']);
 
   // Hash contents of relevant untracked files (respecting exclusions, boundaries, and size limits)
@@ -159,11 +164,93 @@ export function captureRepoSnapshot(repoPath) {
     branch,
     headSha,
     dirtyCount: dirtyFiles.length,
+    dirtyFiles,
     diffHash,
     snapshotComplete,
     incompleteReasons,
     instructions,
   };
+}
+
+function matchesPathRule(filePath, rule) {
+  const normFile = String(filePath || '').replaceAll('\\', '/').replace(/^\.\//, '');
+  const normRule = String(rule || '').replaceAll('\\', '/').replace(/^\.\//, '');
+  if (!normRule) return false;
+  if (normRule.endsWith('/')) return normFile.startsWith(normRule);
+  return normFile === normRule || normFile.startsWith(`${normRule}/`);
+}
+
+/**
+ * 0ms deterministic Anti-Drift Detector (zero LLM calls).
+ * Detects read-only breaches, protected-path edits, out-of-scope edits, and branch drift.
+ */
+export function detectSessionDrift(state) {
+  const alerts = [];
+  const task = state?.task;
+  const snap = state?.snapshot;
+  if (!task || !snap) return alerts;
+
+  const dirtyFiles = Array.isArray(snap.dirtyFiles) ? snap.dirtyFiles : [];
+  const constraints = state.effectiveConstraints || [];
+  const joinedConstraints = constraints.join('\n').toLowerCase();
+  const isReadOnly =
+    /\bread[\s-]*only\b|\bdo not (?:edit|modify|change|alter|write)\b|\bno code (?:edits|changes)\b/.test(
+      joinedConstraints
+    );
+
+  // 1. Read-Only Breach (HIGH)
+  if (
+    isReadOnly &&
+    task.initialSnapshot?.diffHash &&
+    snap.diffHash !== task.initialSnapshot.diffHash
+  ) {
+    alerts.push({
+      severity: 'high',
+      kind: 'read_only_breach',
+      message: `Read-only boundary violated: working tree modified (${dirtyFiles.slice(0, 4).join(', ') || 'diff changed'}).`,
+    });
+  }
+
+  // 2. Protected-Path Breach (HIGH)
+  const protectedPaths = Array.isArray(task.protectedPaths) ? task.protectedPaths : [];
+  if (protectedPaths.length > 0 && dirtyFiles.length > 0) {
+    for (const file of dirtyFiles) {
+      const hit = protectedPaths.find((rule) => matchesPathRule(file, rule));
+      if (hit) {
+        alerts.push({
+          severity: 'high',
+          kind: 'protected_path_breach',
+          message: `Protected path touched: ${file} (protected by "${hit}").`,
+        });
+      }
+    }
+  }
+
+  // 3. Scope Creep outside allowedPaths (MEDIUM)
+  const allowedPaths = Array.isArray(task.allowedPaths) ? task.allowedPaths : [];
+  if (allowedPaths.length > 0 && dirtyFiles.length > 0) {
+    const outOfScope = dirtyFiles.filter(
+      (file) => !allowedPaths.some((rule) => matchesPathRule(file, rule))
+    );
+    for (const file of outOfScope.slice(0, 5)) {
+      alerts.push({
+        severity: 'medium',
+        kind: 'scope_creep',
+        message: `Out-of-scope file modified: ${file} (allowed: ${allowedPaths.join(', ')}).`,
+      });
+    }
+  }
+
+  // 4. Branch Drift (MEDIUM)
+  if (task.initialSnapshot?.branch && task.initialSnapshot.branch !== snap.branch) {
+    alerts.push({
+      severity: 'medium',
+      kind: 'branch_drift',
+      message: `Branch drifted mid-task: "${task.initialSnapshot.branch}" -> "${snap.branch}".`,
+    });
+  }
+
+  return alerts;
 }
 
 function readJsonSafe(filePath, fallback) {
@@ -342,6 +429,8 @@ export function startWorkspaceTask({
   acceptanceCriteria = [],
   taskConstraints = [],
   repoConstraints = [],
+  allowedPaths = [],
+  protectedPaths = [],
   providers = ['claude', 'codex', 'gemini'],
   mode = 'guided',
   allowRedact = false,
@@ -353,6 +442,8 @@ export function startWorkspaceTask({
   const [safeObjective] = assertNoSecrets([objective.trim()], 'objective', allowRedact);
   const safeTaskConstraints = assertNoSecrets(taskConstraints, 'task constraints', allowRedact);
   const safeCriteria = assertNoSecrets(acceptanceCriteria, 'acceptance criteria', allowRedact);
+  const safeAllowedPaths = assertNoSecrets(allowedPaths, 'allowed paths', allowRedact);
+  const safeProtectedPaths = assertNoSecrets(protectedPaths, 'protected paths', allowRedact);
 
   if (repoConstraints.length > 0) {
     updateRepoMemory(repoPath, { persistentConstraints: repoConstraints, allowRedact }, councilHome);
@@ -375,8 +466,11 @@ export function startWorkspaceTask({
     objective: safeObjective,
     acceptanceCriteria: normalizedCriteria,
     taskConstraints: [...new Set(safeTaskConstraints)],
+    allowedPaths: [...new Set(safeAllowedPaths)],
+    protectedPaths: [...new Set(safeProtectedPaths)],
     allowedProviders: providers,
     mode,
+    paused: false,
     startedAt: new Date().toISOString(),
     initialSnapshot: {
       branch: snapshot.branch,
@@ -404,8 +498,38 @@ export function startWorkspaceTask({
     decisions: readJsonlSafe(path.join(taskDir, 'decisions.jsonl')),
     verification: null,
     staleReasons: [],
+    driftAlerts: [],
     allTasks: listWorkspaceTasks(repoPath, councilHome),
   };
+}
+
+export function setTaskPaused({
+  repoPath,
+  paused,
+  taskId = '',
+  councilHome = getCouncilHome(),
+}) {
+  const targetId = taskId || getActiveTaskId(repoPath, councilHome);
+  if (!targetId) {
+    throw new Error('No active task to pause or resume.');
+  }
+  const taskDir = getTaskDir(repoPath, targetId, councilHome);
+  const taskPath = path.join(taskDir, 'task.json');
+  const task = readJsonSafe(taskPath, null);
+  if (!task) throw new Error(`Task "${targetId}" not found.`);
+  task.paused = Boolean(paused);
+  task.updatedAt = new Date().toISOString();
+  fs.writeFileSync(taskPath, JSON.stringify(task, null, 2));
+  appendTaskDecision(
+    repoPath,
+    targetId,
+    {
+      type: paused ? 'pause' : 'resume',
+      summary: paused ? 'Council mode paused (switched to Solo Mode).' : 'Council mode resumed.',
+    },
+    councilHome
+  );
+  return resumeWorkspaceTask({ repoPath, taskId: targetId, councilHome });
 }
 
 /**
@@ -508,8 +632,9 @@ export function resumeWorkspaceTask({
     staleReasons,
     allTasks,
   };
+  const driftAlerts = detectSessionDrift(baseState);
   const nextAction = computeNextAction(baseState, { handoffs, approvals });
-  return { ...baseState, nextAction };
+  return { ...baseState, driftAlerts, nextAction };
 }
 
 export function appendTaskDecision(repoPath, taskId, entry, councilHome = getCouncilHome()) {
@@ -597,8 +722,21 @@ export function renderSessionBanner(state, providers) {
       return `✓ ${label} has returned to Council${prev ? ` (cooldown ended ${prev})` : ''}.`;
     });
 
-  const statusTag = state.task ? (state.isResume ? '↻ RESUMED' : '● ACTIVE') : '○ READY';
+  const statusTag = !state.task
+    ? '○ READY'
+    : state.task.paused
+      ? '⏸ PAUSED — Solo Mode'
+      : state.isResume
+        ? '↻ RESUMED'
+        : '● ACTIVE';
+  const modeBadge = !state.task
+    ? `[COUNCIL ○ READY · ${activeCount}/${memberIds.length} present]`
+    : state.task.paused
+      ? `[COUNCIL ⏸ PAUSED — Solo Mode]`
+      : `[COUNCIL ● ACTIVE · ${activeCount}/${memberIds.length} present]`;
+
   const lines = [
+    modeBadge,
     `### COUNCIL — ${statusTag}`,
     `*One invocation. Multiple minds. One direction.*`,
     '',
@@ -615,6 +753,15 @@ export function renderSessionBanner(state, providers) {
 
   if (returnedNotices.length > 0) {
     lines.push('', `**Presence Update**`, ...returnedNotices.map((r) => `- ${r}`));
+  }
+
+  const driftAlerts = Array.isArray(state.driftAlerts) ? state.driftAlerts : detectSessionDrift(state);
+  if (driftAlerts.length > 0) {
+    lines.push(
+      '',
+      `**⚠ DRIFT DETECTED (${driftAlerts.length})**`,
+      ...driftAlerts.map((a) => `- [${String(a.severity).toUpperCase()}] ${a.message}`)
+    );
   }
 
   if (state.effectiveConstraints.length > 0) {

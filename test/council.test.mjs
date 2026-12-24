@@ -24,12 +24,14 @@ import {
 import {
   appendTaskDecision,
   captureRepoSnapshot,
+  detectSessionDrift,
   getWorkspaceStateDir,
   enforceProviderCeiling,
   renderSessionBanner,
   resolveAuthorizedWorkspace,
   resumeWorkspaceTask,
   saveTaskVerification,
+  setTaskPaused,
   startWorkspaceTask,
 } from '../src/workspace.mjs';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -1444,6 +1446,50 @@ test('quota/usage-limit detection parks provider in cooldown and degrades cleanl
     if (prevHome === undefined) delete process.env.COUNCIL_HOME;
     else process.env.COUNCIL_HOME = prevHome;
     fs.rmSync(tmpHome, { recursive: true, force: true });
+  }
+});
+
+test('pause/resume toggle (/council off) and 0ms Anti-Drift Detector catch read-only, protected-path, and out-of-scope edits', () => {
+  const repoDir = initTempGitRepo('council-drift-');
+  const councilHome = fs.mkdtempSync(path.join(os.tmpdir(), 'council-drift-home-'));
+  const providers = { claude: { ready: true }, codex: { ready: true }, gemini: { ready: true } };
+
+  try {
+    const started = startWorkspaceTask({
+      repoPath: repoDir,
+      objective: 'Audit recall logic without touching billing or editing files',
+      taskConstraints: ['Read only.'],
+      allowedPaths: ['src/recall'],
+      protectedPaths: ['billing/'],
+      councilHome,
+    });
+    const activeBanner = renderSessionBanner(started, providers);
+    assert.ok(activeBanner.includes('[COUNCIL ● ACTIVE · 3/3 present]'));
+
+    const paused = setTaskPaused({ repoPath: repoDir, paused: true, councilHome });
+    assert.equal(paused.task.paused, true);
+    assert.ok(renderSessionBanner(paused, providers).includes('[COUNCIL ⏸ PAUSED — Solo Mode]'));
+
+    const unpaused = setTaskPaused({ repoPath: repoDir, paused: false, councilHome });
+    assert.equal(unpaused.task.paused, false);
+    assert.ok(renderSessionBanner(unpaused, providers).includes('[COUNCIL ● ACTIVE · 3/3 present]'));
+
+    fs.mkdirSync(path.join(repoDir, 'billing'), { recursive: true });
+    fs.writeFileSync(path.join(repoDir, 'billing', 'stripe.js'), 'export const price = 99;\n');
+    fs.writeFileSync(path.join(repoDir, 'app.js'), 'export function charge() { return 999; }\n');
+
+    const drifted = resumeWorkspaceTask({ repoPath: repoDir, councilHome });
+    const alerts = detectSessionDrift(drifted);
+    assert.ok(alerts.some((a) => a.kind === 'read_only_breach' && a.severity === 'high'));
+    assert.ok(alerts.some((a) => a.kind === 'protected_path_breach' && a.message.includes('billing/stripe.js')));
+    assert.ok(alerts.some((a) => a.kind === 'scope_creep' && a.message.includes('app.js')));
+
+    const driftBanner = renderSessionBanner(drifted, providers);
+    assert.ok(driftBanner.includes('⚠ DRIFT DETECTED'));
+    assert.ok(driftBanner.includes('billing/stripe.js'));
+  } finally {
+    fs.rmSync(repoDir, { recursive: true, force: true });
+    fs.rmSync(councilHome, { recursive: true, force: true });
   }
 });
 

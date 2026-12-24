@@ -18,10 +18,11 @@ argument-hint: your objective and constraints (or omit to resume previous task)
 
 Coordinate in the current conversation. Accept follow-ups without asking the user to copy reports between hosts. Respect the selected providers and sharing permissions. Offline tasks use only local checks and handoffs.
 
-## 1. First-Message Start or Cross-Agent Resume
-- If the user states a **new objective**, call \`council_start\` with \`repo_path\`, \`objective\`, any explicit \`acceptance_criteria\`, and verbatim \`constraints\` (default \`mode: "guided"\`; use \`mode: "on_demand"\` if they only want occasional reviews).
-- If the user invokes \`/council\` with **no new objective**, call \`council_resume\` to recover the active task, preserved boundaries, decisions, and any stale-verification warnings.
-- Display the returned session banner concisely.
+## 1. Live Mode Indicator, First-Message Start & Instant Off/Resume Toggle
+- **Always show live mode:** While Council Mode is active in a session, begin every response with a single status line: \`[COUNCIL ● ACTIVE · N/M present]\` (so the developer never guesses whether you are acting solo or inside Council).
+- **Turn off cleanly:** If the user says \`/council off\` or "pause council", call \`council_resume(repo_path, paused: true)\`, print \`[COUNCIL ⏸ PAUSED — Solo Mode]\` once, and operate normally without Council overhead until they type \`/council\` again.
+- **Start or Resume:** If the user states a **new objective**, call \`council_start\` with \`repo_path\`, \`objective\`, \`acceptance_criteria\`, \`constraints\`, and any \`allowed_paths\` / \`protected_paths\`. If they type \`/council\` with no new objective, call \`council_resume(repo_path, paused: false)\`.
+- **Anti-Drift Alert:** If \`driftAlerts\` is non-empty (read-only breach, protected path touched, or out-of-scope file edited), halt and surface \`⚠ DRIFT DETECTED\` immediately before continuing.
 
 ## 2. Independent Review & Authorization-Checked Directive
 - When provider calls are authorized, run \`council_ask\` for independent review with the authorized providers when starting a non-trivial guided objective, before major architectural changes, or when stuck in repeated failed fixes.

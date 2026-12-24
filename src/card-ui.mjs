@@ -1226,6 +1226,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
                 <option value="0.7">0.7 Variance</option>
                 <option value="1.0">1.0 Explore</option>
               </select>
+              <button id="closeModelsBtn" type="button" class="btn ghost" aria-label="Close model selector" title="Close model selector" style="padding:3px 7px;font-size:13px;">×</button>
             </div>
           </div>
 
@@ -2718,17 +2719,28 @@ function syncPrompt() {
 }
 
 function openModelsConfigurator() {
+  const panel = document.getElementById('advancedPanel');
+  if (panel && state.view === 'start' && !state.proseMode && !state.paused && panel.open) {
+    panel.open = false;
+    document.getElementById('modeBadge')?.setAttribute('aria-expanded', 'false');
+    return;
+  }
   if (state.paused) toggleCouncilPaused(false);
   state.proseMode = false;
   state.view = 'start';
   toggleRail(false);
   renderAll();
-  const panel = document.getElementById('advancedPanel');
   if (panel) {
     panel.open = true;
+    document.getElementById('modeBadge')?.setAttribute('aria-expanded', 'true');
     panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 }
+document.getElementById('closeModelsBtn')?.addEventListener('click', () => {
+  const panel = document.getElementById('advancedPanel');
+  if (panel) panel.open = false;
+  document.getElementById('modeBadge')?.setAttribute('aria-expanded', 'false');
+});
 
 // --- Event Listeners ---
 document.getElementById('openRailBtn').onclick = () => toggleRail(true);

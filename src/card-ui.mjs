@@ -979,6 +979,9 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .prompt-card-body { font-size:12.5px; color:var(--muted); white-space:pre-wrap; max-height:100px; overflow:auto; line-height:1.45; }
   .prompt-card-actions { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-top:4px; }
   .prompt-tag { font-size:10.5px; padding:2px 7px; border-radius:999px; background:var(--side); border:1px solid var(--line); color:var(--muted); }
+  .finding-actions { display:flex; flex-wrap:wrap; gap:5px; margin-top:6px; }
+  .finding-act-btn { padding:2px 7px; font-size:11px; border-radius:6px; border:1px solid var(--line); background:var(--side); color:var(--muted); cursor:pointer; }
+  .finding-act-btn:hover { border-color:var(--accent); color:var(--fg); }
   .pulse-head { display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:12.5px; font-weight:600; color:var(--fg); }
   .pulse-state { font-size:11px; font-weight:500; color:var(--green); }
   .pulse-card.warn .pulse-state { color:var(--amber, #d97706); }
@@ -1387,6 +1390,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
             <button id="toggleDetailsBtn" class="btn ghost" style="padding:4px 8px;font-size:12px;">Show full details (all models &amp; findings)</button>
             <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
               <button id="starReviewBtn" class="btn ghost" style="padding:4px 8px;font-size:13px;" title="Star this review in your Journal">☆</button>
+              <button id="reconveneBtn" class="btn ghost hidden" style="padding:4px 9px;font-size:12px;" title="Optional bounded Round-2 deliberation on disagreements or unique catches (preview cost first)">Reconvene</button>
               <button id="exportReviewBtn" class="btn ghost" style="padding:4px 9px;font-size:12px;" title="Export this review to Markdown, HTML, JSON, or printable PDF">Export</button>
               <button id="saveReviewPromptBtn" class="btn ghost" style="padding:4px 9px;font-size:12px;" title="Save this prompt or recommendation to your Personal Prompt Library">Save to Library</button>
               <button id="reviewCodeBtn" class="btn primary hidden">Choose code</button>
@@ -2567,6 +2571,11 @@ function renderReviewView() {
     starBtn.textContent = starred ? '★' : '☆';
     starBtn.setAttribute?.('aria-label', starred ? 'Unstar review' : 'Star review');
   }
+  const reconBtn = document.getElementById('reconveneBtn');
+  if (reconBtn) {
+    const canReconvene = Boolean(r.runId) && !r.influencedRound && ((r.conflicts || []).length > 0 || (r.onlyOne || []).length > 0);
+    reconBtn.classList.toggle('hidden', !canReconvene);
+  }
 
   // 3-Mind Convergence Visual Strip
   const convEl = document.getElementById('convergenceStrip');
@@ -2734,6 +2743,44 @@ function renderReviewView() {
     }
     txt.appendChild(document.createTextNode(c.point || ''));
     txt.appendChild(checkMark(c));
+    const actBar = document.createElement('div');
+    actBar.className = 'finding-actions';
+    const mkAct = (label, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'finding-act-btn';
+      b.textContent = label;
+      b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); fn(); };
+      actBar.appendChild(b);
+    };
+    mkAct('Investigate', () => {
+      state.parentRunId = r.runId || '';
+      state.parentRunTitle = String(c.point || r.runId || '').slice(0, 48);
+      state.objective = 'Investigate this finding and propose the smallest verified check: ' + (c.point || '');
+      state.view = 'start';
+      const f = document.getElementById('northStar');
+      if (f) { f.value = state.objective; f.focus(); }
+      renderAll();
+    });
+    mkAct('Prepare fix', () => {
+      document.getElementById('fixSelectedBtn')?.click();
+    });
+    mkAct('Defer to Ideas', async () => {
+      if (typeof callMcpTool === 'function') {
+        const repoArgs = { scope: state.scope, repo_path: state.scope === 'general' ? undefined : (state.repoPath || undefined) };
+        const res = await callMcpTool('council_ideas', {
+          op: 'capture',
+          title: String(c.point || 'Deferred finding').slice(0, 72),
+          rationale: 'Deferred from review ' + (r.runId || ''),
+          ...repoArgs,
+        });
+        if (res.ok && res.result?.structuredContent?.idea) {
+          await callMcpTool('council_ideas', { op: 'update', ideaId: res.result.structuredContent.idea.id, action: 'defer', ...repoArgs });
+          setToast('Deferred finding to Ideas Inbox.');
+        }
+      }
+    });
+    txt.appendChild(actBar);
     row.append(cb, txt);
     catchEl.appendChild(row);
   });
@@ -4690,6 +4737,66 @@ document.getElementById('whereWereWeBtn')?.addEventListener('click', async () =>
     renderShiplistView();
     setToast('Restored workspace summary.');
   }
+});
+
+document.getElementById('reconveneBtn')?.addEventListener('click', async () => {
+  if (!state.review?.runId || !mcpHostReady) return;
+  const prevRes = await callMcpTool('council_reconvene', { op: 'preview', run_id: state.review.runId });
+  if (!prevRes.ok || !prevRes.result?.structuredContent) {
+    setToast(prevRes.error || 'Could not prepare Reconvene preview.');
+    return;
+  }
+  const p = prevRes.result.structuredContent;
+  if (!p.eligible) {
+    setToast(p.reason || 'Not eligible for Reconvene.');
+    return;
+  }
+  const dialog = document.createElement('dialog');
+  dialog.className = 'context-check';
+  const h = document.createElement('h3');
+  h.style.margin = '0 0 8px';
+  h.textContent = 'Reconvene — Optional Round 2';
+  const meta = document.createElement('p');
+  meta.className = 'sub';
+  meta.textContent = 'Recipients: ' + (p.recipients || []).map((x) => x.provider + (x.model ? ' (' + x.model + ')' : '')).join(', ') + ' · Estimated cost: ' + (p.estimatedCostLabel || '~$0.02');
+  const disc = document.createElement('p');
+  disc.style.cssText = 'font-size:12px;padding:8px 10px;border-radius:8px;background:var(--side);border:1px solid var(--line);';
+  disc.textContent = p.disclosure || 'Round 2 is influenced deliberation — never counted as independent consensus.';
+  const pre = document.createElement('pre');
+  pre.style.cssText = 'margin:0 0 12px;padding:10px;border-radius:8px;background:var(--side);border:1px solid var(--line);font-size:11.5px;white-space:pre-wrap;max-height:180px;overflow:auto;';
+  pre.textContent = p.anonymizedBrief || '';
+  const footer = document.createElement('footer');
+  const cancelBtn = document.createElement('button');
+  cancelBtn.className = 'btn ghost';
+  cancelBtn.textContent = 'Cancel';
+  cancelBtn.onclick = () => dialog.close();
+  const runBtn = document.createElement('button');
+  runBtn.className = 'btn primary';
+  runBtn.textContent = 'Approve & Reconvene';
+  runBtn.onclick = async () => {
+    dialog.close();
+    state.activity = 'reviewing';
+    state.activityMessage = 'Reconvene Round 2 in progress...';
+    renderViewSwitch();
+    try {
+      const res = await callMcpTool('council_reconvene', { op: 'run', run_id: state.review.runId, approved: true });
+      if (res.ok && res.result?.structuredContent) {
+        applyStructuredPayload(res.result.structuredContent, { autoSwitchView: true });
+        setToast('Round-2 Reconvene complete (blind Round 1 preserved).');
+      } else {
+        setToast(res.error || 'Reconvene failed.');
+      }
+    } finally {
+      state.activity = 'idle';
+      state.activityMessage = '';
+      renderAll();
+    }
+  };
+  footer.append(cancelBtn, runBtn);
+  dialog.append(h, meta, disc, pre, footer);
+  document.body.append(dialog);
+  dialog.onclose = () => dialog.remove();
+  dialog.showModal();
 });
 
 document.getElementById('starReviewBtn')?.addEventListener('click', async () => {

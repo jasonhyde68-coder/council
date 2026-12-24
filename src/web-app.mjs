@@ -21,6 +21,7 @@ import {
   toggleRunPin,
   toggleRunStar,
 } from './journal.mjs';
+import { executeReconvene, prepareReconvenePreview } from './reconvene.mjs';
 import {
   buildPromptCraftQuestion,
   deletePrompt,
@@ -667,6 +668,54 @@ export function startStandaloneWebApp({
           proseMarkdown: evaluated.markdown,
         }),
       };
+    }
+
+    if (name === 'council_reconvene') {
+      const op = args.op || 'preview';
+      if (op === 'preview') {
+        return { structuredContent: prepareReconvenePreview({ runId: args.run_id }) };
+      }
+      if (op === 'run') {
+        const out = await executeReconvene({ runId: args.run_id, approved: Boolean(args.approved) });
+        const totalSeats = (out.results?.length || 0) + (out.failures?.length || 0);
+        const reviewPayload = {
+          runId: out.runId,
+          parentRunId: out.blindOriginalsRunId || args.run_id,
+          influencedRound: 2,
+          independentConsensus: false,
+          question: `Reconvene (Round 2) on: ${args.run_id}`,
+          respondedCount: out.results?.length || 0,
+          totalSeats,
+          failures: out.failures || [],
+          evidenceProvenance: out.evidenceProvenance,
+          decisionBrief: out.decisionBrief,
+          integrityNotes: [
+            ...(out.integrityNotes || []),
+            'Round-2 Reconvene (influenced deliberation — not independent blind consensus).',
+          ],
+          doFirst: out.synthesis?.do_first || '',
+          onlyOne: out.synthesis?.only_one || [],
+          conflicts: out.synthesis?.conflicts || [],
+          agree: out.synthesis?.agree || [],
+          rawSeats: (out.results || []).map((r) => ({
+            id: r.seatKey || r.id,
+            provider: r.seatLabel || r.provider,
+            model: r.model,
+            roleLens: r.roleLens || 'neutral',
+            durationMs: r.durationMs || 0,
+            parsed: r.parsed || {},
+          })),
+        };
+        return {
+          structuredContent: {
+            view: 'review',
+            review: reviewPayload,
+            proseMarkdown: out.card || '',
+            recentRuns: listRecentRuns({ limit: 15 }),
+          },
+        };
+      }
+      throw new Error(`Unsupported reconvene op "${op}".`);
     }
 
     if (name === 'council_journal') {

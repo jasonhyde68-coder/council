@@ -914,6 +914,23 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .activity-item { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; padding:6px 8px; border-radius:8px; background:var(--side); border:1px solid var(--line); margin-bottom:5px; font-size:12px; }
   .activity-item.persistent { border-left:3px solid var(--accent); }
   .activity-badge { display:inline-flex; align-items:center; justify-content:center; min-width:16px; height:16px; padding:0 4px; border-radius:999px; background:var(--accent); color:#fff; font-size:10px; font-weight:700; margin-left:4px; }
+  .member-pulse-grid { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; margin-top:16px; }
+  .pulse-card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:11px 12px; text-align:left; cursor:pointer; transition:.15s; display:flex; flex-direction:column; gap:6px; width:100%; }
+  .pulse-card:hover { border-color:var(--accent); }
+  .pulse-card.warn { border-color:var(--amber, #d97706); }
+  .pulse-card.cooldown { border-color:var(--rose); }
+  .pulse-head { display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:12.5px; font-weight:600; color:var(--fg); }
+  .pulse-state { font-size:11px; font-weight:500; color:var(--green); }
+  .pulse-card.warn .pulse-state { color:var(--amber, #d97706); }
+  .pulse-card.cooldown .pulse-state { color:var(--rose); }
+  .pulse-track { width:100%; height:6px; border-radius:999px; background:var(--side); overflow:hidden; border:1px solid var(--line); }
+  .pulse-fill { height:100%; border-radius:999px; background:var(--accent); transition:width .35s ease; }
+  .pulse-card.warn .pulse-fill { background:var(--amber, #d97706); }
+  .pulse-card.cooldown .pulse-fill { background:var(--rose); }
+  .pulse-metric { font-size:11.5px; color:var(--fg); display:flex; justify-content:space-between; gap:6px; }
+  .pulse-sub { font-size:11px; color:var(--muted); line-height:1.35; }
+  body[data-surface="companion"] #memberPulseGrid { display:none !important; }
+  @media (max-width: 720px) { .member-pulse-grid { grid-template-columns:1fr; } }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration:0.001ms !important; animation-iteration-count:1 !important; transition-duration:0.001ms !important; }
   }
@@ -1211,6 +1228,9 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
       <!-- First-use guidance (disappears automatically once you have completed a review) -->
       <div id="expectBox" class="expect-note"></div>
       <div id="availNote" class="sub" style="margin-top:6px;padding:0 4px;"></div>
+
+      <!-- HONEST MEMBER PULSE & USAGE BARS (real headers / real spend vs soft cap / real cooldowns; never faked %) -->
+      <section id="memberPulseGrid" class="member-pulse-grid" aria-label="Council member usage and status"></section>
 
       <!-- COLLAPSIBLE MODELS & SEATS CONFIGURATOR (opened via reviewer avatars or header pill) -->
       <details id="advancedPanel" class="advanced">
@@ -2522,6 +2542,7 @@ function renderAll() {
   renderRepoSelector();
   if (typeof renderLateReviewNotice === 'function') renderLateReviewNotice();
   if (typeof renderTrackingStatusStrip === 'function') renderTrackingStatusStrip();
+  if (typeof renderMemberPulseGrid === 'function') renderMemberPulseGrid();
   if (typeof persistTabState === 'function') persistTabState();
 
   const maxQ = Math.max(2, Math.min(7, state.seats.length));
@@ -3337,6 +3358,101 @@ document.getElementById('copyPrompt').onclick = async () => {
   navigator.clipboard?.writeText(invokeCmd);
   setToast('Copied /council command.');
 };
+
+function renderMemberPulseGrid() {
+  const grid = document.getElementById('memberPulseGrid');
+  if (!grid) return;
+  const provs = state.providers || {};
+  const byProv = state.usage?.today?.byProvider || {};
+  const softCapUsd = Number(state.usage?.softDailyCapUsd || 5);
+  const ids = ['claude', 'codex', 'gemini'];
+  grid.innerHTML = '';
+
+  ids.forEach((id) => {
+    const info = provs[id] || {};
+    const u = byProv[id] || { calls: 0, totalTokens: 0, costUsd: 0, billing: id === 'codex' ? 'subscription' : 'api', rateLimit: null };
+    const name = id[0].toUpperCase() + id.slice(1);
+    const inCooldown = Boolean(info.cooldownUntil);
+    const rl = u.rateLimit && typeof u.rateLimit.pctRemaining === 'number' ? u.rateLimit : null;
+    const isApi = u.billing === 'api' || (id !== 'codex' && u.billing !== 'subscription');
+    const spendPct = isApi && softCapUsd > 0 ? Math.min(100, Math.round(((u.costUsd || 0) / softCapUsd) * 100)) : null;
+
+    let cardClass = 'pulse-card';
+    let stateLabel = info.ready ? 'Ready' : 'Not configured';
+    if (inCooldown) {
+      cardClass += ' cooldown';
+      stateLabel = 'Cooldown until ' + info.cooldownUntil;
+    } else if (rl && rl.pctRemaining <= 25) {
+      cardClass += ' warn';
+      stateLabel = rl.pctRemaining + '% left';
+    } else if (spendPct !== null && spendPct >= 75) {
+      cardClass += ' warn';
+      stateLabel = 'Near soft cap';
+    } else if (info.justReturned) {
+      stateLabel = 'Returned';
+    }
+
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = cardClass;
+    card.title = 'Click to adjust ' + name + ' seat or model';
+    card.onclick = () => openModelsConfigurator();
+
+    const head = document.createElement('div');
+    head.className = 'pulse-head';
+    const nEl = document.createElement('span');
+    nEl.textContent = name;
+    const sEl = document.createElement('span');
+    sEl.className = 'pulse-state';
+    sEl.textContent = stateLabel;
+    head.append(nEl, sEl);
+    card.appendChild(head);
+
+    const metric = document.createElement('div');
+    metric.className = 'pulse-metric';
+    const sub = document.createElement('div');
+    sub.className = 'pulse-sub';
+    const tokLabel = (u.totalTokens || 0) >= 1000 ? ((u.totalTokens / 1000).toFixed(1) + 'k tok') : ((u.totalTokens || 0) + ' tok');
+
+    if (inCooldown) {
+      const track = document.createElement('div');
+      track.className = 'pulse-track';
+      const fill = document.createElement('div');
+      fill.className = 'pulse-fill';
+      fill.style.width = '100%';
+      track.appendChild(fill);
+      card.appendChild(track);
+      metric.textContent = 'Paused until ' + info.cooldownUntil;
+      sub.textContent = (u.calls || 0) + ' calls today · ' + tokLabel + ' · Click to swap seat';
+    } else if (rl) {
+      const track = document.createElement('div');
+      track.className = 'pulse-track';
+      const fill = document.createElement('div');
+      fill.className = 'pulse-fill';
+      fill.style.width = rl.pctRemaining + '%';
+      track.appendChild(fill);
+      card.appendChild(track);
+      metric.textContent = rl.pctRemaining + '% ' + (rl.unit || 'quota') + ' left (provider header)';
+      sub.textContent = (u.calls || 0) + ' calls · ' + tokLabel + (rl.reset ? ' · resets ' + rl.reset : '');
+    } else if (isApi) {
+      const track = document.createElement('div');
+      track.className = 'pulse-track';
+      const fill = document.createElement('div');
+      fill.className = 'pulse-fill';
+      fill.style.width = Math.max(u.costUsd > 0 ? 4 : 0, spendPct || 0) + '%';
+      track.appendChild(fill);
+      card.appendChild(track);
+      metric.textContent = '$' + Number(u.costUsd || 0).toFixed(2) + ' / $' + softCapUsd.toFixed(2) + ' soft cap';
+      sub.textContent = (u.calls || 0) + ' calls · ' + tokLabel + ' · Provider does not report % quota';
+    } else {
+      metric.textContent = (u.calls || 0) + ' calls today · ' + tokLabel;
+      sub.textContent = 'Subscription plan · Provider does not report % quota';
+    }
+
+    card.append(metric, sub);
+    grid.appendChild(card);
+  });
+}
 
 function renderTrackingStatusStrip() {
   const strip = document.getElementById('trackingStatusStrip');

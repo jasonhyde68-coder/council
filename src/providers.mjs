@@ -349,6 +349,61 @@ export function checkProviderStatus() {
   };
 }
 
+export function extractRateLimitInfo(headers) {
+  if (!headers) return null;
+  const get = (name) => {
+    if (typeof headers.get === 'function') return headers.get(name);
+    const key = Object.keys(headers).find((k) => k.toLowerCase() === name.toLowerCase());
+    return key ? headers[key] : null;
+  };
+  const candidates = [
+    {
+      rem: get('anthropic-ratelimit-tokens-remaining'),
+      lim: get('anthropic-ratelimit-tokens-limit'),
+      reset: get('anthropic-ratelimit-tokens-reset'),
+      unit: 'tokens',
+    },
+    {
+      rem: get('anthropic-ratelimit-requests-remaining'),
+      lim: get('anthropic-ratelimit-requests-limit'),
+      reset: get('anthropic-ratelimit-requests-reset'),
+      unit: 'requests',
+    },
+    {
+      rem: get('x-ratelimit-remaining-tokens'),
+      lim: get('x-ratelimit-limit-tokens'),
+      reset: get('x-ratelimit-reset-tokens'),
+      unit: 'tokens',
+    },
+    {
+      rem: get('x-ratelimit-remaining-requests'),
+      lim: get('x-ratelimit-limit-requests'),
+      reset: get('x-ratelimit-reset-requests'),
+      unit: 'requests',
+    },
+    {
+      rem: get('x-ratelimit-remaining'),
+      lim: get('x-ratelimit-limit'),
+      reset: get('x-ratelimit-reset'),
+      unit: 'requests',
+    },
+  ];
+  for (const c of candidates) {
+    const remaining = Number(c.rem);
+    const limit = Number(c.lim);
+    if (Number.isFinite(remaining) && Number.isFinite(limit) && limit > 0) {
+      return {
+        remaining,
+        limit,
+        pctRemaining: Math.max(0, Math.min(100, Math.round((remaining / limit) * 100))),
+        reset: c.reset ? String(c.reset) : null,
+        unit: c.unit,
+      };
+    }
+  }
+  return null;
+}
+
 const ALLOWED_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_IMAGES_PER_RUN = 4;
@@ -472,7 +527,7 @@ export async function callClaude(
       const data = await res.json();
       const text = data?.choices?.[0]?.message?.content?.trim();
       if (!text) throw new Error(`OpenRouter (${model}) returned empty text`);
-      return { provider: 'Claude', model, rawText: text, parsed: parseJsonLoose(text), usage: data.usage ?? null };
+      return { provider: 'Claude', model, rawText: text, parsed: parseJsonLoose(text), usage: data.usage ?? null, rateLimit: extractRateLimitInfo(res.headers) };
     }
     throw new Error(`Claude (via OpenRouter) failed: ${lastOrErr}`);
   }
@@ -525,7 +580,7 @@ export async function callClaude(
       .join('\n')
       .trim();
     if (!text) throw new Error(`Claude (${model}) returned empty text`);
-    return { provider: 'Claude', model, rawText: text, parsed: parseJsonLoose(text), usage: data.usage ?? null };
+    return { provider: 'Claude', model, rawText: text, parsed: parseJsonLoose(text), usage: data.usage ?? null, rateLimit: extractRateLimitInfo(res.headers) };
   }
   throw new Error(`Claude failed: ${lastErr}`);
 }
@@ -673,7 +728,7 @@ export async function callCodex(
     const data = await res.json();
     const text = data?.choices?.[0]?.message?.content?.trim();
     if (!text) throw new Error(`OpenAI (${model}) returned empty text`);
-    return { provider: 'Codex', model, rawText: text, parsed: parseJsonLoose(text), usage: data.usage ?? null };
+    return { provider: 'Codex', model, rawText: text, parsed: parseJsonLoose(text), usage: data.usage ?? null, rateLimit: extractRateLimitInfo(res.headers) };
   }
   throw new Error(`Codex/OpenAI failed: ${lastErr}`);
 }
@@ -1011,6 +1066,7 @@ export async function fanOutBlind(
               promptTokens: res.usage?.promptTokens ?? estPrompt,
               completionTokens: res.usage?.completionTokens ?? estOut,
               costUsd: res.usage?.costUsd ?? null,
+              rateLimit: res.rateLimit || null,
               durationMs,
             });
           } catch {

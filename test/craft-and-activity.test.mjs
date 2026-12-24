@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runInNewContext } from 'node:vm';
 import { renderInteractiveFlightCard } from '../src/card-ui.mjs';
+import { extractRateLimitInfo } from '../src/providers.mjs';
 
 test('three-ring logo has symmetric bounds, reduced-motion guard, focus-visible styles, and narrow-screen rules', () => {
   const html = renderInteractiveFlightCard();
@@ -89,4 +90,33 @@ test('Activity feed deduplicates notifications, keeps persistent warnings on cle
   els.activityBtn.onclick();
   assert.equal(state.activityUnread, 0);
   assert.equal(els.activityBadge.classList.contains('hidden'), true);
+});
+
+test('extractRateLimitInfo captures real provider rate-limit headers and never invents percentages when absent', () => {
+  const anth = extractRateLimitInfo({
+    'anthropic-ratelimit-tokens-remaining': '75000',
+    'anthropic-ratelimit-tokens-limit': '100000',
+    'anthropic-ratelimit-tokens-reset': '2026-12-24T15:00:00Z',
+  });
+  assert.equal(anth.pctRemaining, 75);
+  assert.equal(anth.unit, 'tokens');
+  assert.equal(anth.reset, '2026-12-24T15:00:00Z');
+
+  const openai = extractRateLimitInfo({
+    'x-ratelimit-remaining-requests': '18',
+    'x-ratelimit-limit-requests': '100',
+    'x-ratelimit-reset-requests': '42s',
+  });
+  assert.equal(openai.pctRemaining, 18);
+  assert.equal(openai.unit, 'requests');
+
+  // Missing or non-numeric headers return null (never fake a percentage)
+  assert.equal(extractRateLimitInfo({}), null);
+  assert.equal(extractRateLimitInfo({ 'x-ratelimit-remaining': '10' }), null);
+
+  // Member Pulse grid renders cleanly in HTML with honest labels
+  const html = renderInteractiveFlightCard();
+  assert.match(html, /id="memberPulseGrid"/);
+  assert.match(html, /Provider does not report % quota/);
+  assert.match(html, /provider header/);
 });

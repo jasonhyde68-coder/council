@@ -77,8 +77,12 @@ if (cmd === 'init') {
 if (cmd === 'ui') {
   const port = Number(getFlag(args, '--port', '4173')) || 4173;
   const openBrowser = !args.includes('--no-open');
-  const { url } = await startStandaloneWebApp({ port, openBrowser });
+  const remoteAuth = args.includes('--remote-auth');
+  const { url, pairingCode } = await startStandaloneWebApp({ port, openBrowser, remoteAuth });
   console.log(`\nCouncil Standalone App running at ${url}`);
+  if (remoteAuth && pairingCode) {
+    console.log(`Remote pairing enabled · One-time device pairing code: ${pairingCode}`);
+  }
   console.log('Loopback-only (127.0.0.1) · Shares ~/.council/ with Antigravity, Claude Code, Cursor & Codex.');
   console.log('Press Ctrl+C to stop.\n');
   await new Promise(() => {});

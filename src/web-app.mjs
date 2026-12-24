@@ -84,8 +84,75 @@ export function startStandaloneWebApp({
   allowedWorkspaces = null,
   councilHome = getCouncilHome(),
   openBrowser = false,
+  remoteAuth = false,
 } = {}) {
   const sessionToken = crypto.randomBytes(16).toString('hex');
+  const pairingCode = remoteAuth
+    ? `${crypto.randomBytes(2).toString('hex').toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`
+    : null;
+  const pairedDevices = new Set();
+  let failedPairAttempts = 0;
+  let pairBlockedUntil = 0;
+
+  function parseCookies(header = '') {
+    const out = {};
+    String(header || '').split(';').forEach((part) => {
+      const idx = part.indexOf('=');
+      if (idx > 0) out[part.slice(0, idx).trim()] = decodeURIComponent(part.slice(idx + 1).trim());
+    });
+    return out;
+  }
+
+  function isDevicePaired(req) {
+    if (!remoteAuth) return true;
+    const cookies = parseCookies(req.headers?.cookie || '');
+    return Boolean(cookies.council_device && pairedDevices.has(cookies.council_device));
+  }
+
+  function renderPairScreenHtml() {
+    return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#141518" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<link rel="icon" type="image/svg+xml" href="/icon.svg" />
+<title>Pair Device — Council</title>
+<style>
+  body{margin:0;min-height:100vh;display:grid;place-items:center;background:#141518;color:#f3f4f6;font-family:system-ui,-apple-system,sans-serif;padding:20px;}
+  .card{width:min(380px,100%);background:#1c1e22;border:1px solid #2c2f36;border-radius:16px;padding:24px;text-align:center;}
+  h1{font-size:20px;margin:12px 0 6px;}
+  p{font-size:13px;color:#9ca3af;margin:0 0 16px;line-height:1.5;}
+  input{width:100%;box-sizing:border-box;padding:11px 12px;border-radius:10px;border:1px solid #353942;background:#141518;color:#fff;font-size:16px;text-align:center;letter-spacing:.14em;text-transform:uppercase;margin-bottom:12px;}
+  button{width:100%;padding:11px;border-radius:10px;border:0;background:#d97706;color:#fff;font-weight:600;font-size:14px;cursor:pointer;}
+  #err{color:#f87171;font-size:12.5px;margin-top:10px;min-height:18px;}
+</style>
+</head>
+<body>
+<div class="card">
+  <img src="/icon.svg" width="52" height="52" alt="Council" />
+  <h1>Pair this device</h1>
+  <p>Enter the one-time pairing code shown in your Council terminal to unlock remote access.</p>
+  <form id="pairForm">
+    <input id="codeInput" type="text" placeholder="XXXX-XXXX" autocomplete="one-time-code" required />
+    <button type="submit">Pair Device</button>
+  </form>
+  <div id="err" role="alert"></div>
+</div>
+<script>
+document.getElementById('pairForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const code = document.getElementById('codeInput').value.trim();
+  const res = await fetch('/api/pair', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) });
+  const data = await res.json();
+  if (res.ok && data.ok) { location.reload(); }
+  else { document.getElementById('err').textContent = data.error || 'Invalid pairing code.'; }
+};
+</script>
+</body>
+</html>`;
+  }
   // Bind confirmation to the exact local packet and repository shown in the preview.
   const previewKey = packet => crypto.createHash('sha256')
     .update(JSON.stringify([packet.manifest.repoPath, packet.text])).digest('hex');
@@ -891,7 +958,62 @@ export function startStandaloneWebApp({
       return;
     }
 
+    if (req.method === 'POST' && urlPath === '/api/pair') {
+      if (!remoteAuth) {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, paired: true }));
+        return;
+      }
+      if (Date.now() < pairBlockedUntil) {
+        res.writeHead(429, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, error: 'Too many failed pairing attempts. Try again in a minute.' }));
+        return;
+      }
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      let supplied = '';
+      try { supplied = String(JSON.parse(body || '{}').code || '').trim().toUpperCase(); } catch {}
+      const expectedBuf = Buffer.from(String(pairingCode || ''), 'utf8');
+      const suppliedBuf = Buffer.from(supplied, 'utf8');
+      const valid = expectedBuf.length === suppliedBuf.length && crypto.timingSafeEqual(expectedBuf, suppliedBuf);
+      if (!valid) {
+        failedPairAttempts += 1;
+        if (failedPairAttempts >= 5) {
+          pairBlockedUntil = Date.now() + 60_000;
+          failedPairAttempts = 0;
+        }
+        res.writeHead(403, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, error: 'Invalid pairing code.' }));
+        return;
+      }
+      failedPairAttempts = 0;
+      const deviceToken = crypto.randomBytes(24).toString('hex');
+      pairedDevices.add(deviceToken);
+      res.writeHead(200, {
+        'content-type': 'application/json',
+        'set-cookie': `council_device=${deviceToken}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`,
+      });
+      res.end(JSON.stringify({ ok: true, paired: true }));
+      return;
+    }
+
+    if (req.method === 'POST' && urlPath === '/api/unpair') {
+      const cookies = parseCookies(req.headers?.cookie || '');
+      if (cookies.council_device) pairedDevices.delete(cookies.council_device);
+      res.writeHead(200, {
+        'content-type': 'application/json',
+        'set-cookie': 'council_device=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0',
+      });
+      res.end(JSON.stringify({ ok: true, unpaired: true }));
+      return;
+    }
+
     if (req.method === 'GET' && urlPath === '/') {
+      if (!isDevicePaired(req)) {
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+        res.end(renderPairScreenHtml());
+        return;
+      }
       const providers = checkProviderStatus();
       const devMem = loadDeveloperMemory(councilHome);
       let state = {
@@ -942,6 +1064,11 @@ export function startStandaloneWebApp({
     }
 
     if (req.method === 'POST' && urlPath === '/api/tool') {
+      if (!isDevicePaired(req)) {
+        res.writeHead(401, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, error: 'Device not paired. Pair this device first.' }));
+        return;
+      }
       const token = req.headers['x-council-token'];
       if (token !== sessionToken) {
         res.writeHead(403, { 'content-type': 'application/json' });
@@ -973,7 +1100,7 @@ export function startStandaloneWebApp({
       const actualPort = typeof addr === 'object' && addr ? addr.port : port;
       const url = `http://127.0.0.1:${actualPort}`;
       if (openBrowser) openBrowserUrl(url);
-      resolve({ server, url, port: actualPort, sessionToken });
+      resolve({ server, url, port: actualPort, sessionToken, pairingCode });
     });
   });
 }

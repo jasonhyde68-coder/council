@@ -4,6 +4,7 @@ import {
   detectSessionDrift,
   recommendCouncilStrength,
 } from './workspace.mjs';
+import { formatUsageOneLiner, MODEL_PRICING_PER_1M } from './usage.mjs';
 
 function esc(str) {
   return String(str ?? '')
@@ -106,6 +107,9 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     autoRosterMode: autoRoster.mode,
     connectedProviders: autoRoster.connected,
     lastActiveSession: state.lastActiveSession || null,
+    usage: state.usage || null,
+    usageOneLiner: formatUsageOneLiner(state.usage),
+    pricing: MODEL_PRICING_PER_1M,
     review: state.review || null,
     verification: state.verification || null,
     seats,
@@ -280,7 +284,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     </div>
 
     <div class="footer">
-      <span id="toast" class="toast">Local-first · .env excluded · Secret gate on</span>
+      <span id="toast" class="toast">${esc(formatUsageOneLiner(state.usage))} · Local-first</span>
       <div style="display:flex;gap:8px;">
         <button id="copyCmd" class="btn">Copy CLI Command</button>
         <button id="copyPrompt" class="btn primary">Start Council</button>
@@ -407,7 +411,13 @@ function computeEnsembleDepth() {
   const estSec = Math.round(Math.max(...secs, 4) + Math.max(0, state.seats.length - 3) * 2);
   const tier = avg <= 1.35 ? 'light' : avg >= 2.45 ? 'heavy' : 'balanced';
   const label = tier[0].toUpperCase() + tier.slice(1);
-  return { tier, label, estSec };
+  let estUsd = 0;
+  state.seats.forEach((s) => {
+    const p = (state.pricing && state.pricing[s.model]) || { input: 1.5, output: 6.0, billing: 'api' };
+    if (p.billing === 'api') estUsd += (3000 / 1e6) * p.input + (900 / 1e6) * p.output;
+  });
+  const costLabel = estUsd === 0 ? 'plan quota' : (estUsd < 0.005 ? '~$0.003' : '~$' + estUsd.toFixed(2));
+  return { tier, label, estSec, costLabel };
 }
 
 function pickModelsForConnectedProviders(tierName) {
@@ -594,11 +604,11 @@ function renderAll() {
   const rec = classifyLocal(state.objective + ' ' + state.boundaries.join(' '));
   const ensemble = computeEnsembleDepth();
   document.getElementById('recBadge').textContent =
-    'Ensemble: ' + ensemble.label + ' (~' + ensemble.estSec + 's) · Suggested: ' + rec.tier.toUpperCase();
+    'Ensemble: ' + ensemble.label + ' (~' + ensemble.estSec + 's · ' + ensemble.costLabel + ') · Suggested: ' + rec.tier.toUpperCase();
 
   const uniqueProviders = [...new Set(state.seats.map((s) => s.provider))];
   document.getElementById('rosterSummary').textContent =
-    '● ' + state.seats.length + ' blind seats (' + uniqueProviders.join(' · ') + ') · ' + ensemble.label + ' (~' + ensemble.estSec + 's) · Quorum ' + state.quorum + '+';
+    '● ' + state.seats.length + ' blind seats (' + uniqueProviders.join(' · ') + ') · ' + ensemble.label + ' (~' + ensemble.estSec + 's · ' + ensemble.costLabel + ') · Quorum ' + state.quorum + '+';
   document.getElementById('availNote').textContent = state.autoRosterNote || rec.reason;
 
   document.querySelectorAll('.tier').forEach((btn) => {

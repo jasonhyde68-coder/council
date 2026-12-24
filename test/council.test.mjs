@@ -6,6 +6,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { renderInteractiveFlightCard } from '../src/card-ui.mjs';
+import {
+  estimateRunCost,
+  formatUsageOneLiner,
+  getUsageSummary,
+  recordProviderUsage,
+} from '../src/usage.mjs';
 import { buildContextPacket, scanSecrets } from '../src/context.mjs';
 import {
   clearProviderCooldown,
@@ -1929,4 +1935,52 @@ test('v0.7.0: MCP App handshake/bridge, 1-minute Review Card view, single-sub sa
   assert.ok(html.includes("'council start '"));
   assert.ok(!html.includes("'node src/cli.mjs start '"));
   assert.ok(html.includes('pickModelsForConnectedProviders'));
+});
+
+test('v0.7.1: Real-time usage ledger, pre-flight cost estimator, soft quota warnings, and live card usage strip', () => {
+  const councilHome = fs.mkdtempSync(path.join(os.tmpdir(), 'council-usage-home-'));
+  try {
+    // 1. Pre-flight cost estimate scales cleanly Light < Balanced < Heavy
+    const lightCost = estimateRunCost([
+      { model: 'anthropic/claude-haiku-4.5' },
+      { model: 'gemini-3.5-flash-lite' },
+    ]);
+    const heavyCost = estimateRunCost([
+      { model: 'anthropic/claude-opus-5.6' },
+      { model: 'gemini-4-neon' },
+    ]);
+    assert.ok(heavyCost.estimatedUsd > lightCost.estimatedUsd);
+
+    // 2. Record API + subscription calls and verify rolling ledger + soft quota warning
+    recordProviderUsage(
+      { provider: 'claude', model: 'anthropic/claude-sonnet-5.6', promptTokens: 4000, completionTokens: 1000 },
+      councilHome
+    );
+    for (let i = 0; i < 12; i++) {
+      recordProviderUsage(
+        { provider: 'codex', model: 'codex-cli', promptTokens: 2000, completionTokens: 500, billing: 'subscription' },
+        councilHome
+      );
+    }
+    const summary = getUsageSummary(councilHome);
+    assert.equal(summary.today.calls, 13);
+    assert.ok(summary.today.costUsd > 0);
+    assert.equal(summary.today.byProvider.codex.calls, 12);
+    assert.equal(summary.today.byProvider.codex.costUsd, 0);
+    assert.ok(summary.softWarnings.some((w) => w.includes('Codex subscription has 12 calls today')));
+
+    const oneLiner = formatUsageOneLiner(summary);
+    assert.ok(oneLiner.includes('Today: 13 calls'));
+    assert.ok(oneLiner.includes('~$'));
+
+    // 3. Card renders live usage strip and pre-flight cost calculation
+    const html = renderInteractiveFlightCard(
+      { snapshot: { repoName: 'demo', branch: 'main', dirtyFiles: [] }, usage: summary },
+      { claude: { ready: true }, codex: { ready: false, cooldownUntil: '10:50 AM' }, gemini: { ready: true } }
+    );
+    assert.ok(html.includes('Today: 13 calls'));
+    assert.ok(html.includes('costLabel'));
+  } finally {
+    fs.rmSync(councilHome, { recursive: true, force: true });
+  }
 });

@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { z } from 'zod';
+import { recordProviderUsage } from './usage.mjs';
 
 export const ReviewSchema = z.object({
   verdict: z.string().default('No verdict provided'),
@@ -760,14 +761,31 @@ export async function fanOutBlind(
           label: seat.label,
         });
         clearTimeout(hardTimer);
+        const durationMs = Date.now() - t0;
         results.push({
           ...res,
           id: seat.providerKey,
           seatKey: seat.seatKey,
           roleLens: seat.roleLens,
           reasoningEffort: seat.reasoningEffort || undefined,
-          durationMs: Date.now() - t0,
+          durationMs,
         });
+        if (!customCallers) {
+          try {
+            const estPrompt = Math.ceil(String(packetText || '').length / 4);
+            const estOut = Math.ceil(JSON.stringify(res.parsed || {}).length / 4);
+            recordProviderUsage({
+              provider: seat.providerKey,
+              model: res.model || seat.model || '',
+              promptTokens: res.usage?.promptTokens ?? estPrompt,
+              completionTokens: res.usage?.completionTokens ?? estOut,
+              costUsd: res.usage?.costUsd ?? null,
+              durationMs,
+            });
+          } catch {
+            // Never fail a review on local usage ledger write errors
+          }
+        }
 
         // Quorum-based straggler cutoff once targetQuorum seats have responded
         if (results.length >= targetQuorum && seats.length > targetQuorum && !graceTimer) {

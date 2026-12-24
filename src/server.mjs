@@ -29,6 +29,7 @@ import {
   setTaskPaused,
   startWorkspaceTask,
 } from './workspace.mjs';
+import { getUsageSummary } from './usage.mjs';
 import { renderMcpAppHtml } from './card-ui.mjs';
 
 // Parse optional startup --workspace <dir> allowlist flags
@@ -73,6 +74,7 @@ function buildAppStructuredContent(state, providers) {
     quorum: state.task?.quorum || 2,
     boundaries: state.effectiveConstraints || [],
     providers,
+    usage: getUsageSummary(),
     revision: {
       branch: state.snapshot.branch,
       headSha: state.snapshot.headSha,
@@ -101,7 +103,7 @@ function buildAppStructuredContent(state, providers) {
 
 const server = new McpServer({
   name: 'council',
-  version: '0.7.0',
+  version: '0.7.1',
 });
 
 /* MCP App UI Resource (renders live editable Council Flight Card inside Antigravity) */
@@ -132,7 +134,7 @@ server.registerResource(
           uri: COUNCIL_APP_URI,
           mimeType: 'text/html;profile=mcp-app',
           text: renderMcpAppHtml(
-            { ...state, lastActiveSession: getLastActiveSession() },
+            { ...state, lastActiveSession: getLastActiveSession(), usage: getUsageSummary() },
             providers,
             listKnownWorkspaces()
           ),

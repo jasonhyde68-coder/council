@@ -15,19 +15,19 @@ function esc(str) {
 }
 
 export const MODEL_CATALOG = [
-  { group: 'Claude', provider: 'claude', value: 'anthropic/claude-opus-5.6', label: 'Claude Opus 5.6 (Flagship)' },
-  { group: 'Claude', provider: 'claude', value: 'anthropic/claude-sonnet-5.6', label: 'Claude Sonnet 5.6 (Balanced)' },
-  { group: 'Claude', provider: 'claude', value: 'anthropic/claude-haiku-4.5', label: 'Claude Haiku 4.5 (Fast/Light)' },
-  { group: 'OpenAI / Codex', provider: 'codex', value: 'codex-cli', label: 'Codex CLI (ChatGPT Plan)' },
-  { group: 'OpenAI / Codex', provider: 'codex', value: 'gpt-4.1', label: 'GPT-4.1 (API)' },
-  { group: 'OpenAI / Codex', provider: 'codex', value: 'gpt-4o-mini', label: 'GPT-4o Mini (Fast/Light)' },
-  { group: 'Gemini', provider: 'gemini', value: 'gemini-4-neon', label: 'Gemini 4 Neon (Flagship)' },
-  { group: 'Gemini', provider: 'gemini', value: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (Balanced)' },
-  { group: 'Gemini', provider: 'gemini', value: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (Fast/Light)' },
-  { group: 'OpenRouter', provider: 'openrouter', value: 'deepseek/deepseek-r1', label: 'DeepSeek R1 (OpenRouter)' },
-  { group: 'OpenRouter', provider: 'openrouter', value: 'x-ai/grok-4', label: 'Grok 4 (OpenRouter)' },
-  { group: 'OpenRouter', provider: 'openrouter', value: 'qwen/qwen-2.5-coder-32b-instruct', label: 'Qwen 2.5 Coder 32B (OpenRouter)' },
-  { group: 'Local', provider: 'ollama', value: 'ollama:qwen2.5-coder:32b', label: 'Ollama Qwen 2.5 Coder (Local)' },
+  { group: 'Claude', provider: 'claude', value: 'anthropic/claude-opus-5.6', label: 'Claude Opus 5.6 (Flagship)', weight: 3, secs: 24 },
+  { group: 'Claude', provider: 'claude', value: 'anthropic/claude-sonnet-5.6', label: 'Claude Sonnet 5.6 (Balanced)', weight: 2, secs: 11 },
+  { group: 'Claude', provider: 'claude', value: 'anthropic/claude-haiku-4.5', label: 'Claude Haiku 4.5 (Fast/Light)', weight: 1, secs: 4 },
+  { group: 'OpenAI / Codex', provider: 'codex', value: 'codex-cli', label: 'Codex CLI (ChatGPT Plan)', weight: 2.5, secs: 14 },
+  { group: 'OpenAI / Codex', provider: 'codex', value: 'gpt-4.1', label: 'GPT-4.1 (API)', weight: 2.5, secs: 14 },
+  { group: 'OpenAI / Codex', provider: 'codex', value: 'gpt-4o-mini', label: 'GPT-4o Mini (Fast/Light)', weight: 1, secs: 4 },
+  { group: 'Gemini', provider: 'gemini', value: 'gemini-4-neon', label: 'Gemini 4 Neon (Flagship)', weight: 3, secs: 22 },
+  { group: 'Gemini', provider: 'gemini', value: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (Balanced)', weight: 2, secs: 9 },
+  { group: 'Gemini', provider: 'gemini', value: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (Fast/Light)', weight: 1, secs: 3 },
+  { group: 'OpenRouter', provider: 'openrouter', value: 'deepseek/deepseek-r1', label: 'DeepSeek R1 (OpenRouter)', weight: 3, secs: 26 },
+  { group: 'OpenRouter', provider: 'openrouter', value: 'x-ai/grok-4', label: 'Grok 4 (OpenRouter)', weight: 2.5, secs: 15 },
+  { group: 'OpenRouter', provider: 'openrouter', value: 'qwen/qwen-2.5-coder-32b-instruct', label: 'Qwen 2.5 Coder 32B (OpenRouter)', weight: 2, secs: 10 },
+  { group: 'Local', provider: 'ollama', value: 'ollama:qwen2.5-coder:32b', label: 'Ollama Qwen 2.5 Coder (Local)', weight: 2, secs: 12 },
 ];
 
 export const ROLE_LENSES = [
@@ -109,6 +109,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     recommended,
     autoRosterNote: autoRoster.note,
     autoRosterMode: autoRoster.mode,
+    lastActiveSession: state.lastActiveSession || null,
     seats,
     quorum,
     boundaries,
@@ -195,6 +196,19 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     <div style="display:flex;align-items:center;gap:8px;">
       <span id="modeBadge" class="badge ${paused ? 'paused' : ''}">${paused ? '[COUNCIL ⏸ PAUSED — Solo Mode]' : '[COUNCIL ● ACTIVE]'}</span>
       <button id="togglePause" class="btn">${paused ? 'Resume Council' : '/council off'}</button>
+    </div>
+  </div>
+
+  <div id="resumeBanner" class="section" style="display:none;background:rgba(245,158,11,.07);">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+      <div>
+        <div style="font-size:12px;font-weight:600;color:#fde68a;">↻ Continue last Council session?</div>
+        <div id="resumeMeta" class="sub" style="margin-top:2px;"></div>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button id="continueLastBtn" class="btn primary">Continue</button>
+        <button id="dismissLastBtn" class="btn">Start fresh</button>
+      </div>
     </div>
   </div>
 
@@ -290,6 +304,28 @@ function providerForModel(model) {
   return found ? found.provider : 'openrouter';
 }
 
+function computeEnsembleDepth() {
+  const weights = state.seats.map((s) => state.catalog.find((c) => c.value === s.model)?.weight ?? 2);
+  const secs = state.seats.map((s) => state.catalog.find((c) => c.value === s.model)?.secs ?? 10);
+  const avg = weights.reduce((a, b) => a + b, 0) / Math.max(1, weights.length);
+  const estSec = Math.round(Math.max(...secs, 4) + Math.max(0, state.seats.length - 3) * 2);
+  const tier = avg <= 1.35 ? 'light' : avg >= 2.45 ? 'heavy' : 'balanced';
+  const label = tier[0].toUpperCase() + tier.slice(1);
+  return { tier, label, estSec };
+}
+
+function renderResumeBanner() {
+  const banner = document.getElementById('resumeBanner');
+  const last = state.lastActiveSession;
+  if (!last || !last.objective || state.dismissedResume) {
+    banner.style.display = 'none';
+    return;
+  }
+  banner.style.display = 'block';
+  document.getElementById('resumeMeta').textContent =
+    '"' + last.objective + '" · ' + (last.scope === 'general' ? 'General Workspace' : (last.workspacePath || 'Repo'));
+}
+
 function renderDrift() {
   const sec = document.getElementById('driftSection');
   const box = document.getElementById('driftBox');
@@ -355,19 +391,22 @@ function renderAll() {
   badge.className = 'badge' + (state.paused ? ' paused' : '');
   document.getElementById('togglePause').textContent = state.paused ? 'Resume Council' : '/council off';
 
+  renderResumeBanner();
   renderDrift();
   renderRepoSelector();
 
   const rec = classifyLocal(state.objective + ' ' + state.boundaries.join(' '));
-  document.getElementById('recBadge').textContent = 'Suggested: ' + rec.tier.toUpperCase();
+  const ensemble = computeEnsembleDepth();
+  document.getElementById('recBadge').textContent =
+    'Ensemble: ' + ensemble.label + ' (~' + ensemble.estSec + 's) · Suggested: ' + rec.tier.toUpperCase();
 
   const uniqueProviders = [...new Set(state.seats.map((s) => s.provider))];
   document.getElementById('rosterSummary').textContent =
-    '● ' + state.seats.length + ' blind seats (' + uniqueProviders.join(' · ') + ') · Quorum ' + state.quorum + '+';
+    '● ' + state.seats.length + ' blind seats (' + uniqueProviders.join(' · ') + ') · ' + ensemble.label + ' (~' + ensemble.estSec + 's) · Quorum ' + state.quorum + '+';
   document.getElementById('availNote').textContent = state.autoRosterNote || rec.reason;
 
   document.querySelectorAll('.tier').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.tier === state.tier);
+    btn.classList.toggle('active', btn.dataset.tier === ensemble.tier);
   });
 
   const seatList = document.getElementById('seatList');
@@ -479,6 +518,21 @@ function syncPrompt() {
     '\\nConstraints: ' + (state.boundaries.join('; ') || 'none');
 }
 
+document.getElementById('continueLastBtn').onclick = () => {
+  const last = state.lastActiveSession;
+  if (!last) return;
+  state.scope = last.scope === 'general' ? 'general' : 'repo';
+  if (last.workspacePath && last.workspacePath !== '__general__') state.repoPath = last.workspacePath;
+  state.objective = last.objective || state.objective;
+  document.getElementById('northStar').value = state.objective;
+  state.dismissedResume = true;
+  document.getElementById('toast').textContent = 'Resumed last Council session!';
+  renderAll();
+};
+document.getElementById('dismissLastBtn').onclick = () => {
+  state.dismissedResume = true;
+  renderAll();
+};
 document.getElementById('scopeRepoBtn').onclick = () => { state.scope = 'repo'; renderAll(); };
 document.getElementById('scopeGeneralBtn').onclick = () => { state.scope = 'general'; renderAll(); };
 document.getElementById('repoSelect').onchange = (e) => {

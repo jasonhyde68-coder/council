@@ -18,6 +18,7 @@ import {
   appendTaskDecision,
   captureRepoSnapshot,
   enforceProviderCeiling,
+  getLastActiveSession,
   getProgressiveSummary,
   listKnownWorkspaces,
   mergeVerifiedTask,
@@ -100,7 +101,7 @@ function buildAppStructuredContent(state, providers) {
 
 const server = new McpServer({
   name: 'council',
-  version: '0.6.0',
+  version: '0.6.1',
 });
 
 /* MCP App UI Resource (renders live editable Council Flight Card inside Antigravity) */
@@ -130,7 +131,11 @@ server.registerResource(
         {
           uri: COUNCIL_APP_URI,
           mimeType: 'text/html;profile=mcp-app',
-          text: renderMcpAppHtml(state, providers, listKnownWorkspaces()),
+          text: renderMcpAppHtml(
+            { ...state, lastActiveSession: getLastActiveSession() },
+            providers,
+            listKnownWorkspaces()
+          ),
         },
       ],
     };

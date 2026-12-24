@@ -95,14 +95,20 @@ export function resolveSecretKey(names) {
 function findLocalCliOnPath(binName) {
   try {
     const cmd = process.platform === 'win32' ? 'where.exe' : 'which';
-    const found = execFileSync(cmd, [binName], {
+    const lines = execFileSync(cmd, [binName], {
       encoding: 'utf8',
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'ignore'],
     })
-      .split(/\r?\n/)[0]
-      ?.trim();
-    return found && fs.existsSync(found) ? found : '';
+      .split(/\r?\n/)
+      .map((s) => s.trim())
+      .filter((s) => s && fs.existsSync(s));
+    if (lines.length === 0) return '';
+    if (process.platform === 'win32') {
+      const winBin = lines.find((p) => /\.(exe|cmd|bat)$/i.test(p));
+      if (winBin) return winBin;
+    }
+    return lines[0];
   } catch {
     return '';
   }
@@ -374,6 +380,34 @@ export function describeAskCost({ seats = null, selectedModels = [], providers =
   }).label;
 }
 
+export function checkCliSignedIn(provider) {
+  const home = os.homedir();
+  const p = String(provider || '').toLowerCase();
+  try {
+    if (p === 'claude') {
+      if (fs.existsSync(path.join(home, '.claude', '.credentials.json'))) return true;
+      const cfg = path.join(home, '.claude.json');
+      if (fs.existsSync(cfg)) {
+        const parsed = JSON.parse(fs.readFileSync(cfg, 'utf8'));
+        if (parsed && (parsed.oauthAccount || parsed.userID)) return true;
+      }
+      return false;
+    }
+    if (p === 'codex') {
+      return fs.existsSync(path.join(home, '.codex', 'auth.json'));
+    }
+    if (p === 'gemini') {
+      return (
+        fs.existsSync(path.join(home, '.gemini', 'oauth_creds.json')) ||
+        fs.existsSync(path.join(home, '.gemini', 'google_accounts.json'))
+      );
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
 export function checkProviderStatus() {
   const claudeKey = Boolean(resolveSecretKey(['ANTHROPIC_API_KEY']));
   const openrouterKey = Boolean(resolveSecretKey(['OPENROUTER_API_KEY']));
@@ -410,6 +444,7 @@ export function checkProviderStatus() {
       justReturned: Boolean(returnedById.claude),
       previousResetLabel: returnedById.claude?.previousResetLabel || null,
       cliAvailable: Boolean(claudeExe),
+      cliSignedIn: Boolean(claudeExe) && checkCliSignedIn('claude'),
       billingType: claudeUsesCli ? 'plan' : (claudeKey || openrouterKey) ? 'api' : 'none',
       billingLabel: claudeUsesCli
         ? 'Plan (Claude CLI)'
@@ -438,6 +473,7 @@ export function checkProviderStatus() {
       justReturned: Boolean(returnedById.codex),
       previousResetLabel: returnedById.codex?.previousResetLabel || null,
       cliAvailable: Boolean(codexExe),
+      cliSignedIn: Boolean(codexExe) && checkCliSignedIn('codex'),
       billingType: codexUsesLocalCli ? 'plan' : openaiKey ? 'api' : 'none',
       billingLabel: codexUsesLocalCli
         ? 'Plan (Codex CLI)'
@@ -462,6 +498,7 @@ export function checkProviderStatus() {
       justReturned: Boolean(returnedById.gemini),
       previousResetLabel: returnedById.gemini?.previousResetLabel || null,
       cliAvailable: Boolean(geminiExe),
+      cliSignedIn: Boolean(geminiExe) && checkCliSignedIn('gemini'),
       billingType: geminiUsesCli ? 'plan' : geminiKey ? 'api' : 'none',
       billingLabel: geminiUsesCli
         ? 'Plan (Gemini CLI)'
@@ -604,16 +641,21 @@ export function checkImageCompatibility(seats = [], providers = {}) {
 
 async function callClaudeCli(
   packetText,
-  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT } = {}
+  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, modelOverride } = {}
 ) {
   const exe = findLocalClaudeExe();
   if (!exe) throw new Error('Claude Code CLI (`claude`) not found. Install it or set ANTHROPIC_API_KEY.');
   const room = fs.mkdtempSync(path.join(os.tmpdir(), 'council-claude-'));
   const fullPrompt = `${systemPrompt}\n\n${packetText}`;
+  const cliModel = typeof modelOverride === 'string' && modelOverride.startsWith('claude-cli:')
+    ? modelOverride.slice('claude-cli:'.length).trim()
+    : '';
+  const cliArgs = ['-p', '--output-format', 'text', ...(cliModel ? ['--model', cliModel] : [])];
   return new Promise((resolve, reject) => {
-    const child = spawn(exe, ['-p', '--output-format', 'text'], {
+    const child = spawn(exe, cliArgs, {
       cwd: room,
       windowsHide: true,
+      shell: process.platform === 'win32' && /\.(cmd|bat)$/i.test(exe),
       env: { ...process.env, COUNCIL_ACTIVE: '1' },
     });
     const onAbort = () => { child.kill(); reject(new Error('Claude CLI timed out')); };
@@ -629,7 +671,7 @@ async function callClaudeCli(
       const text = stdout.trim();
       if (code || !text) return reject(new Error(`Claude CLI failed (${code}): ${stderr.slice(-240)}`));
       try {
-        resolve({ provider: 'Claude', model: 'claude-cli', rawText: text, parsed: parseJsonLoose(text), usage: null, billing: 'subscription' });
+        resolve({ provider: 'Claude', model: cliModel ? `claude-cli:${cliModel}` : 'claude-cli', rawText: text, parsed: parseJsonLoose(text), usage: null, billing: 'subscription' });
       } catch (e) {
         reject(e);
       }
@@ -640,16 +682,21 @@ async function callClaudeCli(
 
 async function callGeminiCli(
   packetText,
-  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT } = {}
+  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, modelOverride } = {}
 ) {
   const exe = findLocalGeminiExe();
   if (!exe) throw new Error('Gemini CLI (`gemini`) not found. Install it or set GEMINI_API_KEY.');
   const room = fs.mkdtempSync(path.join(os.tmpdir(), 'council-gemini-'));
   const fullPrompt = `${systemPrompt}\n\n${packetText}`;
+  const cliModel = typeof modelOverride === 'string' && modelOverride.startsWith('gemini-cli:')
+    ? modelOverride.slice('gemini-cli:'.length).trim()
+    : '';
+  const cliArgs = [...(cliModel ? ['-m', cliModel] : []), '-p', ''];
   return new Promise((resolve, reject) => {
-    const child = spawn(exe, ['-p', ''], {
+    const child = spawn(exe, cliArgs, {
       cwd: room,
       windowsHide: true,
+      shell: process.platform === 'win32' && /\.(cmd|bat)$/i.test(exe),
       env: { ...process.env, COUNCIL_ACTIVE: '1' },
     });
     const onAbort = () => { child.kill(); reject(new Error('Gemini CLI timed out')); };
@@ -665,7 +712,7 @@ async function callGeminiCli(
       const text = stdout.trim();
       if (code || !text) return reject(new Error(`Gemini CLI failed (${code}): ${stderr.slice(-240)}`));
       try {
-        resolve({ provider: 'Gemini', model: 'gemini-cli', rawText: text, parsed: parseJsonLoose(text), usage: null, billing: 'subscription' });
+        resolve({ provider: 'Gemini', model: cliModel ? `gemini-cli:${cliModel}` : 'gemini-cli', rawText: text, parsed: parseJsonLoose(text), usage: null, billing: 'subscription' });
       } catch (e) {
         reject(e);
       }
@@ -680,12 +727,13 @@ export async function callClaude(
 ) {
   const validImages = validateImages(images);
   const claudeExe = findLocalClaudeExe();
-  const wantsClaudeCli = modelOverride === 'claude-cli' || (process.env.COUNCIL_CLAUDE_MODE === 'cli' && Boolean(claudeExe));
+  const wantsClaudeCli = (typeof modelOverride === 'string' && (modelOverride === 'claude-cli' || modelOverride.startsWith('claude-cli:')))
+    || (process.env.COUNCIL_CLAUDE_MODE === 'cli' && Boolean(claudeExe));
   if (wantsClaudeCli) {
     if (validImages.length > 0) {
       throw new Error('Local Claude CLI cannot receive inline screenshots — remove screenshots or use an API Claude model.');
     }
-    return callClaudeCli(packetText, { signal, systemPrompt });
+    return callClaudeCli(packetText, { signal, systemPrompt, modelOverride });
   }
   const temp = typeof temperature === 'number' && Number.isFinite(temperature)
     ? Math.max(0, Math.min(1, temperature))
@@ -814,6 +862,9 @@ async function callCodexCli(
   const outFile = path.join(room, 'reply.json');
   const fullPrompt = `${systemPrompt}\n\n${packetText}`;
 
+  const codexCliModel = typeof modelOverride === 'string' && modelOverride.startsWith('codex-cli:')
+    ? modelOverride.slice('codex-cli:'.length).trim()
+    : (modelOverride && modelOverride !== 'codex-cli' ? modelOverride : '');
   const cliArgs = [
     'exec',
     '--sandbox',
@@ -832,7 +883,7 @@ async function callCodexCli(
     room,
     '-o',
     outFile,
-    ...(modelOverride && modelOverride !== 'codex-cli' ? ['--model', modelOverride] : []),
+    ...(codexCliModel ? ['--model', codexCliModel] : []),
     ...(reasoningEffort ? ['--effort', reasoningEffort] : []),
     '-',
   ];
@@ -884,7 +935,8 @@ export async function callCodex(
     ? Math.max(0, Math.min(1.5, temperature))
     : 0.2;
   const localExe = findLocalCodexExe();
-  if (process.env.COUNCIL_CODEX_MODE !== 'api' && localExe && (!modelOverride || modelOverride === 'codex-cli')) {
+  const wantsCodexCli = !modelOverride || modelOverride === 'codex-cli' || (typeof modelOverride === 'string' && modelOverride.startsWith('codex-cli:'));
+  if (process.env.COUNCIL_CODEX_MODE !== 'api' && localExe && wantsCodexCli) {
     if (validImages.length > 0) {
       throw new Error('Local Codex CLI cannot receive inline screenshots — remove screenshots or exclude Codex CLI before sending.');
     }
@@ -958,12 +1010,13 @@ export async function callGemini(
 ) {
   const validImages = validateImages(images);
   const geminiExe = findLocalGeminiExe();
-  const wantsGeminiCli = modelOverride === 'gemini-cli' || (process.env.COUNCIL_GEMINI_MODE === 'cli' && Boolean(geminiExe));
+  const wantsGeminiCli = (typeof modelOverride === 'string' && (modelOverride === 'gemini-cli' || modelOverride.startsWith('gemini-cli:')))
+    || (process.env.COUNCIL_GEMINI_MODE === 'cli' && Boolean(geminiExe));
   if (wantsGeminiCli) {
     if (validImages.length > 0) {
       throw new Error('Local Gemini CLI cannot receive inline screenshots — remove screenshots or use a Gemini API model.');
     }
-    return callGeminiCli(packetText, { signal, systemPrompt });
+    return callGeminiCli(packetText, { signal, systemPrompt, modelOverride });
   }
   const temp = typeof temperature === 'number' && Number.isFinite(temperature)
     ? Math.max(0, Math.min(1.5, temperature))

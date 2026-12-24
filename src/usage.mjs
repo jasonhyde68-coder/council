@@ -28,7 +28,9 @@ export const MODEL_PRICING_PER_1M = {
   'deepseek/deepseek-r1': { input: 0.55, output: 2.19, billing: 'api' },
   'x-ai/grok-4': { input: 3.0, output: 15.0, billing: 'api' },
   'qwen/qwen-2.5-coder-32b-instruct': { input: 0.2, output: 0.2, billing: 'api' },
+  'claude-cli': { input: 0, output: 0, billing: 'subscription' },
   'codex-cli': { input: 0, output: 0, billing: 'subscription' },
+  'gemini-cli': { input: 0, output: 0, billing: 'subscription' },
   'ollama:qwen2.5-coder:32b': { input: 0, output: 0, billing: 'local' },
 };
 
@@ -132,7 +134,8 @@ export function estimateAskCost({ seats = [], packetTokens = 0, pricing = {}, co
   const unknown = [];
   const onPlan = [];
   const add = (model, provider, tokens) => {
-    const price = pricing[model];
+    const isPlanCli = typeof model === 'string' && /^(?:claude|codex|gemini)-cli(?::|$)/i.test(model);
+    const price = isPlanCli ? { input: 0, output: 0, billing: 'subscription' } : pricing[model];
     if (price && price.billing !== 'api') {
       if (price.billing === 'subscription' && !onPlan.includes(provider)) onPlan.push(provider);
     } else if (price && price.checked) {

@@ -1,10 +1,19 @@
 import path from 'node:path';
 import crypto from 'node:crypto';
 import http from 'node:http';
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { renderInteractiveFlightCard } from './card-ui.mjs';
 import { buildContextPacket, isExcludedPath, loadCouncilIgnore } from './context.mjs';
-import { buildVarianceSeats, checkImageCompatibility, checkProviderStatus, fanOutBlind, validateImages } from './providers.mjs';
+import {
+  buildVarianceSeats,
+  checkImageCompatibility,
+  checkProviderStatus,
+  fanOutBlind,
+  findLocalClaudeExe,
+  findLocalCodexExe,
+  findLocalGeminiExe,
+  validateImages,
+} from './providers.mjs';
 import {
   evaluateEvidenceVerification,
   generateDirective,
@@ -448,12 +457,60 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       };
     }
 
+    if (name === 'council_cli_login') {
+      const provider = String(args.provider || '').toLowerCase();
+      const lookup = {
+        claude: { find: findLocalClaudeExe, label: 'Claude CLI', cmd: 'claude' },
+        gemini: { find: findLocalGeminiExe, label: 'Gemini CLI', cmd: 'gemini' },
+        codex: { find: findLocalCodexExe, label: 'Codex CLI', cmd: 'codex' },
+      };
+      const target = lookup[provider];
+      if (!target) {
+        throw new Error('Unsupported CLI provider. Allowed: claude, gemini, codex.');
+      }
+      const exe = target.find();
+      if (!exe) {
+        return {
+          structuredContent: {
+            launched: false,
+            provider,
+            message: `${target.label} is not installed yet on this computer.`,
+            providers: checkProviderStatus(),
+          },
+        };
+      }
+      if (process.platform === 'win32') {
+        spawn('cmd.exe', ['/c', 'start', `"Sign in — ${target.label}"`, 'cmd.exe', '/k', `"${exe}"`], {
+          detached: true,
+          stdio: 'ignore',
+          windowsHide: false,
+        }).unref();
+      } else if (process.platform === 'darwin') {
+        spawn('open', ['-a', 'Terminal', exe], { detached: true, stdio: 'ignore' }).unref();
+      } else {
+        spawn(exe, [], { detached: true, stdio: 'ignore' }).unref();
+      }
+      return {
+        structuredContent: {
+          launched: true,
+          provider,
+          message: `Opened ${target.label} sign-in window. Finish signing in there, then click Refresh status.`,
+          providers: checkProviderStatus(),
+        },
+      };
+    }
+
     if (name === 'council_set_prefs') {
       if (args.detail_level === 'plain' || args.detail_level === 'technical') {
         saveDeveloperMemory({ detailLevel: args.detail_level }, councilHome);
       }
-      if (Array.isArray(args.seats) && args.seats.length >= 2 && args.seats.length <= 7) {
-        saveDeveloperMemory({ preferredSeats: args.seats, preferredQuorum: Number(args.quorum) || undefined }, councilHome);
+      if (typeof args.calm_mode === 'boolean') {
+        saveDeveloperMemory({ calmMode: args.calm_mode }, councilHome);
+      }
+      const incomingSeats = Array.isArray(args.seats) ? args.seats : Array.isArray(args.preferred_seats) ? args.preferred_seats : null;
+      const incomingQuorum = Number(args.quorum || args.preferred_quorum) || undefined;
+      if (incomingSeats && incomingSeats.length >= 2 && incomingSeats.length <= 7) {
+        saveDeveloperMemory({ preferredSeats: incomingSeats, preferredQuorum: incomingQuorum }, councilHome);
       }
       let state = null;
       if (typeof args.paused === 'boolean') {
@@ -1085,6 +1142,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           ...state,
           task: null,
           driftAlerts: [],
+          calmMode: Boolean(devMem.calmMode),
           preferredSeats: Array.isArray(devMem.preferredSeats) && devMem.preferredSeats.length >= 2 ? devMem.preferredSeats : undefined,
           preferredQuorum: typeof devMem.preferredQuorum === 'number' ? devMem.preferredQuorum : undefined,
           liveRev: liveUiState.rev,

@@ -18,14 +18,22 @@ function esc(str) {
 }
 
 export const MODEL_CATALOG = [
-  { group: 'Claude', provider: 'claude', value: 'claude-cli', label: 'Claude CLI (Claude Plan)', weight: 2.5, secs: 14 },
+  { group: 'Claude', provider: 'claude', value: 'claude-cli', label: 'Claude Plan · Auto (Default)', weight: 2.5, secs: 14 },
+  { group: 'Claude', provider: 'claude', value: 'claude-cli:opus', label: 'Claude Plan · Opus (Flagship)', weight: 3, secs: 24 },
+  { group: 'Claude', provider: 'claude', value: 'claude-cli:sonnet', label: 'Claude Plan · Sonnet (Balanced)', weight: 2, secs: 12 },
+  { group: 'Claude', provider: 'claude', value: 'claude-cli:haiku', label: 'Claude Plan · Haiku (Fast)', weight: 1, secs: 5 },
   { group: 'Claude', provider: 'claude', value: 'anthropic/claude-opus-5.6', label: 'Claude Opus 5.6 (API · Flagship)', weight: 3, secs: 24 },
   { group: 'Claude', provider: 'claude', value: 'anthropic/claude-sonnet-5.6', label: 'Claude Sonnet 5.6 (API · Balanced)', weight: 2, secs: 11 },
   { group: 'Claude', provider: 'claude', value: 'anthropic/claude-haiku-4.5', label: 'Claude Haiku 4.5 (API · Fast)', weight: 1, secs: 4 },
-  { group: 'OpenAI / Codex', provider: 'codex', value: 'codex-cli', label: 'Codex CLI (ChatGPT Plan)', weight: 2.5, secs: 14 },
+  { group: 'OpenAI / Codex', provider: 'codex', value: 'codex-cli', label: 'Codex Plan · Default', weight: 2.5, secs: 14 },
+  { group: 'OpenAI / Codex', provider: 'codex', value: 'codex-cli:gpt-6.3-astra', label: 'Codex Plan · GPT-6.3 Astra (Flagship)', weight: 3, secs: 22 },
+  { group: 'OpenAI / Codex', provider: 'codex', value: 'codex-cli:gpt-5.3-codex', label: 'Codex Plan · High Reasoning', weight: 3, secs: 22 },
+  { group: 'OpenAI / Codex', provider: 'codex', value: 'codex-cli:o4-mini', label: 'Codex Plan · Fast', weight: 1.5, secs: 6 },
   { group: 'OpenAI / Codex', provider: 'codex', value: 'gpt-4.1', label: 'GPT-4.1 (API)', weight: 2.5, secs: 14 },
   { group: 'OpenAI / Codex', provider: 'codex', value: 'gpt-4o-mini', label: 'GPT-4o Mini (API · Fast)', weight: 1, secs: 4 },
-  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli', label: 'Gemini CLI (Google Account)', weight: 2, secs: 12 },
+  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli', label: 'Gemini Account · Auto (Default)', weight: 2, secs: 12 },
+  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-4-neon', label: 'Gemini Account · Gemini 4 Neon', weight: 3, secs: 20 },
+  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-3.8-flash', label: 'Gemini Account · Gemini 3.8 Flash', weight: 2, secs: 10 },
   { group: 'Gemini', provider: 'gemini', value: 'gemini-4-neon', label: 'Gemini 4 Neon (API · Flagship)', weight: 3, secs: 22 },
   { group: 'Gemini', provider: 'gemini', value: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (API · Balanced)', weight: 2, secs: 9 },
   { group: 'Gemini', provider: 'gemini', value: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (API · Fast)', weight: 1, secs: 3 },
@@ -963,6 +971,9 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .table-slot-6 { grid-area:c7; }
   .table-center-surface { grid-area:tbl; width:100%; min-width:0; }
   .table-center-surface .composer { border:1.5px solid rgba(217,119,6,.34); box-shadow:0 0 32px rgba(217,119,6,.08), inset 0 1px 0 rgba(255,255,255,.04); }
+  .table-center-surface .composer-bar { flex-wrap:nowrap; gap:4px; }
+  .table-center-surface .composer-bar .btn { padding:5px 8px; font-size:12px; white-space:nowrap; }
+  .table-center-surface .composer-bar select { font-size:12px; }
   .council-table-stage.live .table-center-surface .composer { border-color:rgba(217,119,6,.75); box-shadow:0 0 38px rgba(217,119,6,.2); }
   .table-chair { position:relative; width:104px; padding:6px 6px 5px; border-radius:11px; border:1px solid var(--line); background:var(--side); color:var(--fg); cursor:grab; text-align:center; transition:border-color .18s, box-shadow .18s, transform .18s, background .18s; display:flex; flex-direction:column; align-items:center; gap:2px; box-shadow:0 4px 14px rgba(0,0,0,.26); z-index:2; }
   .table-chair:active { cursor:grabbing; }
@@ -974,6 +985,16 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .chair-billing { font-size:9.5px; font-weight:600; border-radius:999px; padding:1px 6px; margin-top:1px; white-space:nowrap; }
   .chair-billing.plan { color:var(--green); background:rgba(16,185,129,.12); border:1px solid rgba(16,185,129,.3); }
   .chair-billing.api { color:#fbbf24; background:rgba(245,158,11,.12); border:1px solid rgba(245,158,11,.3); }
+  .plan-banner { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:12px; padding:10px 12px; border-radius:11px; background:linear-gradient(90deg, rgba(16,185,129,.14), rgba(16,185,129,.04)); border:1.5px solid rgba(16,185,129,.48); box-shadow:0 0 18px rgba(16,185,129,.12); }
+  .plan-banner-title { font-size:12.5px; font-weight:600; color:var(--fg); display:flex; align-items:center; gap:7px; }
+  .plan-banner-badge { font-size:10.5px; font-weight:700; color:var(--green); background:rgba(16,185,129,.16); border:1px solid rgba(16,185,129,.4); border-radius:999px; padding:1px 7px; }
+  .plan-signin-btn { border:1px solid rgba(16,185,129,.55) !important; background:rgba(16,185,129,.14) !important; color:#ecfdf5 !important; font-weight:600 !important; }
+  .plan-signin-btn:hover { background:rgba(16,185,129,.26) !important; border-color:var(--green) !important; }
+  .plan-signedin-btn { border:1px solid var(--line) !important; background:var(--side) !important; color:var(--muted) !important; font-weight:500 !important; }
+  .plan-signedin-btn:hover { color:var(--fg) !important; border-color:var(--muted) !important; }
+  .plan-banner.all-signed-in { background:var(--side); border:1px solid var(--line); box-shadow:none; }
+  .plan-burn-notice { margin-top:8px; padding:8px 11px; border-radius:9px; font-size:12px; line-height:1.45; background:rgba(245,158,11,.1); border:1px solid rgba(245,158,11,.4); color:#fde68a; }
+  .plan-burn-notice.high { background:rgba(244,63,94,.11); border-color:rgba(244,63,94,.45); color:#fecdd3; }
   .table-chair.vacant { cursor:pointer; background:rgba(20,21,24,.55); border-style:dashed; border-color:rgba(156,163,175,.34); color:var(--muted); box-shadow:none; width:88px; padding:6px 6px; }
   .table-chair.vacant:hover { border-color:var(--accent); color:var(--fg); background:rgba(217,119,6,.08); }
   @media (max-width: 780px) {
@@ -1013,6 +1034,52 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .table-chair.speaking .m-arm-r { animation:mascotTalkR 1.1s ease-in-out infinite .18s; }
   .table-chair.speaking .chair-mascot { animation:mascotBob 1.6s ease-in-out infinite; }
   .table-chair.seated-idle .m-leg-l, .table-chair.seated-idle .m-leg-r { transform:scaleY(.82); }
+  /* LIVING MASCOT PERSONALITIES: blink, breathe, wave on hover, type when listening */
+  .chair-mascot .m-eye { transform-box:fill-box; transform-origin:center; animation:mascotBlink 5.2s ease-in-out infinite; animation-delay:var(--blink-delay, 0s); }
+  .table-chair.seated-idle .chair-mascot { animation:mascotBreathe 4.2s ease-in-out infinite; animation-delay:var(--idle-delay, 0s); }
+  .table-chair.seated-idle.personality-claude .m-arm-r { animation:mascotIdleWave 7.5s ease-in-out infinite; animation-delay:var(--idle-delay, 1s); }
+  .table-chair.seated-idle.personality-codex .m-arm-l { animation:mascotTypeL 2.8s ease-in-out infinite; }
+  .table-chair.seated-idle.personality-codex .m-arm-r { animation:mascotTypeR 2.8s ease-in-out infinite .35s; }
+  .table-chair.seated-idle.personality-gemini .chair-mascot { animation:mascotSparkBob 4.8s ease-in-out infinite; animation-delay:var(--idle-delay, .6s); }
+  .table-chair.occupied:hover .m-arm-r { animation:mascotWave .65s ease-in-out 2 !important; }
+  .council-table-stage.user-typing .table-chair.occupied .chair-mascot { transform:translateY(-2px) scale(1.04); transition:transform .2s; }
+  .council-table-stage.user-typing .table-chair.occupied .m-arm-l { animation:mascotTypeL .55s ease-in-out infinite !important; }
+  .council-table-stage.user-typing .table-chair.occupied .m-arm-r { animation:mascotTypeR .55s ease-in-out infinite .15s !important; }
+  .m-laptop { opacity:.85; }
+  .council-table-stage.user-typing .m-laptop, .table-chair.speaking .m-laptop { opacity:1; filter:drop-shadow(0 0 4px rgba(16,185,129,.55)); }
+  .chair-bubble { position:absolute; top:50%; left:calc(100% + 12px); transform:translateY(-50%) scale(.92); width:max-content; min-width:144px; max-width:206px; padding:8px 13px; border-radius:20px 20px 20px 6px; background:linear-gradient(135deg, rgba(32,36,46,.96), rgba(22,24,31,.96)); border:1.5px solid rgba(255,255,255,.16); color:var(--fg); font-size:11.5px; font-style:italic; font-weight:500; line-height:1.38; text-align:left; white-space:normal; pointer-events:none; opacity:0; transition:opacity .32s ease, transform .38s cubic-bezier(.34,1.56,.64,1); box-shadow:0 10px 24px rgba(0,0,0,.38); z-index:12; }
+  .chair-bubble.visible { opacity:1; transform:translateY(-50%) scale(1); }
+  .chair-bubble::after { content:''; position:absolute; bottom:10px; left:-7px; width:10px; height:10px; background:inherit; border-left:1.5px solid rgba(255,255,255,.16); border-bottom:1.5px solid rgba(255,255,255,.16); transform:rotate(45deg); border-radius:0 0 0 3px; }
+  /* Speaker-tinted character glow */
+  .table-chair.tone-claude .chair-bubble { border-color:rgba(217,119,6,.55); box-shadow:0 10px 24px rgba(0,0,0,.38), 0 0 16px rgba(217,119,6,.16); }
+  .table-chair.tone-claude .chair-bubble::after { border-color:rgba(217,119,6,.55); }
+  .table-chair.tone-codex .chair-bubble { border-color:rgba(16,185,129,.55); box-shadow:0 10px 24px rgba(0,0,0,.38), 0 0 16px rgba(16,185,129,.16); }
+  .table-chair.tone-codex .chair-bubble::after { border-color:rgba(16,185,129,.55); }
+  .table-chair.tone-gemini .chair-bubble { border-color:rgba(139,92,246,.55); box-shadow:0 10px 24px rgba(0,0,0,.38), 0 0 16px rgba(139,92,246,.16); }
+  .table-chair.tone-gemini .chair-bubble::after { border-color:rgba(139,92,246,.55); }
+  /* Right-side chairs (Seat 2 & Seat 3) speak inward to the left into the open space between Seat 1 & Seat 2 */
+  .table-slot-1 .chair-bubble, .table-slot-2 .chair-bubble { left:auto; right:calc(100% + 12px); border-radius:20px 20px 6px 20px; }
+  .table-slot-1 .chair-bubble::after, .table-slot-2 .chair-bubble::after { left:auto; right:-7px; border-left:0; border-bottom:0; border-right:1.5px solid inherit; border-top:1.5px solid inherit; transform:rotate(45deg); border-radius:0 3px 0 0; }
+  /* Bottom chairs (Seat 4 & Seat 5) speak gently outward */
+  .table-slot-3 .chair-bubble { top:50%; left:calc(100% + 10px); }
+  .table-slot-4 .chair-bubble { top:50%; left:auto; right:calc(100% + 10px); border-radius:20px 20px 6px 20px; }
+  @keyframes mascotBlink { 0%,44%,48%,100% { transform:scaleY(1); } 46% { transform:scaleY(.12); } }
+  @keyframes mascotBreathe { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-1.5px); } }
+  @keyframes mascotSparkBob { 0%,100% { transform:translateY(0) rotate(0deg); } 35% { transform:translateY(-2.5px) rotate(-2deg); } 70% { transform:translateY(-1px) rotate(2deg); } }
+  @keyframes mascotWave { 0%,100% { transform:rotate(0deg); } 25% { transform:rotate(-118deg); } 55% { transform:rotate(-88deg); } 80% { transform:rotate(-122deg); } }
+  @keyframes mascotIdleWave { 0%,82%,100% { transform:rotate(0deg); } 87% { transform:rotate(-95deg); } 92% { transform:rotate(-68deg); } 96% { transform:rotate(-100deg); } }
+  @keyframes mascotTypeL { 0%,100% { transform:rotate(0deg); } 50% { transform:rotate(-18deg) translateY(1px); } }
+  @keyframes mascotTypeR { 0%,100% { transform:rotate(0deg); } 50% { transform:rotate(18deg) translateY(1px); } }
+  /* EXPRESSIVE MOOD ANIMATIONS TIED TO REAL WORK STATE */
+  .table-chair.mood-excited .chair-mascot { animation:mascotCheer 1.3s ease-in-out infinite; }
+  .table-chair.mood-excited .m-arm-l { animation:mascotTalkL .7s ease-in-out infinite; }
+  .table-chair.mood-excited .m-arm-r { animation:mascotTalkR .7s ease-in-out infinite; }
+  .table-chair.mood-irritated .chair-mascot { animation:mascotGrump 2.6s ease-in-out infinite; }
+  .table-chair.mood-skeptical .chair-mascot { animation:mascotTilt 3.8s ease-in-out infinite; }
+  @keyframes mascotCheer { 0%,100% { transform:translateY(0) scale(1); } 45% { transform:translateY(-4px) scale(1.06); } }
+  @keyframes mascotGrump { 0%,78%,100% { transform:translateX(0); } 82% { transform:translateX(-2px) rotate(-3deg); } 88% { transform:translateX(2px) rotate(3deg); } 94% { transform:translateX(-1.5px); } }
+  @keyframes mascotTilt { 0%,100% { transform:rotate(0deg); } 50% { transform:rotate(-5deg); } }
+  .mind-mascot-mini { width:20px; height:20px; display:inline-block; vertical-align:middle; margin-right:3px; }
   @keyframes mascotWalkIn {
     0% { transform:translate(var(--walk-dx, 0px), var(--walk-dy, -26px)) scale(.9); opacity:.25; }
     65% { transform:translate(0px, -4px) scale(1.03); opacity:1; }
@@ -1027,8 +1094,13 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   @media (prefers-reduced-motion: reduce) {
     .table-chair.arriving .chair-mascot, .table-chair.arriving .m-leg-l, .table-chair.arriving .m-leg-r,
     .table-chair.arriving .m-arm-l, .table-chair.arriving .m-arm-r,
-    .table-chair.speaking .chair-mascot, .table-chair.speaking .m-arm-l, .table-chair.speaking .m-arm-r { animation:none !important; }
+    .table-chair.speaking .chair-mascot, .table-chair.speaking .m-arm-l, .table-chair.speaking .m-arm-r,
+    .table-chair.seated-idle .chair-mascot, .table-chair.seated-idle .m-arm-l, .table-chair.seated-idle .m-arm-r,
+    .chair-mascot .m-eye, .table-chair.occupied:hover .m-arm-r { animation:none !important; }
   }
+  /* CALM MODE (1-click Animations Off for serious distraction-free building) */
+  body.calm-mode *, body.calm-mode *::before, body.calm-mode *::after { animation:none !important; transition:none !important; }
+  body.calm-mode .chair-bubble { display:none !important; }
   /* CONSENSUS-FIRST HERO & HONEST CERTAINTY SCORE */
   .certainty-hero { padding:14px 16px; border-radius:12px; background:var(--side); border:1px solid var(--line); margin-bottom:14px; }
   .certainty-hero.single-voice { border-color:rgba(244,63,94,.55); background:rgba(244,63,94,.06); }
@@ -1041,6 +1113,12 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .certainty-why { margin:8px 0 12px; padding:9px 11px; border-radius:9px; background:rgba(244,63,94,.09); border:1px solid rgba(244,63,94,.3); font-size:12.5px; line-height:1.45; }
   .certainty-why strong { color:var(--rose); display:block; margin-bottom:4px; }
   .action-send-row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  .vibe-row { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-top:10px; padding-top:10px; border-top:1px solid var(--line); }
+  .vibe-label { font-size:11.5px; color:var(--muted); margin-right:2px; }
+  .vibe-btn { padding:4px 9px; border-radius:999px; border:1px solid var(--line); background:var(--card); color:var(--fg); font-size:11.5px; cursor:pointer; transition:.15s; }
+  .vibe-btn:hover { border-color:var(--accent); transform:translateY(-1px); }
+  .vibe-btn.active { border-color:var(--accent); background:rgba(217,119,6,.16); color:#fef3c7; font-weight:600; }
+  .vibe-reply { font-size:12px; font-style:italic; color:var(--muted); margin-left:4px; }
   .guided-secondary-toggle { margin-top:10px; }
   .guided-secondary-toggle > summary { cursor:pointer; font-size:12.5px; font-weight:600; color:var(--muted); padding:6px 0; user-select:none; }
   .guided-secondary-toggle > summary:hover { color:var(--fg); }
@@ -1373,7 +1451,10 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
       <section id="councilTableWrap" class="council-table-wrap" aria-label="Council table with 7 chairs surrounding the chat composer">
         <div class="council-table-head">
           <span class="council-table-title">The Council Table</span>
-          <span id="councilTableSub" class="council-table-sub">Write on the table · drag any model to rearrange (Seat 1 = Orchestrator)</span>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span id="councilTableSub" class="council-table-sub">Write on the table · drag any model to rearrange (Seat 1 = Orchestrator)</span>
+            <button id="calmModeToggleBtn" type="button" class="btn ghost" style="padding:2px 8px;font-size:11px;" title="Silence all table animations and idle speech bubbles for distraction-free focus">Silence table</button>
+          </div>
         </div>
         <div id="councilTableStage" class="council-table-stage">
           <div id="tableChairSlot0" class="table-slot table-slot-0"></div>
@@ -1467,7 +1548,13 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
             </div>
           </div>
 
+          <div id="cliSignInBar" class="plan-banner">
+            <span class="plan-banner-title"><span class="plan-banner-badge">PLAN · \$0</span><span>Sign in &amp; use your existing subscriptions</span></span>
+            <div id="cliSignInBtns" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"></div>
+          </div>
+
           <div id="seatList" class="seat-grid"></div>
+          <div id="planBurnNotice" class="plan-burn-notice hidden" role="status" aria-live="polite"></div>
 
           <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:8px;flex-wrap:wrap;">
             <div style="display:flex;align-items:center;gap:8px;">
@@ -1531,6 +1618,13 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
               <button id="sendNextActionBtn" type="button" class="btn primary">Send next step to chat →</button>
               <button id="reviewCodeBtn" class="btn hidden">Choose code</button>
               <button id="followUpFromReviewBtn" class="btn" style="font-size:12px;">Ask follow-up</button>
+            </div>
+            <div id="reviewVibeRow" class="vibe-row">
+              <span class="vibe-label">How did that land?</span>
+              <button type="button" class="vibe-btn" data-vibe="stoked">🔥 Fired up</button>
+              <button type="button" class="vibe-btn" data-vibe="confused">🤔 Explain more</button>
+              <button type="button" class="vibe-btn" data-vibe="frustrated">😤 Do better</button>
+              <span id="reviewVibeReply" class="vibe-reply"></span>
             </div>
           </div>
 
@@ -2878,9 +2972,14 @@ function renderReviewView() {
       const node = document.createElement('span');
       const tone = seatToneClass(s.provider || s.id);
       node.className = 'mind-node ' + tone;
-      const dot = document.createElement('span');
-      dot.className = 'm-dot';
-      node.append(dot, document.createTextNode(s.provider || s.id));
+      const brief = r.decisionBrief || {};
+      const splits = (brief.disagreements || []).filter((d) => Array.isArray(d.sides)).length;
+      const hasHigh = (r.onlyOne || []).some((o) => String(o.severity || '').toLowerCase() === 'high');
+      const revMood = splits > 0 ? 'skeptical' : hasHigh ? 'irritated' : (brief.certainty?.band === 'high' ? 'excited' : 'calm');
+      const mini = document.createElement('span');
+      mini.className = 'mind-mascot-mini';
+      if (typeof buildMascotSvg === 'function') mini.innerHTML = buildMascotSvg(s.provider || s.id, 'medium', revMood);
+      node.append(mini, document.createTextNode(s.provider || s.id));
       convEl.appendChild(node);
     });
     if (raw.length > 0) {
@@ -3382,18 +3481,18 @@ function renderAll() {
       const opt = document.createElement('option');
       opt.value = item.value;
       const pInfo = (state.providers || {})[item.provider] || {};
-      const isCli = String(item.value || '').endsWith('-cli');
+      const isCli = String(item.value || '').includes('-cli');
       let tag = '';
       if (isCli) {
-        tag = pInfo.cliAvailable ? '✓ Ready · Plan — ' : 'Install CLI — ';
+        tag = pInfo.cliAvailable ? '✓ Ready · In your plan — ' : 'Connect account — ';
       } else if (pInfo.cooldownUntil) {
         tag = 'At limit — ';
       } else if (pInfo.ready && pInfo.billingType !== 'plan') {
-        tag = '✓ Ready · API — ';
+        tag = '✓ Ready · Pay per question — ';
       } else if (pInfo.ready) {
         tag = '✓ Ready — ';
       } else {
-        tag = 'Needs key — ';
+        tag = 'Connect key — ';
       }
       opt.textContent = tag + item.label;
       if (item.value === seat.model) opt.selected = true;
@@ -3425,7 +3524,7 @@ function renderAll() {
     ['low', 'medium', 'high'].forEach((lvl) => {
       const opt = document.createElement('option');
       opt.value = lvl;
-      opt.textContent = 'Reasoning: ' + lvl;
+      opt.textContent = lvl === 'low' ? 'Thinking: Fast' : lvl === 'high' ? 'Thinking: Deep (buff)' : 'Thinking: Balanced';
       if ((seat.reasoningEffort || 'medium') === lvl) opt.selected = true;
       selEff.appendChild(opt);
     });
@@ -3450,6 +3549,114 @@ function renderAll() {
     opt.textContent = q + ' of ' + state.seats.length + (q === state.seats.length ? ' (All)' : '+');
     if (q === state.quorum) opt.selected = true;
     qSel.appendChild(opt);
+  }
+
+  // Honest multi-chair plan burn warning (e.g., 4 or 7 chairs on one $20 subscription burns usage 4x-7x faster)
+  const burnEl = document.getElementById('planBurnNotice');
+  if (burnEl) {
+    const planCounts = {};
+    (state.seats || []).forEach((s) => {
+      const p = String(s.provider || '').toLowerCase();
+      const pInfo = (state.providers || {})[p] || {};
+      const isPlan = String(s.model || '').includes('-cli') || pInfo.billingType === 'plan' || (p === 'codex' && /cli/i.test(String(pInfo.transport || '')));
+      if (isPlan && p) planCounts[p] = (planCounts[p] || 0) + 1;
+    });
+    const heavy = Object.entries(planCounts).filter(([, n]) => n >= 2);
+    if (heavy.length > 0) {
+      const maxN = Math.max(...heavy.map(([, n]) => n));
+      burnEl.classList.remove('hidden');
+      burnEl.classList.toggle('high', maxN >= 4);
+      const parts = heavy.map(([p, n]) => {
+        const pretty = p[0].toUpperCase() + p.slice(1);
+        return n + ' chairs share your ' + pretty + ' plan (~' + n + '× your normal plan usage per question)';
+      });
+      burnEl.textContent = (maxN >= 4 ? 'High plan usage: ' : 'Heads up: ')
+        + parts.join('; ')
+        + (maxN >= 4 ? '. You will reach your plan limit much faster.' : '.');
+    } else {
+      burnEl.classList.add('hidden');
+      burnEl.textContent = '';
+    }
+  }
+
+  const signInBtns = document.getElementById('cliSignInBtns');
+  if (signInBtns) {
+    signInBtns.innerHTML = '';
+    const cliDefs = [
+      { id: 'claude', short: 'Claude Plan', label: 'Sign in: Claude Plan', cmd: 'claude' },
+      { id: 'gemini', short: 'Gemini Account', label: 'Sign in: Gemini Account', cmd: 'gemini' },
+      { id: 'codex', short: 'Codex Plan', label: 'Sign in: Codex Plan', cmd: 'codex' },
+    ];
+    const bannerEl = document.getElementById('cliSignInBar');
+    const needsAnySignIn = cliDefs.some((c) => {
+      const pi = (state.providers || {})[c.id] || {};
+      return pi.cliAvailable && !pi.cliSignedIn;
+    });
+    if (bannerEl) bannerEl.classList.toggle('all-signed-in', !needsAnySignIn);
+    cliDefs.forEach((c) => {
+      const pInfo = (state.providers || {})[c.id] || {};
+      const b = document.createElement('button');
+      b.type = 'button';
+      const isSignedIn = Boolean(pInfo.cliAvailable && pInfo.cliSignedIn);
+      b.className = isSignedIn ? 'btn plan-signedin-btn' : pInfo.cliAvailable ? 'btn plan-signin-btn' : 'btn';
+      b.style.cssText = 'font-size:11.5px;padding:5px 10px;';
+      b.textContent = isSignedIn
+        ? '✓ ' + c.short + ' · Signed in'
+        : pInfo.cliAvailable
+          ? c.label + ' ↗'
+          : 'Install ' + c.cmd;
+      b.title = isSignedIn
+        ? c.short + ' is signed in — click anytime to switch accounts'
+        : pInfo.cliAvailable
+          ? 'Opens the official ' + c.cmd + ' sign-in window on your computer'
+          : 'Copy install command for ' + c.cmd;
+      b.onclick = async () => {
+        if (!pInfo.cliAvailable) {
+          const pkg = c.id === 'claude' ? '@anthropic-ai/claude-code' : c.id === 'gemini' ? '@google/gemini-cli' : '@openai/codex';
+          if (typeof copyReviewText === 'function') await copyReviewText('npm install -g ' + pkg);
+          if (typeof setToast === 'function') setToast('Copied install command for ' + c.cmd + '.');
+          return;
+        }
+        if (standaloneCfg && typeof callMcpTool === 'function') {
+          const res = await callMcpTool('council_cli_login', { provider: c.id });
+          const msg = res?.result?.structuredContent?.message || res?.error || 'Opened sign-in window.';
+          if (typeof setToast === 'function') setToast(msg);
+        } else {
+          if (typeof copyReviewText === 'function') await copyReviewText(c.cmd);
+          if (typeof setToast === 'function') setToast('Copied "' + c.cmd + '" — run it in your terminal to sign in.');
+        }
+      };
+      signInBtns.appendChild(b);
+    });
+    const anyPlanCli = cliDefs.some((c) => Boolean((state.providers || {})[c.id]?.cliAvailable));
+    if (anyPlanCli) {
+      const switchAll = document.createElement('button');
+      switchAll.type = 'button';
+      switchAll.className = 'btn emerald';
+      switchAll.style.cssText = 'font-size:11.5px;padding:5px 10px;font-weight:600;';
+      switchAll.textContent = 'Use Plans for All Chairs ($0)';
+      switchAll.title = 'Switch every eligible chair on the table to its local CLI subscription plan';
+      switchAll.onclick = () => {
+        const cliMap = { claude: 'claude-cli', codex: 'codex-cli', gemini: 'gemini-cli' };
+        let changed = 0;
+        state.seats.forEach((s) => {
+          const p = String(s.provider || '').toLowerCase();
+          if (cliMap[p] && (state.providers || {})[p]?.cliAvailable && s.model !== cliMap[p]) {
+            s.model = cliMap[p];
+            changed += 1;
+          }
+        });
+        state.seatsDirty = false;
+        if (typeof callMcpTool === 'function') {
+          callMcpTool('council_set_prefs', { seats: state.seats, quorum: state.quorum }).catch(() => {});
+        }
+        renderAll();
+        if (typeof setToast === 'function') {
+          setToast(changed > 0 ? 'Switched ' + changed + ' chair(s) to Plan ($0) and activated roster.' : 'All eligible chairs are already on Plan ($0).');
+        }
+      };
+      signInBtns.appendChild(switchAll);
+    }
   }
 
   const chips = document.getElementById('boundaryChips');
@@ -3717,7 +3924,7 @@ function getClientImageCompatibility() {
     const p = String(s.provider || '').toLowerCase();
     const m = String(s.model || '').toLowerCase();
     const transport = String(state.providers?.[p]?.transport || '');
-    const isLocalCli = m.endsWith('-cli') || (p === 'codex' && /cli/i.test(transport));
+    const isLocalCli = m.includes('-cli') || (p === 'codex' && /cli/i.test(transport));
     const ok = !isLocalCli && (p === 'claude' || p === 'gemini' || p === 'codex' || p === 'openrouter');
     const lbl = s.label || (p ? p[0].toUpperCase() + p.slice(1) : 'Seat');
     if (ok) supported.push({ seat: s, label: lbl });
@@ -4102,7 +4309,7 @@ document.getElementById('copyPrompt').onclick = async () => {
         repo_path: state.scope === 'general' ? undefined : state.repoPath || undefined,
         session_id: sessionForFolder(),
         parent_run_id: state.parentRunId || undefined,
-        ...(standaloneCfg ? {context_summary:previousRecommendation()} : {}),
+        ...(standaloneCfg ? {context_summary:[previousRecommendation(), state.vibeSteering || ''].filter(Boolean).join('\\n\\n')} : {}),
         diff_mode: state.scope === 'repo' && state.attachDiff ? 'head' : 'none',
         images: Array.isArray(state.attachedImages) && state.attachedImages.length > 0 ? state.attachedImages : undefined,
         ...(standaloneCfg ? { scope: state.scope, ...context } : {}),
@@ -4193,9 +4400,10 @@ function replaceUnavailableSeat(providerId) {
 
 let prevTableSeatSigs = [];
 let prevTableEfforts = [];
-function buildMascotSvg(provider, effort = 'medium') {
+function buildMascotSvg(provider, effort = 'medium', mood = 'calm') {
   const id = String(provider || '').toLowerCase();
   const lvl = String(effort || 'medium').toLowerCase();
+  const m = String(mood || 'calm').toLowerCase();
   const isBuff = lvl === 'high';
   const isSlim = lvl === 'low';
   const color = id.includes('claude') ? '#d97706'
@@ -4208,29 +4416,57 @@ function buildMascotSvg(provider, effort = 'medium') {
 
   let head = '';
   if (id.includes('claude')) {
-    // Claude sunburst spark head
     head = '<g stroke="' + color + '" stroke-width="2.4" stroke-linecap="round">'
       + '<line x1="18" y1="4" x2="18" y2="20"/>'
       + '<line x1="10" y1="12" x2="26" y2="12"/>'
       + '<line x1="12.3" y1="6.3" x2="23.7" y2="17.7"/>'
       + '<line x1="23.7" y1="6.3" x2="12.3" y2="17.7"/>'
       + '</g>'
-      + '<circle cx="18" cy="12" r="5.5" fill="' + color + '"/>';
+      + '<circle cx="18" cy="12" r="5.8" fill="' + color + '"/>';
   } else if (id.includes('codex') || id.includes('openai')) {
-    // Codex geometric hexagon emblem head
     head = '<polygon points="18,4 25,8 25,16 18,20 11,16 11,8" fill="' + color + '" fill-opacity=".22" stroke="' + color + '" stroke-width="2"/>'
-      + '<circle cx="18" cy="12" r="4.2" fill="' + color + '"/>';
+      + '<circle cx="18" cy="12" r="4.6" fill="' + color + '"/>';
   } else if (id.includes('gemini')) {
-    // Gemini 4-point star sparkle head
     head = '<path d="M18 3 Q19.5 10.5 27 12 Q19.5 13.5 18 21 Q16.5 13.5 9 12 Q16.5 10.5 18 3 Z" fill="' + color + '"/>';
   } else if (id.includes('deepseek')) {
-    // DeepSeek clean wave emblem
     head = '<circle cx="18" cy="12" r="7.5" fill="' + color + '" fill-opacity=".22" stroke="' + color + '" stroke-width="2"/>'
       + '<path d="M13 13 Q15.5 9 18 13 T23 13" fill="none" stroke="' + color + '" stroke-width="2" stroke-linecap="round"/>';
   } else {
-    // Crisp orbital emblem for other models
     head = '<circle cx="18" cy="12" r="7.5" fill="' + color + '" fill-opacity=".22" stroke="' + color + '" stroke-width="2"/>'
-      + '<circle cx="18" cy="12" r="3.2" fill="' + color + '"/>';
+      + '<circle cx="18" cy="12" r="3.4" fill="' + color + '"/>';
+  }
+
+  // Expressive face reflecting live session mood
+  let face = '';
+  let moodFX = '';
+  if (m === 'excited') {
+    face = '<path class="m-eye" d="M14.4 11.4 Q15.8 9.8 17.1 11.4" fill="none" stroke="#141518" stroke-width="1.35" stroke-linecap="round"/>'
+      + '<path class="m-eye" d="M18.9 11.4 Q20.2 9.8 21.6 11.4" fill="none" stroke="#141518" stroke-width="1.35" stroke-linecap="round"/>'
+      + '<path d="M15.6 13.6 Q18 16 20.4 13.6" fill="none" stroke="#141518" stroke-width="1.3" stroke-linecap="round"/>';
+    moodFX = '<g stroke="#fbbf24" stroke-width="1.2" stroke-linecap="round"><line x1="6" y1="5" x2="8.5" y2="7"/><line x1="30" y1="5" x2="27.5" y2="7"/></g>';
+  } else if (m === 'irritated') {
+    face = '<line x1="14.2" y1="9.6" x2="17.2" y2="10.8" stroke="#141518" stroke-width="1.3" stroke-linecap="round"/>'
+      + '<line x1="21.8" y1="9.6" x2="18.8" y2="10.8" stroke="#141518" stroke-width="1.3" stroke-linecap="round"/>'
+      + '<circle class="m-eye" cx="15.8" cy="12" r="1.05" fill="#141518"/>'
+      + '<circle class="m-eye" cx="20.2" cy="12" r="1.05" fill="#141518"/>'
+      + '<path d="M15.8 15.2 Q18 13.6 20.2 15.2" fill="none" stroke="#141518" stroke-width="1.25" stroke-linecap="round"/>';
+    moodFX = '<path d="M27.5 6.5 L30.5 4.5 M28.5 8.5 L31.5 7.5" stroke="#f43f5e" stroke-width="1.3" stroke-linecap="round"/>';
+  } else if (m === 'skeptical') {
+    face = '<line x1="14.3" y1="10.1" x2="17.1" y2="10.1" stroke="#141518" stroke-width="1.15" stroke-linecap="round"/>'
+      + '<path d="M18.9 9.7 Q20.3 8.7 21.7 9.9" fill="none" stroke="#141518" stroke-width="1.15" stroke-linecap="round"/>'
+      + '<circle class="m-eye" cx="15.8" cy="11.8" r="1.1" fill="#141518"/>'
+      + '<circle class="m-eye" cx="20.2" cy="11.8" r="1.1" fill="#141518"/>'
+      + '<line x1="16" y1="14.4" x2="20" y2="14" stroke="#141518" stroke-width="1.2" stroke-linecap="round"/>';
+  } else if (m === 'focused') {
+    face = '<line x1="14.5" y1="10" x2="17" y2="10.5" stroke="#141518" stroke-width="1.15" stroke-linecap="round"/>'
+      + '<line x1="21.5" y1="10" x2="19" y2="10.5" stroke="#141518" stroke-width="1.15" stroke-linecap="round"/>'
+      + '<circle class="m-eye" cx="15.8" cy="11.9" r="1.15" fill="#141518"/>'
+      + '<circle class="m-eye" cx="20.2" cy="11.9" r="1.15" fill="#141518"/>'
+      + '<line x1="16.5" y1="14.4" x2="19.5" y2="14.4" stroke="#141518" stroke-width="1.15" stroke-linecap="round"/>';
+  } else {
+    face = '<circle class="m-eye" cx="15.8" cy="11.5" r="1.15" fill="#141518"/>'
+      + '<circle class="m-eye" cx="20.2" cy="11.5" r="1.15" fill="#141518"/>'
+      + '<path d="M16.2 14 Q18 15.2 19.8 14" fill="none" stroke="#141518" stroke-width="1.15" stroke-linecap="round"/>';
   }
 
   // Build scales with thinking level: slim (low), balanced (medium), buff (high)
@@ -4255,16 +4491,21 @@ function buildMascotSvg(provider, effort = 'medium') {
     ? '<circle cx="18" cy="12" r="10.2" fill="none" stroke="' + color + '" stroke-width="1" stroke-dasharray="2.5 2.5" opacity=".55"/>'
     : '';
 
+  const laptopProp = (id.includes('codex') || id.includes('openai'))
+    ? '<g class="m-laptop"><rect x="11" y="23.5" width="14" height="5.5" rx="1.2" fill="#0f172a" stroke="' + color + '" stroke-width="1.1"/><line x1="13.5" y1="26" x2="21.5" y2="26" stroke="' + color + '" stroke-width="1" stroke-linecap="round" opacity=".8"/></g>'
+    : '';
+
   return '<svg class="chair-mascot" viewBox="0 0 36 38" aria-hidden="true">'
     + aura
+    + moodFX
     + head
-    + '<circle cx="15.8" cy="11.5" r="1.15" fill="#141518"/>'
-    + '<circle cx="20.2" cy="11.5" r="1.15" fill="#141518"/>'
+    + face
     + torso
     + '<g stroke="' + color + '" stroke-width="' + limbStroke + '" stroke-linecap="round" stroke-linejoin="round" fill="none">'
     + arms
     + legs
     + '</g>'
+    + laptopProp
     + '</svg>';
 }
 
@@ -4326,9 +4567,10 @@ function renderCouncilTable() {
       const isDone = liveMatch?.status === 'complete';
       const isSpeaking = isLive && !isDone && !inCooldown;
       const catalogMatch = (state.catalog || []).find((c) => c.value === seat.model);
-      const shortName = catalogMatch
-        ? catalogMatch.label.replace(/\s*\([^)]*\)\s*$/, '').split(' ').slice(0, 2).join(' ')
+      const rawShort = catalogMatch
+        ? catalogMatch.label.replace(/\s*\([^)]*\)\s*$/, '').split('·')[0].trim()
         : (seat.label || (id[0].toUpperCase() + id.slice(1)));
+      const shortName = rawShort || (id[0].toUpperCase() + id.slice(1));
 
       const effort = String(seat.reasoningEffort || (state.tier === 'heavy' ? 'high' : state.tier === 'light' ? 'low' : 'medium')).toLowerCase();
       const isNewArrival = !hadPrev || prevTableSeatSigs[i] !== nextSigs[i];
@@ -4337,7 +4579,23 @@ function renderCouncilTable() {
       const walkDy = Math.round(Math.sin(angle) * 28);
       btn.style.setProperty('--walk-dx', walkDx + 'px');
       btn.style.setProperty('--walk-dy', walkDy + 'px');
-      btn.className = 'table-chair occupied'
+      btn.style.setProperty('--blink-delay', ((i * 1.3) % 4.5).toFixed(1) + 's');
+      btn.style.setProperty('--idle-delay', ((i * 0.9) % 3.6).toFixed(1) + 's');
+      const personality = id.includes('claude') ? 'personality-claude' : id.includes('codex') ? 'personality-codex' : id.includes('gemini') ? 'personality-gemini' : 'personality-other';
+      const hasDrift = Array.isArray(state.driftAlerts) && state.driftAlerts.length > 0;
+      const hasConflicts = Array.isArray(state.review?.conflicts) && state.review.conflicts.length > 0;
+      const strongConsensus = state.review?.decisionBrief?.certainty?.band === 'high';
+      const vibe = state.userVibe || '';
+      const seatMood = inCooldown || liveMatch?.status === 'failed' || hasDrift || vibe === 'frustrated'
+        ? 'irritated'
+        : isSpeaking || vibe === 'confused'
+          ? 'focused'
+          : isDone || vibe === 'stoked' || strongConsensus
+            ? 'excited'
+            : hasConflicts || seat.roleLens === 'red_team' || seat.roleLens === 'security'
+              ? 'skeptical'
+              : 'calm';
+      btn.className = 'table-chair occupied ' + personality + ' mood-' + seatMood
         + (i === 0 ? ' orchestrator-chair' : '')
         + (tone ? ' tone-' + tone : '')
         + ' effort-' + effort
@@ -4390,7 +4648,7 @@ function renderCouncilTable() {
       }
 
       const mascotWrap = document.createElement('span');
-      mascotWrap.innerHTML = buildMascotSvg(id, effort);
+      mascotWrap.innerHTML = buildMascotSvg(id, effort, seatMood);
 
       const nameEl = document.createElement('span');
       nameEl.className = 'chair-name';
@@ -4400,15 +4658,19 @@ function renderCouncilTable() {
       stEl.className = 'chair-status';
       stEl.textContent = inCooldown ? 'At limit' : isDone ? 'Finished' : isSpeaking ? 'Speaking…' : effort === 'high' ? 'Deep · Seat ' + (i + 1) : effort === 'low' ? 'Fast · Seat ' + (i + 1) : 'Seat ' + (i + 1);
 
-      const isPlanSeat = String(seat.model || '').endsWith('-cli') || info.billingType === 'plan' || (id === 'codex' && /cli/i.test(String(info.transport || '')));
+      const isPlanSeat = String(seat.model || '').includes('-cli') || info.billingType === 'plan' || (id === 'codex' && /cli/i.test(String(info.transport || '')));
       const billEl = document.createElement('span');
       billEl.className = 'chair-billing ' + (isPlanSeat ? 'plan' : 'api');
-      billEl.textContent = isPlanSeat ? 'Plan · $0' : 'API · pay/use';
+      billEl.textContent = isPlanSeat ? 'In plan · $0' : 'Pay/question';
       billEl.title = isPlanSeat
-        ? (info.billingLabel || 'Uses your local CLI subscription plan ($0 extra API cost)')
-        : (info.billingLabel || 'Pay-per-use API key');
+        ? (info.billingLabel || 'Included in your subscription plan ($0 extra API cost)')
+        : (info.billingLabel || 'Pay-per-question API key');
 
-      btn.append(mascotWrap, nameEl, stEl, billEl);
+      const bubbleEl = document.createElement('span');
+      bubbleEl.className = 'chair-bubble';
+      bubbleEl.dataset.chairIdx = String(i);
+
+      btn.append(bubbleEl, mascotWrap, nameEl, stEl, billEl);
     } else {
       btn.className = 'table-chair vacant';
       btn.title = 'Empty chair ' + (i + 1) + ' — click to add a member';
@@ -4429,6 +4691,141 @@ function renderCouncilTable() {
   }
   prevTableSeatSigs = nextSigs;
   prevTableEfforts = activeSeats.map((s) => String(s.reasoningEffort || (state.tier === 'heavy' ? 'high' : state.tier === 'light' ? 'low' : 'medium')).toLowerCase());
+}
+
+// Zero-cost living table banter & user-typing reactivity
+let tableTypingTimer = null;
+let tableBanterIdx = 0;
+function clearTableBubbles() {
+  document.querySelectorAll('#councilTableStage .chair-bubble.visible').forEach((el) => el.classList.remove('visible'));
+}
+function tickTableBanter() {
+  const stage = document.getElementById('councilTableStage');
+  const ns = document.getElementById('northStar');
+  const isIdleStart = state.view === 'start' && !state.paused && !state.calmMode && state.activity === 'idle' && !document.hidden;
+  const userDrafting = Boolean(ns && (document.activeElement === ns || String(ns.value || '').trim().length > 0));
+  if (!stage || !isIdleStart || userDrafting || !Array.isArray(state.seats) || state.seats.length < 2) {
+    clearTableBubbles();
+    return;
+  }
+  const repo = state.scope === 'general' ? 'your next idea' : (state.repoName || 'this repo');
+  const clues = [];
+  if (state.userVibe === 'stoked') {
+    clues.push('Fired up! Ready to push the next iteration on ' + repo + ' even further.');
+  } else if (state.userVibe === 'frustrated') {
+    clues.push('We hear you — we need to do better. We will dig deeper on the next pass.');
+  } else if (state.userVibe === 'confused') {
+    clues.push('We will break the next answer down step by step in plain English.');
+  }
+  if (state.review?.doFirst) {
+    const step = String(state.review.doFirst).slice(0, 56) + (String(state.review.doFirst).length > 56 ? '…' : '');
+    clues.push('Next step from our last review: "' + step + '"');
+  }
+  if (Array.isArray(state.review?.conflicts) && state.review.conflicts.length > 0) {
+    const topic = String(state.review.conflicts[0]?.topic || 'an open point').slice(0, 36);
+    clues.push('We still disagree on "' + topic + '" — want to Reconvene?');
+  }
+  if (Array.isArray(state.driftAlerts) && state.driftAlerts.length > 0) {
+    clues.push('Notice: scope or branch drifted in ' + repo + ' — worth checking first.');
+  }
+  if (state.nextAction && state.nextAction.summary && !state.review?.doFirst) {
+    const na = String(state.nextAction.summary).slice(0, 54) + (String(state.nextAction.summary).length > 54 ? '…' : '');
+    clues.push('Trajectory clue: ' + na);
+  }
+  const latestRun = Array.isArray(state.recentRuns) && state.recentRuns[0] ? state.recentRuns[0] : null;
+  if (latestRun && latestRun.title) {
+    const shortTitle = String(latestRun.title).slice(0, 38) + (String(latestRun.title).length > 38 ? '…' : '');
+    clues.push('Want to build on "' + shortTitle + '"?');
+  }
+  if (state.scope === 'repo' && !state.attachDiff) {
+    clues.push('Click + Add context to share your current git changes in ' + repo + '.');
+  }
+  const provs = state.providers || {};
+  const unsignedCli = ['claude', 'gemini', 'codex'].find((p) => provs[p]?.cliAvailable && !provs[p]?.cliSignedIn);
+  if (unsignedCli) {
+    const pName = unsignedCli[0].toUpperCase() + unsignedCli.slice(1);
+    clues.push('Sign in to ' + pName + ' in Models & Seats to run that chair at $0.');
+  }
+  if (clues.length < 3) {
+    clues.push('Try Craft prompt to sharpen a rough idea before asking the table.');
+    clues.push('Switch a chair to Deep thinking when a decision is high-stakes.');
+    clues.push('Drag any of us to Seat 1 to choose who orchestrates.');
+  }
+
+  clearTableBubbles();
+  const chairIdx = tableBanterIdx % state.seats.length;
+  const bubble = stage.querySelector('.chair-bubble[data-chair-idx="' + chairIdx + '"]');
+  if (bubble) {
+    bubble.textContent = clues[tableBanterIdx % clues.length];
+    bubble.classList.add('visible');
+    setTimeout(() => bubble.classList.remove('visible'), 4600);
+  }
+  tableBanterIdx += 1;
+}
+if (typeof window !== 'undefined' && !window.__COUNCIL_BANTER_STARTED__) {
+  window.__COUNCIL_BANTER_STARTED__ = true;
+  setInterval(tickTableBanter, 6800);
+  setTimeout(tickTableBanter, 2600);
+  const nsEl = document.getElementById('northStar');
+  if (nsEl) {
+    nsEl.addEventListener('input', () => {
+      clearTableBubbles();
+      const txt = String(nsEl.value || '').toLowerCase();
+      if (/\b(awesome|stoked|love|nailed|amazing|sick|hell yeah)\b/.test(txt)) {
+        if (state.userVibe !== 'stoked') { state.userVibe = 'stoked'; renderCouncilTable(); }
+      } else if (/\b(frustrated|crap|broken|still wrong|missed|doesnt work|doesn't work|ugh|wtf|bad)\b/.test(txt)) {
+        if (state.userVibe !== 'frustrated') { state.userVibe = 'frustrated'; renderCouncilTable(); }
+      }
+      const st = document.getElementById('councilTableStage');
+      if (st) {
+        st.classList.add('user-typing');
+        clearTimeout(tableTypingTimer);
+        tableTypingTimer = setTimeout(() => st.classList.remove('user-typing'), 1200);
+      }
+    });
+  }
+  const calmBtn = document.getElementById('calmModeToggleBtn');
+  const syncCalmModeUi = () => {
+    const isCalm = Boolean(state.calmMode);
+    document.body.classList.toggle('calm-mode', isCalm);
+    if (calmBtn) calmBtn.textContent = isCalm ? 'Table silenced · Wake' : 'Silence table';
+    if (isCalm) clearTableBubbles();
+  };
+  syncCalmModeUi();
+  if (calmBtn) {
+    calmBtn.addEventListener('click', () => {
+      state.calmMode = !state.calmMode;
+      syncCalmModeUi();
+      if (typeof callMcpTool === 'function') {
+        callMcpTool('council_set_prefs', { calm_mode: Boolean(state.calmMode) }).catch(() => {});
+      }
+      if (typeof setToast === 'function') {
+        setToast(state.calmMode ? 'Table silenced — animations and bubbles turned off.' : 'Table awake — living council active.');
+      }
+    });
+  }
+  document.querySelectorAll('#reviewVibeRow .vibe-btn').forEach((vBtn) => {
+    vBtn.addEventListener('click', () => {
+      const vibe = vBtn.dataset.vibe || '';
+      state.userVibe = state.userVibe === vibe ? '' : vibe;
+      const replies = {
+        stoked: 'Fired up! Next pass will build directly on this momentum.',
+        confused: 'Got it — we will explain more clearly, step by step, on the next pass.',
+        frustrated: 'Heard loud and clear — we need to do better. Next pass will challenge assumptions and dig deeper.',
+      };
+      const steering = {
+        stoked: 'User is stoked with the previous direction — build forward decisively on the next iteration.',
+        confused: 'User wants clearer explanation — explain simply, step by step, with concrete examples and zero jargon.',
+        frustrated: 'User was frustrated with the previous output — do NOT repeat generic advice. Challenge assumptions, inspect exact details, and give a sharper fix.',
+      };
+      state.vibeSteering = steering[state.userVibe] || '';
+      document.querySelectorAll('#reviewVibeRow .vibe-btn').forEach((b) => b.classList.toggle('active', b.dataset.vibe === state.userVibe));
+      const repEl = document.getElementById('reviewVibeReply');
+      if (repEl) repEl.textContent = replies[state.userVibe] || '';
+      if (typeof renderReviewView === 'function') renderReviewView();
+      if (typeof renderCouncilTable === 'function') renderCouncilTable();
+    });
+  });
 }
 
 function renderMemberPulseGrid() {

@@ -277,7 +277,12 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#141518" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="Council" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<link rel="icon" type="image/svg+xml" href="/icon.svg" />
 <title>COUNCIL — Interactive Flight Card</title>
 <style>
   :root {
@@ -982,6 +987,13 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .finding-actions { display:flex; flex-wrap:wrap; gap:5px; margin-top:6px; }
   .finding-act-btn { padding:2px 7px; font-size:11px; border-radius:6px; border:1px solid var(--line); background:var(--side); color:var(--muted); cursor:pointer; }
   .finding-act-btn:hover { border-color:var(--accent); color:var(--fg); }
+  .mobile-dock { display:none; }
+  @media (max-width: 600px) {
+    .mobile-dock { position:sticky; bottom:0; z-index:30; display:flex; align-items:center; justify-content:space-around; gap:8px; padding:8px 12px calc(8px + env(safe-area-inset-bottom, 0px)); background:var(--card); border-top:1px solid var(--line); }
+    .mobile-dock button { flex:1; min-height:42px; font-size:13px; justify-content:center; }
+    .sticky-review-bar button.primary { min-height:44px; flex:1; }
+    .footer { display:none; }
+  }
   .pulse-head { display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:12.5px; font-weight:600; color:var(--fg); }
   .pulse-state { font-size:11px; font-weight:500; color:var(--green); }
   .pulse-card.warn .pulse-state { color:var(--amber, #d97706); }
@@ -1536,6 +1548,13 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
 
       <div id="shiplistContent" class="prompt-grid"></div>
     </div>
+
+    <!-- MOBILE DECISION DOCK (<= 600px phone companion) -->
+    <nav id="mobileActionDock" class="mobile-dock" aria-label="Mobile quick actions">
+      <button id="mobAskBtn" type="button" class="btn ghost">Ask</button>
+      <button id="mobReviewBtn" type="button" class="btn ghost">Review</button>
+      <button id="mobIdeaBtn" type="button" class="btn primary">+ Idea</button>
+    </nav>
 
     <!-- QUIET 1-LINE FOOTER -->
     <footer class="footer">
@@ -4737,6 +4756,28 @@ document.getElementById('whereWereWeBtn')?.addEventListener('click', async () =>
     renderShiplistView();
     setToast('Restored workspace summary.');
   }
+});
+
+document.getElementById('mobAskBtn')?.addEventListener('click', () => {
+  state.proseMode = false;
+  state.view = 'start';
+  renderAll();
+});
+document.getElementById('mobReviewBtn')?.addEventListener('click', () => {
+  if (!state.review) { setToast('No review open yet.'); return; }
+  state.proseMode = false;
+  state.view = 'review';
+  state.unreadReview = false;
+  renderAll();
+});
+document.getElementById('mobIdeaBtn')?.addEventListener('click', () => {
+  state.proseMode = false;
+  state.view = 'shiplist';
+  state.shiplistTab = 'ideas';
+  renderAll();
+  loadShiplistAndIdeas();
+  document.getElementById('addShiplistForm')?.classList.remove('hidden');
+  document.getElementById('shipItemTitleInput')?.focus();
 });
 
 document.getElementById('reconveneBtn')?.addEventListener('click', async () => {

@@ -851,6 +851,46 @@ export function startStandaloneWebApp({
   const server = http.createServer(async (req, res) => {
     const urlPath = (req.url || '/').split('?')[0];
 
+    if (req.method === 'GET' && urlPath === '/manifest.webmanifest') {
+      const manifest = {
+        name: 'Council — Multi-Model Decision Companion',
+        short_name: 'Council',
+        description: 'One invocation. Multiple minds. One direction.',
+        start_url: '/',
+        display: 'standalone',
+        background_color: '#141518',
+        theme_color: '#141518',
+        icons: [
+          { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' },
+        ],
+      };
+      res.writeHead(200, { 'content-type': 'application/manifest+json; charset=utf-8', 'cache-control': 'no-store' });
+      res.end(JSON.stringify(manifest, null, 2));
+      return;
+    }
+
+    if (req.method === 'GET' && urlPath === '/icon.svg') {
+      const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <rect width="120" height="120" rx="26" fill="#141518"/>
+  <g transform="translate(20 22)" fill="none" stroke="#d97706" stroke-width="2.6">
+    <ellipse cx="40" cy="23" rx="18" ry="21"/>
+    <ellipse cx="40" cy="23" rx="12.5" ry="15.5" opacity=".6"/>
+    <g transform="rotate(120 40 38)">
+      <ellipse cx="40" cy="23" rx="18" ry="21"/>
+      <ellipse cx="40" cy="23" rx="12.5" ry="15.5" opacity=".6"/>
+    </g>
+    <g transform="rotate(240 40 38)">
+      <ellipse cx="40" cy="23" rx="18" ry="21"/>
+      <ellipse cx="40" cy="23" rx="12.5" ry="15.5" opacity=".6"/>
+    </g>
+    <circle cx="40" cy="38" r="3.6" fill="#d97706" stroke="none"/>
+  </g>
+</svg>`;
+      res.writeHead(200, { 'content-type': 'image/svg+xml; charset=utf-8', 'cache-control': 'public, max-age=3600' });
+      res.end(iconSvg);
+      return;
+    }
+
     if (req.method === 'GET' && urlPath === '/') {
       const providers = checkProviderStatus();
       const devMem = loadDeveloperMemory(councilHome);

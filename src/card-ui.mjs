@@ -525,7 +525,6 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     flex-wrap: wrap;
   }
   .top-left, .top-right { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; }
-  .mobile-only { display: none; }
 
   /* Controls */
   .btn {
@@ -998,7 +997,6 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     aside.rail.open { display: flex; box-shadow: 8px 0 32px rgba(0,0,0,.35); }
     .rail-backdrop.open { display: block; }
     main.workspace { margin-left: 0; }
-    .mobile-only { display: inline-flex; }
     header.topbar { padding: 8px 12px; }
     .stage { padding: 14px 12px 24px; }
     .intro { margin-bottom: 14px; }
@@ -1030,7 +1028,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .dev-meta-list li { margin-bottom:3px; line-height:1.4; }
   .companion-only { display:none; }
   body[data-surface="companion"] .rail,
-  body[data-surface="companion"] #openRailBtn,
+  body[data-surface="companion"] #railToggleBtn,
   body[data-surface="companion"] .intro { display:none !important; }
   body[data-surface="companion"] .companion-only { display:block; }
   body[data-surface="companion"] .workspace { width:100%; }
@@ -1624,6 +1622,12 @@ body[data-surface="companion"].dev-inspector-open main.workspace{margin-right:0}
 .dev-insp-card{padding:10px 11px;border-radius:9px;border:1px solid var(--line);background:var(--panel)}
 .dev-insp-pre{margin:6px 0 0;padding:9px;border-radius:8px;background:var(--card);border:1px solid var(--line);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11.5px;white-space:pre-wrap;word-break:break-word;max-height:360px;overflow:auto;color:var(--ink)}
 .dev-insp-file{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:7px;background:var(--card);border:1px solid var(--line);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11.5px;color:var(--ink)}
+/* One button for the sidebar. It never moves, so the click that closes it also brings it back. */
+#railToggleBtn{position:fixed;top:8px;left:12px;z-index:21;width:34px;height:34px;padding:0;justify-content:center}
+.rail-brand{padding-left:44px;margin-top:-6px}
+body.rail-closed main.workspace{margin-left:0}
+@media (min-width:900px){body.rail-closed aside.rail{display:none}body.rail-closed:not([data-surface="companion"]) .top-left{padding-left:38px}}
+@media (max-width:899px){body:not([data-surface="companion"]) .top-left{padding-left:44px}}
 /* ONE SCREEN: the app window never scrolls. Each view fills the space between header and footer, and whatever is longer
    than its space becomes pages to turn (see pageArea). The card inside chat apps keeps its own height. */
 .review-pages{display:none}
@@ -1796,6 +1800,9 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
 <div id="srAnnouncer" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
 <div class="app">
+  <button id="railToggleBtn" type="button" class="btn ghost" aria-controls="rail" aria-expanded="true" aria-label="Close sidebar" title="Close sidebar">
+    <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>
+  </button>
   <div id="railBackdrop" class="rail-backdrop"></div>
 
   <!-- PERSISTENT LEFT RAIL (desktop >= 900px) / SLIDE-OVER DRAWER (narrow sidebar < 900px) -->
@@ -1803,7 +1810,6 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
     <div class="rail-brand">
       <svg aria-hidden="true"><use href="#mark"/></svg>
       <span>Council</span>
-      <button id="closeRailBtn" class="btn ghost mobile-only" style="margin-left:auto;padding:4px 7px;" aria-label="Close menu">×</button>
     </div>
 
     <button id="railNewBtn" class="rail-btn active">
@@ -1862,9 +1868,6 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
     <!-- 1. UNDERSTATED SINGLE HEADER -->
     <header class="topbar">
       <div class="top-left">
-        <button id="openRailBtn" class="btn ghost mobile-only" style="padding:5px 7px;" aria-label="Open menu">
-          <svg class="ico" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
-        </button>
         <div class="segmented" role="tablist" aria-label="Workspace scope">
           <button id="scopeRepoBtn" class="seg-btn ${scope === 'repo' ? 'active' : ''}" data-scope="repo">Repo</button>
           <button id="scopeGeneralBtn" class="seg-btn ${scope === 'general' ? 'active' : ''}" data-scope="general">General</button>
@@ -2951,6 +2954,23 @@ function toggleRail(open) {
   const next = typeof open === 'boolean' ? open : !rail.classList.contains('open');
   rail.classList.toggle('open', next);
   bd.classList.toggle('open', next);
+  if (open === true) document.body.classList.remove('rail-closed');
+  syncRailButton();
+}
+const isWide = () => !window.matchMedia || window.matchMedia('(min-width: 900px)').matches;
+function syncRailButton() {
+  const shown = isWide() ? !document.body.classList.contains('rail-closed') : document.getElementById('rail').classList.contains('open');
+  const button = document.getElementById('railToggleBtn');
+  button.setAttribute('aria-expanded', String(shown));
+  button.title = shown ? 'Close sidebar' : 'Open sidebar';
+  button.setAttribute('aria-label', button.title);
+}
+/** Closes the sidebar, or brings it back. A wide window remembers the choice; on a narrow one it slides over the page. */
+function pressRailButton() {
+  if (!isWide()) return toggleRail();
+  const closed = document.body.classList.toggle('rail-closed');
+  try { localStorage.setItem('council_sidebar', closed ? 'closed' : 'open'); } catch {}
+  syncRailButton();
 }
 
 function toggleTheme() {
@@ -5000,8 +5020,10 @@ document.getElementById('applySeatsBtn')?.addEventListener('click', async () => 
 document.getElementById('advancedPanel')?.addEventListener('toggle', syncPulseGridVisibility);
 
 // --- Event Listeners ---
-document.getElementById('openRailBtn').onclick = () => toggleRail(true);
-document.getElementById('closeRailBtn').onclick = () => toggleRail(false);
+document.getElementById('railToggleBtn').onclick = pressRailButton;
+try { document.body.classList.toggle('rail-closed', localStorage.getItem('council_sidebar') === 'closed'); } catch {}
+window.addEventListener('resize', syncRailButton);
+syncRailButton();
 document.getElementById('railBackdrop').onclick = () => toggleRail(false);
 document.getElementById('railNewBtn').onclick = () => {
   state.askMode = 'review';

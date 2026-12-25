@@ -197,3 +197,50 @@ test('a follow-up after Ideas is a review, and knows how the approved work went'
   assert.ok(jumps.length >= 5);
   for (const before of jumps) if (!/surface === 'companion'|useTablePlay/.test(before.slice(-400))) assert.match(before.slice(-420), /askMode = 'review'/);
 });
+
+test('a project that is new to Council stays in the list after the first answer', async () => {
+  const app = await startStandaloneWebApp({ port: 0, allowedWorkspaces: [shop], councilHome: path.join(own, 'fresh-home') });
+  try {
+    const names = async (args) => {
+      const res = await fetch(app.url + '/api/tool', { method: 'POST', headers: { 'x-council-token': app.sessionToken }, body: JSON.stringify({ name: 'council_live_state', arguments: args }) });
+      return (await res.json()).result.structuredContent.knownWorkspaces.map((w) => w.name);
+    };
+    assert.deepEqual(await names({ repo_path: shop }), ['shop']);
+    assert.deepEqual(await names({ repo_path: '__general__' }), ['shop'], 'also after switching to General');
+  } finally {
+    app.server.close();
+  }
+});
+
+test('one button closes the sidebar and brings it back, and a wide window remembers', () => {
+  const html = renderInteractiveFlightCard();
+  assert.equal(html.match(/<button[^>]*(?:Open|Close) (?:sidebar|menu)/g).length, 1, 'one button, not one for each way');
+  const classes = () => { const on = new Set(); return { contains: (c) => on.has(c), remove: (c) => on.delete(c), toggle: (c, want = !on.has(c)) => { if (want) on.add(c); else on.delete(c); return want; } }; };
+  const els = {};
+  const body = { classList: classes() };
+  const saved = {};
+  let wide = true;
+  const { pressRailButton, toggleRail } = runInNewContext(slice('function toggleRail(', 'function toggleTheme(') + ';({ pressRailButton, toggleRail })', {
+    document: { body, getElementById: (id) => (els[id] ??= { classList: classes(), setAttribute(k, v) { this[k] = v; } }) },
+    localStorage: { setItem: (k, v) => { saved[k] = v; } }, window: { matchMedia: () => ({ matches: wide }) },
+  });
+  const now = () => [body.classList.contains('rail-closed'), els.railToggleBtn.title, els.railToggleBtn['aria-expanded'], saved.council_sidebar];
+  pressRailButton();
+  assert.deepEqual(now(), [true, 'Open sidebar', 'false', 'closed']);
+  toggleRail(false); // what opening a project or starting a review does
+  assert.deepEqual(now(), [true, 'Open sidebar', 'false', 'closed']);
+  pressRailButton();
+  assert.deepEqual(now(), [false, 'Close sidebar', 'true', 'open']);
+  toggleRail(false);
+  assert.equal(body.classList.contains('rail-closed'), false, 'on a wide window only the button closes it');
+  pressRailButton();
+  toggleRail(true); // Ctrl+K needs the search box
+  assert.equal(els.railToggleBtn.title, 'Close sidebar');
+
+  wide = false;
+  toggleRail(false);
+  pressRailButton();
+  assert.deepEqual([els.rail.classList.contains('open'), els.railToggleBtn.title], [true, 'Close sidebar']);
+  pressRailButton();
+  assert.deepEqual([els.rail.classList.contains('open'), els.railToggleBtn.title, saved.council_sidebar], [false, 'Open sidebar', 'closed']);
+});

@@ -266,7 +266,18 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         return '__general__';
       }
     }
-    return resolveAuthorizedWorkspace(repoPath || '', explicit, { councilHome });
+    const repo = resolveAuthorizedWorkspace(repoPath || '', explicit, { councilHome });
+    if (repo !== '__general__') opened.add(repo);
+    return repo;
+  };
+  /** Every project Council remembers, plus the ones opened since it started, which may be new here. */
+  const opened = new Set();
+  const listProjects = () => {
+    const list = listKnownWorkspaces(councilHome);
+    for (const repo of opened) {
+      if (fs.existsSync(repo) && !list.some((w) => sameFolder(w.path, repo))) list.push({ name: path.basename(repo), path: repo });
+    }
+    return list.sort((a, b) => a.name.localeCompare(b.name));
   };
 
   const buildStructured = (state, providers, extra = {}) => {
@@ -299,7 +310,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       repoName: state.snapshot?.repoName || 'General Workspace',
       branch: state.snapshot?.branch || 'general',
       modelIntel: loadModelIntel(councilHome),
-      knownWorkspaces: listKnownWorkspaces(councilHome),
+      knownWorkspaces: listProjects(),
       resumedFromGlobal: Boolean(state.resumedFromGlobal),
       paused: Boolean(state.paused || state.task?.paused || devMem.paused),
       detailLevel: devMem.detailLevel || 'plain',
@@ -1651,7 +1662,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           recentRuns: listRecentRuns({ limit: 15 }),
         },
         providers,
-        listKnownWorkspaces(councilHome)
+        listProjects()
       );
       const bootstrap = `<script>window.__COUNCIL_STANDALONE__ = { token: ${JSON.stringify(sessionToken)} };</script>`;
       const html = rawHtml.replace('<script>', `${bootstrap}\n<script>`);

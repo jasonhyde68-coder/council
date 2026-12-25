@@ -36,6 +36,7 @@ export const PLAIN_WORDS = {
   'Plain language outcome, why it matters, and one next action': 'Everyday words: the answer, why, and what to do next',
   'Paths, lines, evidence, dissent, and cost up front': 'For people who write code: files, lines and evidence',
   'Activity log': 'Messages from Council',
+  'Activity': 'Messages',
   'No notifications yet.': 'No messages yet.',
   'Quick start guide': 'How Council works',
   'Preferences': 'Settings',

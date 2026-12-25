@@ -1267,6 +1267,8 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .table-chair.tone-gemini .chair-bubble::after { border-color:rgba(139,92,246,.55); }
   /* placeBubble picks the side where it covers nothing */
   .chair-bubble { translate:var(--slide, 0px) 0; }
+  /* Members keep quiet while a panel is open, so nothing shows from under it. */
+  body:has(:is(#prefsMenu, #contextMenu, #activityDrawer):not(.hidden)) .chair-bubble { visibility:hidden; }
   .chair-bubble[data-side="left"] { left:auto; right:calc(100% + 12px); border-radius:20px 20px 6px 20px; }
   .chair-bubble[data-side="left"]::after { left:auto; right:-7px; transform:rotate(225deg); }
   .chair-bubble:is([data-side="above"], [data-side="below"]) { left:50%; transform:translateX(-50%) scale(.92); border-radius:18px; }
@@ -5495,10 +5497,23 @@ document.getElementById('prefsBtn').onclick = (e) => {
   e.stopPropagation();
   document.getElementById('prefsMenu').classList.toggle('hidden');
 };
+/** Only one panel is open at a time: everything the click was not in closes. */
+function closeOpenPanels(clicked) {
+  const outside = (where) => !clicked?.closest?.(where);
+  if (outside('.prefs-wrap')) document.getElementById('prefsMenu')?.classList.add('hidden');
+  if (outside('.ctx-wrap')) document.getElementById('contextMenu')?.classList.add('hidden');
+  if (outside('#activityDrawer, #activityBtn')) {
+    document.getElementById('activityDrawer')?.classList.add('hidden');
+    document.getElementById('activityBtn')?.setAttribute('aria-expanded', 'false');
+  }
+  if (state.healthExpanded && outside('#memberPulseGrid, #healthTogglePill')) {
+    state.healthExpanded = false;
+    syncPulseGridVisibility();
+  }
+}
+// This runs before the button's own click, so a button that keeps its click to itself still closes the other panels.
 document.addEventListener('click', (e) => {
   const t = e.target;
-  // Ignore clicks whose target was detached by an innerHTML re-render inside a panel/drawer
-  if (t && !t.isConnected) return;
   // 1. Universal backdrop click-outside dismiss for EVERY <dialog> modal in the app
   if (t && t.tagName === 'DIALOG' && t.open) {
     const r = t.getBoundingClientRect();
@@ -5507,34 +5522,20 @@ document.addEventListener('click', (e) => {
       return;
     }
   }
-  // 2. Preferences menu
-  const menu = document.getElementById('prefsMenu');
-  if (menu && !menu.classList.contains('hidden') && !t?.closest?.('.prefs-wrap')) {
-    menu.classList.add('hidden');
-  }
-  // 3. Activity drawer
-  const actDrawer = document.getElementById('activityDrawer');
-  if (actDrawer && !actDrawer.classList.contains('hidden') && !t?.closest?.('#activityDrawer, #activityBtn')) {
-    actDrawer.classList.add('hidden');
-    document.getElementById('activityBtn')?.setAttribute('aria-expanded', 'false');
-  }
-  // 4. Health pulse drawer (when manually expanded)
-  if (state.healthExpanded && !t?.closest?.('#memberPulseGrid, #healthTogglePill')) {
-    state.healthExpanded = false;
-    if (typeof syncPulseGridVisibility === 'function') syncPulseGridVisibility();
-  }
-  // 5. Models & Seats panel (when open and no modal dialog is active)
+  // 2. Settings, messages, the add-files menu and the health view
+  closeOpenPanels(t);
+  // 3. Models & Seats panel (when open and no modal dialog is active)
   const advPanel = document.getElementById('advancedPanel');
   if (advPanel && advPanel.open && !document.querySelector('dialog[open]') && !t?.closest?.('#advancedPanel, #railModelsBtn, #modeBadge, #reviewerMetaBtn, .table-chair, .pulse-card')) {
     advPanel.open = false;
     if (typeof syncPulseGridVisibility === 'function') syncPulseGridVisibility();
   }
-  // 6. Shortcuts overlay
+  // 4. Shortcuts overlay
   const scModal = document.getElementById('shortcutsModal');
   if (scModal && !scModal.classList.contains('hidden') && t === scModal) {
     scModal.classList.add('hidden');
   }
-});
+}, true);
 
 document.querySelectorAll('#navTabs .nav-tab').forEach((btn) => {
   btn.onclick = () => {
@@ -5575,12 +5576,6 @@ document.getElementById('attachDiffBtn').onclick = (e) => {
   e.stopPropagation();
   document.getElementById('contextMenu')?.classList.toggle('hidden');
 };
-document.addEventListener('click', (e) => {
-  const ctxMenu = document.getElementById('contextMenu');
-  if (ctxMenu && !ctxMenu.classList.contains('hidden') && !e.target.closest('.ctx-wrap')) {
-    ctxMenu.classList.add('hidden');
-  }
-});
 
 async function toggleCodeChangesContext() {
   document.getElementById('contextMenu')?.classList.add('hidden');
@@ -8777,7 +8772,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     toggleRail(false);
     toggleShortcutsModal(false);
-    document.getElementById('prefsMenu')?.classList.add('hidden');
+    closeOpenPanels(null);
     const panel = document.getElementById('advancedPanel');
     if (panel && panel.open) {
       panel.open = false;

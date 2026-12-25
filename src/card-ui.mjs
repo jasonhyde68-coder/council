@@ -139,7 +139,7 @@ async function checkReviewContext(q) {
     send.disabled = true;
     key = null;
     manifest.textContent = 'Checking locally…';
-    const res = await callMcpTool('council_preview', {repo_path:repo, question:q, context_summary:previousRecommendation(), check_context:true,
+    const res = await callMcpTool('council_preview', {repo_path:repo, question:q, context_summary:[previousRecommendation(), state.vibeSteering || ''].filter(Boolean).join('\\n\\n'), check_context:true,
       diff_mode:diff ? 'head' : 'none', files:[...selected]});
     if (seq !== version || !dialog.open) return;
     const m = res.result?.structuredContent;
@@ -328,6 +328,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     --side: #efece5;
     --card: #ffffff;
     --ink: #191c20;
+    --fg: #191c20;
     --muted: #62676f;
     --line: #dfdcd3;
     --grid-dot: rgba(25,28,32,.055);
@@ -349,6 +350,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     --side: var(--color-background-tertiary, #0a0c0f);
     --card: var(--color-background-secondary, #15181d);
     --ink: var(--color-text-primary, #f1f0ec);
+    --fg: var(--color-text-primary, #f1f0ec);
     --muted: var(--color-text-secondary, #8f96a3);
     --line: var(--color-border-primary, #242933);
     --grid-dot: rgba(255,255,255,.045);
@@ -2529,6 +2531,10 @@ async function selectFolder(path, runId='', transferDraft=false) {
     return;
   }
   const revision = ++folderRevision;
+  state.tablePlayback = false;
+  state.attachedImages = [];
+  state.vibeSteering = '';
+  if (typeof renderContextAttachments === 'function') renderContextAttachments();
   const field = document.getElementById('northStar');
   const draft = state.objective;
   const empty = { parkedDraft:'', objective:'', view:'start', review:null, directive:null, verification:null,
@@ -3279,7 +3285,9 @@ function renderReviewView() {
           }
           const bubble = document.createElement('div');
           bubble.className = 'confess-bubble';
-          bubble.innerHTML = '<strong>' + prettySeat + ' confesses:</strong> “Okay, okay! ' + String(m.reason || 'I did not answer.').replace(/</g, '&lt;') + '”';
+          const whoStrong = document.createElement('strong');
+          whoStrong.textContent = prettySeat + ' confesses:';
+          bubble.append(whoStrong, document.createTextNode(' “Okay, okay! ' + String(m.reason || 'I did not answer.') + '”'));
           const actions = document.createElement('span');
           actions.style.cssText = 'display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;';
           if (m.actionUrl && String(m.actionUrl).indexOf('https://') === 0) {
@@ -4281,6 +4289,10 @@ document.getElementById('railNewBtn').onclick = () => {
   state.parentRunId = '';
   state.parentRunTitle = '';
   state.chamberReady = false;
+  state.tablePlayback = false;
+  state.attachedImages = [];
+  state.vibeSteering = '';
+  if (typeof renderContextAttachments === 'function') renderContextAttachments();
   state.view = 'start';
   toggleRail(false);
   renderAll();
@@ -4347,6 +4359,8 @@ document.getElementById('prefsBtn').onclick = (e) => {
 };
 document.addEventListener('click', (e) => {
   const t = e.target;
+  // Ignore clicks whose target was detached by an innerHTML re-render inside a panel/drawer
+  if (t && !t.isConnected) return;
   // 1. Universal backdrop click-outside dismiss for EVERY <dialog> modal in the app
   if (t && t.tagName === 'DIALOG' && t.open) {
     const r = t.getBoundingClientRect();
@@ -4911,6 +4925,9 @@ document.getElementById('copyPrompt').onclick = async () => {
         quorum: state.quorum,
       });
       if (res.ok && res.result?.structuredContent) {
+        state.vibeSteering = '';
+        state.attachedImages = [];
+        if (typeof renderContextAttachments === 'function') renderContextAttachments();
         if (revision !== folderRevision) {
           const payload = res.result.structuredContent;
           const target = origin === currentFolder() ? state : folderViews.get(origin);
@@ -7150,6 +7167,9 @@ document.getElementById('reconveneBtn')?.addEventListener('click', async () => {
     try {
       const res = await callMcpTool('council_reconvene', { op: 'run', run_id: state.review.runId, approved: true });
       if (res.ok && res.result?.structuredContent) {
+        state.vibeSteering = '';
+        state.attachedImages = [];
+        if (typeof renderContextAttachments === 'function') renderContextAttachments();
         applyStructuredPayload(res.result.structuredContent, { autoSwitchView: true });
         setToast('Round-2 Reconvene complete (blind Round 1 preserved).');
       } else {
@@ -7253,6 +7273,9 @@ document.getElementById('railSearchInput')?.addEventListener('input', (e) => {
       const res = await callMcpTool('council_search_runs', { query: state.searchQuery, limit: 20 });
       if (seq !== railSearchSeq) return;
       if (res.ok && res.result?.structuredContent) {
+        state.vibeSteering = '';
+        state.attachedImages = [];
+        if (typeof renderContextAttachments === 'function') renderContextAttachments();
         state.searchMatches = res.result.structuredContent.matches || [];
         renderRailAndRecent();
         return;

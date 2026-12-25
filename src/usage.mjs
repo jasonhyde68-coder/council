@@ -169,12 +169,16 @@ export function currentPricing(now = new Date()) {
   return Object.fromEntries(Object.keys(MODEL_PRICING_PER_1M).map((m) => [m, priceFor(m, now)]));
 }
 
+const isSubscriptionModel = (model) =>
+  /^(claude-cli|codex-cli|gemini-cli|cursor)(:|$)/i.test(String(model || '').trim());
+
 /** What a finished review really cost, from the token counts and charges the providers reported. */
 export function actualRunCost(results = [], judge = null, now = new Date()) {
   let usd = 0;
   let partial = false;
   let measured = false;
   for (const call of [...results, ...(judge ? [judge] : [])]) {
+    if (call.billing === 'subscription' || isSubscriptionModel(call.model)) continue;
     const price = priceFor(call.model, now);
     if (price && price.billing !== 'api') continue;
     const used = normalizeUsage(call.usage);
@@ -222,7 +226,11 @@ export function recordProviderUsage(
   const cTokens = Math.max(0, Math.round(completionTokens || 0));
   const total = pTokens + cTokens;
   const pricing = MODEL_PRICING_PER_1M[model];
-  const effectiveBilling = billing || pricing?.billing || (key === 'codex' ? 'subscription' : 'api');
+  const effectiveBilling =
+    billing ||
+    (isSubscriptionModel(model) ? 'subscription' : null) ||
+    pricing?.billing ||
+    (key === 'codex' ? 'subscription' : 'api');
   const computedCost =
     typeof costUsd === 'number' && Number.isFinite(costUsd)
       ? costUsd

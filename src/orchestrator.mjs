@@ -85,7 +85,11 @@ export const HandoffRecordSchema = z.object({
 });
 
 function getTaskSubdir(repoPath, taskId, subdir, councilHome = getCouncilHome()) {
-  return path.join(getWorkspaceStateDir(repoPath, councilHome), 'tasks', taskId, subdir);
+  const safeId = String(taskId || '').trim();
+  if (!safeId || safeId.includes('..') || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(safeId)) {
+    throw new Error(`Invalid taskId "${safeId}".`);
+  }
+  return path.join(getWorkspaceStateDir(repoPath, councilHome), 'tasks', safeId, subdir);
 }
 
 export function listTaskHandoffs(repoPath, taskId, councilHome = getCouncilHome()) {
@@ -97,8 +101,12 @@ export function listTaskHandoffs(repoPath, taskId, councilHome = getCouncilHome(
   if (fs.existsSync(log)) {
     fs.readFileSync(log, 'utf8').split('\n').forEach((line, i) => {
       if (!line.trim()) return;
-      const event = JSON.parse(line);
-      if (event.type === 'handoff') order.set(event.handoffId, i);
+      try {
+        const event = JSON.parse(line);
+        if (event.type === 'handoff') order.set(event.handoffId, i);
+      } catch {
+        // Ignore malformed JSONL line so a single bad line never bricks the workspace
+      }
     });
   }
   return fs

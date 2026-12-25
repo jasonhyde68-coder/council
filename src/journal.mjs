@@ -169,13 +169,19 @@ ${detailedHtml}
   }
 
   const secretCheck = scanSecrets(rawContent, Boolean(allowRedact));
+  const foundCount = (secretCheck.findings || []).reduce((sum, f) => sum + (f.count || 0), 0);
+  if (foundCount > 0 && !allowRedact) {
+    throw new Error(
+      `Export blocked by secret gate: ${foundCount} potential secret(s) detected. Retry with allow_redact: true to redact before exporting.`
+    );
+  }
   return {
     runId: run.runId,
     format: validFormat,
     detail: isDetailed ? 'detailed' : 'short',
     filename: `council-${run.runId}-${isDetailed ? 'detailed' : 'short'}.${ext}`,
     mimeType,
-    redactedSecretCount: (secretCheck.findings || []).reduce((sum, f) => sum + (f.count || 0), 0),
+    redactedSecretCount: allowRedact ? foundCount : 0,
     content: secretCheck.text || rawContent,
   };
 }

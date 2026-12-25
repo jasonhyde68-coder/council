@@ -143,10 +143,10 @@ export function seatTeam(name, { providers, allowed = null, home = getCouncilHom
   const about = { id: team.id, name: team.name };
   if (!team.seats) return { team: about, seats: null, notes: [], summary: `${team.name}: your usual reviewers` };
 
-  const permitted = (p) => !allowed?.length || allowed.includes(p);
+  const permitted = (p) => !Array.isArray(allowed) || allowed.includes(p);
   const usable = VENDORS.filter((p) => providers?.[p]?.ready && permitted(p));
-  const canAsk = (s) => permitted(s.provider) && (!VENDORS.includes(s.provider) || usable.includes(s.provider));
-  const seats = usable.length ? team.seats.filter(canAsk) : [...team.seats];
+  const canAsk = (s) => permitted(s.provider) && (VENDORS.includes(s.provider) ? usable.includes(s.provider) : providers?.[s.provider]?.ready !== false);
+  const seats = usable.length ? team.seats.filter(canAsk) : team.seats.filter((s) => permitted(s.provider));
   const notes = [jobNote(team.seats)].filter(Boolean);
 
   for (const missing of usable.length ? team.seats.filter((s) => !canAsk(s)) : []) {
@@ -158,6 +158,10 @@ export function seatTeam(name, { providers, allowed = null, home = getCouncilHom
     }
     const count = (p) => seats.filter((s) => s.provider === p).length;
     const stand = [...usable].sort((a, b) => count(a) - count(b))[0];
+    if (!stand) {
+      notes.push(`${title(missing.provider)} ${why}.`);
+      continue;
+    }
     seats.push({ ...usualSeat(stand), reasoningEffort: missing.reasoningEffort, roleLens: missing.roleLens });
     notes.push(`${title(missing.provider)} ${why}, so ${title(stand)} took its job (${job}).`);
   }

@@ -958,10 +958,10 @@ async function callClaudeCli(
     let stderr = '';
     child.stdout.on('data', (d) => (stdout += d));
     child.stderr.on('data', (d) => (stderr += d));
-    child.on('error', (err) => { fs.rmSync(room, { recursive: true, force: true }); reject(err); });
+    child.on('error', (err) => { try { fs.rmSync(room, { recursive: true, force: true }); } catch {} reject(err); });
     child.on('close', (code) => {
       if (signal) signal.removeEventListener('abort', onAbort);
-      fs.rmSync(room, { recursive: true, force: true });
+      try { fs.rmSync(room, { recursive: true, force: true }); } catch {}
       const text = stdout.trim();
       inspectCliOutputForWarnings('claude', stderr, text, Boolean(code || !text));
       if (code || !text) {
@@ -974,6 +974,7 @@ async function callClaudeCli(
         reject(e);
       }
     });
+    child.stdin.on('error', () => {});
     child.stdin.end(fullPrompt);
   });
 }
@@ -1001,8 +1002,9 @@ async function callGeminiCli(
     'gemini-helium': 'gemini-helium-medium',
   };
   const cliModel = isAgy && agyAliasMap[rawCliModel] ? agyAliasMap[rawCliModel] : rawCliModel;
-  let agyPromptArg = fullPrompt;
-  if (isAgy && fullPrompt.length > 24000) {
+  // Always hand prompts to agy via an isolated room file so zero untrusted prompt text ever touches argv/shell
+  let agyPromptArg = '';
+  if (isAgy) {
     fs.writeFileSync(path.join(room, 'council-packet.txt'), fullPrompt, 'utf8');
     agyPromptArg = 'Read council-packet.txt in the current directory and follow every instruction inside it. Return ONLY raw valid JSON matching the requested schema.';
   }
@@ -1013,7 +1015,7 @@ async function callGeminiCli(
     const child = spawn(exe, cliArgs, {
       cwd: room,
       windowsHide: true,
-      shell: process.platform === 'win32' && /\.(cmd|bat)$/i.test(exe),
+      shell: !isAgy && process.platform === 'win32' && /\.(cmd|bat)$/i.test(exe),
       env: { ...process.env, COUNCIL_ACTIVE: '1' },
     });
     const onAbort = () => { child.kill(); reject(new Error(isAgy ? 'Antigravity CLI timed out' : 'Gemini CLI timed out')); };
@@ -1022,10 +1024,10 @@ async function callGeminiCli(
     let stderr = '';
     child.stdout.on('data', (d) => (stdout += d));
     child.stderr.on('data', (d) => (stderr += d));
-    child.on('error', (err) => { fs.rmSync(room, { recursive: true, force: true }); reject(err); });
+    child.on('error', (err) => { try { fs.rmSync(room, { recursive: true, force: true }); } catch {} reject(err); });
     child.on('close', (code) => {
       if (signal) signal.removeEventListener('abort', onAbort);
-      fs.rmSync(room, { recursive: true, force: true });
+      try { fs.rmSync(room, { recursive: true, force: true }); } catch {}
       const text = stdout.trim();
       inspectCliOutputForWarnings('gemini', stderr, text, Boolean(code || !text));
       if (code || !text) {
@@ -1038,6 +1040,7 @@ async function callGeminiCli(
         reject(e);
       }
     });
+    child.stdin.on('error', () => {});
     if (isAgy) {
       child.stdin.end();
     } else {
@@ -1053,7 +1056,7 @@ export async function callClaude(
   const validImages = validateImages(images);
   const claudeExe = findLocalClaudeExe();
   const wantsClaudeCli = (typeof modelOverride === 'string' && (modelOverride === 'claude-cli' || modelOverride.startsWith('claude-cli:')))
-    || (process.env.COUNCIL_CLAUDE_MODE === 'cli' && Boolean(claudeExe));
+    || (process.env.COUNCIL_CLAUDE_MODE !== 'api' && !modelOverride && Boolean(claudeExe) && (process.env.COUNCIL_CLAUDE_MODE === 'cli' || checkCliSignedIn('claude')));
   if (wantsClaudeCli) {
     return callClaudeCli(packetText, { signal, systemPrompt, modelOverride, validImages });
   }
@@ -1207,6 +1210,7 @@ async function callCodexCli(
       {
         cwd: room,
         windowsHide: true,
+        shell: process.platform === 'win32' && /\.(cmd|bat)$/i.test(exe),
         env: { ...process.env, COUNCIL_ACTIVE: '1' },
       }
     );
@@ -1220,21 +1224,22 @@ async function callCodexCli(
     let stderr = '';
     child.stderr.on('data', (d) => (stderr += d));
     child.on('error', (err) => {
-      fs.rmSync(room, { recursive: true, force: true });
+      try { fs.rmSync(room, { recursive: true, force: true }); } catch {}
       reject(err);
     });
     child.on('close', (code) => {
       if (signal) signal.removeEventListener('abort', onAbort);
       const text = fs.existsSync(outFile) ? fs.readFileSync(outFile, 'utf8').trim() : '';
-      fs.rmSync(room, { recursive: true, force: true });
+      try { fs.rmSync(room, { recursive: true, force: true }); } catch {}
       inspectCliOutputForWarnings('codex', stderr, text, Boolean(code || !text));
       if (code || !text) return reject(new Error(`Codex CLI failed (${code}): ${stderr.slice(-240)}`));
       try {
-        resolve({ provider: 'Codex', model: 'codex-cli', rawText: text, parsed: readAnswer(text, { model: 'codex-cli' }), usage: null });
+        resolve({ provider: 'Codex', model: 'codex-cli', rawText: text, parsed: readAnswer(text, { model: 'codex-cli' }), usage: null, billing: 'subscription' });
       } catch (e) {
         reject(e);
       }
     });
+    child.stdin.on('error', () => {});
     child.stdin.end(fullPrompt);
   });
 }
@@ -1319,7 +1324,7 @@ export async function callGemini(
   const validImages = validateImages(images);
   const geminiExe = findLocalGeminiExe();
   const wantsGeminiCli = (typeof modelOverride === 'string' && (modelOverride === 'gemini-cli' || modelOverride.startsWith('gemini-cli:')))
-    || (process.env.COUNCIL_GEMINI_MODE === 'cli' && Boolean(geminiExe));
+    || (process.env.COUNCIL_GEMINI_MODE !== 'api' && !modelOverride && Boolean(geminiExe) && (process.env.COUNCIL_GEMINI_MODE === 'cli' || checkCliSignedIn('gemini')));
   if (wantsGeminiCli) {
     return callGeminiCli(packetText, { signal, systemPrompt, modelOverride, validImages });
   }
@@ -1452,20 +1457,31 @@ export async function callOpenRouter(
     reasoningEffort,
     temperature,
     label = 'OpenRouter',
+    images = [],
   } = {}
 ) {
+  const validImages = validateImages(images);
   const temp = typeof temperature === 'number' && Number.isFinite(temperature)
     ? Math.max(0, Math.min(1.5, temperature))
     : 0.2;
   const orKey = resolveSecretKey(['OPENROUTER_API_KEY']);
   if (!orKey) throw new Error('OPENROUTER_API_KEY not found');
   const model = modelOverride || 'deepseek/deepseek-r1';
+  const userContent = validImages.length > 0
+    ? [
+        { type: 'text', text: packetText },
+        ...validImages.map((img) => ({
+          type: 'image_url',
+          image_url: { url: `data:${img.mimeType};base64,${img.dataBase64}` },
+        })),
+      ]
+    : packetText;
   const body = {
     model,
     temperature: temp,
     messages: [
       { role: 'system', content: systemPrompt },
-      { role: 'user', content: packetText },
+      { role: 'user', content: userContent },
     ],
   };
   if (reasoningEffort) body.reasoning = { effort: reasoningEffort };
@@ -1696,6 +1712,7 @@ export async function fanOutBlind(
               promptTokens: used?.promptTokens ?? estPrompt,
               completionTokens: used?.completionTokens ?? estOut,
               costUsd: used?.costUsd ?? null,
+              billing: res.billing || null,
               rateLimit: res.rateLimit || null,
               durationMs,
             });

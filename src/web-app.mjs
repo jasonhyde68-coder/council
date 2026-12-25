@@ -711,40 +711,46 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         packet.manifest.images = validImages.map((img) => ({ name: img.name, mimeType: img.mimeType, sizeBytes: img.sizeBytes }));
       }
       publishLive({ owner: args.session_id || null, workspacePath: repo, activity: 'reviewing', activityMessage: `Consulting ${totalSeats} blind seats...` });
-      const fan = await fanOutBlind(
-        packet.text,
-        selectedModels,
-        args.mode || 'quick',
-        null,
-        activeSeats,
-        args.quorum ?? null,
-        (prog) => publishLive({ owner: args.session_id || null, workspacePath: repo, activity: 'reviewing', liveProgress: prog }),
-        validImages
-      );
-      if (fan.results.length === 0) {
+      let fan;
+      let saved;
+      try {
+        fan = await fanOutBlind(
+          packet.text,
+          selectedModels,
+          args.mode || 'quick',
+          null,
+          activeSeats,
+          args.quorum ?? null,
+          (prog) => publishLive({ owner: args.session_id || null, workspacePath: repo, activity: 'reviewing', liveProgress: prog }),
+          validImages
+        );
+        if (fan.results.length === 0) {
+          throw new Error(`All Council models failed: ${fan.failures.map((f) => `${f.id}: ${f.error}`).join('; ')}`);
+        }
+        publishLive({
+          owner: args.session_id || null, workspacePath: repo, activity: 'synthesizing',
+          activityMessage: 'Converging findings into one direction...',
+          liveProgress: liveUiState.liveProgress ? { ...liveUiState.liveProgress, phase: 'synthesizing' } : { phase: 'synthesizing', seats: [] },
+        });
+        saved = await synthesizeAndSave({
+          sentCode: packet.sentCode,
+          safeQuestion: packet.safeQuestion,
+          manifest: packet.manifest,
+          results: fan.results,
+          failures: fan.failures,
+          totalDurationMs: fan.totalDurationMs,
+          allowedProviders: selectedModels,
+          workspacePath: repo,
+          taskId: state.task?.taskId || '',
+          workstreamId: args.workstream_id || state.task?.taskId || '',
+          sessionId: args.session_id || '',
+          parentRunId: args.parent_run_id || '',
+          detailLevel: loadDeveloperMemory(councilHome).detailLevel || 'plain',
+        });
+      } catch (err) {
         publishLive({ owner: args.session_id || null, workspacePath: repo, activity: 'idle', activityMessage: '', liveProgress: null });
-        throw new Error(`All Council models failed: ${fan.failures.map((f) => `${f.id}: ${f.error}`).join('; ')}`);
+        throw err;
       }
-      publishLive({
-        owner: args.session_id || null, workspacePath: repo, activity: 'synthesizing',
-        activityMessage: 'Converging findings into one direction...',
-        liveProgress: liveUiState.liveProgress ? { ...liveUiState.liveProgress, phase: 'synthesizing' } : { phase: 'synthesizing', seats: [] },
-      });
-      const saved = await synthesizeAndSave({
-        sentCode: packet.sentCode,
-        safeQuestion: packet.safeQuestion,
-        manifest: packet.manifest,
-        results: fan.results,
-        failures: fan.failures,
-        totalDurationMs: fan.totalDurationMs,
-        allowedProviders: selectedModels,
-        workspacePath: repo,
-        taskId: state.task?.taskId || '',
-        workstreamId: args.workstream_id || state.task?.taskId || '',
-        sessionId: args.session_id || '',
-        parentRunId: args.parent_run_id || '',
-        detailLevel: loadDeveloperMemory(councilHome).detailLevel || 'plain',
-      });
       if (state.task?.taskId) {
         appendTaskDecision(
           repo,

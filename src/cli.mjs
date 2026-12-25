@@ -143,9 +143,9 @@ if (cmd === 'merge') {
 if (cmd === 'start') {
   const objectiveParts = [];
   for (let i = 0; i < args.length; i++) {
-    if (['--repo', '--req', '--constraint', '--repo-constraint', '--allow-path', '--protect-path', '--preset', '--mode', '--models'].includes(args[i])) {
+    if (['--repo', '--req', '--constraint', '--repo-constraint', '--allow-path', '--protect-path', '--preset', '--mode', '--models', '--tracking-mode', '--session-id'].includes(args[i])) {
       i++;
-    } else if (args[i] !== '--redact' && args[i] !== '--branch') {
+    } else if (!['--redact', '--branch', '--worktree', '--json'].includes(args[i])) {
       objectiveParts.push(args[i]);
     }
   }

@@ -110,11 +110,13 @@ function filterGitDiff(rawDiff, ignorePatterns) {
   const chunks = rawDiff.split(/(?=^diff --git )/m);
   const kept = [];
   const excludedFromDiff = [];
+  const unescapeGitPath = (s) =>
+    String(s || '').replace(/\\([\\"])/g, '$1').replace(/\\([0-7]{3})/g, (_, oct) => String.fromCharCode(parseInt(oct, 8)));
   for (const chunk of chunks) {
-    const m = chunk.match(/^diff --git a\/(.+?) b\/(.+?)\r?$/m);
+    const m = chunk.match(/^diff --git (?:"a\/([^"]+)"|a\/(.+?)) (?:"b\/([^"]+)"|b\/(.+?))\r?$/m);
     if (m) {
-      const src = m[1];
-      const dst = m[2];
+      const src = unescapeGitPath(m[1] || m[2]);
+      const dst = unescapeGitPath(m[3] || m[4]);
       if (isExcludedPath(src, ignorePatterns) || isExcludedPath(dst, ignorePatterns)) {
         excludedFromDiff.push(`${src === dst ? dst : `${src} -> ${dst}`} (excluded from diff)`);
         continue;

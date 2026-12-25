@@ -43,18 +43,18 @@ test('validateImages and checkImageCompatibility enforce safe limits and never s
   const compatMixed = checkImageCompatibility(
     [
       { id: 'claude', provider: 'claude', model: 'anthropic/claude-sonnet-5.6' },
-      { id: 'codex', provider: 'codex', model: 'codex-cli' },
+      { id: 'cursor', provider: 'cursor', model: 'cursor:auto' },
       { id: 'gemini', provider: 'gemini', model: 'gemini-3.8-flash' },
     ],
     {
       claude: { transport: 'OpenRouter (Anthropic Claude)' },
-      codex: { transport: 'Local ChatGPT Codex CLI' },
+      cursor: { transport: 'Cursor Agent' },
       gemini: { transport: 'Gemini REST API' },
     }
   );
   assert.equal(compatMixed.allSupported, false);
   assert.deepEqual(compatMixed.supportedSeats.map((s) => s.provider), ['claude', 'gemini']);
-  assert.deepEqual(compatMixed.unsupportedSeats.map((s) => s.provider), ['codex']);
+  assert.deepEqual(compatMixed.unsupportedSeats.map((s) => s.provider), ['cursor']);
 
   const compatVisionOnly = checkImageCompatibility(
     [
@@ -119,8 +119,8 @@ test('standalone council_ask refuses to silently omit screenshots when an incomp
           repo_path: repo,
           question: 'Review this screenshot',
           seats: [
-            { id: 'codex-1', provider: 'codex', model: 'codex-cli' },
-            { id: 'codex-2', provider: 'codex', model: 'codex-cli' },
+            { id: 'cursor-1', provider: 'cursor', model: 'cursor:auto' },
+            { id: 'custom-2', provider: 'custom', model: 'local-llama' },
           ],
           images: [{ name: 'screen.png', mimeType: 'image/png', dataBase64: TINY_PNG_B64 }],
         },

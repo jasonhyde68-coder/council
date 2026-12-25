@@ -5,7 +5,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import { scanSecrets } from './context.mjs';
 import { attachCodeChecks, CHECK_LEGEND } from './code-check.mjs';
-import { callClaude, callCodex, callGemini, parseJsonLoose } from './providers.mjs';
+import { callClaude, callCodex, callGemini, getActiveCooldown, parseJsonLoose } from './providers.mjs';
 import { actualRunCost, normalizeUsage, recordProviderUsage } from './usage.mjs';
 
 const DEFAULT_RUNS_DIR = path.join(os.homedir(), '.council', 'runs');
@@ -949,11 +949,27 @@ export function shuffleWithLabels(results) {
 }
 
 export function restoreLabels(obj, labelToProvider) {
-  let str = JSON.stringify(obj);
-  for (const [label, provider] of Object.entries(labelToProvider)) {
-    str = str.replaceAll(label, provider);
-  }
-  return JSON.parse(str);
+  const entries = Object.entries(labelToProvider || {});
+  if (entries.length === 0) return obj;
+  const walk = (val) => {
+    if (typeof val === 'string') {
+      let out = val;
+      for (const [label, provider] of entries) {
+        out = out.replaceAll(label, provider);
+      }
+      return out;
+    }
+    if (Array.isArray(val)) return val.map(walk);
+    if (val && typeof val === 'object') {
+      const next = {};
+      for (const [k, v] of Object.entries(val)) {
+        next[k] = walk(v);
+      }
+      return next;
+    }
+    return val;
+  };
+  return walk(obj);
 }
 
 function recordJudgeUsage(provider, res, systemPrompt, payload) {
@@ -990,11 +1006,23 @@ async function callAuthorizedSynthesizer(
     .filter((p) => allowedProviders.includes(p) && typeof callers[p] === 'function')
     .sort((a, b) => answered(b) - answered(a));
   for (const id of order) {
+    if (!customCallers && getActiveCooldown(id)) continue;
+    const attemptCtrl = new AbortController();
+    const attemptTimer = setTimeout(() => attemptCtrl.abort(), COMPARE_TIME_MS);
+    const onParentAbort = () => attemptCtrl.abort();
+    if (signal) {
+      if (signal.aborted) { clearTimeout(attemptTimer); break; }
+      signal.addEventListener('abort', onParentAbort, { once: true });
+    }
     try {
-      const res = await callers[id](payload, { signal, systemPrompt });
+      const res = await callers[id](payload, { signal: attemptCtrl.signal, systemPrompt });
+      clearTimeout(attemptTimer);
+      if (signal) signal.removeEventListener('abort', onParentAbort);
       if (!customCallers) recordJudgeUsage(id, res, systemPrompt, payload);
-      return { parsed: res.parsed, judgeModel: `${res.provider} (${res.model})`, model: res.model, usage: res.usage ?? null };
+      return { parsed: res.parsed, judgeModel: `${res.provider} (${res.model})`, model: res.model, usage: res.usage ?? null, billing: res.billing || null };
     } catch {
+      clearTimeout(attemptTimer);
+      if (signal) signal.removeEventListener('abort', onParentAbort);
       // try next authorized provider
     }
   }
@@ -1054,6 +1082,9 @@ export function renderCompactCard({
   }
   const adviser = soleAdviser({ results, judgeModel });
   if (synthesis.do_first) lines.push(`**DO FIRST${adviser ? ` (${adviser}'s suggestion only)` : ''}:** ${synthesis.do_first}`, '');
+  if (synthesis.deliverable && String(synthesis.deliverable).trim()) {
+    lines.push('**READY-TO-USE DELIVERABLE**', '```text', String(synthesis.deliverable).trim(), '```', '');
+  }
 
   const against = pickCaseAgainst(synthesis, results);
   lines.push(against ? `**CASE AGAINST THIS ADVICE** (${against.reviewer}): ${against.point}` : '**CASE AGAINST THIS ADVICE:** no reviewer gave one', '');

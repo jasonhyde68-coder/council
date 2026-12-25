@@ -22,10 +22,17 @@ export function getCouncilHome() {
 function canonicalPath(p) {
   const abs = path.resolve(p);
   if (fs.existsSync(abs)) return fs.realpathSync(abs);
-  // Resolve deepest existing ancestor to prevent symlink/junction bypass on non-existent leaf paths
-  const parent = path.dirname(abs);
-  if (parent && parent !== abs && fs.existsSync(parent)) {
-    return path.join(fs.realpathSync(parent), path.basename(abs));
+  // Walk up to the deepest existing ancestor to prevent multi-level symlink/junction bypass
+  const missingParts = [];
+  let cur = abs;
+  while (cur && !fs.existsSync(cur)) {
+    const parent = path.dirname(cur);
+    if (!parent || parent === cur) break;
+    missingParts.unshift(path.basename(cur));
+    cur = parent;
+  }
+  if (cur && fs.existsSync(cur)) {
+    return path.join(fs.realpathSync(cur), ...missingParts);
   }
   return abs;
 }
@@ -361,7 +368,15 @@ function gitSafe(repoPath, args) {
  * Individual calls may narrow participation, never expand beyond the task's ceiling.
  */
 export function enforceProviderCeiling(requestedModels, taskCeiling) {
-  const hasExplicitCeiling = Array.isArray(taskCeiling) && taskCeiling.length > 0;
+  const hasExplicitCeiling = Array.isArray(taskCeiling);
+  if (hasExplicitCeiling && taskCeiling.length === 0) {
+    if (Array.isArray(requestedModels) && requestedModels.length > 0) {
+      throw new Error(
+        `Provider authorization denied: ${requestedModels.join(', ')} is outside the active local-only task provider ceiling (no external providers allowed).`
+      );
+    }
+    return [];
+  }
   const ceiling = hasExplicitCeiling
     ? taskCeiling
     : ['claude', 'codex', 'gemini', 'openrouter', 'cursor', 'custom', 'deepseek', 'grok', 'qwen'];
@@ -1220,8 +1235,16 @@ export function updateRepoMemory(
 }
 
 /* --- Tier 3: Task Memory (~/.council/workspaces/<key>/tasks/<taskId>/ or ~/.council/general/tasks/<taskId>/) --- */
+function assertSafeTaskId(taskId) {
+  const id = String(taskId || '').trim();
+  if (!id || id === '.' || id === '..' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(id) || id.includes('..')) {
+    throw new Error(`Invalid taskId "${id}": only safe identifier characters are allowed.`);
+  }
+  return id;
+}
+
 function getTaskDir(repoPath, taskId, councilHome = getCouncilHome(), scope = 'repo') {
-  return path.join(getWorkspaceStateDir(repoPath, councilHome, scope), 'tasks', taskId);
+  return path.join(getWorkspaceStateDir(repoPath, councilHome, scope), 'tasks', assertSafeTaskId(taskId));
 }
 
 export function getActiveTaskId(repoPath, councilHome = getCouncilHome(), scope = 'repo') {
@@ -1892,16 +1915,23 @@ export function mergeVerifiedTask({
     windowsHide: true,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  execFileSync(
-    'git',
-    ['merge', '--no-ff', task.taskBranch, '-m', `council: merge ${task.taskBranch} (verified)`],
-    {
-      cwd: resolved,
-      encoding: 'utf8',
-      windowsHide: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    }
-  );
+  try {
+    execFileSync(
+      'git',
+      ['merge', '--no-ff', task.taskBranch, '-m', `council: merge ${task.taskBranch} (verified)`],
+      {
+        cwd: resolved,
+        encoding: 'utf8',
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      }
+    );
+  } catch (mergeErr) {
+    try {
+      execFileSync('git', ['merge', '--abort'], { cwd: resolved, windowsHide: true, stdio: 'ignore' });
+    } catch {}
+    throw new Error(`Merge failed and was cleanly aborted: ${mergeErr?.message?.split('\n')[0] || 'merge conflict'}`);
+  }
   const mergeSha = gitSafe(resolved, ['rev-parse', '--short', 'HEAD']);
   if (deleteBranch) {
     execFileSync('git', ['branch', '-d', task.taskBranch], {
@@ -1911,6 +1941,21 @@ export function mergeVerifiedTask({
       stdio: ['ignore', 'pipe', 'pipe'],
     });
   }
+
+  // Mark task merged and clear active-task pointer so the workspace never locks out on post-merge branch drift
+  try {
+    const taskFile = path.join(getTaskDir(repoPath, task.taskId, councilHome), 'task.json');
+    const latestTask = readJsonSafe(taskFile, null);
+    if (latestTask) {
+      writeJsonAtomic(taskFile, { ...latestTask, status: 'merged', mergedAt: new Date().toISOString(), mergeSha });
+    }
+    const wsDir = getWorkspaceStateDir(repoPath, councilHome);
+    const activeFile = path.join(wsDir, 'active-task.json');
+    const activeObj = readJsonSafe(activeFile, null);
+    if (activeObj && activeObj.taskId === task.taskId) {
+      writeJsonAtomic(activeFile, { ...activeObj, taskId: null, lastMergedTaskId: task.taskId, updatedAt: new Date().toISOString() });
+    }
+  } catch {}
 
   appendTaskDecision(
     repoPath,

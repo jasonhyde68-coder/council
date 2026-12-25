@@ -338,15 +338,15 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     --muted: #62676f;
     --line: #dfdcd3;
     --grid-dot: rgba(25,28,32,.055);
-    --accent: #c44d2b;
-    --accent-hover: #a53d1f;
+    --accent: #a53d1f;
+    --accent-hover: #8a3018;
     --soft: rgba(196,77,43,.10);
-    --green: #1e7d6b;
+    --green: #186354;
     --green-soft: rgba(30,125,107,.11);
-    --seat-claude: #c44d2b;
-    --seat-codex: #1e7d6b;
-    --seat-gemini: #4762b8;
-    --rose: #c93b4b;
+    --seat-claude: #a53d1f;
+    --seat-codex: #186354;
+    --seat-gemini: #415ab0;
+    --rose: #ab2838;
     --rose-soft: rgba(201,59,75,.09);
     --shadow: 0 10px 28px rgba(25,28,32,.06), 0 1px 2px rgba(25,28,32,.05);
     color-scheme: light;
@@ -373,6 +373,33 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     --shadow: 0 14px 36px rgba(0,0,0,.38), 0 1px 0 rgba(255,255,255,.03) inset;
     color-scheme: dark;
   }
+  /* LIGHT THEME: many rules below are drawn for the dark theme (dark panels, pale text). These make the same parts readable on light. */
+  body:not(.dark) { --panel: var(--card); --amber: #92400e; }
+  body:not(.dark) :is(.table-chair.occupied, .chair-bubble, .scroll-more-cue, .confess-scene) { background: var(--card); }
+  body:not(.dark) .chair-bubble, body:not(.dark) .chair-bubble::after, body:not(.dark) .scroll-more-cue:not(:hover) { border-color: var(--line); }
+  body:not(.dark) .confess-bubble { background: var(--side); }
+  body:not(.dark) :is(.chair-fuel-bar, .chamber-progress-track) { background: var(--line); }
+  body:not(.dark) .seat-map-center { background: var(--card); }
+  body:not(.dark) .seat-card.vacant-slot:not(:hover) { background: transparent; }
+  body:not(.dark) :is(.chair-crown, .chair-model, .chair-billing.api, .chair-fuel.warn .chair-fuel-lbl, .chair-stance.objects, .chamber-live-note, .plan-burn-notice) { color: var(--amber); }
+  body:not(.dark) :is(.chair-billing.signin, .chair-fuel.low .chair-fuel-lbl, .chair-stance.silent, .playback-why-strip, .plan-burn-notice.high) { color: var(--rose); }
+  body:not(.dark) .health-pill.warn { color: var(--amber) !important; }
+  body:not(.dark) .health-pill.alert { color: var(--rose) !important; }
+  body:not(.dark) :is(.team-pill.active, .vibe-btn.active, .plan-signin-btn, .btn.copied-flash) { color: var(--ink) !important; }
+  body:not(.dark).calm-mode .silence-pill { color: var(--ink) !important; }
+  body:not(.dark) #cliSignInStatus { color: var(--green) !important; }
+  body:not(.dark) .btn.emerald { color: #fff; }
+  body:not(.dark) .guided-blocker-box { --muted: var(--ink); }
+  body:not(.dark) .exec-rec-supervision, body:not(.dark) .composer textarea::placeholder, body:not(.dark) .table-chair:is(.cooldown, .needs-signin):not(.dragging) { opacity: 1; }
+  body:not(.dark) .signal-row.unchecked { opacity: 1; background: transparent; color: var(--muted); }
+  body:not(.dark) #vacantChairs .vacant { background: var(--card); color: var(--accent); }
+  body:not(.dark) #vacantChairs .vacant:is(:hover, :focus-visible) { background: var(--side); border-color: var(--accent); }
+  body:not(.dark) #vacantChairs b { color: var(--ink); }
+  body:not(.dark) .member-picker { background: var(--card); color: var(--ink); border-color: var(--line); }
+  body:not(.dark) .member-picker small { color: var(--accent); }
+  body:not(.dark) .member-picker button { background: var(--side); border-color: var(--line); color: var(--ink); }
+  body:not(.dark) .member-picker button:hover { border-color: var(--accent); }
+  body:not(.dark) .member-picker button small { color: var(--ink); }
   * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
   ::-webkit-scrollbar { width: 5px; height: 5px; }
   ::-webkit-scrollbar-track { background: transparent; }
@@ -1100,7 +1127,6 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   @keyframes chairSpeak { 0%,100% { box-shadow:0 0 0 2px rgba(217,119,6,.25), 0 0 12px rgba(217,119,6,.18); } 50% { box-shadow:0 0 0 4px rgba(217,119,6,.45), 0 0 22px rgba(217,119,6,.34); } }
   .chair-name { font-size:11.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:116px; display:inline-flex; align-items:center; gap:4px; }
   .chair-model { font-size:10.5px; font-weight:600; color:#f3c892; line-height:1.2; max-width:116px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  body:not(.dark) .chair-model { color:#ffd9a8; }
   body[data-surface="companion"] .chair-model { font-size:9.5px; max-width:90px; }
   .chair-status { font-size:10px; color:var(--muted); white-space:nowrap; }
   .table-chair.speaking .chair-status { color:var(--accent); font-weight:600; }
@@ -1457,9 +1483,9 @@ linear-gradient(#43bb9c,#43bb9c) right center/10px 1px;background-repeat:no-repe
 .exec-rec-badge.fast{background:rgba(34,197,94,.16);color:#4ade80;border:1px solid rgba(34,197,94,.35)}
 .exec-rec-badge.balanced{background:rgba(245,158,11,.16);color:#fbbf24;border:1px solid rgba(245,158,11,.35)}
 .exec-rec-badge.flagship{background:rgba(244,63,94,.16);color:#fb7185;border:1px solid rgba(244,63,94,.35)}
-body:not(.dark) .exec-rec-badge.fast{color:#15803d}
-body:not(.dark) .exec-rec-badge.balanced{color:#b45309}
-body:not(.dark) .exec-rec-badge.flagship{color:#be123c}
+body:not(.dark) .exec-rec-badge.fast{color:var(--green)}
+body:not(.dark) .exec-rec-badge.balanced{color:var(--amber)}
+body:not(.dark) .exec-rec-badge.flagship{color:var(--rose)}
 .exec-rec-models{font-weight:600;color:var(--ink);font-size:12.5px}
 .exec-rec-plan{font-size:11.5px;color:var(--green);font-weight:500}
 .exec-rec-reason{color:var(--muted);font-size:12px}
@@ -1546,7 +1572,7 @@ body:not(.dark) .rail-chronicle-count{color:#9a3412}
 .telemetry-strip.hidden{display:none}
 .telemetry-pill{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:999px;background:var(--panel);border:1px solid var(--line);color:var(--ink);font-weight:600;font-size:11px}
 .telemetry-pill.savings{border-color:rgba(34,197,94,.35);color:#4ade80;background:rgba(34,197,94,.12)}
-body:not(.dark) .telemetry-pill.savings{color:#15803d}
+body:not(.dark) .telemetry-pill.savings{color:var(--green)}
 aside.dev-inspector{position:fixed;inset:0 0 0 auto;width:390px;background:var(--side);border-left:1px solid var(--line);display:flex;flex-direction:column;z-index:22;color:var(--ink)}
 aside.dev-inspector.hidden{display:none}
 body.dev-inspector-open main.workspace{margin-right:390px}
@@ -2964,7 +2990,7 @@ function renderAskCost() {
   }
   const ensemble = computeEnsembleDepth();
   el.textContent = 'API credits: ' + ensemble.costLabel + ' · Read-only';
-  el.style.color = '#fbbf24';
+  el.style.color = 'var(--amber, #fbbf24)';
 }
 
 function pickModelsForConnectedProviders(tierName) {

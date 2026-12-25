@@ -1481,6 +1481,34 @@ body:not(.dark) .guided-blocker-box strong{color:#be123c}
 #viewReview.guided-governance #sendSelectedBtn,
 #viewReview.guided-governance #fixSelectedBtn,
 #viewReview.guided-governance #copyReviewBtn{display:none}
+@property --orbit-angle{syntax:'<angle>';initial-value:0deg;inherits:false}
+@keyframes councilOrbitTrace{from{--orbit-angle:0deg}to{--orbit-angle:360deg}}
+body.is-thinking #composerCard,
+body.is-thinking #viewReview .verdict-card{position:relative;border-color:rgba(238,147,80,.35);box-shadow:0 0 28px rgba(238,147,80,.14)}
+body.is-thinking #composerCard::after,
+body.is-thinking #viewReview .verdict-card::after{
+  content:'';
+  position:absolute;
+  inset:-2px;
+  border-radius:inherit;
+  padding:2px;
+  background:conic-gradient(from var(--orbit-angle),transparent 0%,transparent 70%,rgba(238,147,80,.45) 82%,#f59e0b 91%,#fff3d6 96%,transparent 100%);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  mask-composite:exclude;
+  animation:councilOrbitTrace 1.8s linear infinite;
+  pointer-events:none;
+  z-index:4;
+}
+.guided-auth-btn.is-busy{opacity:.85;cursor:wait}
+.guided-auth-btn.is-busy::before{content:'';display:inline-block;width:10px;height:10px;margin-right:7px;border-radius:50%;border:2px solid currentColor;border-top-color:transparent;animation:councilSpin .8s linear infinite;vertical-align:-1px}
+@keyframes councilSpin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){
+  body.is-thinking #composerCard::after,
+  body.is-thinking #viewReview .verdict-card::after{animation:none;background:rgba(238,147,80,.55)}
+  .guided-auth-btn.is-busy::before{animation:none}
+}
 </style>
 </head>
 <body class="dark" data-surface="${surface}">
@@ -8210,8 +8238,12 @@ function renderGuidedGovernance(r, isDev, cert) {
       planBox.appendChild(safe);
     }
     authBtn.classList.remove('hidden');
-    authBtn.disabled = false;
-    authBtn.textContent = action.buttonLabel || 'Authorize & proceed →';
+    const isBusy = !state.paused && state.activity && state.activity !== 'idle';
+    authBtn.disabled = Boolean(isBusy);
+    authBtn.classList.toggle('is-busy', Boolean(isBusy));
+    authBtn.textContent = isBusy
+      ? (state.activityMessage || 'Working…')
+      : (action.buttonLabel || 'Authorize & proceed →');
   }
   authRow.classList.remove('hidden');
 }

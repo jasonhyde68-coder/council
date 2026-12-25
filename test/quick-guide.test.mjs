@@ -45,3 +45,17 @@ test('chair cards render exact model names instead of generic "Claude Plan" / "G
   assert.match(script, /function formatChairLabels\(/);
   assert.match(script, /modelEl\.className = 'chair-model'/);
 });
+
+test('Session Chronicle card and reload view persistence for Directive/Ship render cleanly', () => {
+  const html = renderInteractiveFlightCard();
+  const script = html.split('<script>')[1].split('</script>')[0];
+  assert.doesNotThrow(() => new Function(script));
+
+  assert.match(html, /id="sessionBriefCard"/);
+  assert.match(html, /id="sessionChronicleList"/);
+  assert.match(html, /id="sessionContinueBtn"/);
+  assert.match(html, /id="sessionAuditBtn"/);
+  assert.match(html, /id="sessionWrapUpBtn"/);
+  assert.match(script, /function renderSessionBrief\(/);
+  assert.match(script, /saved\.view === 'direct'/);
+});

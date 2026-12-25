@@ -1509,6 +1509,19 @@ body.is-thinking #viewReview .verdict-card::after{
   body.is-thinking #viewReview .verdict-card::after{animation:none;background:rgba(238,147,80,.55)}
   .guided-auth-btn.is-busy::before{animation:none}
 }
+.session-brief{margin:0 auto 14px;max-width:720px;border-radius:13px;border:1px solid var(--line);background:var(--panel);color:var(--ink);overflow:hidden;box-shadow:0 4px 16px rgba(0,0,0,.12)}
+.session-brief.hidden{display:none}
+.session-brief summary{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;cursor:pointer;list-style:none;font-size:12.5px;font-weight:600;background:var(--side);border-bottom:1px solid var(--line)}
+.session-brief summary::-webkit-details-marker{display:none}
+.session-brief-body{padding:12px 14px;display:flex;flex-direction:column;gap:10px;font-size:12.5px}
+.session-chronicle{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.session-chronicle-item{display:flex;align-items:flex-start;gap:8px;padding:6px 8px;border-radius:8px;background:var(--side);border:1px solid transparent;cursor:pointer;text-align:left;width:100%;color:var(--ink);font-size:12px;line-height:1.4}
+.session-chronicle-item:hover{border-color:var(--line);background:var(--card)}
+.session-chronicle-dot{width:7px;height:7px;border-radius:50%;background:var(--green);margin-top:5px;flex-shrink:0}
+.session-chronicle-item.latest .session-chronicle-dot{background:var(--accent)}
+.session-brief-rec{padding:8px 10px;border-radius:8px;background:var(--side);border-left:2px solid var(--accent);font-size:12px;color:var(--muted);line-height:1.45}
+.session-brief-rec strong{color:var(--ink)}
+.session-brief-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 </style>
 </head>
 <body class="dark" data-surface="${surface}">
@@ -1741,6 +1754,22 @@ body.is-thinking #viewReview .verdict-card::after{
           <button id="dismissFirstRunBtn" type="button" class="btn ghost" style="padding:3px 7px;font-size:14px;" aria-label="Dismiss getting started banner" title="Dismiss">×</button>
         </div>
       </div>
+
+      <details id="sessionBriefCard" class="session-brief hidden" open>
+        <summary>
+          <span>Session Chronicle · <span id="sessionBriefMeta" class="sub" style="font-weight:500;"></span></span>
+          <span class="sub" style="font-size:11.5px;">Click to collapse</span>
+        </summary>
+        <div class="session-brief-body">
+          <div id="sessionChronicleList" class="session-chronicle"></div>
+          <div id="sessionBriefRec" class="session-brief-rec"></div>
+          <div class="session-brief-actions">
+            <button id="sessionContinueBtn" type="button" class="btn primary" style="padding:5px 11px;font-size:12px;">Continue where I left off →</button>
+            <button id="sessionAuditBtn" type="button" class="btn" style="padding:5px 11px;font-size:12px;">Audit session with Council</button>
+            <button id="sessionWrapUpBtn" type="button" class="btn ghost" style="padding:5px 10px;font-size:12px;">Wrap up &amp; start new</button>
+          </div>
+        </div>
+      </details>
 
       <!-- EMBEDDED COMPANION SIDEBAR OVERVIEW (complements host chat without duplicating standalone app) -->
       <div id="companionOverview" class="companion-card companion-only">
@@ -4114,6 +4143,7 @@ function renderAll() {
   if (typeof renderMemberPulseGrid === 'function') renderMemberPulseGrid();
   if (typeof renderPromptLibrary === 'function') renderPromptLibrary();
   if (typeof renderFirstRunBanner === 'function') renderFirstRunBanner();
+  if (typeof renderSessionBrief === 'function') renderSessionBrief();
   if (typeof persistTabState === 'function') persistTabState();
 
   const maxQ = Math.max(2, Math.min(7, state.seats.length));
@@ -7907,13 +7937,15 @@ document.getElementById('dismissLateReviewBtn')?.addEventListener('click', () =>
 let tabRestoring = Boolean(standaloneCfg);
 function persistTabState() {
   if (!standaloneCfg || folderLoading || tabRestoring) return;
+  const persistableViews = ['start', 'review', 'direct', 'ship', 'prompts', 'shiplist'];
   try {
     sessionStorage.setItem('council-tab-state', JSON.stringify({
       scope: state.scope,
       repoPath: state.scope === 'general' ? '' : state.repoPath,
       folder: currentFolder(),
       runId: state.review?.runId || '',
-      view: state.view === 'review' ? 'review' : 'start',
+      view: persistableViews.includes(state.view) ? state.view : 'start',
+      directive: state.view === 'direct' && state.directive ? state.directive : null,
       objective: state.objective || '',
       parentRunId: state.parentRunId || '',
       parentRunTitle: state.parentRunTitle || '',
@@ -7946,7 +7978,18 @@ async function restoreTabState() {
     state.objective = typeof saved.objective === 'string' ? saved.objective : '';
     state.parentRunId = saved.parentRunId || '';
     state.parentRunTitle = saved.parentRunTitle || '';
-    state.view = saved.view === 'review' && data.review ? 'review' : 'start';
+    if (saved.view === 'direct' && (data.directive || saved.directive)) {
+      state.directive = data.directive || saved.directive;
+      state.view = 'direct';
+    } else if (saved.view === 'review' && data.review) {
+      state.view = 'review';
+    } else if (saved.view === 'ship' && data.verification) {
+      state.view = 'ship';
+    } else if (saved.view === 'prompts' || saved.view === 'shiplist') {
+      state.view = saved.view;
+    } else {
+      state.view = 'start';
+    }
     const field = document.getElementById('northStar');
     if (field) field.value = state.objective;
   } finally {
@@ -7954,6 +7997,109 @@ async function restoreTabState() {
     renderAll();
   }
 }
+
+function getWorkspaceChronicleRuns() {
+  const all = Array.isArray(state.recentRuns) ? state.recentRuns : [];
+  const curWs = state.scope === 'general' ? '__general__' : folderKey(state.repoPath || '');
+  const matched = all.filter((r) => {
+    const rWs = r.workspacePath === '__general__' ? '__general__' : folderKey(r.workspacePath || '');
+    return curWs ? rWs === curWs : true;
+  });
+  return (matched.length ? matched : all).slice(0, 4);
+}
+
+function renderSessionBrief() {
+  const card = document.getElementById('sessionBriefCard');
+  if (!card) return;
+  const runs = getWorkspaceChronicleRuns();
+  const latest = runs[0] || null;
+  const wrapKey = 'council_wrapped_run_' + (currentFolder() || 'default');
+  let wrappedRunId = '';
+  try { wrappedRunId = localStorage.getItem(wrapKey) || ''; } catch {}
+  const shouldShow =
+    Boolean(latest) &&
+    wrappedRunId !== latest.runId &&
+    state.surface !== 'companion' &&
+    state.view === 'start' &&
+    !state.tablePlayback &&
+    state.activity === 'idle';
+  card.classList.toggle('hidden', !shouldShow);
+  if (!shouldShow) return;
+
+  const metaEl = document.getElementById('sessionBriefMeta');
+  if (metaEl) {
+    const wsLabel = state.scope === 'general' ? 'General' : (state.repoName || 'this workspace');
+    metaEl.textContent = runs.length + (runs.length === 1 ? ' milestone in ' : ' milestones in ') + wsLabel;
+  }
+
+  const listEl = document.getElementById('sessionChronicleList');
+  if (listEl) {
+    listEl.innerHTML = '';
+    const chrono = [...runs].reverse();
+    chrono.forEach((item, idx) => {
+      const isLatest = idx === chrono.length - 1;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'session-chronicle-item' + (isLatest ? ' latest' : '');
+      const dot = document.createElement('span');
+      dot.className = 'session-chronicle-dot';
+      const txt = document.createElement('span');
+      const headline = String(item.doFirst || item.summary || item.question || 'Saved review').trim();
+      const shortLine = headline.length > 120 ? headline.slice(0, 117) + '…' : headline;
+      txt.textContent = (isLatest ? 'Latest: ' : '') + shortLine;
+      btn.append(dot, txt);
+      btn.onclick = () => openHistoricalRun(item.runId);
+      listEl.appendChild(btn);
+    });
+  }
+
+  const recEl = document.getElementById('sessionBriefRec');
+  if (recEl) {
+    recEl.innerHTML = '';
+    const strong = document.createElement('strong');
+    strong.textContent = 'Where you left off: ';
+    const nextHint = String(latest.doFirst || latest.question || 'Open the latest review to continue.').trim();
+    recEl.append(strong, document.createTextNode(nextHint.length > 160 ? nextHint.slice(0, 157) + '…' : nextHint));
+  }
+}
+
+document.getElementById('sessionContinueBtn')?.addEventListener('click', () => {
+  const latest = getWorkspaceChronicleRuns()[0];
+  if (latest?.runId) openHistoricalRun(latest.runId);
+});
+
+document.getElementById('sessionAuditBtn')?.addEventListener('click', () => {
+  const runs = getWorkspaceChronicleRuns();
+  if (!runs.length) return;
+  const chrono = [...runs].reverse().map((r, i) => (i + 1) + '. ' + String(r.doFirst || r.question || r.runId).slice(0, 160)).join('\\n');
+  const prompt = 'Review our session chronology below as an independent Chief of Staff. Summarize what is actually completed, flag any loose ends or drift, and recommend the single highest-value next move:\\n\\n' + chrono;
+  state.tablePlayback = false;
+  state.view = 'start';
+  state.objective = prompt;
+  const ns = document.getElementById('northStar');
+  if (ns) { ns.value = prompt; ns.focus(); }
+  if (typeof syncPrompt === 'function') syncPrompt();
+  if (typeof renderAskCost === 'function') renderAskCost();
+  renderAll();
+});
+
+document.getElementById('sessionWrapUpBtn')?.addEventListener('click', () => {
+  const latest = getWorkspaceChronicleRuns()[0];
+  const wrapKey = 'council_wrapped_run_' + (currentFolder() || 'default');
+  if (latest?.runId) {
+    try { localStorage.setItem(wrapKey, latest.runId); } catch {}
+  }
+  state.parentRunId = '';
+  state.parentRunTitle = '';
+  state.objective = '';
+  state.tablePlayback = false;
+  const ns = document.getElementById('northStar');
+  if (ns) { ns.value = ''; ns.focus(); }
+  if (typeof syncPrompt === 'function') syncPrompt();
+  renderSessionBrief();
+  renderAll();
+  setToast('Previous work stays saved in Recent Reviews — ready for a fresh topic.');
+});
 
 function renderFirstRunBanner() {
   const banner = document.getElementById('firstRunBanner');

@@ -9,6 +9,6 @@ const between = (from, to) => page.slice(page.indexOf(from), page.indexOf(to, pa
 export function pageWords(state = {}) {
   return runInNewContext([
     between('const isGuided =', 'const fixedWords ='), between('function memberName(', '\n'), between('function howSure(', 'function renderGuidedGovernance('),
-    '({ isGuided, say, sayModel, memberName, howSure })',
+    '({ isGuided, say, memberName, howSure })',
   ].join('\n'), { state, PLAIN_WORDS });
 }

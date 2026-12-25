@@ -8,7 +8,7 @@ const page = renderInteractiveFlightCard();
 const slice = (a,b) => page.slice(page.indexOf(a),page.indexOf(b,page.indexOf(a)));
 function fixture(){
   const state={view:'review',objective:'long directive',review:{question:'long directive',runId:'original',doFirst:'Check answer visibility'}};
-  const els={};
+  const els={},alerts=[],opened=[];
   function element() {
     return {style:{},focus(){},scrollIntoView(){},append(){},select(){},showModal(){this.open=true;}};
   }
@@ -17,15 +17,17 @@ function fixture(){
   const document={getElementById,createElement:element,body:{append(el){els.dialog=el;}}};
   const api=runInNewContext([
     slice('function previousRecommendation()', "document.getElementById('reviewCodeBtn').onclick"),
-    slice('function presentAnswer(', 'let checkingContext'),
+    slice('function toAnswer(', 'let checkingContext'),
+    slice('function openLate(', "document.getElementById('dismissLateReviewBtn')"),
     slice('async function copyReviewText(', "document.getElementById('copyReviewBtn').onclick"),
     '({beginFollowUp, previousRecommendation, presentAnswer, copyReviewText})'
-  ].join('\n'),{document,state,...pageWords(state),navigator,standaloneCfg:true,renderAll(){},setToast(){},
+  ].join('\n'),{document,state,...pageWords(state),navigator,standaloneCfg:true,renderAll(){},setToast(words,news){if(news)alerts.push([words,news]);},
+    folderKey:p=>p,currentFolder:()=>state.repoPath,selectFolder:(...a)=>opened.push(a),
     applyStructuredPayload(payload,{autoSwitchView}){
       state.review=payload.review;
       if(autoSwitchView) state.view=payload.view;
     }});
-  return {...api,state,els,navigator};
+  return {...api,state,els,navigator,alerts,opened};
 }
 
 test('a follow-up starts blank, references the recommendation and opens its own answer',()=>{
@@ -45,6 +47,16 @@ test('late results preserve work in progress, expose Open review notice, and do 
   f.presentAnswer({review:{runId:'late'}},'old','');
   assert.equal(f.state.review.runId,'original');
   assert.equal(f.state.lateReview?.runId,'late');
+  // The alert's own button opens that answer, from this project or from another one
+  f.state.repoPath='/shop';
+  f.presentAnswer({review:{runId:'late'}},'old','');
+  const [label,go]=f.alerts.at(-1)[1];
+  assert.equal(label,'Open review');
+  go();
+  assert.deepEqual([f.state.review.runId,f.state.view,f.state.lateReview],['late','review',null]);
+  f.state.repoPath='/other';
+  go();
+  assert.deepEqual(f.opened,[['/shop','late']]);
   f.state.lateReview=null;
   f.state.view='start';
   f.state.objective='different question';

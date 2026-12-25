@@ -87,8 +87,6 @@ test('chair picker renders all 7 chairs, vacant bench, and all 6 provider connec
   }
   assert.ok(html.includes('id="vacantChairs"'));
   assert.ok(html.includes('function chooseChair('));
-  assert.ok(html.includes("cursor:'Cursor'"));
-  assert.ok(html.includes("openrouter:'OpenRouter'"));
-  assert.ok(html.includes("custom:say('Custom or local model')"));
+  for (const name of ["claude: 'Claude'", "codex: 'Codex'", "gemini: 'Gemini'", "cursor: 'Cursor'", "openrouter: 'OpenRouter'", "custom: say('Custom or local model')"]) assert.ok(html.includes(name), `missing ${name}`);
   assert.ok(html.includes('Use custom model ID'));
 });

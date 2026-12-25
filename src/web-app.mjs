@@ -166,18 +166,18 @@ export function startStandaloneWebApp({
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<meta name="theme-color" content="#141518" />
+<meta name="theme-color" content="#003740" />
 <link rel="manifest" href="/manifest.webmanifest" />
 <link rel="icon" type="image/svg+xml" href="/icon.svg" />
 <title>Pair Device — Council</title>
 <style>
-  body{margin:0;min-height:100vh;display:grid;place-items:center;background:#141518;color:#f3f4f6;font-family:system-ui,-apple-system,sans-serif;padding:20px;}
-  .card{width:min(380px,100%);background:#1c1e22;border:1px solid #2c2f36;border-radius:16px;padding:24px;text-align:center;}
+  body{margin:0;min-height:100vh;display:grid;place-items:center;background:#003740;color:#f1f9fb;font-family:system-ui,-apple-system,sans-serif;padding:20px;}
+  .card{width:min(380px,100%);background:#004857;border:1px solid #16616e;border-radius:16px;padding:24px;text-align:center;}
   h1{font-size:20px;margin:12px 0 6px;}
-  p{font-size:13px;color:#9ca3af;margin:0 0 16px;line-height:1.5;}
-  input{width:100%;box-sizing:border-box;padding:11px 12px;border-radius:10px;border:1px solid #353942;background:#141518;color:#fff;font-size:16px;text-align:center;letter-spacing:.14em;text-transform:uppercase;margin-bottom:12px;}
-  button{width:100%;padding:11px;border-radius:10px;border:0;background:#d97706;color:#fff;font-weight:600;font-size:14px;cursor:pointer;}
-  #err{color:#f87171;font-size:12.5px;margin-top:10px;min-height:18px;}
+  p{font-size:13px;color:#a3d0d9;margin:0 0 16px;line-height:1.5;}
+  input{width:100%;box-sizing:border-box;padding:11px 12px;border-radius:10px;border:1px solid #16616e;background:#002934;color:#fff;font-size:16px;text-align:center;letter-spacing:.14em;text-transform:uppercase;margin-bottom:12px;}
+  button{width:100%;padding:11px;border-radius:10px;border:0;background:#fe6700;color:#002934;font-weight:650;font-size:14px;cursor:pointer;}
+  #err{color:#ffa3ae;font-size:12.5px;margin-top:10px;min-height:18px;}
 </style>
 </head>
 <body>
@@ -1527,8 +1527,8 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         description: 'One invocation. Multiple minds. One direction.',
         start_url: '/',
         display: 'standalone',
-        background_color: '#141518',
-        theme_color: '#141518',
+        background_color: '#003740',
+        theme_color: '#003740',
         icons: [
           { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' },
         ],
@@ -1540,8 +1540,8 @@ document.getElementById('pairForm').onsubmit = async (e) => {
 
     if (req.method === 'GET' && urlPath === '/icon.svg') {
       const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
-  <rect width="120" height="120" rx="26" fill="#141518"/>
-  <g transform="translate(20 22)" fill="none" stroke="#d97706" stroke-width="2.6">
+  <rect width="120" height="120" rx="26" fill="#003740"/>
+  <g transform="translate(20 22)" fill="none" stroke="#fe6700" stroke-width="2.6">
     <ellipse cx="40" cy="23" rx="18" ry="21"/>
     <ellipse cx="40" cy="23" rx="12.5" ry="15.5" opacity=".6"/>
     <g transform="rotate(120 40 38)">
@@ -1552,7 +1552,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       <ellipse cx="40" cy="23" rx="18" ry="21"/>
       <ellipse cx="40" cy="23" rx="12.5" ry="15.5" opacity=".6"/>
     </g>
-    <circle cx="40" cy="38" r="3.6" fill="#d97706" stroke="none"/>
+    <circle cx="40" cy="38" r="3.6" fill="#fe6700" stroke="none"/>
   </g>
 </svg>`;
       res.writeHead(200, { 'content-type': 'image/svg+xml; charset=utf-8', 'cache-control': 'public, max-age=3600' });

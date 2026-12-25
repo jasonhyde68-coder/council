@@ -121,7 +121,7 @@ function page(store = {}, over = {}) {
     sessionStorage: { getItem: () => store.saved ?? null, setItem: (_, v) => { store.saved = v; } },
     setInterval: () => 0, clearInterval() {}, setTimeout: (fn) => setImmediate(fn),
     currentFolder: () => (state.scope === 'general' ? '__general__' : state.repoPath), folderKey: (p) => p, sessionForFolder: () => 's', folderViews: new Map(),
-    setToast: (m) => toasts.push(m), async loadIdeaBoard() {}, async refreshWork() {},
+    setToast: (m) => toasts.push(m), async loadIdeaBoard() {}, async refreshWork() {}, async refreshPlans() {},
     presentAnswer: (payload, submitted, parent) => { state.shown = [payload, submitted, parent]; },
     callMcpTool: (name, args, ticket) => new Promise((answer) => { calls.push({ name, args, ticket, answer }); }),
   });

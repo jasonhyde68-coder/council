@@ -35,16 +35,9 @@ export const PLAIN_WORDS = {
   '+ Other folder...': '+ Another folder…',
   'Plain language outcome, why it matters, and one next action': 'Everyday words: the answer, why, and what to do next',
   'Paths, lines, evidence, dissent, and cost up front': 'For people who write code: files, lines and evidence',
-  'Configured reviewers — click to configure models, seats, and variance': 'Who will answer. Click to change them',
-  'Activity': 'Messages',
-  'Activity log & notifications': 'Messages from Council',
-  'Activity notifications': 'Messages from Council',
   'Activity log': 'Messages from Council',
   'No notifications yet.': 'No messages yet.',
-  '? Guide': '? Help',
-  'How Council & /council work (30-sec guide)': 'How Council works, in 30 seconds',
   'Quick start guide': 'How Council works',
-  'Preferences (Theme, Prose, Pause)': 'Settings',
   'Preferences': 'Settings',
   'Layout': 'Where Council opens',
   'Council layout': 'Where Council opens',
@@ -64,12 +57,10 @@ export const PLAIN_WORDS = {
   'Paused': 'Council is off',
 
   // Above the table
-  'View usage health and cooldown status for seated models': 'See who is ready to answer, and who has reached a limit',
   'Health · All ready': 'Everyone is ready',
   'Health · Hide': 'Hide',
   'Silence table': 'Stop animations',
   'Table silenced · Wake': 'Start animations',
-  'Silence all table animations and idle speech bubbles for distraction-free focus': 'Stop the moving pictures and the speech bubbles',
   'Table silenced — animations and bubbles turned off.': 'Animations are off.',
   'Table awake — living council active.': 'Animations are on.',
   'Create directive': 'Instructions',
@@ -140,7 +131,6 @@ export const PLAIN_WORDS = {
   'Send question only': 'Send only my question',
 
   // Chairs
-  '★ Host IDE · Orchestrator': '★ Lead',
   '★ Orchestrator': '★ Lead',
   'In plan · $0': 'In your plan · $0',
   'Pay/question': 'Pay per question',

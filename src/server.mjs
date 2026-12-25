@@ -146,6 +146,8 @@ const SEAT_SCHEMA = z.object({
   roleLens: ROLE_LENS_ENUM.optional().default('neutral'),
   temperature: z.number().min(0).max(1.5).optional(),
 });
+/** Kept loose, but still said to be an object: Gemini refuses every tool when one list does not say what is in it. */
+const ANY_SEAT = z.object({}).passthrough();
 
 function buildAppStructuredContent(state, providers, extra = {}) {
   const devMem = loadDeveloperMemory();
@@ -418,9 +420,9 @@ server.registerTool(
     inputSchema: {
       detail_level: z.enum(['plain', 'technical']).optional(),
       layout_mode: z.enum(['inline', 'sidebar', 'fullscreen']).optional(),
-      preferred_seats: z.array(z.any()).min(2).max(7).optional(),
+      preferred_seats: z.array(ANY_SEAT).min(2).max(7).optional(),
       preferred_quorum: z.number().int().min(2).max(7).optional(),
-      seats: z.array(z.any()).min(2).max(7).optional(),
+      seats: z.array(ANY_SEAT).min(2).max(7).optional(),
       quorum: z.number().int().min(2).max(7).optional(),
       paused: z.boolean().optional(),
       repo_path: z.string().optional(),

@@ -14,7 +14,7 @@ import {
   findLocalClaudeExe,
   findLocalCodexExe,
   findLocalGeminiExe,
-  getCachedAgyUsage,
+  askPlansWhatIsLeft,
   validateImages,
 } from './providers.mjs';
 import {
@@ -878,6 +878,11 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       return { structuredContent: { modelIntel: result } };
     }
 
+    if (name === 'council_plan_usage') {
+      await askPlansWhatIsLeft({ afterAnswer: args.after_answer === true });
+      return { structuredContent: { providers: checkProviderStatus() } };
+    }
+
     if (name === 'council_work_status') {
       const run = loadSavedRun(args.run_id);
       if (run.workspacePath && run.workspacePath !== '__general__') resolveRepo(run.workspacePath);
@@ -1721,7 +1726,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       const addr = server.address();
       const actualPort = typeof addr === 'object' && addr ? addr.port : port;
       const url = `http://127.0.0.1:${actualPort}`;
-      try { getCachedAgyUsage(); } catch {}
+      try { askPlansWhatIsLeft({ background: true }); } catch {}
       if (openBrowser) openBrowserUrl(url);
       resolve({ server, url, port: actualPort, sessionToken, pairingCode: initialPairingCode });
     });

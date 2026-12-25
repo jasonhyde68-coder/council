@@ -1211,6 +1211,8 @@ async function callAuthorizedSynthesizer(
 ) {
   if (!Array.isArray(allowedProviders) || allowedProviders.length === 0) return null;
   const callers = customCallers || { gemini: callGemini, codex: callCodex, claude: callClaude };
+  // A quick question gets a quick comparison too
+  const quick = results.length > 0 && results.every((r) => r.reasoningEffort === 'low');
   const answered = (p) => results.some((r) => String(r.id || r.provider).toLowerCase() === p);
   const order = ['gemini', 'codex', 'claude']
     .filter((p) => allowedProviders.includes(p) && typeof callers[p] === 'function')
@@ -1225,7 +1227,7 @@ async function callAuthorizedSynthesizer(
       signal.addEventListener('abort', onParentAbort, { once: true });
     }
     try {
-      const res = await callers[id](payload, { signal: attemptCtrl.signal, systemPrompt });
+      const res = await callers[id](payload, { signal: attemptCtrl.signal, systemPrompt, ...(quick ? { reasoningEffort: 'low' } : {}) });
       clearTimeout(attemptTimer);
       if (signal) signal.removeEventListener('abort', onParentAbort);
       if (!customCallers) recordJudgeUsage(id, res, systemPrompt, payload);

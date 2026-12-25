@@ -456,12 +456,12 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   body:not(.dark) :is(.chair-fuel-bar, .chamber-progress-track) { background: var(--line); }
   body:not(.dark) .seat-map-center { background: var(--card); }
   body:not(.dark) .seat-card.vacant-slot:not(:hover) { background: transparent; }
-  body:not(.dark) :is(.chair-crown, .chair-model, .chair-billing.api, .chair-fuel.warn .chair-fuel-lbl, .chair-stance.objects, .chamber-live-note, .plan-burn-notice) { color: var(--amber); }
-  body:not(.dark) :is(.chair-billing.signin, .chair-fuel.low .chair-fuel-lbl, .chair-stance.silent, .playback-why-strip, .plan-burn-notice.high) { color: var(--rose); }
-  body:not(.dark) .health-pill.warn { color: var(--amber) !important; }
-  body:not(.dark) .health-pill.alert { color: var(--rose) !important; }
+  body:not(.dark) :is(.chair-crown, .chair-model, .chair-billing.api, .fuel-row.warn b, .chair-fuel-lbl.warn, .chair-stance.objects, .chamber-live-note, .plan-burn-notice) { color: var(--amber); }
+  body:not(.dark) :is(.chair-billing.signin, .fuel-row.low b, .chair-fuel-lbl.low, .chair-stance.silent, .playback-why-strip, .plan-burn-notice.high) { color: var(--rose); }
+
+
   body:not(.dark) :is(.team-pill.active, .vibe-btn.active, .plan-signin-btn, .btn.copied-flash) { color: var(--ink) !important; }
-  body:not(.dark).calm-mode .silence-pill { color: var(--ink) !important; }
+
   body:not(.dark) #cliSignInStatus { color: var(--green) !important; }
   body:not(.dark) .btn.emerald { color: #fff; }
   body:not(.dark) .guided-blocker-box { --muted: var(--ink); }
@@ -595,22 +595,30 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .btn.danger { padding: 3px 7px; color: var(--rose); border-color: transparent; background: transparent; }
   .btn.danger:hover:not(:disabled) { background: var(--rose-soft); }
 
-  .pill-seat {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 4px 10px;
-    border-radius: 999px;
-    border: 1px solid var(--line);
-    background: var(--green-soft);
-    color: var(--green);
-    font-size: 12px;
-    font-weight: 600;
-    transition: .12s;
-  }
-  .pill-seat:hover { border-color: var(--accent); }
-  .pill-seat.paused { background: var(--soft); color: var(--accent); }
-  .dot-live { width: 7px; height: 7px; border-radius: 999px; background: currentColor; }
+  /* Icon buttons in the header: the words show at once on hover, and are read aloud as the button's name. */
+  .top-right { column-gap:2px; }
+  .top-right > .segmented { margin-right:6px; }
+  .icon-btn { position:relative; display:inline-flex; align-items:center; justify-content:center; gap:4px; min-width:31px; height:32px; padding:0 6px; border:1px solid transparent; border-radius:9px; background:transparent; color:var(--muted); font-size:12px; font-weight:600; line-height:1; cursor:pointer; transition:background .12s, color .12s; }
+  .icon-btn .ico { width:17px; height:17px; }
+  .icon-btn:is(:hover, [aria-expanded="true"]) { background:var(--card); border-color:var(--line); color:var(--ink); }
+  .icon-btn:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  .icon-btn.paused { background:var(--soft); color:var(--accent); }
+  .icon-btn .activity-badge { position:absolute; top:-2px; right:-3px; margin:0; }
+  .health-btn #healthPillLabel:not(:empty) { font-size:12px; }
+  .health-btn::before { content:''; position:absolute; top:5px; right:5px; width:7px; height:7px; border-radius:999px; background:var(--green); box-shadow:0 0 0 2px var(--paper); }
+  .health-btn:is(.warn, .alert, .open)::before { display:none; }
+  .health-btn.warn { color:var(--amber, #fbbf24); background:rgba(245,158,11,.13); border-color:rgba(245,158,11,.4); }
+  .health-btn.alert { color:var(--rose); background:rgba(244,63,94,.13); border-color:rgba(244,63,94,.42); }
+  .health-btn.open .ico { display:none; }
+  .calm-btn .slash { display:none; }
+  .calm-mode .calm-btn { color:var(--accent); }
+  .calm-mode .calm-btn .slash { display:inline; }
+  .icon-btn[data-tip]::after { content:attr(data-tip); position:absolute; top:calc(100% + 7px); right:0; z-index:60; width:max-content; max-width:230px; padding:6px 10px; border-radius:8px; background:var(--ink); color:var(--paper); font-size:12px; font-weight:500; line-height:1.35; text-align:left; box-shadow:0 6px 18px rgba(0,0,0,.28); visibility:hidden; opacity:0; transition:opacity .12s; pointer-events:none; }
+  @media (hover: hover) { .icon-btn:not([aria-expanded="true"]):hover::after { visibility:visible; opacity:1; } }
+  .icon-btn:not([aria-expanded="true"]):focus-visible::after { visibility:visible; opacity:1; }
+  .subbar { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:6px 20px 0; flex-wrap:wrap; }
+  .subbar #councilTableSub { margin-left:auto; font-size:11.5px; }
+  .subbar:has(> .nav-tabs.hidden):has(> #councilTableSub:empty) { display:none; }
 
   .segmented { display: inline-flex; background: var(--side); border: 1px solid var(--line); border-radius: 8px; padding: 2px; gap: 2px; }
   .seg-btn { border: 0; background: transparent; color: var(--muted); padding: 3px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 600; }
@@ -817,6 +825,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
 
   /* Preferences Popover Menu (consolidates Plain/Tech, Prose, Theme, Pause) */
   .prefs-wrap { position: relative; }
+  .prefs-wrap:has(> .prefs-menu:not(.hidden)) .icon-btn::after { display: none; }
   .prefs-menu {
     position: absolute;
     top: calc(100% + 8px);
@@ -1129,14 +1138,17 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .chair-billing.plan { color:var(--green); background:rgba(16,185,129,.12); border:1px solid rgba(16,185,129,.3); }
   .chair-billing.api { color:#fbbf24; background:rgba(245,158,11,.12); border:1px solid rgba(245,158,11,.3); }
   .chair-billing.signin { color:#fecdd3; background:rgba(244,63,94,.16); border:1px solid rgba(244,63,94,.5); animation:actionRadiateRose 2.1s ease-in-out infinite; }
-  .chair-fuel { width:100%; max-width:82px; margin-top:2px; display:flex; flex-direction:column; align-items:center; gap:1px; }
-  .chair-fuel-bar { width:100%; height:2.5px; border-radius:999px; background:rgba(255,255,255,.1); overflow:hidden; }
-  .chair-fuel-fill { height:100%; border-radius:999px; background:var(--green); transition:width .35s ease; }
-  .chair-fuel.warn .chair-fuel-fill { background:var(--accent); }
-  .chair-fuel.low .chair-fuel-fill { background:var(--rose); }
-  .chair-fuel-lbl { font-size:8.5px; color:var(--muted); white-space:nowrap; letter-spacing:.01em; }
-  .chair-fuel.warn .chair-fuel-lbl { color:#fbbf24; font-weight:600; }
-  .chair-fuel.low .chair-fuel-lbl { color:#fda4af; font-weight:600; }
+  .chair-fuel { width:100%; box-sizing:border-box; padding:0 5px; margin-top:2px; display:flex; flex-direction:column; align-items:center; gap:3px; }
+  .fuel-row { display:block; width:100%; }
+  .fuel-top { display:flex; justify-content:space-between; font-size:10.5px; line-height:1.3; color:var(--muted); white-space:nowrap; }
+  .fuel-top b { font-weight:600; color:var(--fg); }
+  .chair-fuel-bar { display:block; width:100%; height:3px; border-radius:999px; background:rgba(255,255,255,.1); overflow:hidden; }
+  .chair-fuel-fill { display:block; height:100%; border-radius:999px; background:var(--green); transition:width .35s ease; }
+  .fuel-row.warn .chair-fuel-fill { background:#fbbf24; }
+  .fuel-row.low .chair-fuel-fill { background:var(--rose); }
+  .chair-fuel-lbl { font-size:10px; line-height:1.25; color:var(--muted); text-wrap:balance; }
+  :is(.fuel-row.warn b, .chair-fuel-lbl.warn) { color:#fbbf24; font-weight:700; }
+  :is(.fuel-row.low b, .chair-fuel-lbl.low) { color:#fda4af; font-weight:700; }
   .table-chair.needs-signin { border-color:rgba(244,63,94,.55) !important; opacity:.88; }
   .plan-banner { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:12px; padding:10px 12px; border-radius:11px; background:linear-gradient(90deg, rgba(16,185,129,.14), rgba(16,185,129,.04)); border:1.5px solid rgba(16,185,129,.48); box-shadow:0 0 18px rgba(16,185,129,.12); }
   .plan-banner-title { font-size:12.5px; font-weight:600; color:var(--fg); display:flex; align-items:center; gap:7px; }
@@ -1157,8 +1169,8 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     55% { box-shadow: 0 0 0 6px rgba(244,63,94,0), 0 0 18px rgba(244,63,94,.36); }
   }
   .needs-action, #sendNextActionBtn, #playbackSendBtn, #openReadyReviewBtn, #openLateReviewBtn { animation:actionRadiateAmber 2.1s ease-in-out infinite; }
-  .health-pill.alert { animation:actionRadiateRose 2.2s ease-in-out infinite; }
-  .health-pill.warn { animation:actionRadiateAmber 2.4s ease-in-out infinite; }
+
+
   #copyPrompt.ready-primary:not(:disabled) { animation:actionRadiateAmber 2.8s ease-in-out infinite; }
   .chamber-live-note { display:inline-flex; align-items:center; justify-content:center; gap:6px; font-size:11.5px; color:#fde68a; margin:0 0 0 10px; vertical-align:middle; }
   .chamber-live-dot { width:6px; height:6px; border-radius:999px; background:var(--accent); animation:liveDotPulse 1.2s ease-in-out infinite; flex-shrink:0; }
@@ -1254,16 +1266,13 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   /* Bottom chairs (Seat 4 & Seat 5) speak gently outward */
   .table-slot-3 .chair-bubble { top:50%; left:calc(100% + 10px); }
   .table-slot-4 .chair-bubble { top:50%; left:auto; right:calc(100% + 10px); border-radius:20px 20px 6px 20px; }
-  .silence-pill { border-radius:999px !important; border:1px solid rgba(255,255,255,.22) !important; background:var(--card) !important; color:var(--fg) !important; padding:4px 11px !important; font-size:11.5px !important; font-weight:600 !important; letter-spacing:.01em; }
-  .silence-pill:hover { border-color:var(--accent) !important; background:var(--soft) !important; }
-  body.calm-mode .silence-pill { border-color:rgba(217,119,6,.65) !important; background:rgba(217,119,6,.16) !important; color:#fef3c7 !important; }
-  .health-pill { display:inline-flex; align-items:center; gap:6px; border-radius:999px !important; border:1px solid rgba(255,255,255,.18) !important; background:var(--card) !important; color:var(--fg) !important; padding:4px 11px !important; font-size:11.5px !important; font-weight:600 !important; cursor:pointer; }
-  .health-pill:hover { border-color:var(--accent) !important; }
-  .health-pill-dot { width:7px; height:7px; border-radius:999px; background:var(--green); }
-  .health-pill.warn { border-color:rgba(245,158,11,.6) !important; background:rgba(245,158,11,.14) !important; color:#fde68a !important; }
-  .health-pill.warn .health-pill-dot { background:#f59e0b; }
-  .health-pill.alert { border-color:rgba(244,63,94,.65) !important; background:rgba(244,63,94,.14) !important; color:#fecdd3 !important; }
-  .health-pill.alert .health-pill-dot { background:var(--rose); }
+
+
+
+
+
+
+
   /* SAVED TEAMS PILLS & LIVE TABLE PLAYBACK */
   .teams-bar { display:inline-flex; align-items:center; gap:5px; flex-wrap:wrap; }
   .team-pill { padding:3px 9px; border-radius:999px; border:1px solid var(--line); background:var(--card); color:var(--muted); font-size:11.5px; font-weight:600; cursor:pointer; transition:.15s; }
@@ -1419,7 +1428,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .match-callout-sec { font-weight:600; color:var(--fg); margin-right:5px; }
   .adv-footer { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-top:14px; padding-top:12px; border-top:1px solid var(--line); }
   @keyframes pillFlash { 0% { box-shadow:0 0 0 0 rgba(52, 211, 153, .7); } 100% { box-shadow:0 0 0 10px rgba(52, 211, 153, 0); } }
-  .pill-seat.just-activated { animation:pillFlash .65s ease-out; }
+  .icon-btn.just-activated { animation:pillFlash .65s ease-out; }
   .prompt-grid { display:flex; flex-direction:column; gap:10px; margin-top:12px; }
   .prompt-card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px; display:flex; flex-direction:column; gap:6px; }
   .prompt-card-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
@@ -1734,17 +1743,26 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
 .one-screen aside.rail:is(.snug-1,.snug-2) .teams-bar{margin-top:6px}
 .one-screen aside.rail.snug-2 :is(#railGuideBtn,#railModelsBtn){display:none}
 
-/* Ask: trims itself step by step until everything fits (see fitStart) */
+/* Cards side by side leave no room for speech bubbles, and what is left of each plan is on the card itself. */
+@container(max-width:680px){.one-screen #councilTableStage .table-chair.occupied{width:min(120px,calc((100cqw - 18px)/3))}.one-screen .chair-bubble{display:none}}
+/* Ask: trims itself step by step until everything fits (see fitStart). What is left of each plan always stays. */
 .one-screen #viewStart{justify-content:center;position:relative;padding-top:4px;padding-bottom:4px}
 .one-screen #viewStart .meta-row{margin-top:4px}
+.one-screen #reviewerMetaBtn{display:none}
+@media(min-width:900px){.one-screen #railUsage{display:none}}
 .one-screen #viewStart:is(.fit-1,.fit-2,.fit-3,.fit-4,.fit-5) :is(.intro p,#vacantChairs .table-slot:not(:first-child),#vacantChairs .vacant b,#vacantChairs .vacant br){display:none}
 .one-screen #viewStart:is(.fit-1,.fit-2,.fit-3,.fit-4,.fit-5) #councilTableStage{margin:8px auto;gap:14px}
 .one-screen #viewStart:is(.fit-1,.fit-2,.fit-3,.fit-4,.fit-5) #vacantChairs:not([hidden]){margin:6px auto 0}
 .one-screen #viewStart:is(.fit-1,.fit-2,.fit-3,.fit-4,.fit-5) #vacantChairs .vacant{min-height:0;width:auto;padding:4px 14px;border-radius:999px;align-items:center}
 .one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) .table-chair.occupied{min-height:0!important;padding-top:4px;padding-bottom:4px}
-.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) :is(.chair-status,.chair-fuel,.intro svg.mark-hero){display:none}
+.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) :is(.chair-status,.intro svg.mark-hero,.chair-billing.plan){display:none}
+.one-screen.guided #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) .chair-model{display:none}
 .one-screen #viewStart:is(.fit-3,.fit-4,.fit-5) :is(.intro,.chair-mascot){display:none}
-.one-screen #viewStart:is(.fit-4,.fit-5) :is(.chair-billing,.chair-crown,.meta-row){display:none}
+.one-screen #viewStart:is(.fit-4,.fit-5) :is(.chair-billing,.chair-crown,.meta-row,.fuel-word){display:none}
+.one-screen #viewStart:is(.fit-4,.fit-5) .chair-fuel{flex-flow:row wrap;justify-content:center;gap:2px 9px;margin-top:0}
+.one-screen #viewStart:is(.fit-4,.fit-5) .fuel-row{width:auto;flex:1 1 0}
+.one-screen #viewStart:is(.fit-4,.fit-5) .fuel-top{gap:4px;font-size:10px}
+@container(max-width:460px){.one-screen #viewStart:is(.fit-4,.fit-5) .fuel-row{flex-basis:100%}.one-screen #viewStart:is(.fit-4,.fit-5) .fuel-top{font-size:11.5px}}
 .one-screen #viewStart.fit-5>*{zoom:.82}
 /* Models and Health open as their own screen instead of below the table */
 .one-screen #viewStart:has(#advancedPanel[open])>:not(#advancedPanel),
@@ -1823,12 +1841,16 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
 .one-screen #ideaPages.stacked .idea-card .by{justify-content:flex-start;flex-wrap:wrap;gap:0 10px;align-self:center}
 .one-screen #ideaPages.stacked .idea-card .pick{grid-area:1/2;margin:0;align-self:center}
 .one-screen.guided #ideaPages.stacked .idea-card .pick{grid-area:auto;grid-column:1/-1}
+@media (min-width:900px) and (max-width:1440px){.one-screen header.topbar{padding-left:14px;padding-right:14px}.dev-inspector-open.one-screen #repoSelect{max-width:104px!important}.dev-inspector-open.one-screen .icon-btn{min-width:29px;padding:0 5px}}
+.one-screen .top-right{margin-left:auto}
 @media (max-width:500px){
+.one-screen .icon-btn{min-width:27px;padding:0 4px}
+.one-screen #modeBadge::after{right:auto;left:0}
+.one-screen .top-right>.segmented{margin-right:2px}
 .one-screen .work-start{padding:7px 10px}
 .one-screen .work-do{flex:1 1 100%}
 .one-screen .work-do .btn{flex:1 1 auto;padding:6px 4px;font-size:12px}
-  /* On a phone the plain words are longer, so the count steps aside and the menu uses the whole width. */
-  .one-screen.guided #councilTableSub.count{display:none}
+  /* On a phone the menu uses the whole width. */
   .one-screen.guided .prefs-wrap{position:static}
   .one-screen.guided .prefs-menu{left:10px;right:10px;width:auto}
 }
@@ -1973,22 +1995,29 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
           <button id="tonePlainBtn" class="seg-btn ${detailLevel === 'plain' ? 'active' : ''}" data-tone="plain" title="Plain language outcome, why it matters, and one next action">Guided</button>
           <button id="toneTechBtn" class="seg-btn ${detailLevel === 'technical' ? 'active' : ''}" data-tone="technical" title="Paths, lines, evidence, dissent, and cost up front">Developer</button>
         </div>
-        <button id="modeBadge" class="pill-seat ${paused ? 'paused' : ''}" title="Configured reviewers — click to configure models, seats, and variance">
-          <span class="dot-live"></span>
-          <span id="modeBadgeText">${paused ? 'Off' : 'Configured: Claude · Codex · Gemini'}</span>
+        <button id="modeBadge" type="button" class="icon-btn${paused ? ' paused' : ''}">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/></svg>
+          <span id="modeBadgeText"></span>
         </button>
-        <button id="activityBtn" class="btn ghost" aria-label="Activity notifications" aria-expanded="false" title="Activity log &amp; notifications" style="padding:5px 8px;font-size:12px;">
-          <span>Activity</span>
+        <button id="healthTogglePill" type="button" class="icon-btn health-btn" aria-expanded="false">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+          <span id="healthPillLabel"></span>
+        </button>
+        <button id="calmModeToggleBtn" type="button" class="icon-btn calm-btn">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/><path class="slash" d="M3 3l18 18"/></svg>
+        </button>
+        <button id="activityBtn" type="button" class="icon-btn" aria-label="Activity log" data-tip="Activity log" aria-expanded="false">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
           <span id="activityBadge" class="activity-badge hidden">0</span>
         </button>
-        <button id="guideBtn" class="btn ghost" aria-label="Quick start guide" title="How Council &amp; /council work (30-sec guide)" style="padding:5px 8px;font-size:12px;">
-          <span>? Guide</span>
+        <button id="guideBtn" type="button" class="icon-btn" aria-label="Quick start guide" data-tip="Quick start guide">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
         </button>
-        <button id="devInspectorToggleBtn" class="btn ghost hidden" aria-label="Toggle Developer Inspector pane" title="Toggle right-side Developer Inspector (Seats, Files, Directive, Chronicle)" style="padding:5px 8px;font-size:12px;">
+        <button id="devInspectorToggleBtn" class="icon-btn hidden" aria-label="Developer Inspector" data-tip="Developer Inspector">
           <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></svg>
         </button>
         <div class="prefs-wrap">
-          <button id="prefsBtn" class="btn ghost" aria-label="Preferences" title="Preferences (Theme, Prose, Pause)" style="padding:5px 8px;">
+          <button id="prefsBtn" class="icon-btn" aria-label="Preferences" data-tip="Preferences">
             <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           </button>
           <div id="prefsMenu" class="prefs-menu hidden" role="menu">
@@ -2029,7 +2058,7 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
     </div>
 
     <!-- QUICK VIEW TABS + PERIPHERAL TABLE UTILITIES (keeps center stage 100% uncluttered) -->
-    <div class="subbar" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 20px 0;flex-wrap:wrap;">
+    <div class="subbar">
       <div id="navTabs" class="nav-tabs hidden" style="padding:0;border:0;margin:0;">
         <button class="nav-tab" data-view="start">Ask</button>
         <button class="nav-tab" data-view="review" id="tabReview">Review</button>
@@ -2037,12 +2066,8 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
         <button class="nav-tab" data-view="direct" id="tabDirect">Create directive</button>
         <button class="nav-tab" data-view="ship" id="tabShip">Verify</button>
       </div>
-      <div style="display:flex;align-items:center;gap:8px;margin-left:auto;flex-wrap:wrap;">
-        <span id="councilTableTitle" class="hidden">The Council Table</span>
-        <span id="councilTableSub" class="sub" style="font-size:11.5px;"></span>
-        <button id="healthTogglePill" type="button" class="btn health-pill" aria-expanded="false" title="View usage health and cooldown status for seated models"><span class="health-pill-dot"></span><span id="healthPillLabel">Health · All ready</span></button>
-        <button id="calmModeToggleBtn" type="button" class="btn silence-pill" title="Silence all table animations and idle speech bubbles for distraction-free focus">Silence table</button>
-      </div>
+      <span id="councilTableTitle" class="hidden">The Council Table</span>
+      <span id="councilTableSub" class="sub"></span>
     </div>
 
     <!-- QUIET LATE-RESULT NOTIFICATION (never takes over current view or draft) -->
@@ -2945,7 +2970,7 @@ const fixedWords = [];
     const own = node.nodeValue;
     fixedWords.push((guided) => { node.nodeValue = guided ? own.replace(own.trim(), () => PLAIN_WORDS[words]) : own; });
   }
-  document.querySelectorAll('[title],[placeholder],[aria-label]').forEach((el) => ['title', 'placeholder', 'aria-label'].forEach((name) => {
+  document.querySelectorAll('[title],[placeholder],[aria-label]').forEach((el) => ['title', 'placeholder', 'aria-label', 'data-tip'].forEach((name) => {
     const words = el.getAttribute(name);
     if (words && Object.hasOwn(PLAIN_WORDS, words)) fixedWords.push((guided) => el.setAttribute(name, guided ? PLAIN_WORDS[words] : words));
   }));
@@ -3260,6 +3285,31 @@ function onPlan(seat) {
 }
 const askedSeats = () => (state.seats || []).map((s) => ({ ...s, onPlan: onPlan(s) }));
 
+/** What the app itself says is left of the plan that pays for this member. */
+function planLeft(seat) {
+  return onPlan(seat) ? (state.providers || {})[String(seat.provider || '').toLowerCase()]?.planQuota || null : null;
+}
+const atTime = (label) => (/^[0-9]/.test(label) ? 'at ' : '') + label;
+function planLeftWords(pq, resets) {
+  const part = (left, reset, dev, plain) => left === null ? []
+    : [say(dev + ' ' + left + '% left' + (resets && reset ? ' (resets ' + reset + ')' : ''), left + '% left ' + plain + (resets && reset ? ', fresh again ' + atTime(reset) : ''))];
+  return [...part(pq.fiveHourPct, pq.fiveHourResetLabel, '5h', 'for now'), ...part(pq.weeklyPct, pq.weeklyResetLabel, 'Weekly', 'this week')].join(' · ')
+    + (pq.seenLabel ? ' (as of ' + pq.seenLabel + ')' : '');
+}
+/** Members at the table that are nearly out, in words. */
+function runningLow() {
+  const seen = new Set();
+  return (state.seats || []).flatMap((seat) => {
+    const id = String(seat.provider || '').toLowerCase();
+    const pq = planLeft(seat);
+    if (!pq || pq.minPct > 20 || seen.has(id) || state.providers[id].limitNote) return [];
+    seen.add(id);
+    const week = pq.weeklyPct !== null && pq.weeklyPct <= 20;
+    const left = week ? pq.weeklyPct : pq.fiveHourPct;
+    return [{ id, left, words: id[0].toUpperCase() + id.slice(1) + ': ' + (left ? 'only ' + left + '% left ' : 'nothing left ') + (week ? 'this week' : say('in this 5h window', 'for now')) }];
+  });
+}
+
 /** Each choice says how long it takes with the members at the table now. */
 function renderDepthTimes() {
   [['light', 'low', say('Fast', 'Quick')], ['balanced', 'medium', say('Balanced', 'Normal')], ['heavy', 'high', say('Deep', 'Think hard')]].forEach(([tier, level, name]) => {
@@ -3392,6 +3442,13 @@ function formatActiveRosterSummary() {
   return Object.entries(counts)
     .map(([p, n]) => (p[0].toUpperCase() + p.slice(1)) + (n > 1 ? ' ×' + n : ''))
     .join(' · ');
+}
+
+/** Names an icon button, for the label on hover and for people who hear the page. */
+function nameIcon(el, words) {
+  if (!el || el.getAttribute('data-tip') === words) return;
+  el.setAttribute('data-tip', words);
+  el.setAttribute('aria-label', words);
 }
 
 function renderProviderAvatars() {
@@ -4788,9 +4845,10 @@ function renderAll() {
   if (state.quorum < 2) state.quorum = 2;
 
   const badge = document.getElementById('modeBadge');
-  badge.className = 'pill-seat' + (state.paused ? ' paused' : '');
+  badge.classList.toggle('paused', Boolean(state.paused));
   const seatNames = [...new Set(state.seats.map((s) => (s.provider || 'seat')[0].toUpperCase() + (s.provider || 'seat').slice(1)))];
-  document.getElementById('modeBadgeText').textContent = state.paused ? say('Paused') : say('Configured: ', 'At the table: ') + (formatActiveRosterSummary() || seatNames.join(' · '));
+  document.getElementById('modeBadgeText').textContent = state.paused ? say('Paused') : String(state.seats.length);
+  nameIcon(badge, state.paused ? say('Paused') : say('Configured: ', 'At the table: ') + (formatActiveRosterSummary() || seatNames.join(' · ')) + say('. Click to configure.', '. Click to change who answers.'));
   document.getElementById('togglePause').textContent = state.paused ? say('Turn On') : say('Pause');
 
   const compLivePill = document.getElementById('companionLivePill');
@@ -4851,7 +4909,8 @@ function renderAll() {
   renderAskCost();
   const limits = Object.entries(state.providers || {})
     .filter(([, info]) => info && info.limitNote)
-    .map(([p, info]) => p[0].toUpperCase() + p.slice(1) + ': ' + info.limitNote);
+    .map(([p, info]) => p[0].toUpperCase() + p.slice(1) + ': ' + info.limitNote)
+    .concat(runningLow().map((m) => m.words));
   document.getElementById('availNote').textContent = limits
     .concat(state.autoRosterMode === 'single_account' && state.autoRosterNote ? [state.autoRosterNote] : [])
     .join(' · ');
@@ -6024,6 +6083,7 @@ async function followJob(ticket, job, answer) {
   JOBS[job.kind].done(res, job, here);
   renderAll();
   refreshWork();
+  refreshPlans(true);
 }
 
 let checkingContext = false;
@@ -6097,9 +6157,10 @@ function syncPulseGridVisibility() {
     const needsSignIn = isPlan && info.cliAvailable && info.cliSignedIn === false;
     const spendPct = !isPlan && softCapUsd > 0 ? Math.round(((u.costUsd || 0) / softCapUsd) * 100) : 0;
     const rl = u.rateLimit && typeof u.rateLimit.pctRemaining === 'number' ? u.rateLimit.pctRemaining : null;
-    const hasCliWarn = Boolean(info.sessionWarning || info.planQuota?.lowWarning);
+    const pq = planLeft(seat);
+    const hasCliWarn = Boolean(info.sessionWarning || pq?.lowWarning);
     if (needsSignIn) { alertCount += 1; signInNeededCount += 1; }
-    else if (info.cooldownUntil || info.ready === false) alertCount += 1;
+    else if (info.cooldownUntil || pq?.backAtIso || info.ready === false) alertCount += 1;
     else if (hasCliWarn || (rl !== null && rl <= 25) || spendPct >= 75) warnCount += 1;
   });
   const hasAttention = alertCount > 0 || warnCount > 0;
@@ -6109,13 +6170,16 @@ function syncPulseGridVisibility() {
     pill.classList.toggle('alert', alertCount > 0);
     pill.classList.toggle('warn', alertCount === 0 && warnCount > 0);
     const issueN = alertCount + warnCount;
-    pillLbl.textContent = typeof standaloneCfg !== 'undefined' && standaloneCfg && state.healthExpanded
+    const open = typeof standaloneCfg !== 'undefined' && standaloneCfg && state.healthExpanded;
+    pill.classList.toggle('open', Boolean(open));
+    pillLbl.textContent = open ? '‹ Back to table' : issueN > 0 ? String(issueN) : '';
+    nameIcon(pill, open
       ? '‹ Back to table'
       : signInNeededCount > 0
       ? say('Health · ' + signInNeededCount + ' need sign-in', signInNeededCount + (signInNeededCount === 1 ? ' needs' : ' need') + ' you to sign in')
       : issueN > 0
         ? say('Health · ' + issueN + ' needs attention', issueN + (issueN === 1 ? ' needs' : ' need') + ' a look')
-        : (state.healthExpanded ? say('Health · Hide') : say('Health · All ready'));
+        : (state.healthExpanded ? say('Health · Hide') : say('Health · All ready')));
   }
   const shouldShow = !(panel && panel.open) && Boolean(state.healthExpanded);
   grid.classList.toggle('hidden', !shouldShow);
@@ -6491,6 +6555,8 @@ function chooseChair(index) {
               ? info.transport
               : hasPlan && hasApi
                 ? say('Plan ($0) · API also available')
+                : hasPlan && info.planQuota
+                  ? say('Plan ($0) · ', 'In your plan · ') + planLeftWords(info.planQuota)
                 : hasPlan
                   ? say('Plan ($0) · Signed in')
                   : say(info.billingLabel || 'Choose model', 'Pay as you go'));
@@ -6568,10 +6634,9 @@ function renderCouncilTable() {
 
   const subEl = document.getElementById('councilTableSub');
   if (subEl) {
-    subEl.classList.toggle('count', !isLive);
     subEl.textContent = isLive
       ? (state.askMode === 'ideas' ? state.ideaChairs.length : activeSeats.length) + say(' deliberating…', ' thinking…')
-      : say(activeSeats.length + '/7 seated', activeSeats.length + ' of 7 places filled');
+      : '';
   }
 
   // Render Saved Teams pills (Everyday, Red team, Bug hunt, + custom saved tables)
@@ -6725,7 +6790,8 @@ function renderCouncilTable() {
       const info = provs[id] || {};
       const castAt = isLive && state.askMode === 'ideas' ? state.ideaChairs.indexOf(i) : i;
       const liveMatch = liveSeats[castAt] || null;
-      const inCooldown = Boolean(info.cooldownUntil || liveMatch?.status === 'cooldown');
+      const pq = planLeft(seat);
+      const inCooldown = Boolean(info.cooldownUntil || pq?.backAtIso || liveMatch?.status === 'cooldown');
       const isDone = liveMatch?.status === 'complete';
       const isSpeaking = isLive && castAt >= 0 && !isDone && !inCooldown;
       const chairLabels = formatChairLabels(seat);
@@ -6802,7 +6868,8 @@ function renderCouncilTable() {
         const isHostSeat = Boolean(seat.isHostIde || (state.hostIde?.provider && seat.provider === state.hostIde.provider));
         const crown = document.createElement('span');
         crown.className = 'chair-crown';
-        crown.textContent = isHostSeat ? say('★ Host IDE · Orchestrator') : say('★ Orchestrator');
+        crown.textContent = say('★ Orchestrator');
+        crown.title = isHostSeat ? say('Host IDE · Orchestrator', 'The lead compares the answers') : '';
         btn.appendChild(crown);
       }
 
@@ -6821,7 +6888,7 @@ function renderCouncilTable() {
 
       const stEl = document.createElement('span');
       stEl.className = 'chair-status';
-      const hasUsageWarn = Boolean(info.sessionWarning || info.planQuota?.lowWarning);
+      const hasUsageWarn = Boolean(info.sessionWarning || pq?.lowWarning);
       stEl.textContent = needsSignIn
         ? 'Not signed in'
         : inCooldown
@@ -6831,7 +6898,7 @@ function renderCouncilTable() {
             : isSpeaking
               ? say('Speaking…')
               : hasUsageWarn
-                ? (info.planQuota?.lowWarning ? '⚠ ' + info.planQuota.minPct + '% left' : say('⚠ Usage warning'))
+                ? (pq?.lowWarning ? '⚠ ' + pq.minPct + '% left' : say('⚠ Usage warning'))
                 : effort === 'high'
                   ? say('Seat ' + number + ' · Deep', 'Thinks hard')
                   : effort === 'low'
@@ -6854,61 +6921,48 @@ function renderCouncilTable() {
       bubbleEl.className = 'chair-bubble';
       bubbleEl.dataset.chairIdx = String(i);
 
-      // Live session usage / fuel gauge right inside each chair box
       const fuelWrap = document.createElement('span');
+      fuelWrap.className = 'chair-fuel';
+      fuelWrap.title = pq ? planLeftWords(pq, true) : '';
+      const limitRow = (name, left) => {
+        const row = document.createElement('span');
+        row.className = 'fuel-row' + (left <= 5 ? ' low' : left <= 20 ? ' warn' : '');
+        row.innerHTML = '<span class="fuel-top"><span></span><b><span></span><span class="fuel-word"> left</span></b></span><span class="chair-fuel-bar"><span class="chair-fuel-fill"></span></span>';
+        row.querySelector('.fuel-top > span').textContent = name;
+        row.querySelector('b > span').textContent = left + '%';
+        row.querySelector('.chair-fuel-fill').style.width = left + '%';
+        fuelWrap.appendChild(row);
+      };
+      const fuelNote = (words, tone) => {
+        const lbl = document.createElement('span');
+        lbl.className = 'chair-fuel-lbl' + (tone ? ' ' + tone : '');
+        lbl.textContent = words;
+        fuelWrap.appendChild(lbl);
+      };
       const uToday = (state.usage?.today?.byProvider || {})[id] || { calls: 0, costUsd: 0, rateLimit: null };
-      const pq = info.planQuota || null;
       const sw = info.sessionWarning || null;
       const rl = uToday.rateLimit && typeof uToday.rateLimit.pctRemaining === 'number' ? uToday.rateLimit : null;
-      let fuelClass = 'chair-fuel';
-      let fuelPct = null;
-      let fuelText = '';
       if (inCooldown) {
-        fuelClass += ' low';
-        fuelPct = 0;
-        fuelText = say('Reset ' + info.cooldownUntil, 'Back ' + (/^[0-9]/.test(info.cooldownUntil) ? 'at ' : '') + info.cooldownUntil);
-      } else if (sw) {
-        fuelClass += ' warn';
-        fuelPct = 15;
-        fuelText = say(sw.resetLabel ? '⚠ Limit · ' + sw.resetLabel : '⚠ Session warning', '⚠ Near its limit');
+        const back = info.cooldownUntil || pq?.backLabel;
+        fuelNote(back ? say('Reset ' + back, 'Back ' + atTime(back)) : say('At limit'), 'low');
       } else if (pq) {
-        const pct5 = pq.fiveHourPct !== null ? pq.fiveHourPct : pq.weeklyPct;
-        fuelPct = pct5;
-        if (pq.minPct <= 5) fuelClass += ' low';
-        else if (pq.minPct <= 20) fuelClass += ' warn';
-        fuelText = say((pq.fiveHourPct !== null ? '5h ' + pq.fiveHourPct + '%' : '')
-          + (pq.fiveHourPct !== null && pq.weeklyPct !== null ? ' · ' : '')
-          + (pq.weeklyPct !== null ? 'Wk ' + pq.weeklyPct + '%' : ''), pct5 + '% left');
-      } else if (rl) {
-        fuelPct = rl.pctRemaining;
-        if (rl.pctRemaining <= 10) fuelClass += ' low';
-        else if (rl.pctRemaining <= 25) fuelClass += ' warn';
-        fuelText = rl.pctRemaining + '% left';
+        if (pq.fiveHourPct !== null) limitRow(say('5h', 'Now'), pq.fiveHourPct);
+        if (pq.weeklyPct !== null) limitRow(say('Wk', 'Week'), pq.weeklyPct);
+        if (pq.seenLabel) fuelNote('as of ' + pq.seenLabel);
+      } else if (sw) {
+        fuelNote(say(sw.resetLabel ? '⚠ Limit · ' + sw.resetLabel : '⚠ Session warning', '⚠ Near its limit'), 'warn');
       } else if (isPlanSeat && !needsSignIn) {
-        fuelText = (uToday.calls || 0) > 0
-          ? say('Session: ' + uToday.calls + (uToday.calls === 1 ? ' run' : ' runs'), 'Used ' + uToday.calls + '× today')
-          : say('Session: Ready');
+        fuelNote(id === 'claude'
+          ? say('Usage after first run', 'Shows what is left after it answers')
+          : (uToday.calls || 0) > 0
+            ? say('Session: ' + uToday.calls + (uToday.calls === 1 ? ' run' : ' runs'), 'Used ' + uToday.calls + '× today')
+            : say('Session: Ready'));
       } else if (!needsSignIn) {
-        fuelText = 'Today: $' + Number(uToday.costUsd || 0).toFixed(2);
-      }
-      fuelWrap.className = fuelClass;
-      if (fuelText) {
-        if (fuelPct !== null) {
-          const bar = document.createElement('span');
-          bar.className = 'chair-fuel-bar';
-          const fill = document.createElement('span');
-          fill.className = 'chair-fuel-fill';
-          fill.style.width = Math.max(4, Math.min(100, fuelPct)) + '%';
-          bar.appendChild(fill);
-          fuelWrap.appendChild(bar);
-        }
-        const lbl = document.createElement('span');
-        lbl.className = 'chair-fuel-lbl';
-        lbl.textContent = fuelText;
-        fuelWrap.appendChild(lbl);
+        if (rl) limitRow(say('Quota', 'Now'), rl.pctRemaining);
+        fuelNote('Today: $' + Number(uToday.costUsd || 0).toFixed(2));
       }
 
-      btn.append(bubbleEl, mascotWrap, nameEl, modelEl, stEl, billEl, ...(fuelText ? [fuelWrap] : []));
+      btn.append(bubbleEl, mascotWrap, nameEl, modelEl, stEl, billEl, ...(fuelWrap.childElementCount ? [fuelWrap] : []));
       if (state.tablePlayback && state.review) {
         const provLow = id.toLowerCase();
         const participated = (state.review.rawSeats || []).some((rs) => String(rs.provider || rs.id || '').toLowerCase().includes(provLow));
@@ -7007,6 +7061,7 @@ function tickTableBanter() {
   const speakingSeat = state.seats[chairIdx] || null;
   const speakingId = speakingSeat ? String(speakingSeat.provider || '').toLowerCase() : '';
   const speakingInfo = speakingId ? (provs[speakingId] || {}) : {};
+  const speakingPlan = speakingSeat ? planLeft(speakingSeat) : null;
   const speakingUsage = speakingId ? ((state.usage?.today?.byProvider || {})[speakingId] || {}) : {};
   let spokenLine = '';
   if (speakingInfo.sessionWarning) {
@@ -7014,14 +7069,10 @@ function tickTableBanter() {
     spokenLine = say('Heads up — my CLI flagged a usage warning' + rs + '.', 'I am close to my usage limit, so save me for the big questions.');
   } else if (speakingInfo.cooldownUntil) {
     spokenLine = say('I am cooling down until ' + speakingInfo.cooldownUntil + ' — click my chair to swap me if needed.', 'I have reached my limit, back ' + (/^[0-9]/.test(speakingInfo.cooldownUntil) ? 'at ' : '') + speakingInfo.cooldownUntil + '. Click me to pick someone else.');
-  } else if (speakingInfo.planQuota?.lowWarning) {
-    spokenLine = say('Fuel low! ' + speakingInfo.planQuota.lowWarning + ' — save me for the big calls.', 'I am close to my usage limit, so save me for the big questions.');
-  } else if (tableBanterIdx % 2 === 1 && speakingInfo.planQuota) {
-    const pq = speakingInfo.planQuota;
-    const parts = [];
-    if (pq.fiveHourPct !== null) parts.push(pq.fiveHourPct + '% on my 5-hour tank');
-    if (pq.weeklyPct !== null) parts.push(pq.weeklyPct + '% weekly');
-    spokenLine = say('Fuel check: ' + parts.join(' · ') + ' — ready whenever you are.', 'I have plenty left in your plan. Ready when you are.');
+  } else if (speakingPlan?.lowWarning) {
+    spokenLine = say('Fuel low! ' + speakingPlan.lowWarning + ' — save me for the big calls.', 'I am close to my usage limit, so save me for the big questions.');
+  } else if (tableBanterIdx % 2 === 1 && speakingPlan) {
+    spokenLine = say('Fuel check: ' + planLeftWords(speakingPlan) + ' — ready whenever you are.', 'I have ' + planLeftWords(speakingPlan) + '.');
   } else if (tableBanterIdx % 2 === 1 && (speakingUsage.calls || 0) > 0) {
     const n = speakingUsage.calls;
     spokenLine = say('Done ' + n + (n === 1 ? ' run' : ' runs') + ' with you today — still fresh on your plan.', 'You have asked me ' + n + (n === 1 ? ' time' : ' times') + ' today. Ready for the next one.');
@@ -7259,7 +7310,7 @@ if (typeof window !== 'undefined' && !window.__COUNCIL_BANTER_STARTED__) {
   const syncCalmModeUi = () => {
     const isCalm = Boolean(state.calmMode);
     document.body.classList.toggle('calm-mode', isCalm);
-    if (calmBtn) calmBtn.textContent = isCalm ? say('Table silenced · Wake') : say('Silence table');
+    if (calmBtn) nameIcon(calmBtn, isCalm ? say('Table silenced · Wake') : say('Silence table'));
     if (isCalm) clearTableBubbles();
   };
   syncCalmModeUi();
@@ -7320,7 +7371,8 @@ function renderMemberPulseGrid() {
       ? catalogMatch.label.replace(/\s*\([^)]*\)\s*$/, '').trim()
       : String(seat.label || '').trim();
     const displayName = say(rawName || (id[0].toUpperCase() + id.slice(1)), memberName({ seat: id }));
-    const inCooldown = Boolean(info.cooldownUntil);
+    const pq = planLeft(seat);
+    const inCooldown = Boolean(info.cooldownUntil || pq?.backAtIso);
     const isUnavailable = inCooldown || info.ready === false;
     const rl = u.rateLimit && typeof u.rateLimit.pctRemaining === 'number' ? u.rateLimit : null;
     const isPlanSeat = onPlan(seat);
@@ -7329,7 +7381,6 @@ function renderMemberPulseGrid() {
 
     let cardClass = 'pulse-card';
     let stateLabel = info.ready !== false ? 'Ready' : say('Not configured', info.cliAvailable && info.cliSignedIn === false ? 'Needs you to sign in' : 'Not set up');
-    const pq = info.planQuota || null;
     const sw = info.sessionWarning || null;
     if (inCooldown) {
       cardClass += ' cooldown';
@@ -7396,7 +7447,7 @@ function renderMemberPulseGrid() {
       fill.style.width = '100%';
       track.appendChild(fill);
       card.appendChild(track);
-      metric.textContent = info.limitNote || 'Paused until ' + info.cooldownUntil;
+      metric.textContent = info.limitNote || 'Paused until ' + (info.cooldownUntil || pq.backLabel);
       sub.textContent = say((u.calls || 0) + ' calls today · ' + tokLabel, usedToday);
     } else if (sw) {
       const track = document.createElement('div');
@@ -7413,17 +7464,14 @@ function renderMemberPulseGrid() {
       track.className = 'pulse-track';
       const fill = document.createElement('div');
       fill.className = 'pulse-fill';
-      fill.style.width = (pq.fiveHourPct !== null ? pq.fiveHourPct : pq.weeklyPct) + '%';
+      fill.style.width = pq.minPct + '%';
       track.appendChild(fill);
       card.appendChild(track);
-      const parts = [];
-      if (pq.fiveHourPct !== null) parts.push(say('5h: ' + pq.fiveHourPct + '% left', pq.fiveHourPct + '% left for now'));
-      if (pq.weeklyPct !== null) parts.push(say('Weekly: ' + pq.weeklyPct + '% left', pq.weeklyPct + '% left this week'));
-      metric.textContent = parts.join(' · ');
+      metric.textContent = planLeftWords(pq);
       const resets = [];
       if (pq.fiveHourResetLabel) resets.push(say('5h resets ' + pq.fiveHourResetLabel, 'Starts fresh ' + pq.fiveHourResetLabel));
       if (pq.weeklyResetLabel) resets.push(say('Weekly resets ' + pq.weeklyResetLabel, 'new week ' + pq.weeklyResetLabel));
-      sub.textContent = resets.length ? resets.join(' · ') : say('Live Antigravity plan quota');
+      sub.textContent = resets.length ? resets.join(' · ') : usedToday;
     } else if (rl) {
       const track = document.createElement('div');
       track.className = 'pulse-track';
@@ -9127,6 +9175,33 @@ async function refreshWork() {
   if (typeof fitStart === 'function') fitStart();
 }
 window.addEventListener('focus', () => { if (state.view === 'start') refreshWork(); });
+
+/**
+ * Keeps what is left of each plan up to date: when the page opens or comes back into view, every minute while it is
+ * on screen, and right after an answer. Says so once when a member at the table gets low.
+ */
+let plansAsked = 0;
+async function refreshPlans(afterAnswer = false) {
+  if (!standaloneCfg || document.hidden) return;
+  const asked = ++plansAsked;
+  const res = await callMcpTool('council_plan_usage', { after_answer: afterAnswer });
+  const providers = res.result?.structuredContent?.providers;
+  if (!providers || asked !== plansAsked || JSON.stringify(providers) === JSON.stringify(state.providers)) return;
+  // Redrawing would drop a card that is being moved or a list that is open; the next minute brings it
+  if (draggedChairIndex !== null || document.querySelector('dialog[open]') || document.activeElement?.tagName === 'SELECT') return;
+  const step = (left) => (left <= 0 ? 3 : left <= 5 ? 2 : 1);
+  const before = Object.fromEntries(runningLow().map((m) => [m.id, step(m.left)]));
+  const knewBefore = Object.fromEntries((state.seats || []).map((s) => [String(s.provider || '').toLowerCase(), Boolean(planLeft(s))]));
+  state.providers = providers;
+  const now = runningLow().filter((m) => knewBefore[m.id] && step(m.left) > (before[m.id] || 0));
+  if (now.length) setToast(now.map((m) => m.words).join(' · '));
+  renderAll();
+}
+if (standaloneCfg) {
+  window.planTimer = setInterval(() => refreshPlans(), 60000);
+  document.addEventListener('visibilitychange', () => refreshPlans());
+  setTimeout(() => refreshPlans(), 300);
+}
 
 /** The names of a few files, without their folders. */
 function fewNames(files) {

@@ -69,7 +69,8 @@ test('the time is up to 1 or 2 minutes, by what is picked and who is asked', () 
   assert.equal(askTime({ seats: keys, level: 'low' }), 'up to 1 min');
   assert.equal(askTime({ seats: keys }), 'up to 2 min');
   assert.equal(askTime({ seats: keys, level: 'high' }), 'up to 2 min');
-  assert.equal(askTime({ seats: plans, level: 'low' }), 'up to 2 min', 'a plan is no quicker: a small review took 59 seconds, one with three members 79');
+  assert.equal(askTime({ seats: plans, level: 'low' }), 'up to 1 min', 'the apps are told to think less: whole reviews took 34 to 37 seconds');
+  assert.equal(askTime({ seats: plans }), 'up to 2 min');
   assert.equal(askTime({ seats: plans.slice(1) }), 'up to 1 min', 'one answer needs no comparing');
 });
 
@@ -91,7 +92,7 @@ function page({ providers, detailLevel, ...more }) {
 
 test('both views show the same facts in their own words', () => {
   assert.deepEqual(page({ providers: planOnly, detailLevel: 'technical' }), {
-    times: ['Fast (up to 2 min)', 'Balanced (up to 2 min)', 'Deep (up to 2 min)'], cost: 'All seats in your plan · Read-only',
+    times: ['Fast (up to 1 min)', 'Balanced (up to 2 min)', 'Deep (up to 2 min)'], cost: 'All seats in your plan · Read-only',
   });
   const guided = page({ providers: planAndKey, detailLevel: 'plain' });
   assert.deepEqual(guided.times, ['Quick (up to 1 min)', 'Normal (up to 2 min)', 'Think hard (up to 2 min)']);

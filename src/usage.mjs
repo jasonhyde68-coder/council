@@ -110,12 +110,11 @@ export function planPays(model, provider, info = {}) {
 }
 
 /**
- * How long a whole review takes, comparing included. From real ones on 2026-12-24 and 25: members on a plan answered in
- * about 20 to 70 seconds and comparing took another 10 to 40. Picking a quick answer did not help there, because the Claude
- * and Gemini apps are not told about it. Quick answers on a key, or one answer with nothing to compare, take a minute.
+ * How long a whole review takes, comparing included. From real ones on 2026-12-24 and 25, with members on plans: quick
+ * ones took 34 and 37 seconds, normal ones 55 to 79. One answer with nothing to compare stays within a minute too.
  */
 export function askTime({ seats = [], level = 'medium' } = {}) {
-  return seats.length < 2 || (level === 'low' && !seats.some((s) => s.onPlan)) ? 'up to 1 min' : 'up to 2 min';
+  return seats.length < 2 || level === 'low' ? 'up to 1 min' : 'up to 2 min';
 }
 
 const money = (usd) => (usd < 0.01 ? 'under $0.01' : `about $${usd.toFixed(2)}`);

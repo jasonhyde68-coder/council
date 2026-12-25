@@ -3,7 +3,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { z } from 'zod';
+import { describePlan, formatResetTime, getPlanUsage, readClaudeUsage, refreshPlanUsage, savePlanUsage } from './plan-usage.mjs';
 import { currentPricing, estimateAskCost, normalizeUsage, planPays, recordProviderUsage } from './usage.mjs';
+
+export { formatResetTime };
 
 export const ReviewSchema = z.object({
   verdict: z.string().default('No verdict provided'),
@@ -151,8 +154,12 @@ export function findLocalGeminiExe() {
   return findLocalAgyExe() || findLocalCliOnPath('gemini');
 }
 
+let codexApp = { exe: '', lookedAt: 0 };
 export function findLocalCodexExe() {
-  if (process.platform === 'win32') {
+  // Windows takes about a second to say where the Codex app is, so the answer is kept while the app stays there.
+  if (codexApp.exe && fs.existsSync(codexApp.exe)) return codexApp.exe;
+  if (process.platform === 'win32' && Date.now() - codexApp.lookedAt > 60_000) {
+    codexApp = { exe: '', lookedAt: Date.now() };
     try {
       const dir = execFileSync(
         'powershell.exe',
@@ -164,7 +171,7 @@ export function findLocalCodexExe() {
         { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }
       ).trim();
       const exe = dir && path.join(dir, 'app', 'resources', 'codex.exe');
-      if (exe && fs.existsSync(exe)) return exe;
+      if (exe && fs.existsSync(exe)) return (codexApp.exe = exe);
     } catch {
       // fall through to PATH check
     }
@@ -271,17 +278,6 @@ function writeCooldowns(map) {
   fs.writeFileSync(file, JSON.stringify(map, null, 2));
 }
 
-/** "3:05 PM", "tomorrow 9:00 AM" or "Mon, Dec 28, 3:05 PM", in the user's own time zone. */
-export function formatResetTime(when, now = new Date()) {
-  const d = new Date(when);
-  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-  const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
-  const daysAway = Math.round((day(d) - day(now)) / 86400000);
-  if (daysAway <= 0) return time;
-  if (daysAway === 1) return `tomorrow ${time}`;
-  return `${d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}, ${time}`;
-}
-
 /** What the user reads when a model is blocked. Never presents Council's own retry guess as the provider's time. */
 export function describeLimit(info, now = new Date()) {
   const at = Date.parse(info?.resetAtIso || '');
@@ -372,78 +368,6 @@ export function recordProviderCooldown(providerId, info) {
     recordedAt: new Date().toISOString(),
   };
   writeCooldowns(map);
-}
-
-export function parseAgyUsageOutput(rawText, now = new Date()) {
-  const text = String(rawText || '').trim();
-  if (!text) return null;
-  let fiveHourPct = null;
-  let fiveHourResetIso = null;
-  let weeklyPct = null;
-  let weeklyResetIso = null;
-  for (const line of text.split(/\r?\n/)) {
-    const cols = line.split('\t').map((s) => s.trim());
-    if (cols.length < 3) continue;
-    const bucket = cols[0].toLowerCase();
-    const kind = cols[1].toLowerCase();
-    const pctMatch = cols[2].match(/(\d+(?:\.\d+)?)\s*%/);
-    if (!pctMatch) continue;
-    const pct = Math.max(0, Math.min(100, Math.round(Number(pctMatch[1]))));
-    const resetIso = cols[3] && !Number.isNaN(Date.parse(cols[3])) ? cols[3] : null;
-    if (bucket.includes('gemini')) {
-      if (kind.includes('five hour') || kind.includes('5 hour') || kind.includes('5h')) {
-        fiveHourPct = pct;
-        fiveHourResetIso = resetIso;
-      } else if (kind.includes('weekly')) {
-        weeklyPct = pct;
-        weeklyResetIso = resetIso;
-      }
-    }
-  }
-  if (fiveHourPct === null && weeklyPct === null) return null;
-  const fiveHourResetLabel = fiveHourResetIso ? formatResetTime(new Date(fiveHourResetIso), now) : null;
-  const weeklyResetLabel = weeklyResetIso ? formatResetTime(new Date(weeklyResetIso), now) : null;
-  const minPct = Math.min(
-    fiveHourPct !== null ? fiveHourPct : 100,
-    weeklyPct !== null ? weeklyPct : 100
-  );
-  let lowWarning = null;
-  if (fiveHourPct !== null && fiveHourPct <= 20) {
-    lowWarning = `5-hour limit low (${fiveHourPct}% left${fiveHourResetLabel ? ` · resets ${fiveHourResetLabel}` : ''})`;
-  } else if (weeklyPct !== null && weeklyPct <= 20) {
-    lowWarning = `Weekly limit low (${weeklyPct}% left${weeklyResetLabel ? ` · resets ${weeklyResetLabel}` : ''})`;
-  }
-  return {
-    fiveHourPct,
-    fiveHourResetIso,
-    fiveHourResetLabel,
-    weeklyPct,
-    weeklyResetIso,
-    weeklyResetLabel,
-    minPct,
-    lowWarning,
-    fetchedAt: now.toISOString(),
-  };
-}
-
-let agyUsageCache = { fetchedAtMs: 0, data: null, inFlight: false };
-export function getCachedAgyUsage() {
-  const exe = findLocalAgyExe();
-  if (!exe) return null;
-  const nowMs = Date.now();
-  const stale = !agyUsageCache.fetchedAtMs || (nowMs - agyUsageCache.fetchedAtMs > 120_000);
-  if (stale && !agyUsageCache.inFlight) {
-    agyUsageCache.inFlight = true;
-    execFile(exe, ['usage'], { windowsHide: true, timeout: 5000 }, (err, stdout) => {
-      agyUsageCache.inFlight = false;
-      agyUsageCache.fetchedAtMs = Date.now();
-      if (!err && stdout) {
-        const parsed = parseAgyUsageOutput(stdout);
-        if (parsed) agyUsageCache.data = parsed;
-      }
-    });
-  }
-  return agyUsageCache.data;
 }
 
 export function parseCliUsageWarning(rawText, now = new Date()) {
@@ -656,6 +580,15 @@ function customEndpoint() {
   } catch { return null; }
 }
 
+/** Asks Antigravity and Codex what is left of their plans: again right after an answer, otherwise at most once a minute. */
+export function askPlansWhatIsLeft({ afterAnswer = false, background = false } = {}) {
+  const uses = (id) => process.env[`COUNCIL_${id}_MODE`] !== 'api';
+  return refreshPlanUsage(
+    { gemini: uses('GEMINI') && findLocalAgyExe(), codex: uses('CODEX') && findLocalCodexExe() },
+    { maxAgeMs: afterAnswer ? 0 : 55_000, background }
+  );
+}
+
 export function checkProviderStatus() {
   const cursor = Boolean(findCursorAgent());
   const endpoint = customEndpoint();
@@ -682,13 +615,19 @@ export function checkProviderStatus() {
   const geminiUsesCli = !geminiApiOnly && Boolean(geminiExe) && (geminiPreferCli || geminiSignedIn || !geminiKey);
   const geminiUsable = geminiApiOnly ? geminiKey : (geminiKey || Boolean(geminiExe));
 
-  const cdClaude = getActiveCooldown('claude');
-  const cdCodex = getActiveCooldown('codex');
-  const cdGemini = getActiveCooldown('gemini');
-  const warnClaude = getActiveCliWarning('claude');
-  const warnCodex = getActiveCliWarning('codex');
-  const warnGemini = getActiveCliWarning('gemini');
-  const agyQuota = findLocalAgyExe() ? getCachedAgyUsage() : null;
+  const plans = getPlanUsage();
+  refreshPlanUsage({ gemini: findLocalAgyExe(), codex: codexUsesLocalCli && codexExe }, { background: true });
+  // A plan its own app calls used up counts as at its limit, unless a paid key can still answer.
+  const usedUp = (id, hasKey) => (!hasKey && plans[id]?.backAtIso
+    ? { resetAtIso: plans[id].backAtIso, resetLabel: plans[id].backLabel, resetKnown: true }
+    : null);
+  const cdClaude = getActiveCooldown('claude') || usedUp('claude', claudeKey || openrouterKey);
+  const cdCodex = getActiveCooldown('codex') || usedUp('codex', openaiKey);
+  const cdGemini = getActiveCooldown('gemini') || usedUp('gemini', geminiKey);
+  // Real numbers say more than a warning found in an app's messages.
+  const warnClaude = plans.claude ? null : getActiveCliWarning('claude');
+  const warnCodex = plans.codex ? null : getActiveCliWarning('codex');
+  const warnGemini = plans.gemini ? null : getActiveCliWarning('gemini');
   const returned = getUnannouncedReturns();
   const returnedById = Object.fromEntries(returned.map((r) => [r.id, r]));
 
@@ -713,6 +652,7 @@ export function checkProviderStatus() {
       cooldownUntil: cdClaude?.resetLabel || null,
       limitNote: cdClaude ? describeLimit(cdClaude) : null,
       sessionWarning: warnClaude,
+      planQuota: claudeExe ? plans.claude : null,
       justReturned: Boolean(returnedById.claude),
       previousResetLabel: returnedById.claude?.previousResetLabel || null,
       cliAvailable: Boolean(claudeExe),
@@ -744,6 +684,7 @@ export function checkProviderStatus() {
       cooldownUntil: cdCodex?.resetLabel || null,
       limitNote: cdCodex ? describeLimit(cdCodex) : null,
       sessionWarning: warnCodex,
+      planQuota: codexExe ? plans.codex : null,
       justReturned: Boolean(returnedById.codex),
       previousResetLabel: returnedById.codex?.previousResetLabel || null,
       cliAvailable: Boolean(codexExe),
@@ -771,7 +712,7 @@ export function checkProviderStatus() {
       cooldownUntil: cdGemini?.resetLabel || null,
       limitNote: cdGemini ? describeLimit(cdGemini) : null,
       sessionWarning: warnGemini,
-      planQuota: agyQuota,
+      planQuota: findLocalAgyExe() ? plans.gemini : null,
       justReturned: Boolean(returnedById.gemini),
       previousResetLabel: returnedById.gemini?.previousResetLabel || null,
       cliAvailable: Boolean(geminiExe),
@@ -926,124 +867,152 @@ function writeImagesToRoom(room, validImages = []) {
   return paths;
 }
 
-async function callClaudeCli(
-  packetText,
-  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, modelOverride, validImages = [] } = {}
-) {
-  const exe = findLocalClaudeExe();
-  if (!exe) throw new Error('Claude Code CLI (`claude`) not found. Install it or set ANTHROPIC_API_KEY.');
-  const room = fs.mkdtempSync(path.join(os.tmpdir(), 'council-claude-'));
-  const savedImgs = writeImagesToRoom(room, validImages);
-  const imgNote = savedImgs.length > 0
-    ? `\n\n# ATTACHED SCREENSHOTS\nInspect these local screenshot files in the current directory before answering: ${savedImgs.map((x) => x.fileName).join(', ')}\n`
-    : '';
-  const fullPrompt = `${systemPrompt}\n\n${packetText}${imgNote}`;
-  const cliModel = typeof modelOverride === 'string' && modelOverride.startsWith('claude-cli:')
-    ? modelOverride.slice('claude-cli:'.length).trim()
-    : '';
-  const cliArgs = ['-p', 'JSON', '--output-format', 'text', ...(cliModel ? ['--model', cliModel] : [])];
+/** A thinking level the apps know, or nothing. */
+const thinking = (level) => (['low', 'medium', 'high', 'xhigh', 'max'].includes(level) ? level : '');
+/** Some apps start through a command window, where other characters in a model's name would be run as commands. */
+function modelName(name) {
+  if (name && !/^[\w.:/@[\]-]+$/.test(name)) throw new Error('That model name has characters no model uses.');
+  return name;
+}
+export const eachJson = (text) => String(text || '').split('\n').flatMap((line) => {
+  try {
+    const value = JSON.parse(line);
+    return value && typeof value === 'object' ? [value] : [];
+  } catch {
+    return [];
+  }
+});
+/** The Claude app says what is left of its plan along with an answer. */
+export function noteClaudeUsage(said) {
+  const plan = readClaudeUsage(said.filter((m) => m.type === 'rate_limit_event').at(-1)?.rate_limit_info);
+  if (plan) savePlanUsage('claude', plan);
+  return plan;
+}
+const SWITCH_UNKNOWN = /unknown (option|flag|argument)|flag provided but not defined|unexpected argument/i;
+
+/** Runs an app in an empty folder and hands back everything it said. */
+function runApp(exe, args, { room, signal, input = '', name }) {
+  const shell = process.platform === 'win32' && /\.(cmd|bat)$/i.test(exe);
+  const quote = (s) => (shell && (!s || /\s/.test(s)) ? `"${s}"` : s);
   return new Promise((resolve, reject) => {
-    const child = spawn(exe, cliArgs, {
+    const child = spawn(quote(exe), args.map(quote), {
       cwd: room,
       windowsHide: true,
-      shell: process.platform === 'win32' && /\.(cmd|bat)$/i.test(exe),
+      shell,
       env: { ...process.env, COUNCIL_ACTIVE: '1' },
     });
-    const onAbort = () => { child.kill(); reject(new Error('Claude CLI timed out')); };
+    const onAbort = () => { child.kill(); reject(new Error(`${name} timed out`)); };
     if (signal) signal.addEventListener('abort', onAbort, { once: true });
     let stdout = '';
     let stderr = '';
-    child.stdout.on('data', (d) => (stdout += d));
-    child.stderr.on('data', (d) => (stderr += d));
-    child.on('error', (err) => { try { fs.rmSync(room, { recursive: true, force: true }); } catch {} reject(err); });
+    child.stdout.setEncoding('utf8').on('data', (d) => (stdout += d));
+    child.stderr.setEncoding('utf8').on('data', (d) => (stderr += d));
+    child.on('error', reject);
     child.on('close', (code) => {
       if (signal) signal.removeEventListener('abort', onAbort);
-      try { fs.rmSync(room, { recursive: true, force: true }); } catch {}
-      const text = stdout.trim();
-      inspectCliOutputForWarnings('claude', stderr, text, Boolean(code || !text));
-      if (code || !text) {
-        const detail = (stderr.trim() || text).slice(-240);
-        return reject(new Error(`Claude CLI failed (${code}): ${detail}`));
-      }
-      try {
-        resolve({ provider: 'Claude', model: cliModel ? `claude-cli:${cliModel}` : 'claude-cli', rawText: text, parsed: parseJsonLoose(text), usage: null, billing: 'subscription' });
-      } catch (e) {
-        reject(e);
-      }
+      resolve({ code, stdout, stderr });
     });
     child.stdin.on('error', () => {});
-    child.stdin.end(fullPrompt);
+    child.stdin.end(input);
   });
+}
+
+async function callClaudeCli(
+  packetText,
+  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, modelOverride, reasoningEffort, validImages = [] } = {}
+) {
+  const exe = findLocalClaudeExe();
+  if (!exe) throw new Error('Claude Code CLI (`claude`) not found. Install it or set ANTHROPIC_API_KEY.');
+  const cliModel = typeof modelOverride === 'string' && modelOverride.startsWith('claude-cli:')
+    ? modelName(modelOverride.slice('claude-cli:'.length).trim())
+    : '';
+  const effort = thinking(reasoningEffort);
+  const model = cliModel ? ['--model', cliModel] : [];
+  const room = fs.mkdtempSync(path.join(os.tmpdir(), 'council-claude-'));
+  try {
+    const savedImgs = writeImagesToRoom(room, validImages);
+    const imgNote = savedImgs.length > 0
+      ? `\n\n# ATTACHED SCREENSHOTS\nInspect these local screenshot files in the current directory before answering: ${savedImgs.map((x) => x.fileName).join(', ')}\n`
+      : '';
+    const run = (args) => runApp(exe, args, { room, signal, input: `${systemPrompt}\n\n${packetText}${imgNote}`, name: 'Claude CLI' });
+    // A reviewer only reads what it is handed. Leaving its tools and connections out uses about a tenth of the plan.
+    let out = await run(['-p', 'JSON', '--output-format', 'stream-json', '--verbose', '--tools', savedImgs.length ? 'Read' : '',
+      '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence', ...(effort ? ['--effort', effort] : []), ...model]);
+    let text;
+    let failed;
+    if (out.code && SWITCH_UNKNOWN.test(out.stderr)) { // an older Claude app
+      out = await run(['-p', 'JSON', '--output-format', 'text', ...model]);
+      text = out.stdout.trim();
+      failed = Boolean(out.code || !text);
+    } else {
+      const said = eachJson(out.stdout);
+      const plan = noteClaudeUsage(said);
+      const result = said.filter((m) => m.type === 'result').at(-1);
+      text = String(result?.result || '').trim();
+      failed = Boolean(out.code || !text || result.is_error);
+      const back = failed && plan ? describePlan({ ...plan, at: new Date().toISOString() }) : null;
+      if (back?.backAtIso) recordProviderCooldown('claude', { resetAtIso: back.backAtIso, resetLabel: back.backLabel, resetKnown: true });
+    }
+    inspectCliOutputForWarnings('claude', out.stderr, text, failed);
+    if (failed) throw new Error(`Claude CLI failed (${out.code}): ${(out.stderr.trim() || text).slice(-240)}`);
+    return { provider: 'Claude', model: cliModel ? `claude-cli:${cliModel}` : 'claude-cli', rawText: text, parsed: parseJsonLoose(text), usage: null, billing: 'subscription' };
+  } finally {
+    try { fs.rmSync(room, { recursive: true, force: true }); } catch { /* the system clears its own temp folder */ }
+  }
 }
 
 async function callGeminiCli(
   packetText,
-  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, modelOverride, validImages = [] } = {}
+  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, modelOverride, reasoningEffort, validImages = [] } = {}
 ) {
   const exe = findLocalGeminiExe();
   if (!exe) throw new Error('Antigravity CLI (`agy`) or Gemini CLI not found. Install `agy` or set GEMINI_API_KEY.');
   const isAgy = /\bagy(\.exe|\.cmd)?$/i.test(path.basename(exe));
-  const room = fs.mkdtempSync(path.join(os.tmpdir(), 'council-gemini-'));
-  const savedImgs = writeImagesToRoom(room, validImages);
-  const imgNote = savedImgs.length > 0
-    ? `\n\n# ATTACHED SCREENSHOTS\nInspect these local screenshot files in the current directory before answering: ${savedImgs.map((x) => x.fileName).join(', ')}\n`
-    : '';
-  const fullPrompt = `${systemPrompt}\n\n${packetText}${imgNote}`;
+  const name = isAgy ? 'Antigravity CLI' : 'Gemini CLI';
   const rawCliModel = typeof modelOverride === 'string' && modelOverride.startsWith('gemini-cli:')
-    ? modelOverride.slice('gemini-cli:'.length).trim()
+    ? modelName(modelOverride.slice('gemini-cli:'.length).trim())
     : '';
-  const agyAliasMap = {
-    'gemini-4-neon': 'gemini-4-neon-medium',
-    'gemini-4-carbon': 'gemini-4-carbon-medium',
-    'gemini-4-hydrogen': 'gemini-4-hydrogen-medium',
-    'gemini-helium': 'gemini-helium-medium',
-  };
-  const cliModel = isAgy && agyAliasMap[rawCliModel] ? agyAliasMap[rawCliModel] : rawCliModel;
-  // Always hand prompts to agy via an isolated room file so zero untrusted prompt text ever touches argv/shell
-  let agyPromptArg = '';
-  if (isAgy) {
-    fs.writeFileSync(path.join(room, 'council-packet.txt'), fullPrompt, 'utf8');
-    agyPromptArg = 'Read council-packet.txt in the current directory and follow every instruction inside it. Return ONLY raw valid JSON matching the requested schema.';
-  }
-  const cliArgs = isAgy
-    ? [...(cliModel ? ['--model', cliModel] : []), '--disable-slash-commands', '--output-format', 'text', '-p', agyPromptArg]
-    : [...(cliModel ? ['-m', cliModel] : []), '-p', 'JSON', '-o', 'text'];
-  return new Promise((resolve, reject) => {
-    const child = spawn(exe, cliArgs, {
-      cwd: room,
-      windowsHide: true,
-      shell: !isAgy && process.platform === 'win32' && /\.(cmd|bat)$/i.test(exe),
-      env: { ...process.env, COUNCIL_ACTIVE: '1' },
-    });
-    const onAbort = () => { child.kill(); reject(new Error(isAgy ? 'Antigravity CLI timed out' : 'Gemini CLI timed out')); };
-    if (signal) signal.addEventListener('abort', onAbort, { once: true });
-    let stdout = '';
-    let stderr = '';
-    child.stdout.on('data', (d) => (stdout += d));
-    child.stderr.on('data', (d) => (stderr += d));
-    child.on('error', (err) => { try { fs.rmSync(room, { recursive: true, force: true }); } catch {} reject(err); });
-    child.on('close', (code) => {
-      if (signal) signal.removeEventListener('abort', onAbort);
-      try { fs.rmSync(room, { recursive: true, force: true }); } catch {}
-      const text = stdout.trim();
-      inspectCliOutputForWarnings('gemini', stderr, text, Boolean(code || !text));
-      if (code || !text) {
-        const detail = (stderr.trim() || text).slice(-240);
-        return reject(new Error(`${isAgy ? 'Antigravity CLI' : 'Gemini CLI'} failed (${code}): ${detail}`));
-      }
-      try {
-        resolve({ provider: 'Gemini', model: cliModel ? `gemini-cli:${cliModel}` : 'gemini-cli', rawText: text, parsed: parseJsonLoose(text), usage: null, billing: 'subscription' });
-      } catch (e) {
-        reject(e);
-      }
-    });
-    child.stdin.on('error', () => {});
+  const effort = thinking(reasoningEffort);
+  // Antigravity lists each of these models once per thinking level.
+  const perLevel = isAgy && /^(gemini-4-(neon|carbon|hydrogen)|gemini-helium)$/.test(rawCliModel);
+  const cliModel = perLevel ? `${rawCliModel}-${['low', 'high'].includes(effort) ? effort : 'medium'}` : rawCliModel;
+  const room = fs.mkdtempSync(path.join(os.tmpdir(), 'council-gemini-'));
+  try {
+    const savedImgs = writeImagesToRoom(room, validImages);
+    const imgNote = savedImgs.length > 0
+      ? `\n\n# ATTACHED SCREENSHOTS\nInspect these local screenshot files in the current directory before answering: ${savedImgs.map((x) => x.fileName).join(', ')}\n`
+      : '';
+    const fullPrompt = `${systemPrompt}\n\n${packetText}${imgNote}`;
+    const run = (args, input) => runApp(exe, args, { room, signal, input, name });
+    let out;
+    let text;
+    let failed;
     if (isAgy) {
-      child.stdin.end();
+      const model = cliModel ? ['--model', cliModel] : [];
+      // The question goes in directly, never as part of the command, and Gemini does not have to open a file first.
+      out = await run([...model, ...(effort && !cliModel ? ['--effort', effort] : []), '--disable-slash-commands', '--input-format', 'stream-json', '--output-format', 'stream-json', '-p', ''],
+        `${JSON.stringify({ event: 'user', message: { role: 'user', content: fullPrompt } })}\n`);
+      if (out.code && SWITCH_UNKNOWN.test(out.stderr)) { // an older Antigravity: it reads the question from a file in its own folder
+        fs.writeFileSync(path.join(room, 'council-packet.txt'), fullPrompt, 'utf8');
+        out = await run([...model, '--disable-slash-commands', '--output-format', 'text', '-p', 'Read council-packet.txt in the current directory and follow every instruction inside it. Return ONLY raw valid JSON matching the requested schema.']);
+        text = out.stdout.trim();
+        failed = Boolean(out.code || !text);
+      } else {
+        const result = eachJson(out.stdout).filter((m) => m.event === 'result').at(-1)?.result;
+        failed = Boolean(out.code || !result?.response || result.status === 'ERROR');
+        text = String((failed && result?.error) || result?.response || '').trim();
+      }
     } else {
-      child.stdin.end(fullPrompt);
+      out = await run([...(cliModel ? ['-m', cliModel] : []), '-p', 'JSON', '-o', 'text'], fullPrompt);
+      text = out.stdout.trim();
+      failed = Boolean(out.code || !text);
     }
-  });
+    inspectCliOutputForWarnings('gemini', out.stderr, text, failed);
+    if (failed) throw new Error(`${name} failed (${out.code}): ${(out.stderr.trim() || text).slice(-240)}`);
+    return { provider: 'Gemini', model: cliModel ? `gemini-cli:${cliModel}` : 'gemini-cli', rawText: text, parsed: parseJsonLoose(text), usage: null, billing: 'subscription' };
+  } finally {
+    try { fs.rmSync(room, { recursive: true, force: true }); } catch { /* the system clears its own temp folder */ }
+  }
 }
 
 export async function callClaude(
@@ -1055,7 +1024,7 @@ export async function callClaude(
   const wantsClaudeCli = (typeof modelOverride === 'string' && (modelOverride === 'claude-cli' || modelOverride.startsWith('claude-cli:')))
     || (process.env.COUNCIL_CLAUDE_MODE !== 'api' && !modelOverride && Boolean(claudeExe) && (process.env.COUNCIL_CLAUDE_MODE === 'cli' || checkCliSignedIn('claude')));
   if (wantsClaudeCli) {
-    return callClaudeCli(packetText, { signal, systemPrompt, modelOverride, validImages });
+    return callClaudeCli(packetText, { signal, systemPrompt, modelOverride, reasoningEffort, validImages });
   }
   const temp = typeof temperature === 'number' && Number.isFinite(temperature)
     ? Math.max(0, Math.min(1, temperature))
@@ -1065,7 +1034,7 @@ export async function callClaude(
     const orKey = resolveSecretKey(['OPENROUTER_API_KEY']);
     if (!orKey) {
       if (process.env.COUNCIL_CLAUDE_MODE !== 'api' && claudeExe) {
-        return callClaudeCli(packetText, { signal, systemPrompt, validImages });
+        return callClaudeCli(packetText, { signal, systemPrompt, reasoningEffort, validImages });
       }
       throw new Error('ANTHROPIC_API_KEY (or OPENROUTER_API_KEY / claude CLI) not found');
     }
@@ -1174,7 +1143,7 @@ async function callCodexCli(
   const fullPrompt = `${systemPrompt}\n\n${packetText}`;
 
   const codexCliModel = typeof modelOverride === 'string' && modelOverride.startsWith('codex-cli:')
-    ? modelOverride.slice('codex-cli:'.length).trim()
+    ? modelName(modelOverride.slice('codex-cli:'.length).trim())
     : (modelOverride && modelOverride !== 'codex-cli' ? modelOverride : '');
   const cliArgs = [
     'exec',
@@ -1323,7 +1292,7 @@ export async function callGemini(
   const wantsGeminiCli = (typeof modelOverride === 'string' && (modelOverride === 'gemini-cli' || modelOverride.startsWith('gemini-cli:')))
     || (process.env.COUNCIL_GEMINI_MODE !== 'api' && !modelOverride && Boolean(geminiExe) && (process.env.COUNCIL_GEMINI_MODE === 'cli' || checkCliSignedIn('gemini')));
   if (wantsGeminiCli) {
-    return callGeminiCli(packetText, { signal, systemPrompt, modelOverride, validImages });
+    return callGeminiCli(packetText, { signal, systemPrompt, modelOverride, reasoningEffort, validImages });
   }
   const temp = typeof temperature === 'number' && Number.isFinite(temperature)
     ? Math.max(0, Math.min(1.5, temperature))
@@ -1331,7 +1300,7 @@ export async function callGemini(
   const apiKey = resolveSecretKey(['GEMINI_API_KEY', 'GOOGLE_API_KEY']);
   if (!apiKey) {
     if (process.env.COUNCIL_GEMINI_MODE !== 'api' && geminiExe) {
-      return callGeminiCli(packetText, { signal, systemPrompt, validImages });
+      return callGeminiCli(packetText, { signal, systemPrompt, reasoningEffort, validImages });
     }
     throw new Error('GEMINI_API_KEY (or gemini CLI) not found');
   }

@@ -3,7 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { scanSecrets } from './context.mjs';
-import { findLocalClaudeExe, findLocalCodexExe, getActiveCooldown, parseJsonLoose } from './providers.mjs';
+import { eachJson, findLocalClaudeExe, findLocalCodexExe, getActiveCooldown, noteClaudeUsage, parseJsonLoose } from './providers.mjs';
 import { deriveAuthorizationPolicy, getDefaultRunsDir, recommendWorker } from './synthesizer.mjs';
 import { createTaskWorktree, gitSigner, matchesPathRule, writeJsonAtomic } from './workspace.mjs';
 
@@ -59,10 +59,14 @@ export function workerReady(provider) {
  */
 async function runWorker(worker, { cwd, prompt }) {
   if (worker.provider === 'claude') {
-    return runProgram(findLocalClaudeExe(), [
+    const res = await runProgram(findLocalClaudeExe(), [
       '-p', '--restricted', '--strict-mcp-config', '--no-session-persistence', '--permission-mode', 'acceptEdits',
-      '--tools', 'Read,Edit,Write,Glob,Grep', '--model', worker.model, '--output-format', 'text',
+      '--tools', 'Read,Edit,Write,Glob,Grep', '--model', worker.model, '--output-format', 'stream-json', '--verbose',
     ], { cwd, input: prompt, timeoutMs: WORK_TIME_MS });
+    const said = eachJson(res.out);
+    noteClaudeUsage(said);
+    const last = said.filter((m) => m.type === 'result').at(-1);
+    return last ? { ...res, out: String(last.result || ''), code: res.code || (last.is_error ? 1 : 0) } : res;
   }
   return runProgram(findLocalCodexExe(), [
     'exec', '--sandbox', 'workspace-write', '--ephemeral', '--skip-git-repo-check', '--ignore-user-config', '--ignore-rules',

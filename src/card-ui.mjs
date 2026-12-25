@@ -723,17 +723,17 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .prefs-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12.5px; }
   .prefs-divider { height: 1px; background: var(--line); margin: 2px 0; }
 
-  /* Live 3-Ring Convergence Chamber */
+  /* Live 3-Ring Convergence Chamber (compact horizontal strip so the living Table stays in view) */
   .chamber {
     background: var(--card);
     border: 1px solid var(--line);
-    border-radius: 16px;
+    border-radius: 12px;
     box-shadow: var(--shadow);
-    padding: var(--sp-3);
-    margin-bottom: var(--sp-2);
+    padding: 9px 14px;
+    margin-bottom: 10px;
     text-align: center;
   }
-  .chamber-rings { width: 84px; height: 74px; margin: 0 auto var(--sp-1); display: block; }
+  .chamber-rings { width: 28px; height: 24px; margin: 0 6px 0 0; display: inline-block; vertical-align: middle; }
   .chamber-rings .orbit { transform-origin: 40px 36px; transition: transform .55s ease, opacity .4s ease; }
   .chamber.reviewing .orbit-0 { animation: orbitDriftA 2.6s ease-in-out infinite; }
   .chamber.reviewing .orbit-1 { animation: orbitDriftB 2.9s ease-in-out infinite; }
@@ -745,11 +745,11 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   @keyframes orbitDriftB { 0%,100% { transform: translate(4px, 3px); } 50% { transform: translate(7px, 6px); } }
   @keyframes orbitDriftC { 0%,100% { transform: translate(-4px, 3px); } 50% { transform: translate(-7px, 6px); } }
   @keyframes corePulse { 0%,100% { r: 3.4; opacity: 1; } 50% { r: 5.5; opacity: .7; } }
-  .chamber-title { font-size: 15px; font-weight: 600; margin: 4px 0 var(--sp-2); }
-  .chamber-list { max-width: 320px; margin: 0 auto; text-align: left; display: flex; flex-direction: column; gap: 8px; }
-  .chamber-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; padding: 6px 10px; border-radius: 8px; background: var(--side); }
-  .chamber-seat { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; }
-  .chamber-status { font-size: 12px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .chamber-title { display: inline-block; vertical-align: middle; font-size: 13.5px; font-weight: 600; margin: 0; }
+  .chamber-list { max-width: 100%; margin: 6px auto 0; display: flex; flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 6px; }
+  .chamber-row { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; padding: 3px 9px; border-radius: 999px; background: var(--side); border: 1px solid var(--line); }
+  .chamber-seat { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; }
+  .chamber-status { font-size: 11px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
   .chamber-status.done { color: var(--green); }
   .chamber-status.working::after {
     content: '...'; display: inline-block; width: 3ch; text-align: left;
@@ -758,7 +758,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     .chamber-status.working::after { animation: reviewDots 1.35s steps(3, start) infinite; }
   }
   @keyframes reviewDots { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
-  .chamber-elapsed { margin-top: var(--sp-2); font-size: 12px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .chamber-elapsed { display: inline-block; margin: 0 0 0 8px; font-size: 11px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; vertical-align: middle; }
   .composer.receded { opacity: .35; pointer-events: none; transform: scale(.99); transition: opacity .25s, transform .25s; }
 
   /* Living Convergence animation on the hero mark when consulting */
@@ -995,10 +995,12 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .table-slot-5 { grid-area:c6; }
   .table-slot-6 { grid-area:c7; }
   .table-center-surface { grid-area:tbl; width:100%; min-width:0; }
-  .table-center-surface .composer { border:1.5px solid rgba(217,119,6,.34); box-shadow:0 0 32px rgba(217,119,6,.08), inset 0 1px 0 rgba(255,255,255,.04); }
-  .table-center-surface .composer-bar { flex-wrap:nowrap; gap:4px; }
-  .table-center-surface .composer-bar .btn { padding:5px 8px; font-size:12px; white-space:nowrap; }
-  .table-center-surface .composer-bar select { font-size:12px; }
+  .table-center-surface .composer { border:1.5px solid rgba(217,119,6,.34); box-shadow:0 0 32px rgba(217,119,6,.08), inset 0 1px 0 rgba(255,255,255,.04); box-sizing:border-box; max-width:100%; }
+  .table-center-surface .composer-bar { flex-wrap:wrap; row-gap:6px; column-gap:5px; }
+  .table-center-surface .composer-bar .spacer { display:none; }
+  .table-center-surface .composer-bar #copyPrompt { margin-left:auto; }
+  .table-center-surface .composer-bar .btn { padding:4px 8px; font-size:11.5px; white-space:nowrap; }
+  .table-center-surface .composer-bar select { font-size:11.5px; }
   .council-table-stage.live .table-center-surface .composer { border-color:rgba(217,119,6,.75); box-shadow:0 0 38px rgba(217,119,6,.2); }
   .table-chair { position:relative; width:104px; padding:6px 6px 5px; border-radius:11px; border:1px solid var(--line); background:var(--side); color:var(--fg); cursor:grab; text-align:center; transition:border-color .18s, box-shadow .18s, transform .18s, background .18s; display:flex; flex-direction:column; align-items:center; gap:2px; box-shadow:0 4px 14px rgba(0,0,0,.26); z-index:2; }
   .table-chair:active { cursor:grabbing; }
@@ -1042,10 +1044,10 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .health-pill.alert { animation:actionRadiateRose 2.2s ease-in-out infinite; }
   .health-pill.warn { animation:actionRadiateAmber 2.4s ease-in-out infinite; }
   #copyPrompt.ready-primary:not(:disabled) { animation:actionRadiateAmber 2.8s ease-in-out infinite; }
-  .chamber-live-note { display:inline-flex; align-items:center; justify-content:center; gap:7px; font-size:12px; color:#fde68a; margin:6px 0 8px; }
-  .chamber-live-dot { width:7px; height:7px; border-radius:999px; background:var(--accent); animation:liveDotPulse 1.2s ease-in-out infinite; flex-shrink:0; }
+  .chamber-live-note { display:inline-flex; align-items:center; justify-content:center; gap:6px; font-size:11.5px; color:#fde68a; margin:0 0 0 10px; vertical-align:middle; }
+  .chamber-live-dot { width:6px; height:6px; border-radius:999px; background:var(--accent); animation:liveDotPulse 1.2s ease-in-out infinite; flex-shrink:0; }
   @keyframes liveDotPulse { 0%, 100% { opacity:1; transform:scale(1); } 50% { opacity:.35; transform:scale(.72); } }
-  .chamber-progress-track { width:100%; max-width:340px; height:4px; border-radius:999px; background:rgba(255,255,255,.08); overflow:hidden; margin:0 auto 12px; position:relative; }
+  .chamber-progress-track { width:100%; max-width:420px; height:3px; border-radius:999px; background:rgba(255,255,255,.08); overflow:hidden; margin:6px auto 4px; position:relative; }
   .chamber-progress-sweep { position:absolute; top:0; left:-40%; width:42%; height:100%; border-radius:999px; background:linear-gradient(90deg, transparent, var(--accent), #fbbf24, transparent); animation:chamberSweep 1.5s ease-in-out infinite; }
   .chamber.reviewing .chamber-progress-sweep { background:linear-gradient(90deg, transparent, var(--green), #34d399, transparent); }
   @keyframes chamberSweep { 0% { left:-42%; } 100% { left:102%; } }
@@ -1235,6 +1237,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   body.calm-mode .chair-bubble { display:none !important; }
   /* CONSENSUS-FIRST HERO & HONEST CERTAINTY SCORE */
   .certainty-hero { padding:14px 16px; border-radius:12px; background:var(--side); border:1px solid var(--line); margin-bottom:14px; }
+  .btn.copied-flash { background:rgba(16,185,129,.22) !important; border-color:var(--green) !important; color:#ecfdf5 !important; animation:none !important; }
   .deliverable-box { margin:10px 0 12px; padding:12px 14px; border-radius:10px; border:1px solid rgba(16,185,129,.42); background:rgba(16,185,129,.07); }
   .deliverable-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
   .deliverable-label { font-size:11px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:var(--green); }
@@ -1577,10 +1580,10 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
           <circle class="core-dot" cx="40" cy="38" r="3.4" fill="var(--accent)"/>
         </svg>
         <div id="chamberTitle" class="chamber-title">Council is reviewing</div>
+        <div id="chamberElapsed" class="chamber-elapsed">0 seconds elapsed</div>
         <div id="chamberLiveNote" class="chamber-live-note hidden"><span class="chamber-live-dot"></span><span id="chamberLiveText">Working…</span></div>
         <div id="chamberProgressTrack" class="chamber-progress-track hidden"><div class="chamber-progress-sweep"></div></div>
         <div id="chamberList" class="chamber-list"></div>
-        <div id="chamberElapsed" class="chamber-elapsed">0 seconds elapsed</div>
         <div id="chamberReadyActions" class="hidden" style="margin-top:12px;display:flex;justify-content:center;gap:8px;">
           <button id="openReadyReviewBtn" class="btn primary">Open Review →</button>
           <button id="dismissChamberBtn" class="btn ghost">Dismiss</button>
@@ -2046,7 +2049,20 @@ function callMcpTool(name, args) {
       },
       body: JSON.stringify({ name, arguments: args }),
     })
-      .then((r) => r.json())
+      .then(async (r) => {
+        const data = await r.json().catch(() => ({ ok: false, error: 'HTTP ' + r.status }));
+        if (r.status === 403 && /invalid session token/i.test(String(data?.error || '')) && typeof window !== 'undefined' && window.location) {
+          try {
+            const last = Number(sessionStorage.getItem('council_reauth_ts') || 0);
+            if (!last || Date.now() - last > 5000) {
+              sessionStorage.setItem('council_reauth_ts', String(Date.now()));
+              if (typeof persistTabState === 'function') persistTabState();
+              window.location.reload();
+            }
+          } catch {}
+        }
+        return data;
+      })
       .catch((err) => ({ ok: false, error: String(err) }));
   }
   if (!mcpHostReady) return Promise.resolve({ ok: false, standalone: true });
@@ -3067,6 +3083,7 @@ function renderReviewView() {
     if (delivBtn) {
       delivBtn.onclick = async () => {
         if (typeof copyReviewText === 'function') await copyReviewText(delivText);
+        if (typeof flashCopiedBtn === 'function') flashCopiedBtn(delivBtn, '✓ Copied!');
         if (typeof setToast === 'function') setToast('Copied ready-to-use prompt to clipboard.');
       };
     }
@@ -4312,13 +4329,10 @@ function getClientImageCompatibility() {
   const supported = [];
   (state.seats || []).forEach((s) => {
     const p = String(s.provider || '').toLowerCase();
-    const m = String(s.model || '').toLowerCase();
-    const transport = String(state.providers?.[p]?.transport || '');
-    const isLocalCli = m.includes('-cli') || (p === 'codex' && /cli/i.test(transport));
-    const ok = !isLocalCli && (p === 'claude' || p === 'gemini' || p === 'codex' || p === 'openrouter');
+    const ok = p === 'claude' || p === 'gemini' || p === 'codex' || p === 'openrouter';
     const lbl = s.label || (p ? p[0].toUpperCase() + p.slice(1) : 'Seat');
     if (ok) supported.push({ seat: s, label: lbl });
-    else unsupported.push({ seat: s, label: lbl, reason: isLocalCli ? 'Local CLI seat cannot view screenshots' : 'No screenshot support' });
+    else unsupported.push({ seat: s, label: lbl, reason: 'No screenshot support' });
   });
   return { allSupported: unsupported.length === 0, supported, unsupported };
 }
@@ -5710,14 +5724,24 @@ if (typeof window !== 'undefined' && !window.__COUNCIL_BANTER_STARTED__) {
     const nowExp = actEl.classList.toggle('expanded');
     e.currentTarget.textContent = nowExp ? 'Show less' : 'Read full output';
   });
-  document.getElementById('playbackSendBtn')?.addEventListener('click', async () => {
+  document.getElementById('playbackSendBtn')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
     const deliv = typeof extractReviewDeliverable === 'function' ? extractReviewDeliverable(state.review) : '';
     if (deliv && standaloneCfg) {
       if (typeof copyReviewText === 'function') await copyReviewText(deliv);
+      if (typeof flashCopiedBtn === 'function') flashCopiedBtn(btn, '✓ Copied! Paste in chat');
       if (typeof setToast === 'function') setToast('Copied consensus prompt to clipboard.');
       return;
     }
+    const actionText = String(state.review?.doFirst || '').trim();
+    if (standaloneCfg && actionText) {
+      if (typeof copyReviewText === 'function') await copyReviewText(actionText);
+      if (typeof flashCopiedBtn === 'function') flashCopiedBtn(btn, '✓ Copied! Paste in chat');
+      if (typeof setToast === 'function') setToast('Copied next step to clipboard.');
+      return;
+    }
     document.getElementById('sendNextActionBtn')?.click();
+    if (typeof flashCopiedBtn === 'function') flashCopiedBtn(btn, '✓ Sent!');
   });
   document.getElementById('playbackFollowUpBtn')?.addEventListener('click', () => {
     state.tablePlayback = false;
@@ -6170,6 +6194,18 @@ document.getElementById('copyDirectBtn').onclick = () => {
 };
 document.getElementById('backToStartBtn').onclick = () => { state.view = 'start'; renderAll(); };
 document.getElementById('shipBackBtn').onclick = () => { state.view = 'start'; renderAll(); };
+function flashCopiedBtn(btn, label) {
+  if (!btn) return;
+  const orig = btn.dataset.origLabel || btn.textContent;
+  btn.dataset.origLabel = orig;
+  btn.textContent = label || '✓ Copied!';
+  btn.classList.add('copied-flash');
+  clearTimeout(btn.__copiedTimer);
+  btn.__copiedTimer = setTimeout(() => {
+    btn.classList.remove('copied-flash');
+    if (btn.dataset.origLabel) btn.textContent = btn.dataset.origLabel;
+  }, 2200);
+}
 async function copyReviewText(text) {
   const feedback = document.getElementById('clipboardFeedback');
   try {

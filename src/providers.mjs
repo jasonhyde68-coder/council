@@ -847,10 +847,7 @@ export function checkImageCompatibility(seats = [], providers = {}) {
   const unsupportedSeats = [];
   for (const seat of seats) {
     const providerKey = String(seat.provider || seat.providerKey || seat.id || '').toLowerCase();
-    const model = String(seat.model || '').toLowerCase();
-    const transport = String(providers?.[providerKey]?.transport || '');
-    const isCodexCli = providerKey === 'codex' && (model === 'codex-cli' || /cli/i.test(transport));
-    const isVisionProvider = providerKey === 'claude' || providerKey === 'gemini' || (providerKey === 'codex' && !isCodexCli) || providerKey === 'openrouter';
+    const isVisionProvider = providerKey === 'claude' || providerKey === 'gemini' || providerKey === 'codex' || providerKey === 'openrouter';
     if (isVisionProvider) {
       supportedSeats.push({
         id: seat.id || seat.seatKey || providerKey,
@@ -864,9 +861,7 @@ export function checkImageCompatibility(seats = [], providers = {}) {
         provider: providerKey,
         label: seat.label || seat.seatLabel || (providerKey[0].toUpperCase() + providerKey.slice(1)),
         model: seat.model || providers?.[providerKey]?.model || '',
-        reason: isCodexCli
-          ? 'Local Codex CLI does not accept inline screenshots'
-          : 'Selected reviewer does not support inline screenshots',
+        reason: 'Selected reviewer does not support inline screenshots',
       });
     }
   }
@@ -878,14 +873,32 @@ export function checkImageCompatibility(seats = [], providers = {}) {
   };
 }
 
+function writeImagesToRoom(room, validImages = []) {
+  const paths = [];
+  for (let i = 0; i < validImages.length; i++) {
+    const img = validImages[i];
+    if (!img?.dataBase64) continue;
+    const ext = img.mimeType === 'image/jpeg' ? 'jpg' : img.mimeType === 'image/webp' ? 'webp' : 'png';
+    const fileName = `screenshot-${i + 1}.${ext}`;
+    const fullPath = path.join(room, fileName);
+    fs.writeFileSync(fullPath, Buffer.from(img.dataBase64, 'base64'));
+    paths.push({ fileName, fullPath, name: img.name || fileName });
+  }
+  return paths;
+}
+
 async function callClaudeCli(
   packetText,
-  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, modelOverride } = {}
+  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, modelOverride, validImages = [] } = {}
 ) {
   const exe = findLocalClaudeExe();
   if (!exe) throw new Error('Claude Code CLI (`claude`) not found. Install it or set ANTHROPIC_API_KEY.');
   const room = fs.mkdtempSync(path.join(os.tmpdir(), 'council-claude-'));
-  const fullPrompt = `${systemPrompt}\n\n${packetText}`;
+  const savedImgs = writeImagesToRoom(room, validImages);
+  const imgNote = savedImgs.length > 0
+    ? `\n\n# ATTACHED SCREENSHOTS\nInspect these local screenshot files in the current directory before answering: ${savedImgs.map((x) => x.fileName).join(', ')}\n`
+    : '';
+  const fullPrompt = `${systemPrompt}\n\n${packetText}${imgNote}`;
   const cliModel = typeof modelOverride === 'string' && modelOverride.startsWith('claude-cli:')
     ? modelOverride.slice('claude-cli:'.length).trim()
     : '';
@@ -925,13 +938,17 @@ async function callClaudeCli(
 
 async function callGeminiCli(
   packetText,
-  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, modelOverride } = {}
+  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, modelOverride, validImages = [] } = {}
 ) {
   const exe = findLocalGeminiExe();
   if (!exe) throw new Error('Antigravity CLI (`agy`) or Gemini CLI not found. Install `agy` or set GEMINI_API_KEY.');
   const isAgy = /\bagy(\.exe|\.cmd)?$/i.test(path.basename(exe));
   const room = fs.mkdtempSync(path.join(os.tmpdir(), 'council-gemini-'));
-  const fullPrompt = `${systemPrompt}\n\n${packetText}`;
+  const savedImgs = writeImagesToRoom(room, validImages);
+  const imgNote = savedImgs.length > 0
+    ? `\n\n# ATTACHED SCREENSHOTS\nInspect these local screenshot files in the current directory before answering: ${savedImgs.map((x) => x.fileName).join(', ')}\n`
+    : '';
+  const fullPrompt = `${systemPrompt}\n\n${packetText}${imgNote}`;
   const rawCliModel = typeof modelOverride === 'string' && modelOverride.startsWith('gemini-cli:')
     ? modelOverride.slice('gemini-cli:'.length).trim()
     : '';
@@ -996,10 +1013,7 @@ export async function callClaude(
   const wantsClaudeCli = (typeof modelOverride === 'string' && (modelOverride === 'claude-cli' || modelOverride.startsWith('claude-cli:')))
     || (process.env.COUNCIL_CLAUDE_MODE === 'cli' && Boolean(claudeExe));
   if (wantsClaudeCli) {
-    if (validImages.length > 0) {
-      throw new Error('Local Claude CLI cannot receive inline screenshots — remove screenshots or use an API Claude model.');
-    }
-    return callClaudeCli(packetText, { signal, systemPrompt, modelOverride });
+    return callClaudeCli(packetText, { signal, systemPrompt, modelOverride, validImages });
   }
   const temp = typeof temperature === 'number' && Number.isFinite(temperature)
     ? Math.max(0, Math.min(1, temperature))
@@ -1009,10 +1023,7 @@ export async function callClaude(
     const orKey = resolveSecretKey(['OPENROUTER_API_KEY']);
     if (!orKey) {
       if (process.env.COUNCIL_CLAUDE_MODE !== 'api' && claudeExe) {
-        if (validImages.length > 0) {
-          throw new Error('Local Claude CLI cannot receive inline screenshots — remove screenshots or set ANTHROPIC_API_KEY.');
-        }
-        return callClaudeCli(packetText, { signal, systemPrompt });
+        return callClaudeCli(packetText, { signal, systemPrompt, validImages });
       }
       throw new Error('ANTHROPIC_API_KEY (or OPENROUTER_API_KEY / claude CLI) not found');
     }
@@ -1111,12 +1122,13 @@ export async function callClaude(
 
 async function callCodexCli(
   packetText,
-  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, modelOverride, reasoningEffort } = {}
+  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, modelOverride, reasoningEffort, validImages = [] } = {}
 ) {
   const exe = findLocalCodexExe();
   if (!exe) throw new Error('Codex CLI not found');
   const room = fs.mkdtempSync(path.join(os.tmpdir(), 'council-codex-'));
   const outFile = path.join(room, 'reply.json');
+  const savedImgs = writeImagesToRoom(room, validImages);
   const fullPrompt = `${systemPrompt}\n\n${packetText}`;
 
   const codexCliModel = typeof modelOverride === 'string' && modelOverride.startsWith('codex-cli:')
@@ -1140,6 +1152,7 @@ async function callCodexCli(
     room,
     '-o',
     outFile,
+    ...savedImgs.flatMap((x) => ['-i', x.fullPath]),
     ...(codexCliModel ? ['--model', codexCliModel] : []),
     ...(reasoningEffort ? ['--effort', reasoningEffort] : []),
     '-',
@@ -1195,18 +1208,12 @@ export async function callCodex(
   const localExe = findLocalCodexExe();
   const wantsCodexCli = !modelOverride || modelOverride === 'codex-cli' || (typeof modelOverride === 'string' && modelOverride.startsWith('codex-cli:'));
   if (process.env.COUNCIL_CODEX_MODE !== 'api' && localExe && wantsCodexCli) {
-    if (validImages.length > 0) {
-      throw new Error('Local Codex CLI cannot receive inline screenshots — remove screenshots or exclude Codex CLI before sending.');
-    }
-    return callCodexCli(packetText, { signal, systemPrompt, modelOverride, reasoningEffort });
+    return callCodexCli(packetText, { signal, systemPrompt, modelOverride, reasoningEffort, validImages });
   }
   const apiKey = resolveSecretKey(['OPENAI_API_KEY']);
   if (!apiKey) {
     if (localExe) {
-      if (validImages.length > 0) {
-        throw new Error('Local Codex CLI cannot receive inline screenshots — remove screenshots or exclude Codex CLI before sending.');
-      }
-      return callCodexCli(packetText, { signal, systemPrompt, modelOverride, reasoningEffort });
+      return callCodexCli(packetText, { signal, systemPrompt, modelOverride, reasoningEffort, validImages });
     }
     throw new Error('Codex CLI not found and OPENAI_API_KEY not set');
   }
@@ -1272,10 +1279,7 @@ export async function callGemini(
   const wantsGeminiCli = (typeof modelOverride === 'string' && (modelOverride === 'gemini-cli' || modelOverride.startsWith('gemini-cli:')))
     || (process.env.COUNCIL_GEMINI_MODE === 'cli' && Boolean(geminiExe));
   if (wantsGeminiCli) {
-    if (validImages.length > 0) {
-      throw new Error('Local Gemini CLI cannot receive inline screenshots — remove screenshots or use a Gemini API model.');
-    }
-    return callGeminiCli(packetText, { signal, systemPrompt, modelOverride });
+    return callGeminiCli(packetText, { signal, systemPrompt, modelOverride, validImages });
   }
   const temp = typeof temperature === 'number' && Number.isFinite(temperature)
     ? Math.max(0, Math.min(1.5, temperature))
@@ -1283,10 +1287,7 @@ export async function callGemini(
   const apiKey = resolveSecretKey(['GEMINI_API_KEY', 'GOOGLE_API_KEY']);
   if (!apiKey) {
     if (process.env.COUNCIL_GEMINI_MODE !== 'api' && geminiExe) {
-      if (validImages.length > 0) {
-        throw new Error('Local Gemini CLI cannot receive inline screenshots — remove screenshots or set GEMINI_API_KEY.');
-      }
-      return callGeminiCli(packetText, { signal, systemPrompt });
+      return callGeminiCli(packetText, { signal, systemPrompt, validImages });
     }
     throw new Error('GEMINI_API_KEY (or gemini CLI) not found');
   }

@@ -7,6 +7,7 @@ import { RootsListChangedNotificationSchema } from '@modelcontextprotocol/sdk/ty
 import { z } from 'zod';
 import { buildContextPacket, formatPreviewManifest } from './context.mjs';
 import { buildVarianceSeats, checkProviderStatus, describeAskCost, fanOutBlind, ROLE_LENS_PROMPTS } from './providers.mjs';
+import { rememberAsk } from './ask-again.mjs';
 import { deleteTeam, findTeam, JOB_NAMES, describeTeams, listTeams, saveTeam, seatTeam, withTeam } from './teams.mjs';
 import {
   evaluateEvidenceVerification,
@@ -1085,6 +1086,7 @@ server.registerTool(
       workstreamId: args.workstream_id || state.task?.taskId || '',
       sessionId: args.session_id || '',
       parentRunId: args.parent_run_id || '',
+      asked: rememberAsk(packet, { contextSummary: args.context_summary, diffMode: isGeneral ? 'none' : args.diff_mode, files: isGeneral ? [] : args.files, mode: args.mode }),
       detailLevel: loadDeveloperMemory().detailLevel || 'plain',
     });
 

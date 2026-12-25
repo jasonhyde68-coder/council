@@ -616,6 +616,35 @@ export function pickCaseAgainst(synthesis, results = []) {
   return made[0] || null;
 }
 
+const PROVIDER_BILLING_LINKS = {
+  gemini: { label: 'Add credits in AI Studio', url: 'https://aistudio.google.com/projects' },
+  claude: { label: 'Add credits in Anthropic Console', url: 'https://console.anthropic.com/settings/billing' },
+  codex: { label: 'Check Codex / OpenAI billing', url: 'https://platform.openai.com/settings/organization/billing/overview' },
+  openrouter: { label: 'Add credits in OpenRouter', url: 'https://openrouter.ai/credits' },
+  deepseek: { label: 'Add credits in DeepSeek', url: 'https://platform.deepseek.com/top_up' },
+  grok: { label: 'Add credits in xAI Console', url: 'https://console.x.ai/' },
+  qwen: { label: 'Check Qwen billing', url: 'https://dashscope.console.aliyun.com/' },
+};
+
+/** What went wrong with a member, in plain words, and the one thing that fixes it: ask, credit, swap or signin. */
+export function explainMiss(f) {
+  const seat = f.seatLabel || f.label || f.provider || f.id || 'Seat';
+  const provKey = String(f.id || f.provider || seat).toLowerCase().replace(/[^a-z]/g, '');
+  const known = Object.keys(PROVIDER_BILLING_LINKS).find((k) => provKey.includes(k)) || '';
+  const billing = known ? { actionUrl: PROVIDER_BILLING_LINKS[known].url, actionLabel: PROVIDER_BILLING_LINKS[known].label } : {};
+  const raw = String(f.error || f.note || f.reason || 'Did not respond');
+  const is = (re) => re.test(raw);
+  const [reason, fix, link = {}] =
+    is(/\b402\b|credit|billing|prepayment|depleted|insufficient_quota|balance/i) ? ['Out of prepaid credits or billing balance', 'credit', billing]
+    : f.isQuota || f.status === 'cooldown' || is(/usage limit|quota|rate.?limit|cooldown|\b429\b/i) ? ['Hit usage limit or cooldown', 'swap', billing]
+    : f.timedOut || is(/timeout|timed out|out of time|abort/i) ? ['Timed out before finishing', 'ask']
+    : is(/not logged in|log ?in\b|sign.?in|unauthori[sz]ed|authenticat|credential|api.?key|_KEY\b|\b40[13]\b/i) ? ['Needs sign-in or a valid API key', 'signin']
+    : is(/JSON|empty text/i) ? ['My answer came back garbled', 'ask']
+    : is(/CLI failed|exited|ENOENT|ECONN|fetch failed|HTTP 5\d\d/i) ? ['My app stopped before I could answer', 'ask']
+    : [raw.length > 140 ? raw.slice(0, 137) + '…' : raw, 'ask'];
+  return { seat, seatKey: f.seatKey || f.id || '', provider: known || provKey, reason, fix, detail: raw.slice(0, 400), actionUrl: '', actionLabel: '', ...link };
+}
+
 /**
  * Renders one canonical Council run for different audiences (zero extra LLM calls):
  * - 'founder' (default): concise Plain English decision brief (What happened, Next step, Risks, Decision)
@@ -632,41 +661,7 @@ export function computeActionCertainty(run = {}) {
   const prov = run?.evidenceProvenance || buildEvidenceProvenance(run?.manifest || {});
   const comparison = comparisonState(run);
 
-  const PROVIDER_BILLING_LINKS = {
-    gemini: { label: 'Add credits in AI Studio', url: 'https://aistudio.google.com/projects' },
-    claude: { label: 'Add credits in Anthropic Console', url: 'https://console.anthropic.com/settings/billing' },
-    codex: { label: 'Check Codex / OpenAI billing', url: 'https://platform.openai.com/settings/organization/billing/overview' },
-    openrouter: { label: 'Add credits in OpenRouter', url: 'https://openrouter.ai/credits' },
-    deepseek: { label: 'Add credits in DeepSeek', url: 'https://platform.deepseek.com/top_up' },
-    grok: { label: 'Add credits in xAI Console', url: 'https://console.x.ai/' },
-    qwen: { label: 'Check Qwen billing', url: 'https://dashscope.console.aliyun.com/' },
-  };
-
-  const whyMissing = failures.map((f) => {
-    const seat = f.seatLabel || f.provider || f.id || 'Seat';
-    const provKey = String(f.provider || f.seatLabel || f.id || '').toLowerCase().replace(/[^a-z]/g, '');
-    const matchedKey = Object.keys(PROVIDER_BILLING_LINKS).find((k) => provKey.includes(k)) || '';
-    const linkInfo = matchedKey ? PROVIDER_BILLING_LINKS[matchedKey] : null;
-    const raw = String(f.error || f.note || f.reason || 'Did not respond');
-    let reason = raw;
-    let actionUrl = '';
-    let actionLabel = '';
-    if (/402|credit|billing|prepayment|depleted|insufficient_quota|balance/i.test(raw)) {
-      reason = 'Out of prepaid credits or billing balance';
-      if (linkInfo) { actionUrl = linkInfo.url; actionLabel = linkInfo.label; }
-    } else if (f.isQuota || f.status === 'cooldown' || /limit|quota|rate|429/i.test(raw)) {
-      reason = 'Hit usage limit or cooldown';
-      if (linkInfo) { actionUrl = linkInfo.url; actionLabel = linkInfo.label; }
-    } else if (/timeout|timed out|abort/i.test(raw)) {
-      reason = 'Timed out before finishing';
-    } else if (/auth|key|login|token|401|403/i.test(raw)) {
-      reason = 'Needs sign-in or a valid API key';
-      if (linkInfo) { actionUrl = linkInfo.url; actionLabel = linkInfo.label; }
-    } else if (raw.length > 140) {
-      reason = raw.slice(0, 137) + '…';
-    }
-    return { seat, provider: matchedKey || provKey, reason, actionUrl, actionLabel };
-  });
+  const whyMissing = failures.map(explainMiss);
 
   if (responded === 0) {
     return {
@@ -900,8 +895,9 @@ export function prepareNextAction(run, context = {}) {
         'The work is done on a separate copy, so your own files stay as they are.',
         "Council runs your project's own tests on it.",
         'You get three lines: what changed, how we know it works, and what you need to decide.',
+        'Then you keep it or discard it.',
       ],
-      safetyNote: 'Nothing is merged or published.',
+      safetyNote: 'Nothing is added to your project until you keep it, and nothing is published.',
       buttonLabel: 'Approve & do the work →',
       payload: {
         runId: run?.runId || '',
@@ -1353,6 +1349,8 @@ export async function synthesizeAndSave({
   runsDir = getDefaultRunsDir(),
   customCallers = null,
   sentCode = [],
+  asked = null,
+  replaces = '',
 }) {
   const runId = `${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}-${crypto.randomBytes(2).toString('hex')}`;
   const highFindings = extractTraceableHighFindings(results);
@@ -1433,6 +1431,8 @@ export async function synthesizeAndSave({
     workstreamId: workstreamId || taskId || undefined,
     sessionId: sessionId || undefined,
     parentRunId: parentRunId || undefined,
+    replaces: replaces || undefined,
+    asked: asked || undefined,
     question: safeQuestion,
     allowedProviders,
     highFindings,
@@ -1492,11 +1492,13 @@ export function listRecentRuns({ limit = 15, runsDir = getDefaultRunsDir() } = {
   if (!fs.existsSync(runsDir)) return [];
   const entries = fs.readdirSync(runsDir, { withFileTypes: true }).filter((d) => d.isDirectory());
   const runs = [];
+  const replaced = new Set();
   for (const ent of entries) {
     const file = path.join(runsDir, ent.name, 'run.json');
     if (!fs.existsSync(file)) continue;
     try {
       const r = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (r.replaces && comparisonState(r) === 'compared') replaced.add(r.replaces);
       const total = (r.results?.length || 0) + (r.failures?.length || 0);
       runs.push({
         runId: r.runId || ent.name,
@@ -1517,6 +1519,7 @@ export function listRecentRuns({ limit = 15, runsDir = getDefaultRunsDir() } = {
     }
   }
   return runs
+    .filter((r) => !replaced.has(r.runId))
     .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
     .slice(0, limit);
 }

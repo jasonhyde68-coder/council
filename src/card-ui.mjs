@@ -117,6 +117,7 @@ async function checkReviewContext(q) {
   const options = add('div','');
   const manifest = add('div','');
   manifest.setAttribute('role','status');
+  if (typeof pageArea === 'function') [options, manifest].forEach((el) => pageArea(el));
   const footer = add('footer','');
   action('Back to draft', () => dialog.close(), false, footer);
   let key, diff = Boolean(state.attachDiff), selected = new Set(), version = 0;
@@ -1467,6 +1468,7 @@ body:not(.dark) .exec-rec-badge.flagship{color:#be123c}
 .guided-plan-safety{font-size:12px;color:var(--muted);padding-top:6px;border-top:1px solid var(--line);font-weight:500}
 .work-line{font-size:14px;line-height:1.5;color:var(--ink)}
 .work-line strong{display:block;font-size:12px;font-weight:600;color:var(--muted)}
+.work-problem{color:var(--warn,var(--ink));font-weight:600}
 #workBox details{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
 #workBox summary{cursor:pointer}
 #workBox pre{white-space:pre-wrap;max-height:180px;overflow:auto;margin:6px 0 0}
@@ -1559,6 +1561,125 @@ body[data-surface="companion"].dev-inspector-open main.workspace{margin-right:0}
 .dev-insp-card{padding:10px 11px;border-radius:9px;border:1px solid var(--line);background:var(--panel)}
 .dev-insp-pre{margin:6px 0 0;padding:9px;border-radius:8px;background:var(--card);border:1px solid var(--line);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11.5px;white-space:pre-wrap;word-break:break-word;max-height:360px;overflow:auto;color:var(--ink)}
 .dev-insp-file{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:7px;background:var(--card);border:1px solid var(--line);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11.5px;color:var(--ink)}
+/* ONE SCREEN: the app window never scrolls. Each view fills the space between header and footer, and whatever is longer
+   than its space becomes pages to turn (see pageArea). The card inside chat apps keeps its own height. */
+.review-pages{display:none}
+@media screen{
+body.one-screen{height:100dvh;min-height:0;overflow:hidden}
+.one-screen .app{height:100%;min-height:0;overflow:clip}
+.one-screen main.workspace{height:100%;min-height:0;overflow:clip;position:relative}
+.one-screen main.workspace>*{flex:none}
+.one-screen main.workspace>:is(.stage,#viewReview){flex:1 1 0;min-height:0;display:flex;flex-direction:column}
+.one-screen main.workspace>.stage>*{flex:none}
+.one-screen #pausedView{justify-content:center;align-items:center;padding-top:0!important}
+.one-screen .scroll-more-cue{display:none}
+.one-screen .footer{padding:5px 20px}
+.one-screen .paged{column-count:1;column-gap:40px;column-fill:auto;overflow:hidden!important;min-height:0;overflow-wrap:anywhere}
+.one-screen main.workspace>.stage>.paged,.one-screen #viewReview>.paged,.one-screen .dev-insp-body.paged,.one-screen #railHistory.paged{flex:1 1 0}
+.one-screen .paged :is(pre,.deliverable-body,#questionBody,.prompt-card-body){max-height:none!important;overflow:visible!important}
+.one-screen .paged :is(.signal-row,.prompt-card,.seat-card,.pulse-card,.rail-btn,.guide-step,.guide-cmd-row,.side-card,.guided-plan-box,.action-send-row,.guided-auth-row,li){break-inside:avoid}
+.one-screen .paged :is(h2,h3,.group-head,.kicker){break-after:avoid}
+.pager{display:flex;align-items:center;justify-content:center;gap:10px;flex:none;padding:6px 0 2px;font-size:12.5px;color:var(--muted)}
+.pager.hidden{display:none}
+.pager .btn{padding:4px 12px;font-size:12.5px}
+.pager .btn:disabled{opacity:.35;cursor:default}
+.rail .pager{padding:2px 0 0;gap:4px;font-size:11.5px}
+.rail .pager .btn{padding:2px 8px;font-size:11.5px}
+
+/* Left menu */
+.one-screen aside.rail{overflow:clip;padding-bottom:8px}
+.one-screen aside.rail>*{flex:none}
+.one-screen .rail-spacer{display:none}
+.one-screen .rail-brand{padding-bottom:10px}
+.one-screen .rail-section{padding:9px 9px 3px}
+.one-screen .rail-footer{display:flex;flex-wrap:wrap;gap:2px;margin-top:6px;padding-top:6px}
+.one-screen .rail-footer .rail-btn{width:auto;flex:1 1 auto;gap:5px;padding:5px 6px;font-size:11.5px;margin:0;justify-content:center}
+.one-screen .rail-footer .rail-btn .ico{width:13px;height:13px}
+.one-screen #railUsage{flex:1 0 100%;padding:3px 9px 0!important}
+.one-screen #railWorkspaces .rail-btn>span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.one-screen aside.rail:is(.snug-1,.snug-2) :is(.rail-section,#railUsage){display:none}
+.one-screen aside.rail:is(.snug-1,.snug-2) .rail-btn{padding-top:4px;padding-bottom:4px}
+.one-screen aside.rail:is(.snug-1,.snug-2) .teams-bar{margin-top:6px}
+.one-screen aside.rail.snug-2 :is(#railGuideBtn,#railModelsBtn){display:none}
+
+/* Ask: trims itself step by step until everything fits (see fitStart) */
+.one-screen #viewStart{justify-content:center;position:relative;padding-top:4px;padding-bottom:4px}
+.one-screen #viewStart .meta-row{margin-top:4px}
+.one-screen #viewStart:is(.fit-1,.fit-2,.fit-3,.fit-4,.fit-5) :is(.intro p,#vacantChairs .table-slot:not(:first-child),#vacantChairs .vacant b,#vacantChairs .vacant br){display:none}
+.one-screen #viewStart:is(.fit-1,.fit-2,.fit-3,.fit-4,.fit-5) #councilTableStage{margin:8px auto;gap:14px}
+.one-screen #viewStart:is(.fit-1,.fit-2,.fit-3,.fit-4,.fit-5) #vacantChairs:not([hidden]){margin:6px auto 0}
+.one-screen #viewStart:is(.fit-1,.fit-2,.fit-3,.fit-4,.fit-5) #vacantChairs .vacant{min-height:0;width:auto;padding:4px 14px;border-radius:999px;align-items:center}
+.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) .table-chair.occupied{min-height:0!important;padding-top:4px;padding-bottom:4px}
+.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) :is(.chair-status,.chair-fuel,.intro svg.mark-hero){display:none}
+.one-screen #viewStart:is(.fit-3,.fit-4,.fit-5) :is(.intro,.chair-mascot){display:none}
+.one-screen #viewStart:is(.fit-4,.fit-5) :is(.chair-billing,.chair-crown,.meta-row){display:none}
+.one-screen #viewStart.fit-5>*{zoom:.82}
+/* Models and Health open as their own screen instead of below the table */
+.one-screen #viewStart:has(#advancedPanel[open])>:not(#advancedPanel),
+.one-screen #viewStart:not(:has(#advancedPanel[open])):has(>#memberPulseGrid:not(.hidden))>:not(#memberPulseGrid){display:none!important}
+.one-screen #advancedPanel[open]{margin:0;border:0}
+.one-screen #advancedPanel[open] .adv-body{position:absolute;inset:4px 20px 8px;margin:0;display:flex;flex-direction:column}
+.one-screen #advancedPanel .adv-body>*{flex:none}
+.one-screen #advancedPanel #modelsPages{flex:1 1 0}
+
+/* Review: one tab at a time */
+.one-screen .review-pages{display:flex;flex-wrap:wrap;gap:4px;width:100%;max-width:880px;margin:0 auto;padding:6px 20px 0;flex:none}
+.one-screen .review-pages .btn{padding:5px 12px;font-size:12.5px;border-color:transparent;background:transparent;color:var(--muted)}
+.one-screen .review-pages .btn[aria-selected="true"]{background:var(--card);border-color:var(--line);color:var(--ink);font-weight:600}
+.one-screen #viewReview>.stage{padding-top:8px;padding-bottom:0!important}
+.one-screen #viewReview .verdict-card{margin-bottom:0;padding:14px 18px}
+.one-screen #viewReview .sticky-review-bar{position:static;flex:none}
+.one-screen #viewReview .verdict-card>div:has(>#toggleDetailsBtn){display:none!important}
+.one-screen #viewReview :is(#guidedSecondarySummary,#rawSeatsSummary){display:none}
+.one-screen #missedMembers{display:grid;gap:5px;margin-bottom:10px}
+.one-screen #missedMembers:empty{display:none}
+.one-screen #missedMembers>div{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px}
+.one-screen .missed-why{padding:0;font-size:12.5px;color:var(--rose);background:none;border:0;text-align:left}
+.one-screen .fix-btn{padding:4px 11px;font-size:12px;border-color:var(--rose);font-weight:600}
+.one-screen .dev-insp-tabs{overflow:visible;flex-wrap:wrap}
+.one-screen #viewReview:not([data-page="decision"]) :is(#reviewMatchCallout,#reviewQuestion),
+.one-screen #viewReview:not([data-page="decision"]):not([data-page="prompt"]) #certaintyHero,
+.one-screen #viewReview[data-page="prompt"] #certaintyHero>:not(#deliverableBox),
+.one-screen #viewReview[data-page="decision"] #deliverableBox,
+.one-screen #viewReview:not([data-page="views"]) #guidedSecondaryDetails,
+.one-screen #viewReview:not([data-page="about"]) :is(#convergenceStrip,#participantBreakdown,#provenanceBadge,#devMetaPanel),
+.one-screen #viewReview:not([data-page="findings"]) :is(#reviewCatchesWrap,#reviewConflictsWrap,#reviewAgreeWrap),
+.one-screen #viewReview:not([data-page="raw"]) #rawSeatsPanel,
+.one-screen #viewReview:is([data-page="findings"],[data-page="raw"]) .verdict-card,
+.one-screen #viewReview:not([data-page="findings"]):not([data-page="raw"]) #reviewFullDetails{display:none!important}
+
+/* Other screens */
+.one-screen #directBody{flex:1 1 0!important;min-height:90px;resize:none}
+.one-screen #directConstraints{max-height:84px}
+.one-screen #whereWereWeCard{max-height:40%}
+.one-screen #activityDrawer{position:absolute;top:92px;right:16px;z-index:15;width:min(440px,calc(100% - 32px));border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);max-height:none;overflow:visible}
+.one-screen #activityLogList{max-height:min(380px,calc(100dvh - 230px))}
+.one-screen dialog{max-height:calc(100dvh - 24px);overflow:hidden}
+.one-screen dialog.guide-dialog[open]{display:flex;flex-direction:column;height:min(700px,calc(100dvh - 24px));max-height:none}
+.one-screen .guide-dialog>*{flex:none}
+.one-screen .guide-body.paged{flex:1 1 0;max-height:none}
+.one-screen :is(#promptLibraryList,#shiplistContent).paged{display:block}
+.one-screen :is(#promptLibraryList,#shiplistContent)>*{margin-bottom:12px}
+.one-screen #promptLibraryList .prompt-card-body{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden!important}
+.one-screen .guide-body.paged:not([hidden]):not(.hidden){display:block}
+.one-screen .context-check>div:first-of-type:not(.paged){max-height:none;overflow:visible}
+.one-screen .context-check>.paged{max-height:26vh}
+/* A pop-up taller than the window tightens up, then uses the width, then shrinks a little (see fitDialogs) */
+.one-screen dialog:is(.tight-1,.tight-2,.tight-3){padding:14px 18px}
+.one-screen dialog:is(.tight-1,.tight-2,.tight-3) :is(h2,h3,p){margin-top:4px;margin-bottom:6px}
+.one-screen .context-check:is(.tight-1,.tight-2,.tight-3)>div{margin:8px 0}
+.one-screen .member-picker:is(.tight-1,.tight-2,.tight-3) button{padding:7px 11px;margin:4px 0}
+.one-screen .member-picker:is(.tight-2,.tight-3)[open]{display:grid;grid-template-columns:1fr 1fr;column-gap:8px;width:min(680px,94vw)}
+.one-screen .member-picker:is(.tight-2,.tight-3)>:not(button){grid-column:1/-1}
+.one-screen .context-check:is(.tight-2,.tight-3){width:min(640px,94vw)}
+.one-screen dialog.tight-3{zoom:.8;max-height:calc((100dvh - 24px)/.8)}
+.one-screen .guide-dialog .pager{border-top:1px solid var(--line);padding:7px 0}
+.one-screen .dev-insp-body{display:block}
+.one-screen .dev-insp-body .dev-insp-card{margin-bottom:10px}
+.one-screen .dev-inspector .pager{border-top:1px solid var(--line);padding:6px 0}
+}
+
 </style>
 </head>
 <body class="dark" data-surface="${surface}">
@@ -1977,6 +2098,7 @@ body[data-surface="companion"].dev-inspector-open main.workspace{margin-right:0}
             </div>
           </div>
 
+          <div id="modelsPages">
           <div id="cliSignInBar" class="plan-banner">
             <span class="plan-banner-title"><span class="plan-banner-badge">PLAN · \$0</span><span>Sign in &amp; use your existing subscriptions</span></span>
             <div id="cliSignInBtns" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"></div>
@@ -2016,6 +2138,7 @@ body[data-surface="companion"].dev-inspector-open main.workspace{margin-right:0}
             </div>
             <textarea id="nextPrompt" rows="2" class="hidden"></textarea>
           </div>
+          </div>
           <div class="adv-footer">
             <span id="seatApplyStatus" class="sub">Active roster ready</span>
             <button id="applySeatsBtn" type="button" class="btn primary" style="font-size:12.5px;">Apply &amp; Activate Roster</button>
@@ -2026,6 +2149,7 @@ body[data-surface="companion"].dev-inspector-open main.workspace{margin-right:0}
 
     <!-- VIEW 2: 10-SECOND DECISION BRIEF (default) + PROGRESSIVE DISCLOSURE DETAILS (off by default) -->
     <div id="viewReview" class="hidden" style="display:flex;flex-direction:column;flex:1;">
+      <div id="reviewPages" class="review-pages" role="tablist" aria-label="Parts of this review"></div>
       <div class="stage" style="padding-bottom:18px;">
         <div class="verdict-card">
           <div id="reviewMatchCallout" class="match-callout hidden"></div>
@@ -2088,7 +2212,7 @@ body[data-surface="companion"].dev-inspector-open main.workspace{margin-right:0}
           <div id="devMetaPanel" class="dev-meta hidden"></div>
           <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
             <button id="toggleDetailsBtn" class="btn ghost" style="padding:4px 8px;font-size:12px;">Show full details (all models &amp; findings)</button>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <div id="reviewTools" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
               <button id="starReviewBtn" class="btn ghost" style="padding:4px 8px;font-size:13px;" title="Star this review in your Journal">☆</button>
               <button id="reconveneBtn" class="btn ghost hidden" style="padding:4px 9px;font-size:12px;" title="Optional bounded Round-2 deliberation on disagreements or unique catches (preview cost first)">Reconvene</button>
               <button id="exportReviewBtn" class="btn ghost" style="padding:4px 9px;font-size:12px;" title="Export this review to Markdown, HTML, JSON, or printable PDF">Export</button>
@@ -3717,7 +3841,7 @@ function renderReviewView() {
   if (typeof renderWork === 'function') renderWork(r);
   const whyEl = document.getElementById('certaintyWhyBox');
   if (whyEl) {
-    const missing = Array.isArray(cert.whyMissing) ? cert.whyMissing : [];
+    const missing = (Array.isArray(cert.whyMissing) ? cert.whyMissing : []).map((m) => (typeof missNow === 'function' ? missNow(r, m) : m));
     const showWhy = Boolean(cert.singleVoice || missing.length > 0);
     whyEl.classList.toggle('hidden', !showWhy);
     whyEl.innerHTML = '';
@@ -3749,7 +3873,10 @@ function renderReviewView() {
           bubble.append(whoStrong, document.createTextNode(' “Okay, okay! ' + String(m.reason || 'I did not answer.') + '”'));
           const actions = document.createElement('span');
           actions.style.cssText = 'display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;';
-          if (m.actionUrl && String(m.actionUrl).indexOf('https://') === 0) {
+          const fix = typeof fixButton === 'function' ? fixButton(r, m) : null;
+          if (fix) actions.appendChild(fix);
+          if (m.detail && m.detail !== m.reason) bubble.title = m.detail;
+          if (!fix && m.actionUrl && String(m.actionUrl).indexOf('https://') === 0) {
             const a = document.createElement('a');
             a.href = m.actionUrl;
             a.target = '_blank';
@@ -4084,6 +4211,7 @@ function renderReviewView() {
     ];
     body.textContent = lines.join('\\n');
   }
+  if (typeof renderReviewPages === 'function') renderReviewPages(r, isDev);
 }
 
 function renderShipView() {
@@ -5465,7 +5593,9 @@ function syncPulseGridVisibility() {
     pill.classList.toggle('alert', alertCount > 0);
     pill.classList.toggle('warn', alertCount === 0 && warnCount > 0);
     const issueN = alertCount + warnCount;
-    pillLbl.textContent = signInNeededCount > 0
+    pillLbl.textContent = typeof standaloneCfg !== 'undefined' && standaloneCfg && state.healthExpanded
+      ? '‹ Back to table'
+      : signInNeededCount > 0
       ? 'Health · ' + signInNeededCount + ' need sign-in'
       : issueN > 0
         ? 'Health · ' + issueN + ' needs attention'
@@ -6382,6 +6512,7 @@ function tickTableBanter() {
   if (bubble) {
     bubble.textContent = spokenLine;
     bubble.classList.add('visible');
+    if (typeof keepInWindow === 'function') keepInWindow(bubble);
     setTimeout(() => bubble.classList.remove('visible'), 4600);
   }
   tableBanterIdx += 1;
@@ -6484,6 +6615,7 @@ if (typeof window !== 'undefined' && !window.__COUNCIL_BANTER_STARTED__) {
     if (bubble) {
       bubble.textContent = shortLine;
       bubble.classList.add('visible');
+      if (typeof keepInWindow === 'function') keepInWindow(bubble);
       bubble.parentElement?.classList.add('playback-active');
     }
     const vn = document.getElementById('playbackVoiceNote');
@@ -7689,6 +7821,7 @@ document.getElementById('reconveneBtn')?.addEventListener('click', async () => {
   };
   footer.append(cancelBtn, runBtn);
   dialog.append(h, meta, disc, pre, footer);
+  pageArea(pre);
   document.body.append(dialog);
   dialog.onclose = () => dialog.remove();
   dialog.showModal();
@@ -8634,10 +8767,32 @@ function renderWork(r) {
     line('How we know it works', w.summary.proof);
     line('What you need to decide', w.summary.decide);
   }
+  if (standaloneCfg && !w.kept && (w.copies || []).length) {
+    const row = add(box, 'div', '', 'guided-auth-row');
+    const button = (text, cls, onClick) => {
+      const b = add(row, 'button', text, 'btn ' + cls);
+      b.type = 'button';
+      b.onclick = onClick;
+      return b;
+    };
+    const choices = () => {
+      row.innerHTML = '';
+      if (w.status === 'done' && !w.canRetry) button('Keep it', 'primary', () => finishWork(r, 'keep', row));
+      return button('Discard', 'ghost', () => {
+        row.innerHTML = '';
+        add(row, 'span', "Remove this work for good? Your project stays as it is.", 'work-line');
+        button('Yes, discard it', 'primary', () => finishWork(r, 'discard', row));
+        button('Go back', 'ghost', () => choices().focus()).focus();
+      });
+    };
+    choices();
+    if (r.workProblem) add(box, 'div', r.workProblem, 'work-line work-problem');
+  }
   const d = w.details || {};
   const facts = [
     'Done by: ' + w.worker,
     d.branch && 'Branch: ' + d.branch,
+    d.commit && 'Commit: ' + d.commit,
     d.folder && 'Folder: ' + d.folder,
     d.changedFiles && d.changedFiles.length && 'Files: ' + d.changedFiles.join(', '),
     d.leftOut && 'Not included: changes in your own folder that you had not committed yet.',
@@ -8647,6 +8802,23 @@ function renderWork(r) {
   add(more, 'summary', 'Details');
   facts.forEach((f) => add(more, 'div', f));
   if (d.testOutput) add(more, 'pre', d.testOutput);
+}
+
+/** Keep it or Discard. If it can't be done, the reason stays on the card next to the buttons. */
+async function finishWork(r, choice, row) {
+  row.textContent = choice === 'keep' ? 'Adding it to your project…' : 'Removing it…';
+  const args = { run_id: r.runId, session_id: sessionForFolder(currentFolder()) };
+  const res = await callMcpTool('council_finish_work', { ...args, choice });
+  const now = res.ok ? res : await callMcpTool('council_work_status', args);
+  if (now.ok) r.work = now.result?.structuredContent?.work || null;
+  r.workProblem = res.ok ? '' : res.error || "That didn't work. Your project was not changed.";
+  setToast(!res.ok
+    ? r.workProblem
+    : choice === 'keep'
+      ? 'Kept. The work is in your project now.'
+      : 'Discarded. Your project is as it was.');
+  if (state.review?.runId === r.runId) Object.assign(state.review, { work: r.work, workProblem: r.workProblem });
+  renderAll();
 }
 
 const watchedWork = new Set();
@@ -8702,6 +8874,7 @@ async function approveWork(r, action) {
   const data = res.result?.structuredContent || {};
   if (data.work) {
     r.work = data.work;
+    r.workProblem = '';
   } else {
     if (data.nextAction && r.decisionBrief) r.decisionBrief.nextAction = data.nextAction;
     setToast(data.blocker || res.error || "The work couldn't be started.");
@@ -8829,7 +9002,345 @@ document.getElementById('authorizeProceedBtn')?.addEventListener('click', async 
   }
 });
 
+/** What stands between a member and an answer. Each has one fix, on a button beside it. */
+const MISSED_BECAUSE = {
+  ask: 'something went wrong on its side.',
+  signin: 'it needs you to sign in.',
+  credit: 'its account is out of credit.',
+  swap: 'it has reached its usage limit.',
+  whole: 'the project has changed since.',
+};
+const missesSince = new Map(); // what a fix led to, until the review itself is up to date
+let askingSeat = '';
+const missKey = (r, m) => r.runId + '|' + m.seatKey;
+const missNow = (r, m) => ({ ...m, ...missesSince.get(missKey(r, m)) });
+const memberName = (m) => String(m.seat || 'A member').replace(/^[a-z]/, (c) => c.toUpperCase());
+/** Someone ready to answer in place of a member who can't, preferably a model not heard from yet. */
+function standIn(r, m) {
+  const heard = (r.rawSeats || []).map((s) => String(s.id || '').split('-')[0]);
+  const ready = [['claude', 'Claude'], ['codex', 'Codex'], ['gemini', 'Gemini']]
+    .filter(([id]) => id !== m.provider && state.providers?.[id]?.ready && !state.providers[id].cooldownUntil);
+  return ready.find(([id]) => !heard.includes(id)) || ready[0] || null;
+}
+function fixButton(r, m) {
+  if (!standaloneCfg || !m.fix || !m.seatKey || (r.work && !r.work.canRetry)) return null;
+  const who = memberName(m);
+  const other = m.fix === 'swap' ? standIn(r, m) : null;
+  const does = {
+    ask: 'ask ' + who + ' again',
+    signin: 'sign in to ' + who,
+    credit: 'add ' + who + ' credit',
+    swap: other ? 'use ' + other[1] + ' instead' : 'pick someone else',
+    whole: 'ask everyone again',
+  }[m.fix];
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'btn fix-btn';
+  b.disabled = Boolean(askingSeat);
+  b.textContent = askingSeat === missKey(r, m) ? 'Asking…' : 'Fix this: ' + does;
+  if (m.fix === 'ask' || other) b.title = 'Sends the same question to ' + (other ? other[1] : who) + ' only, then compares all the answers again.';
+  b.onclick = () => fixMiss(r, m, other);
+  return b;
+}
+async function fixMiss(r, m, other) {
+  const askNext = () => { missesSince.set(missKey(r, m), { fix: 'ask' }); renderReviewView(); };
+  if (m.fix === 'credit' && m.actionUrl) {
+    window.open(m.actionUrl, '_blank', 'noopener');
+    return askNext();
+  }
+  if (m.fix === 'signin') {
+    const res = await callMcpTool('council_cli_login', { provider: m.provider });
+    const login = res.result?.structuredContent;
+    if (!login?.launched) {
+      openModelsConfigurator(m.provider, { forceOpen: true });
+      return setToast(login?.message || res.error || 'Connect ' + memberName(m) + ' here first.');
+    }
+    setToast('Finish signing in there, then ask ' + memberName(m) + ' again here.');
+    return askNext();
+  }
+  if (m.fix === 'whole') {
+    const box = document.getElementById('northStar');
+    state.view = 'start';
+    box.value = r.question || '';
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    return renderAll();
+  }
+  if (m.fix === 'swap' && !other) return openModelsConfigurator(m.provider, { forceOpen: true });
+
+  askingSeat = missKey(r, m);
+  renderReviewView();
+  const res = await callMcpTool('council_ask_again', {
+    run_id: r.runId, seat_key: m.seatKey, use_instead: other ? other[0] : m.useInstead || '', session_id: sessionForFolder(currentFolder()),
+  });
+  askingSeat = '';
+  const out = res.result?.structuredContent || {};
+  const name = other ? other[1] : memberName(m);
+  if (!res.ok) {
+    setToast(res.error || 'That did not work. Your review has not changed.');
+  } else if (out.changed) {
+    missesSince.set(missKey(r, m), { fix: 'whole' });
+    setToast('The project has changed since this review, so everyone needs to see it again.');
+  } else if (out.miss) {
+    missesSince.set(missKey(r, m), out.miss);
+    setToast(name + ' still could not answer.');
+  } else if (out.notCompared) {
+    state.recentRuns = out.recentRuns;
+    setToast(name + ' answered, but the answers could not be compared. This review is unchanged; the new one is in your list.');
+  } else {
+    const here = state.view === 'review' && state.review?.runId === r.runId;
+    if (here) applyStructuredPayload(out);
+    setToast(name + ' has answered' + (here ? ', and the answers have been compared again.' : '. The updated review is in your list.'));
+  }
+  renderAll();
+}
+
+/** The parts of a review, each on its own screen. A part with nothing in it gets no tab. */
+const REVIEW_PAGES = [
+  ['decision', 'Decision', () => true],
+  ['prompt', 'Ready-to-use prompt', () => !document.getElementById('deliverableBox').classList.contains('hidden')],
+  ['views', 'What each one said', () => someoneMissing() || ['sidesPanel', 'briefAgainst', 'briefTopRisks'].some((id) => document.getElementById(id).textContent.trim())],
+  ['findings', 'All findings', (r) => [r.onlyOne, r.conflicts, r.agree].some((list) => (list || []).length)],
+  ['raw', 'Full answers', (r) => (r.rawSeats || []).length],
+  ['about', 'About this review', (r, isDev) => isDev],
+];
+const someoneMissing = () => !document.getElementById('certaintyWhyBox').classList.contains('hidden');
+let reviewPage = 'decision';
+let reviewPageRun = '';
+function openReviewPage(id) {
+  reviewPage = id;
+  renderReviewView();
+}
+function renderReviewPages(r, isDev) {
+  const view = document.getElementById('viewReview');
+  const bar = document.getElementById('reviewPages');
+  if (!standaloneCfg || !view || !bar) return;
+  if (reviewPageRun !== r.runId) {
+    reviewPageRun = r.runId;
+    reviewPage = 'decision';
+  }
+  const pages = REVIEW_PAGES.filter(([, , has]) => has(r, isDev));
+  if (!pages.some(([id]) => id === reviewPage)) reviewPage = 'decision';
+  view.dataset.page = reviewPage;
+  document.getElementById('reviewFullDetails').classList.remove('hidden');
+  document.getElementById('guidedSecondaryDetails').open = true;
+  document.getElementById('rawSeatsPanel').open = true;
+  const missedEl = document.getElementById('missedMembers');
+  missedEl.replaceChildren(...(r.decisionBrief?.certainty?.whyMissing || []).filter((m) => m.seatKey).map((first) => {
+    const m = missNow(r, first);
+    const line = document.createElement('div');
+    const why = document.createElement('button');
+    why.type = 'button';
+    why.className = 'btn ghost missed-why';
+    why.textContent = memberName(m) + ' did not answer: ' + MISSED_BECAUSE[m.fix];
+    why.title = 'See more';
+    why.onclick = () => openReviewPage('views');
+    line.append(why);
+    const fix = fixButton(r, m);
+    if (fix) line.append(fix);
+    return line;
+  }));
+  const hadFocus = bar.contains(document.activeElement);
+  bar.replaceChildren(...pages.map(([id, label]) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn';
+    b.textContent = label;
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-selected', String(id === reviewPage));
+    b.onclick = () => openReviewPage(id);
+    return b;
+  }));
+  if (hadFocus) bar.querySelector('[aria-selected="true"]')?.focus();
+}
+
+/** Every area that can hold more than its space. Each shows whole pages and a "Page 1 of 3" bar, never a scrollbar. */
+const pagedAreas = [];
+function pageArea(el, resetKey = () => '') {
+  if (!standaloneCfg || !el) return;
+  el.classList.add('paged');
+  const bar = document.createElement('div');
+  bar.className = 'pager hidden';
+  bar.setAttribute('role', 'group');
+  bar.setAttribute('aria-label', 'Pages');
+  const label = document.createElement('span');
+  label.setAttribute('aria-live', 'polite');
+  const area = { el, bar, page: 0, pages: 1, key: null, resetKey };
+  const button = (text, name, by) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn';
+    b.textContent = text;
+    b.setAttribute('aria-label', name);
+    b.onclick = (e) => { e.stopPropagation(); turnPage(area, by); };
+    return b;
+  };
+  area.back = button('‹ Back', 'Previous page', -1);
+  area.next = button('Next ›', 'Next page', 1);
+  area.label = label;
+  bar.append(area.back, label, area.next);
+  el.after(bar);
+  let turnedAt = 0;
+  el.addEventListener('wheel', (e) => {
+    if (area.pages < 2 || Math.abs(e.deltaY) < 8 || Date.now() - turnedAt < 350) return;
+    turnedAt = Date.now();
+    turnPage(area, Math.sign(e.deltaY));
+  }, { passive: true });
+  // Tabbing to something on another page makes the browser move there; settle on that whole page
+  el.addEventListener('scroll', () => {
+    const at = Math.round(el.scrollLeft / pageStep(el));
+    if (Math.abs(el.scrollLeft - at * pageStep(el)) > 2 || at !== area.page) turnPage(area, at - area.page);
+  });
+  pagedAreas.push(area);
+}
+function pageStep(el) {
+  const css = getComputedStyle(el);
+  return el.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) + (parseFloat(css.columnGap) || 0);
+}
+function turnPage(area, by) {
+  area.page = Math.max(0, Math.min(area.pages - 1, area.page + by));
+  area.el.scrollLeft = area.page * pageStep(area.el);
+  area.label.textContent = 'Page ' + (area.page + 1) + ' of ' + area.pages;
+  area.back.disabled = area.page === 0;
+  area.next.disabled = area.page === area.pages - 1;
+}
+function countPages(area) {
+  const { el, bar } = area;
+  const key = area.resetKey();
+  if (key !== area.key) { area.key = key; area.page = 0; }
+  bar.classList.add('hidden');
+  const count = () => Math.max(1, Math.round((el.scrollWidth - el.clientWidth) / pageStep(el)) + 1);
+  area.pages = el.clientWidth ? count() : 1;
+  if (area.pages > 1) {
+    bar.classList.remove('hidden'); // takes a little room itself, so count again
+    area.pages = count();
+  }
+  turnPage(area, 0);
+}
+
+/** Trims the Ask screen one step at a time until it fits: tagline and empty chairs first, chair details next. */
+function fitStart() {
+  const view = document.getElementById('viewStart');
+  if (!view || view.classList.contains('hidden')) return;
+  const steps = ['fit-1', 'fit-2', 'fit-3', 'fit-4', 'fit-5'];
+  view.classList.remove(...steps);
+  const over = () => {
+    const shown = [...view.children].filter((c) => c.offsetHeight && getComputedStyle(c).position !== 'absolute');
+    const used = shown.reduce((sum, c) => {
+      const css = getComputedStyle(c);
+      return sum + c.getBoundingClientRect().height + parseFloat(css.marginTop) + parseFloat(css.marginBottom);
+    }, 0);
+    return used > view.clientHeight - 8;
+  };
+  for (const step of steps) {
+    if (!over()) return;
+    view.classList.remove(...steps);
+    view.classList.add(step);
+  }
+}
+/** Shows as many workspaces as leave room for recent reviews; the rest are one click away in the list at the top. */
+function fitRail() {
+  const list = document.getElementById('railWorkspaces');
+  const history = document.getElementById('railHistory');
+  if (!list || !history) return;
+  list.querySelector('.rail-more')?.remove();
+  const rail = history.closest('aside');
+  rail.classList.remove('snug-1', 'snug-2');
+  const rows = [...list.children];
+  rows.forEach((row) => { row.hidden = false; row.style.display = ''; });
+  const spare = rows.filter((row) => !row.classList.contains('active')).slice(1).reverse();
+  let hidden = 0;
+  const more = document.createElement('button');
+  more.type = 'button';
+  more.className = 'rail-btn rail-more';
+  more.style.color = 'var(--muted)';
+  more.onclick = () => {
+    const pick = document.getElementById('repoSelect');
+    pick?.focus();
+    try { pick?.showPicker(); } catch { /* the focused list opens with the keyboard */ }
+  };
+  for (const row of spare) {
+    if (history.clientHeight >= 170) break;
+    if (!hidden) list.appendChild(more);
+    row.style.display = 'none';
+    more.textContent = ++hidden + ' more…';
+  }
+  for (const step of ['snug-1', 'snug-2']) if (history.clientHeight < 90) rail.classList.add(step);
+}
+/** Slides a speech bubble sideways when its chair is too near the edge to show all of it. */
+function keepInWindow(bubble) {
+  if (!standaloneCfg) return;
+  bubble.style.translate = '';
+  const box = bubble.getBoundingClientRect();
+  const edge = document.querySelector('main.workspace').getBoundingClientRect();
+  const middle = (box.left + box.right) / 2;
+  const half = bubble.offsetWidth / 2 + 8;
+  const slide = Math.max(edge.left + half, Math.min(middle, edge.right - half)) - middle;
+  if (slide) bubble.style.translate = Math.round(slide) + 'px 0';
+}
+function fitDialogs() {
+  const steps = ['tight-1', 'tight-2', 'tight-3'];
+  document.querySelectorAll('dialog[open]:not(.guide-dialog)').forEach((d) => {
+    d.classList.remove(...steps);
+    for (const step of steps) {
+      if (d.scrollHeight <= d.clientHeight + 1) return;
+      d.classList.remove(...steps);
+      d.classList.add(step);
+    }
+  });
+}
+
+function layoutScreen() {
+  fitStart();
+  fitRail();
+  pagedAreas.splice(0, Infinity, ...pagedAreas.filter((a) => a.el.isConnected));
+  pagedAreas.forEach(countPages);
+  fitDialogs();
+}
+if (standaloneCfg) {
+  document.body.classList.add('one-screen');
+  document.querySelector('#viewReview .sticky-review-bar').appendChild(document.getElementById('reviewTools')).style.marginLeft = 'auto';
+  const byId = (id) => document.getElementById(id);
+  byId('closeModelsBtn').textContent = '‹ Back to table';
+  // The decision and its button come first. Who did not answer, and how long it took, go with what each one said.
+  byId('guidedSecondarySummary').after(byId('certaintyWhyBox'));
+  byId('guidedSecondaryDetails').append(byId('reviewTelemetryStrip'));
+  const missed = document.createElement('div');
+  missed.id = 'missedMembers';
+  byId('certaintyReason').after(missed);
+  pageArea(document.querySelector('#viewReview > .stage'), () => [state.review?.runId, reviewPage, state.activeRawSeatIdx].join());
+  pageArea(byId('railHistory'), () => state.searchQuery || '');
+  pageArea(byId('activityLogList'));
+  document.querySelectorAll('.guide-body').forEach((el) => pageArea(el, () => document.querySelector('.guide-tab.active')?.dataset.guideTab));
+  pageArea(document.querySelector('.dev-insp-body'), () => devInspectorTab + (state.review?.runId || ''));
+  ['modelsPages', 'proseBody', 'directConstraints', 'shipReqs', 'promptLibraryList', 'whereWereWeCard', 'shiplistContent'].forEach((id) => pageArea(byId(id)));
+
+  let queued = false;
+  const later = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      layoutScreen();
+      changes.takeRecords(); // our own changes need no second look
+    });
+  };
+  const changes = new MutationObserver(later);
+  changes.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'hidden', 'open'] });
+  window.addEventListener('resize', later);
+  document.fonts?.ready?.then(later);
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'PageDown' && e.key !== 'PageUp') return;
+    const top = [...document.querySelectorAll('dialog[open]')].pop() || document.querySelector('main.workspace');
+    const area = pagedAreas.find((a) => a.pages > 1 && top.contains(a.el) && a.el.clientWidth);
+    if (!area) return;
+    e.preventDefault();
+    turnPage(area, e.key === 'PageDown' ? 1 : -1);
+  });
+  later();
+}
+
 document.getElementById('inspectReasoningBtn')?.addEventListener('click', () => {
+  if (standaloneCfg) return openReviewPage('views');
   const sec = document.getElementById('guidedSecondaryDetails');
   const full = document.getElementById('reviewFullDetails');
   if (sec) sec.open = true;

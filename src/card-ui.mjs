@@ -1509,10 +1509,13 @@ body.is-thinking #viewReview .verdict-card::after{
   body.is-thinking #viewReview .verdict-card::after{animation:none;background:rgba(238,147,80,.55)}
   .guided-auth-btn.is-busy::before{animation:none}
 }
-.session-brief{margin:0 auto 14px;max-width:720px;border-radius:13px;border:1px solid var(--line);background:var(--panel);color:var(--ink);overflow:hidden;box-shadow:0 4px 16px rgba(0,0,0,.12)}
+.session-brief{margin:0 auto 10px;max-width:720px;border-radius:11px;border:1px solid var(--line);background:var(--panel);color:var(--ink);overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,.1)}
 .session-brief.hidden{display:none}
-.session-brief summary{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;cursor:pointer;list-style:none;font-size:12.5px;font-weight:600;background:var(--side);border-bottom:1px solid var(--line)}
+.session-brief summary{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 12px;cursor:pointer;list-style:none;font-size:12px;font-weight:600;background:var(--side)}
+.session-brief[open] summary{border-bottom:1px solid var(--line)}
 .session-brief summary::-webkit-details-marker{display:none}
+.session-brief-summary-left{display:flex;align-items:center;gap:7px;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.session-brief-preview{font-weight:400;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .session-brief-body{padding:12px 14px;display:flex;flex-direction:column;gap:10px;font-size:12.5px}
 .session-chronicle{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 .session-chronicle-item{display:flex;align-items:flex-start;gap:8px;padding:6px 8px;border-radius:8px;background:var(--side);border:1px solid transparent;cursor:pointer;text-align:left;width:100%;color:var(--ink);font-size:12px;line-height:1.4}
@@ -1760,10 +1763,15 @@ body:not(.dark) .telemetry-pill.savings{color:#15803d}
         </div>
       </div>
 
-      <details id="sessionBriefCard" class="session-brief hidden" open>
+      <details id="sessionBriefCard" class="session-brief hidden">
         <summary>
-          <span>Session Chronicle · <span id="sessionBriefMeta" class="sub" style="font-weight:500;"></span></span>
-          <span class="sub" style="font-size:11.5px;">Click to collapse</span>
+          <span class="session-brief-summary-left">
+            <span class="session-chronicle-dot" style="margin-top:0;background:var(--accent);"></span>
+            <span>Session Chronicle</span>
+            <span id="sessionBriefMeta" class="sub" style="font-weight:500;"></span>
+            <span id="sessionBriefPreview" class="session-brief-preview"></span>
+          </span>
+          <span id="sessionBriefToggleHint" class="sub" style="font-size:11.5px;flex-shrink:0;">▾ Expand</span>
         </summary>
         <div class="session-brief-body">
           <div id="sessionChronicleList" class="session-chronicle"></div>
@@ -8036,7 +8044,12 @@ function renderSessionBrief() {
   const metaEl = document.getElementById('sessionBriefMeta');
   if (metaEl) {
     const wsLabel = state.scope === 'general' ? 'General' : (state.repoName || 'this workspace');
-    metaEl.textContent = runs.length + (runs.length === 1 ? ' milestone in ' : ' milestones in ') + wsLabel;
+    metaEl.textContent = '· ' + runs.length + (runs.length === 1 ? ' milestone in ' : ' milestones in ') + wsLabel;
+  }
+  const prevEl = document.getElementById('sessionBriefPreview');
+  if (prevEl) {
+    const snippet = String(latest.doFirst || latest.question || '').trim();
+    prevEl.textContent = snippet ? '— ' + (snippet.length > 64 ? snippet.slice(0, 61) + '…' : snippet) : '';
   }
 
   const listEl = document.getElementById('sessionChronicleList');
@@ -8069,6 +8082,11 @@ function renderSessionBrief() {
     recEl.append(strong, document.createTextNode(nextHint.length > 160 ? nextHint.slice(0, 157) + '…' : nextHint));
   }
 }
+
+document.getElementById('sessionBriefCard')?.addEventListener('toggle', (e) => {
+  const hint = document.getElementById('sessionBriefToggleHint');
+  if (hint) hint.textContent = e.currentTarget.open ? '▴ Collapse' : '▾ Expand';
+});
 
 document.getElementById('sessionContinueBtn')?.addEventListener('click', () => {
   const latest = getWorkspaceChronicleRuns()[0];

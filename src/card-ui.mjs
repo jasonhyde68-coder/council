@@ -1535,6 +1535,25 @@ body:not(.dark) .rail-chronicle-count{color:#9a3412}
 .telemetry-pill{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:999px;background:var(--panel);border:1px solid var(--line);color:var(--ink);font-weight:600;font-size:11px}
 .telemetry-pill.savings{border-color:rgba(34,197,94,.35);color:#4ade80;background:rgba(34,197,94,.12)}
 body:not(.dark) .telemetry-pill.savings{color:#15803d}
+aside.dev-inspector{position:fixed;inset:0 0 0 auto;width:390px;background:var(--side);border-left:1px solid var(--line);display:flex;flex-direction:column;z-index:22;color:var(--ink)}
+aside.dev-inspector.hidden{display:none}
+body.dev-inspector-open main.workspace{margin-right:390px}
+@media (max-width:1179px){
+  aside.dev-inspector{width:min(390px,92vw);box-shadow:-12px 0 40px rgba(0,0,0,.45);z-index:35}
+  body.dev-inspector-open main.workspace{margin-right:0}
+}
+body[data-surface="companion"] aside.dev-inspector{display:none !important}
+body[data-surface="companion"].dev-inspector-open main.workspace{margin-right:0}
+.dev-insp-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);background:var(--panel)}
+.dev-insp-tabs{display:flex;gap:2px;padding:6px 8px 0;border-bottom:1px solid var(--line);background:var(--panel);overflow-x:auto}
+.dev-insp-tab{padding:6px 10px;border:1px solid transparent;border-bottom:0;border-radius:7px 7px 0 0;background:transparent;color:var(--muted);font-size:12px;font-weight:500;cursor:pointer;white-space:nowrap}
+.dev-insp-tab:hover{color:var(--ink)}
+.dev-insp-tab.active{color:var(--ink);background:var(--side);border-color:var(--line);font-weight:600;position:relative;top:1px}
+.dev-insp-body{flex:1;overflow-y:auto;padding:12px;font-size:12px;line-height:1.5;display:flex;flex-direction:column;gap:10px}
+.dev-insp-pane.hidden{display:none}
+.dev-insp-card{padding:10px 11px;border-radius:9px;border:1px solid var(--line);background:var(--panel)}
+.dev-insp-pre{margin:6px 0 0;padding:9px;border-radius:8px;background:var(--card);border:1px solid var(--line);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11.5px;white-space:pre-wrap;word-break:break-word;max-height:360px;overflow:auto;color:var(--ink)}
+.dev-insp-file{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:7px;background:var(--card);border:1px solid var(--line);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11.5px;color:var(--ink)}
 </style>
 </head>
 <body class="dark" data-surface="${surface}">
@@ -1653,6 +1672,9 @@ body:not(.dark) .telemetry-pill.savings{color:#15803d}
         </button>
         <button id="guideBtn" class="btn ghost" aria-label="Quick start guide" title="How Council &amp; /council work (30-sec guide)" style="padding:5px 8px;font-size:12px;">
           <span>? Guide</span>
+        </button>
+        <button id="devInspectorToggleBtn" class="btn ghost hidden" aria-label="Toggle Developer Inspector pane" title="Toggle right-side Developer Inspector (Seats, Files, Directive, Chronicle)" style="padding:5px 8px;font-size:12px;">
+          <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></svg>
         </button>
         <div class="prefs-wrap">
           <button id="prefsBtn" class="btn ghost" aria-label="Preferences" title="Preferences (Theme, Prose, Pause)" style="padding:5px 8px;">
@@ -2226,6 +2248,29 @@ body:not(.dark) .telemetry-pill.savings{color:#15803d}
       </div>
     </footer>
   </main>
+
+  <!-- RIGHT-SIDE DEVELOPER INSPECTOR PANE (IDE-style tabs in Developer mode; Council center stays untouched) -->
+  <aside id="devInspectorPane" class="dev-inspector hidden" aria-label="Developer Inspector">
+    <div class="dev-insp-head">
+      <div style="display:flex;align-items:center;gap:6px;min-width:0;">
+        <strong style="font-size:12.5px;">Inspector</strong>
+        <span id="devInspRunBadge" class="sub" style="font-size:11px;font-family:ui-monospace,monospace;"></span>
+      </div>
+      <button id="closeDevInspectorBtn" type="button" class="btn ghost" style="padding:2px 7px;font-size:14px;" aria-label="Close Developer Inspector" title="Collapse Inspector">×</button>
+    </div>
+    <div class="dev-insp-tabs" role="tablist" aria-label="Developer Inspector tabs">
+      <button type="button" class="dev-insp-tab active" data-insp-tab="seats" role="tab" aria-selected="true">Seats</button>
+      <button type="button" class="dev-insp-tab" data-insp-tab="files" role="tab" aria-selected="false">Files &amp; Diff</button>
+      <button type="button" class="dev-insp-tab" data-insp-tab="directive" role="tab" aria-selected="false">Directive</button>
+      <button type="button" class="dev-insp-tab" data-insp-tab="chronicle" role="tab" aria-selected="false">Chronicle</button>
+    </div>
+    <div class="dev-insp-body">
+      <div id="devInspSeatsPane" class="dev-insp-pane" data-insp-pane="seats"></div>
+      <div id="devInspFilesPane" class="dev-insp-pane hidden" data-insp-pane="files"></div>
+      <div id="devInspDirectivePane" class="dev-insp-pane hidden" data-insp-pane="directive"></div>
+      <div id="devInspChroniclePane" class="dev-insp-pane hidden" data-insp-pane="chronicle"></div>
+    </div>
+  </aside>
 </div>
 
 <!-- KEYBOARD SHORTCUTS CHEATSHEET MODAL -->
@@ -4170,6 +4215,7 @@ function renderAll() {
   if (typeof renderPromptLibrary === 'function') renderPromptLibrary();
   if (typeof renderFirstRunBanner === 'function') renderFirstRunBanner();
   if (typeof renderSessionBrief === 'function') renderSessionBrief();
+  if (typeof renderDevInspector === 'function') renderDevInspector();
   if (typeof persistTabState === 'function') persistTabState();
 
   const maxQ = Math.max(2, Math.min(7, state.seats.length));
@@ -8663,6 +8709,218 @@ document.getElementById('inspectReasoningBtn')?.addEventListener('click', () => 
 
 document.getElementById('challengeDecisionBtn')?.addEventListener('click', () => {
   if (typeof beginFollowUp === 'function') beginFollowUp();
+});
+
+let devInspectorTab = 'seats';
+let devInspectorDismissed = false;
+
+function selectDevInspectorTab(tab) {
+  devInspectorTab = tab || 'seats';
+  document.querySelectorAll('#devInspectorPane [data-insp-tab]').forEach((b) => {
+    const active = b.dataset.inspTab === devInspectorTab;
+    b.classList.toggle('active', active);
+    b.setAttribute('aria-selected', active ? 'true' : 'false');
+  });
+  document.querySelectorAll('#devInspectorPane [data-insp-pane]').forEach((p) => {
+    p.classList.toggle('hidden', p.dataset.inspPane !== devInspectorTab);
+  });
+}
+
+function renderDevInspector() {
+  const pane = document.getElementById('devInspectorPane');
+  const toggleBtn = document.getElementById('devInspectorToggleBtn');
+  if (!pane) return;
+  const isDev = state.detailLevel === 'technical' && state.surface !== 'companion';
+  if (toggleBtn) toggleBtn.classList.toggle('hidden', !isDev);
+  const shouldOpen = isDev && !devInspectorDismissed;
+  pane.classList.toggle('hidden', !shouldOpen);
+  document.body?.classList.toggle('dev-inspector-open', shouldOpen);
+  if (!shouldOpen) return;
+
+  const r = state.review || null;
+  const badge = document.getElementById('devInspRunBadge');
+  if (badge) badge.textContent = r?.runId ? r.runId : (state.repoName || 'Ready');
+
+  // 1. Seats pane
+  const seatsEl = document.getElementById('devInspSeatsPane');
+  if (seatsEl) {
+    seatsEl.innerHTML = '';
+    const raw = Array.isArray(r?.rawSeats) ? r.rawSeats : [];
+    if (!raw.length) {
+      const empty = document.createElement('div');
+      empty.className = 'dev-insp-card sub';
+      empty.textContent = 'Run a review on the Council Table to inspect individual model answers, timings, and dissent side-by-side here.';
+      seatsEl.appendChild(empty);
+    } else {
+      raw.forEach((s) => {
+        const card = document.createElement('div');
+        card.className = 'dev-insp-card';
+        const head = document.createElement('div');
+        head.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;';
+        const who = document.createElement('strong');
+        who.textContent = s.provider || s.id || 'Reviewer';
+        const meta = document.createElement('span');
+        meta.className = 'sub';
+        meta.style.fontSize = '11px';
+        meta.textContent = [
+          s.model || '',
+          s.roleLens && s.roleLens !== 'neutral' ? s.roleLens : '',
+          s.durationMs ? formatDurationShort(s.durationMs) : '',
+        ].filter(Boolean).join(' · ');
+        head.append(who, meta);
+        const pre = document.createElement('pre');
+        pre.className = 'dev-insp-pre';
+        const parsed = s.parsed || {};
+        pre.textContent = typeof parsed === 'string'
+          ? parsed
+          : JSON.stringify(parsed, null, 2);
+        card.append(head, pre);
+        seatsEl.appendChild(card);
+      });
+    }
+  }
+
+  // 2. Files & Diff pane
+  const filesEl = document.getElementById('devInspFilesPane');
+  if (filesEl) {
+    filesEl.innerHTML = '';
+    const ctxCard = document.createElement('div');
+    ctxCard.className = 'dev-insp-card';
+    const wsLine = document.createElement('div');
+    const wsStrong = document.createElement('strong');
+    wsStrong.textContent = state.scope === 'general' ? 'General Workspace' : (state.repoName || 'Repository');
+    const brSpan = document.createElement('span');
+    brSpan.className = 'sub';
+    brSpan.style.marginLeft = '6px';
+    brSpan.textContent = state.branch ? '(' + state.branch + ')' : '';
+    wsLine.append(wsStrong, brSpan);
+    const provLine = document.createElement('div');
+    provLine.className = 'sub';
+    provLine.style.marginTop = '4px';
+    provLine.textContent = r?.decisionBrief?.provenanceBadge || r?.evidenceProvenance?.note || 'No code attached to current view.';
+    ctxCard.append(wsLine, provLine);
+    filesEl.appendChild(ctxCard);
+
+    const files = Array.isArray(r?.manifest?.files) ? r.manifest.files : [];
+    if (files.length) {
+      files.forEach((f) => {
+        const row = document.createElement('div');
+        row.className = 'dev-insp-file';
+        const p = document.createElement('span');
+        p.textContent = typeof f === 'string' ? f : (f.path || f.name || 'file');
+        const sz = document.createElement('span');
+        sz.className = 'sub';
+        sz.textContent = typeof f === 'object' && f.bytes ? Math.round(f.bytes / 1024 * 10) / 10 + ' KB' : '';
+        row.append(p, sz);
+        filesEl.appendChild(row);
+      });
+    } else {
+      const noFiles = document.createElement('div');
+      noFiles.className = 'sub';
+      noFiles.style.padding = '4px 2px';
+      noFiles.textContent = 'No individual source files attached in this run.';
+      filesEl.appendChild(noFiles);
+    }
+  }
+
+  // 3. Directive pane
+  const dirEl = document.getElementById('devInspDirectivePane');
+  if (dirEl) {
+    dirEl.innerHTML = '';
+    const d = state.directive;
+    if (!d) {
+      const card = document.createElement('div');
+      card.className = 'dev-insp-card';
+      const p = document.createElement('div');
+      p.className = 'sub';
+      p.textContent = r?.runId
+        ? 'No directive generated for this review yet.'
+        : 'Complete a review to prepare an executable directive here.';
+      card.appendChild(p);
+      if (r?.runId) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn primary';
+        btn.style.cssText = 'margin-top:8px;font-size:12px;';
+        btn.textContent = 'Generate Directive';
+        btn.onclick = () => document.getElementById('fixSelectedBtn')?.click();
+        card.appendChild(btn);
+      }
+      dirEl.appendChild(card);
+    } else {
+      const card = document.createElement('div');
+      card.className = 'dev-insp-card';
+      const rec = d.execution_recommendation;
+      if (rec?.label) {
+        const b = document.createElement('div');
+        b.style.cssText = 'margin-bottom:6px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;';
+        const pill = document.createElement('span');
+        pill.className = 'exec-rec-badge ' + (rec.tier || 'balanced');
+        pill.textContent = rec.label;
+        const m = document.createElement('span');
+        m.style.fontWeight = '600';
+        m.textContent = Array.isArray(rec.models) ? rec.models.join(' · ') : '';
+        b.append(pill, m);
+        card.appendChild(b);
+      }
+      const pre = document.createElement('pre');
+      pre.className = 'dev-insp-pre';
+      pre.textContent = d.directive_body || '';
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'btn primary';
+      copyBtn.style.cssText = 'margin-top:8px;font-size:12px;';
+      copyBtn.textContent = 'Copy Directive';
+      copyBtn.onclick = () => document.getElementById('copyDirectBtn')?.click();
+      card.append(pre, copyBtn);
+      dirEl.appendChild(card);
+    }
+  }
+
+  // 4. Chronicle pane
+  const chrEl = document.getElementById('devInspChroniclePane');
+  if (chrEl) {
+    chrEl.innerHTML = '';
+    const runs = getWorkspaceChronicleRuns();
+    if (!runs.length) {
+      const empty = document.createElement('div');
+      empty.className = 'dev-insp-card sub';
+      empty.textContent = 'No completed reviews in this workspace yet.';
+      chrEl.appendChild(empty);
+    } else {
+      runs.forEach((item) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'session-chronicle-item';
+        const dot = document.createElement('span');
+        dot.className = 'session-chronicle-dot';
+        const wrap = document.createElement('span');
+        wrap.style.cssText = 'display:flex;flex-direction:column;gap:2px;min-width:0;';
+        const title = document.createElement('span');
+        title.textContent = truncateWordsUi(item.doFirst || item.question || item.runId, 110);
+        const sub = document.createElement('span');
+        sub.className = 'sub';
+        sub.style.cssText = 'font-size:10.5px;font-family:ui-monospace,monospace;';
+        sub.textContent = item.runId + ' · ' + (item.respondedCount || 0) + '/' + (item.totalSeats || 0);
+        wrap.append(title, sub);
+        btn.append(dot, wrap);
+        btn.onclick = () => openHistoricalRun(item.runId);
+        chrEl.appendChild(btn);
+      });
+    }
+  }
+}
+
+document.getElementById('devInspectorToggleBtn')?.addEventListener('click', () => {
+  devInspectorDismissed = !devInspectorDismissed;
+  renderDevInspector();
+});
+document.getElementById('closeDevInspectorBtn')?.addEventListener('click', () => {
+  devInspectorDismissed = true;
+  renderDevInspector();
+});
+document.querySelectorAll('#devInspectorPane [data-insp-tab]').forEach((btn) => {
+  btn.addEventListener('click', () => selectDevInspectorTab(btn.dataset.inspTab));
 });
 
 renderAll();

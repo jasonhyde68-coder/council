@@ -60,4 +60,11 @@ test('Session Chronicle card and reload view persistence for Directive/Ship rend
   assert.match(script, /saved\.view === 'direct'/);
   assert.match(html, /id="reviewTelemetryStrip"/);
   assert.match(script, /function renderReviewTelemetry\(/);
+  assert.match(html, /id="devInspectorPane"/);
+  assert.match(html, /id="devInspectorToggleBtn"/);
+  assert.match(html, /data-insp-tab="seats"/);
+  assert.match(html, /data-insp-tab="files"/);
+  assert.match(html, /data-insp-tab="directive"/);
+  assert.match(html, /data-insp-tab="chronicle"/);
+  assert.match(script, /function renderDevInspector\(/);
 });

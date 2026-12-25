@@ -6,6 +6,7 @@ import path from 'node:path';
 import { computeActionCertainty, renderDecisionBrief } from '../src/synthesizer.mjs';
 import { renderInteractiveFlightCard, renderMcpAppHtml, MODEL_CATALOG } from '../src/card-ui.mjs';
 import { checkProviderStatus } from '../src/providers.mjs';
+import { buildAutoRoster, detectHostIde } from '../src/workspace.mjs';
 import { startStandaloneWebApp } from '../src/web-app.mjs';
 
 test('computeActionCertainty flags single-voice responses and explains why seats are missing', () => {
@@ -108,13 +109,15 @@ test('UI renders 7-chair Council Table, consensus-first hero, clickable Send, an
 test('MCP server registers only one global sidebar entrypoint and renders chat tools inline', () => {
   const src = fs.readFileSync(path.resolve('src/server.mjs'), 'utf8');
   const globalRefs = (src.match(/GLOBAL_AND_AUX_PANE_META/g) || []).length;
-  // 1 definition + 1 usage on council_status
+  // 1 definition + 1 usage on dedicated optional council_open_panel entrypoint
   assert.equal(globalRefs, 2);
   const rawGlobal = (src.match(/type:\s*'global'/g) || []).length;
   assert.equal(rawGlobal, 1);
-  // Chat tools use inline-only AUX_PANE_META (no aux_pane auto-hijack on council_ask)
+  // Chat tools (including council_status) use inline-only AUX_PANE_META so they never auto-open the sidebar
   const rawAux = (src.match(/type:\s*'aux_pane'/g) || []).length;
   assert.equal(rawAux, 1);
+  assert.match(src, /'council_status'[\s\S]{0,400}_meta:\s*AUX_PANE_META/);
+  assert.match(src, /'council_open_panel'[\s\S]{0,400}_meta:\s*GLOBAL_AND_AUX_PANE_META/);
   assert.ok(src.includes('scrollable: false'));
 });
 
@@ -183,4 +186,56 @@ test('cold-review regressions: strict boolean merge approval, fail-closed search
     await new Promise((r) => app.server.close(r));
     fs.rmSync(tmpHome, { recursive: true, force: true });
   }
+});
+
+test('layout preference defaults to inline, persists via council_set_prefs, and renders Inline/Sidebar/Full controls', async () => {
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'council-layout-'));
+  const app = await startStandaloneWebApp({ port: 0, councilHome: tmpHome, allowedWorkspaces: [process.cwd()] });
+  try {
+    const htmlRes = await fetch(`${app.url}/`);
+    const html = await htmlRes.text();
+    assert.ok(html.includes('id="layoutInlineBtn"'));
+    assert.ok(html.includes('id="layoutSidebarBtn"'));
+    assert.ok(html.includes('id="layoutFullscreenBtn"'));
+    assert.match(html, /id="layoutInlineBtn" class="seg-btn active"/);
+
+    const setRes = await fetch(`${app.url}/api/tool`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-council-token': app.sessionToken },
+      body: JSON.stringify({ name: 'council_set_prefs', arguments: { layout_mode: 'fullscreen' } }),
+    });
+    const setJson = await setRes.json();
+    assert.equal(setJson.ok, true);
+    assert.equal(setJson.result.structuredContent.layoutMode, 'fullscreen');
+
+    const htmlAfter = await (await fetch(`${app.url}/`)).text();
+    assert.match(htmlAfter, /id="layoutFullscreenBtn" class="seg-btn active"/);
+  } finally {
+    await new Promise((r) => app.server.close(r));
+    fs.rmSync(tmpHome, { recursive: true, force: true });
+  }
+});
+
+test('default Seat 1 Orchestrator automatically promotes the detected host IDE model', () => {
+  const readyAll = {
+    claude: { ready: true },
+    codex: { ready: true },
+    gemini: { ready: true },
+  };
+  const agy = detectHostIde({ name: 'antigravity', version: '1.0' }, {});
+  assert.equal(agy.provider, 'gemini');
+  const agyRoster = buildAutoRoster(readyAll, 'balanced', { hostProvider: agy.provider });
+  assert.equal(agyRoster.seats[0].provider, 'gemini');
+  assert.equal(agyRoster.seats[0].isHostIde, true);
+
+  const codexHost = detectHostIde({ name: 'codex-cli' }, {});
+  assert.equal(codexHost.provider, 'codex');
+  const codexRoster = buildAutoRoster(readyAll, 'balanced', { hostProvider: codexHost.provider });
+  assert.equal(codexRoster.seats[0].provider, 'codex');
+  assert.equal(codexRoster.seats[0].isHostIde, true);
+
+  const html = renderMcpAppHtml({ hostIde: agy }, readyAll);
+  assert.ok(html.includes('Host IDE · Orchestrator'));
+  assert.ok(html.includes('orchestrator-note'));
+  assert.ok(html.includes('drag any chair here or click to change'));
 });

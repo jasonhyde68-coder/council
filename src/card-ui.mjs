@@ -18,6 +18,7 @@ function esc(str) {
 }
 
 export const MODEL_CATALOG = [
+  { group:'Cursor', provider:'cursor', value:'cursor:auto', label:'Cursor · Default model', weight:2, secs:14 },
   { group: 'Claude', provider: 'claude', value: 'claude-cli', label: 'Claude Plan · Auto (Default)', weight: 2.5, secs: 14 },
   { group: 'Claude', provider: 'claude', value: 'claude-cli:claude-opus-5-6', label: 'Claude Plan · Opus 5.6 (Flagship)', weight: 3, secs: 24 },
   { group: 'Claude', provider: 'claude', value: 'claude-cli:claude-sonnet-5-6', label: 'Claude Plan · Sonnet 5.6 (Balanced)', weight: 2, secs: 12 },
@@ -194,6 +195,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
         : autoRoster.seats;
   const seats = rawSeats.map((s, i) => ({
     id: s.id || `seat-${i + 1}`,
+    chair: s.chair,
     provider: s.provider || s.id || 'claude',
     model: s.model || 'anthropic/claude-sonnet-5.6',
     reasoningEffort: s.reasoningEffort || 'medium',
@@ -440,6 +442,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
 
   /* Main column */
   main.workspace { flex: 1; margin-left: 244px; display: flex; flex-direction: column; min-width: 0; }
+  body[data-surface="companion"] main.workspace { margin-left: 0 !important; }
 
   /* Understated Single Header */
   header.topbar {
@@ -554,11 +557,11 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.8); } }
 
   /* Centered Reading Column */
-  .stage { width: 100%; max-width: 880px; margin: 0 auto; padding: 12px 20px 18px; flex: 1; }
-  .intro { text-align: center; margin-bottom: 8px; }
-  .intro svg.mark-hero { width: 38px; height: 32px; color: var(--accent); }
-  .intro h1 { font-family: Georgia, "Times New Roman", serif; font-weight: 400; font-size: clamp(22px, 2.3vw, 28px); letter-spacing: -.03em; margin: 3px 0 2px; line-height: 1.12; }
-  .intro p { margin: 0; color: var(--muted); font-size: 12.5px; }
+  .stage { width: 100%; max-width: 880px; margin: 0 auto; padding: 6px 20px 10px; flex: 1; }
+  .intro { text-align: center; margin-bottom: 4px; }
+  .intro svg.mark-hero { width: 28px; height: 24px; color: var(--accent); }
+  .intro h1 { font-family: Georgia, "Times New Roman", serif; font-weight: 400; font-size: clamp(19px, 2vw, 23px); letter-spacing: -.03em; margin: 1px 0 1px; line-height: 1.1; }
+  .intro p { margin: 0; color: var(--muted); font-size: 12px; }
 
   /* Calm Single Composer Card with signature Copper -> Verdigris focus rim */
   .composer {
@@ -966,8 +969,11 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   body[data-surface="companion"] .workspace { width:100%; }
   body[data-surface="companion"] .stage { max-width:100%; padding:14px 16px; }
   body[data-surface="companion"] #composerCard.companion-collapsed { display:none; }
-  .companion-card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px; }
-  .companion-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
+  .companion-card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:8px 12px; margin-bottom:8px; }
+  .companion-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:4px; }
+  .companion-recent-toggle { margin-top:6px; }
+  .companion-recent-toggle summary { cursor:pointer; font-size:11.5px; color:var(--muted); user-select:none; }
+  .companion-recent-toggle summary:hover { color:var(--fg); }
   .companion-live-pill { display:inline-flex; align-items:center; gap:6px; font-size:11.5px; color:var(--muted); padding:2px 8px; border-radius:999px; background:var(--side); border:1px solid var(--line); }
   .companion-live-dot { width:7px; height:7px; border-radius:999px; background:var(--green); box-shadow:0 0 8px rgba(16,185,129,.45); }
   .companion-live-pill.busy .companion-live-dot { background:var(--accent); animation:councilDotPulse 1.4s ease-in-out infinite; }
@@ -984,10 +990,10 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .table-tip-btn { display:inline-flex; align-items:center; justify-content:center; width:19px; height:19px; border-radius:999px; border:1px solid var(--line); background:var(--card); color:var(--muted); font-size:11px; font-weight:700; cursor:help; padding:0; }
   .table-tip-btn:hover { border-color:var(--accent); color:var(--fg); }
   .council-table-sub { font-size:11.5px; color:var(--muted); }
-  .council-table-stage { display:grid; grid-template-columns:108px minmax(0,1fr) minmax(0,1fr) 108px; grid-template-rows:auto auto auto; grid-template-areas:"c7 c1 c1 c2" "c6 tbl tbl c3" ". c5 c4 ."; gap:8px; align-items:center; justify-items:center; width:100%; }
+  .council-table-stage { display:grid; grid-template-columns:96px minmax(0,1fr) minmax(0,1fr) 96px; grid-template-rows:auto auto auto; grid-template-areas:"c7 c1 c1 c2" "c6 tbl tbl c3" ". c5 c4 ."; row-gap:6px; column-gap:10px; align-items:center; justify-items:center; width:100%; }
   .table-slot { display:flex; align-items:center; justify-content:center; width:100%; }
-  .table-slot-0 { grid-area:c1; flex-direction:column; gap:5px; }
-  .orchestrator-note { font-size:11px; color:var(--muted); text-align:center; line-height:1.3; max-width:280px; }
+  .table-slot-0 { grid-area:c1; flex-direction:column; gap:3px; }
+  .orchestrator-note { display:none; }
   .table-slot-1 { grid-area:c2; }
   .table-slot-2 { grid-area:c3; }
   .table-slot-3 { grid-area:c4; }
@@ -995,30 +1001,31 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .table-slot-5 { grid-area:c6; }
   .table-slot-6 { grid-area:c7; }
   .table-center-surface { grid-area:tbl; width:100%; min-width:0; }
-  .table-center-surface .composer { border:1.5px solid rgba(217,119,6,.34); box-shadow:0 0 32px rgba(217,119,6,.08), inset 0 1px 0 rgba(255,255,255,.04); box-sizing:border-box; max-width:100%; }
+  .table-center-surface .composer { border:1.5px solid rgba(217,119,6,.34); box-shadow:0 0 32px rgba(217,119,6,.08), inset 0 1px 0 rgba(255,255,255,.04); box-sizing:border-box; max-width:100%; padding:9px 11px; }
+  .table-center-surface .composer textarea { min-height:56px; }
   .table-center-surface .composer-bar { flex-wrap:wrap; row-gap:6px; column-gap:5px; }
   .table-center-surface .composer-bar .spacer { display:none; }
   .table-center-surface .composer-bar #copyPrompt { margin-left:auto; }
   .table-center-surface .composer-bar .btn { padding:4px 8px; font-size:11.5px; white-space:nowrap; }
   .table-center-surface .composer-bar select { font-size:11.5px; }
   .council-table-stage.live .table-center-surface .composer { border-color:rgba(217,119,6,.75); box-shadow:0 0 38px rgba(217,119,6,.2); }
-  .table-chair { position:relative; width:104px; padding:6px 6px 5px; border-radius:11px; border:1px solid var(--line); background:var(--side); color:var(--fg); cursor:grab; text-align:center; transition:border-color .18s, box-shadow .18s, transform .18s, background .18s; display:flex; flex-direction:column; align-items:center; gap:2px; box-shadow:0 4px 14px rgba(0,0,0,.26); z-index:2; }
+  .table-chair { position:relative; width:92px; padding:3px 4px 4px; border-radius:10px; border:1px solid var(--line); background:var(--side); color:var(--fg); cursor:grab; text-align:center; transition:border-color .18s, box-shadow .18s, transform .18s, background .18s; display:flex; flex-direction:column; align-items:center; gap:1px; box-shadow:0 4px 14px rgba(0,0,0,.26); z-index:2; }
   .table-chair:active { cursor:grabbing; }
   .table-chair:hover { border-color:var(--accent); transform:translateY(-2px); z-index:6; }
   .table-chair.orchestrator-chair { border-color:rgba(245,158,11,.78); box-shadow:0 0 0 1px rgba(245,158,11,.28), 0 6px 18px rgba(217,119,6,.18); }
   .table-chair.drag-over { border-color:var(--accent) !important; box-shadow:0 0 0 3px rgba(217,119,6,.45) !important; transform:scale(1.04); z-index:7; }
   .table-chair.dragging { opacity:.45; }
-  .chair-crown { font-size:9.5px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:#fbbf24; background:rgba(245,158,11,.14); border:1px solid rgba(245,158,11,.35); border-radius:999px; padding:1px 6px; margin-bottom:1px; white-space:nowrap; }
-  .chair-billing { font-size:9.5px; font-weight:600; border-radius:999px; padding:1px 6px; margin-top:1px; white-space:nowrap; }
+  .chair-crown { font-size:8.5px; font-weight:700; letter-spacing:.03em; text-transform:uppercase; color:#fbbf24; background:rgba(245,158,11,.14); border:1px solid rgba(245,158,11,.35); border-radius:999px; padding:1px 5px; margin-bottom:1px; white-space:nowrap; }
+  .chair-billing { font-size:8.5px; font-weight:600; border-radius:999px; padding:1px 5px; margin-top:1px; white-space:nowrap; }
   .chair-billing.plan { color:var(--green); background:rgba(16,185,129,.12); border:1px solid rgba(16,185,129,.3); }
   .chair-billing.api { color:#fbbf24; background:rgba(245,158,11,.12); border:1px solid rgba(245,158,11,.3); }
   .chair-billing.signin { color:#fecdd3; background:rgba(244,63,94,.16); border:1px solid rgba(244,63,94,.5); animation:actionRadiateRose 2.1s ease-in-out infinite; }
-  .chair-fuel { width:100%; max-width:94px; margin-top:3px; display:flex; flex-direction:column; align-items:center; gap:2px; }
-  .chair-fuel-bar { width:100%; height:3px; border-radius:999px; background:rgba(255,255,255,.1); overflow:hidden; }
+  .chair-fuel { width:100%; max-width:82px; margin-top:2px; display:flex; flex-direction:column; align-items:center; gap:1px; }
+  .chair-fuel-bar { width:100%; height:2.5px; border-radius:999px; background:rgba(255,255,255,.1); overflow:hidden; }
   .chair-fuel-fill { height:100%; border-radius:999px; background:var(--green); transition:width .35s ease; }
   .chair-fuel.warn .chair-fuel-fill { background:var(--accent); }
   .chair-fuel.low .chair-fuel-fill { background:var(--rose); }
-  .chair-fuel-lbl { font-size:9px; color:var(--muted); white-space:nowrap; letter-spacing:.01em; }
+  .chair-fuel-lbl { font-size:8.5px; color:var(--muted); white-space:nowrap; letter-spacing:.01em; }
   .chair-fuel.warn .chair-fuel-lbl { color:#fbbf24; font-weight:600; }
   .chair-fuel.low .chair-fuel-lbl { color:#fda4af; font-weight:600; }
   .table-chair.needs-signin { border-color:rgba(244,63,94,.55) !important; opacity:.88; }
@@ -1067,10 +1074,10 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   body[data-surface="companion"] .council-table-stage { display:grid; grid-template-columns:86px minmax(0,1fr) minmax(0,1fr) 86px; grid-template-rows:auto auto auto; grid-template-areas:"c7 c1 c1 c2" "c6 tbl tbl c3" ". c5 c4 ."; gap:6px; align-items:center; justify-items:center; }
   body[data-surface="companion"] .table-chair { width:84px; padding:4px 4px; }
   body[data-surface="companion"] .chair-mascot { width:32px; height:36px; }
-  body[data-surface="companion"] .chair-name { font-size:10.5px; max-width:78px; }
+  body[data-surface="companion"] .chair-name { font-size:11px !important; max-width:94px !important; display:block !important; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:center; }
   body[data-surface="companion"] .chair-status, body[data-surface="companion"] .chair-billing { font-size:9px; }
   body[data-surface="companion"] .table-center-surface .composer textarea { min-height:54px; font-size:12.5px; }
-  body[data-surface="companion"] #composerCard.companion-collapsed { display:block; }
+
   @media (max-width: 500px) {
     body[data-surface="companion"] .council-table-stage { display:flex; flex-wrap:wrap; justify-content:center; gap:6px; }
     body[data-surface="companion"] .table-center-surface { order:10; width:100%; }
@@ -1202,7 +1209,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   @keyframes mascotTilt { 0%,100% { transform:rotate(0deg); } 50% { transform:rotate(-5deg); } }
   .mind-mascot-mini { width:18px; height:18px; display:inline-flex; align-items:center; justify-content:center; vertical-align:middle; margin-right:4px; flex-shrink:0; }
   .mind-mascot-mini svg { width:18px; height:18px; }
-  .chair-mascot { width:40px; height:44px; overflow:visible; display:block; margin-bottom:1px; }
+  .chair-mascot { width:26px; height:28px; overflow:visible; display:block; margin-bottom:0; }
   .scroll-more-cue { position:fixed; right:22px; bottom:46px; z-index:35; padding:5px 11px; border-radius:999px; border:1px solid rgba(255,255,255,.22); background:rgba(24,26,32,.92); color:var(--fg); font-size:11.5px; font-weight:600; cursor:pointer; box-shadow:0 6px 18px rgba(0,0,0,.38); backdrop-filter:blur(6px); transition:opacity .2s ease, transform .2s ease; }
   .scroll-more-cue:hover { border-color:var(--accent); transform:translateY(1px); }
   .scroll-more-cue.hidden { opacity:0; pointer-events:none; }
@@ -1340,6 +1347,69 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     .composer-bar { flex-wrap:wrap; gap:6px; }
     .workspace { max-width:100vw; overflow-x:hidden; }
   }
+.council-table-wrap{container-type:inline-size}
+#councilTableStage{
+ display:grid;grid-template-areas:"c1 c1 c1 c1" "c3 tbl tbl c2" "c4 c4 c4 c4";
+ grid-template-columns:108px repeat(2,minmax(0,1fr)) 108px;grid-template-rows:auto auto auto;
+ gap:16px;position:relative;isolation:isolate;margin:14px auto}
+#councilTableStage[data-count="2"]{grid-template-areas:"c1 c1 c1 c1" "tbl tbl tbl tbl" "c2 c2 c2 c2";max-width:640px}
+#councilTableStage[data-count="3"]{grid-template-areas:"c1 c1 c1 c1" "c3 tbl tbl c2";grid-template-rows:auto auto}
+#councilTableStage[data-count="5"]{grid-template-areas:"c1 c1 c1 c1" "c3 tbl tbl c2" ". c5 c4 ."}
+#councilTableStage[data-count="6"]{grid-template-areas:"c6 c1 c1 c5" "c3 tbl tbl c2" "c4 c4 c4 c4"}
+#councilTableStage[data-count="7"]{grid-template-areas:"c7 c1 c1 c6" "c3 tbl tbl c2" ". c5 c4 ."}
+#councilTableStage .table-slot:has(.vacant){display:none}
+.table-chair.occupied{width:108px;min-height:114px;justify-content:center;gap:3px;border-radius:15px;background:linear-gradient(165deg,#191c21,#0e1013);box-shadow:0 6px 16px #0004}
+.table-chair.orchestrator-chair{border-color:#b77c34;box-shadow:0 0 22px #d9913220}
+.chair-crown{font-size:9px;letter-spacing:.06em}
+.chair-name{font-size:13px}
+.chair-status{font-size:11px}
+.table-center-surface{position:relative}
+.table-center-surface:before{content:'';position:absolute;inset:-6px;border-radius:22px;border:1px solid #e5a26438;box-shadow:0 0 35px #e69b3610;pointer-events:none}
+.table-center-surface .composer{border-color:#a3703e99}
+.table-slot-1,.table-slot-2{align-self:stretch}
+.table-slot:is(.table-slot-1,.table-slot-2) .table-chair{min-height:122px}
+#councilTableStage:is([data-count="6"],[data-count="7"]) .table-slot-5{transform:translateX(55%)}
+#councilTableStage[data-count="6"] .table-slot-4{transform:translateX(55%)}
+#councilTableStage[data-count="6"] .table-slot-5,#councilTableStage[data-count="7"] .table-slot-6{transform:translateX(55%)}
+#councilTableStage[data-count="6"] .table-slot-4,#councilTableStage[data-count="7"] .table-slot-5{transform:translateX(-55%)}
+.intro .mark-hero{overflow:visible}
+@container(max-width:680px){
+ #councilTableStage[data-count]{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+ #councilTableStage[data-count] .table-slot{width:auto;transform:none}
+ #councilTableStage .table-center-surface{order:-1;margin:5px 0 9px}
+ #councilTableStage .table-chair.occupied{width:94px;min-height:100px}
+}
+@media(max-height:740px){
+ .intro p{display:none}
+ #councilTableStage .table-chair.occupied{min-height:85px;gap:1px}
+ #councilTableStage .chair-mascot{height:24px}
+}
+#councilTableStage[data-count="4"] .table-center-surface:after{
+content:"";position:absolute;inset:-16px;pointer-events:none;
+background:linear-gradient(#ce924e,#ce924e) top center/1px 10px,
+linear-gradient(#ce924e,#ce924e) bottom center/1px 10px,
+linear-gradient(#9976e7,#9976e7) left center/10px 1px,
+linear-gradient(#43bb9c,#43bb9c) right center/10px 1px;background-repeat:no-repeat}
+#councilTableStage .chair-mascot{width:33px;height:33px}
+#councilTableStage .chair-name{font-size:13px}
+.intro svg.mark-hero{width:40px;height:34px}
+@container(max-width:680px){#councilTableStage .table-center-surface:after{display:none}}
+@media(max-height:740px){#councilTableStage .chair-mascot{height:25px}}
+#vacantChairs:not([hidden]){display:flex;justify-content:center;flex-wrap:wrap;gap:10px;margin:18px auto 6px}
+#vacantChairs .table-slot{display:flex;width:auto}
+#vacantChairs .vacant{width:158px;min-height:54px;display:flex;flex-direction:row;justify-content:center;gap:10px;text-align:left;border:1px dashed #736251;background:#181819;border-radius:13px;font-size:12px;color:#e7aa78;line-height:1.45}
+#vacantChairs b{color:#e2dfdc;font-size:12px;font-weight:500}
+#vacantChairs .add{border-radius:50%;border:1px solid #74553c;font-size:17px;width:26px;text-align:center}
+#vacantChairs .vacant:hover,#vacantChairs .vacant:focus-visible{background:#2c2018;border-color:#ff9c60}
+
+.member-picker{color:#fff;background:#17191f;padding:24px;width:min(370px,94vw);max-height:90dvh;overflow:auto;border:1px solid #69503b;border-radius:18px;box-shadow:0 24px 80px #0009}
+.member-picker::backdrop{background:#05060ba6;backdrop-filter:blur(4px)}
+.member-picker small{color:#e7aa78;letter-spacing:1px}
+.member-picker h2{font:26px Georgia;margin:10px 0 18px}
+.member-picker button{display:block;text-align:left;background:#20232a;border:1px solid #383b40;color:white;padding:12px;border-radius:9px;width:100%;margin:6px 0;cursor:pointer}
+.member-picker button:hover{border-color:#ee9350}
+#cancel{color:#ccc;background:none;text-align:center;border:none}
+.member-picker button small{display:block;color:#bdc6d5;margin-top:3px}.member-picker input{width:100%;padding:10px}.member-picker p{overflow-wrap:anywhere}body[data-surface="companion"] main.workspace{margin-left:0}#vacantChairs .table-slot{transform:none} @container(max-width:530px){#vacantChairs:not([hidden]){gap:5px}#vacantChairs .vacant{width:100%;padding:4px;gap:4px}#vacantChairs .table-slot{flex:1 1 125px}}
 </style>
 </head>
 <body class="dark" data-surface="${surface}">
@@ -1386,6 +1456,9 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
       <svg class="ico" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
       <span>Shiplist &amp; Ideas</span>
     </button>
+
+    <div class="rail-section">Table teams</div>
+    <div id="tableTeamsBar" class="teams-bar" style="padding:2px 4px 6px;"></div>
 
     <div class="rail-section">Workspaces</div>
     <div id="railWorkspaces"></div>
@@ -1484,12 +1557,20 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
       <span id="activityText">Consulting Council...</span>
     </div>
 
-    <!-- QUICK VIEW TABS (shown automatically once a Review / Directive / Verify exists) -->
-    <div id="navTabs" class="nav-tabs hidden">
-      <button class="nav-tab" data-view="start">Ask</button>
-      <button class="nav-tab" data-view="review" id="tabReview">Review</button>
-      <button class="nav-tab" data-view="direct" id="tabDirect">Create directive</button>
-      <button class="nav-tab" data-view="ship" id="tabShip">Verify</button>
+    <!-- QUICK VIEW TABS + PERIPHERAL TABLE UTILITIES (keeps center stage 100% uncluttered) -->
+    <div class="subbar" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 20px 0;flex-wrap:wrap;">
+      <div id="navTabs" class="nav-tabs hidden" style="padding:0;border:0;margin:0;">
+        <button class="nav-tab" data-view="start">Ask</button>
+        <button class="nav-tab" data-view="review" id="tabReview">Review</button>
+        <button class="nav-tab" data-view="direct" id="tabDirect">Create directive</button>
+        <button class="nav-tab" data-view="ship" id="tabShip">Verify</button>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;margin-left:auto;flex-wrap:wrap;">
+        <span id="councilTableTitle" class="hidden">The Council Table</span>
+        <span id="councilTableSub" class="sub" style="font-size:11.5px;"></span>
+        <button id="healthTogglePill" type="button" class="btn health-pill" aria-expanded="false" title="View usage health and cooldown status for seated models"><span class="health-pill-dot"></span><span id="healthPillLabel">Health · All ready</span></button>
+        <button id="calmModeToggleBtn" type="button" class="btn silence-pill" title="Silence all table animations and idle speech bubbles for distraction-free focus">Silence table</button>
+      </div>
     </div>
 
     <!-- QUIET LATE-RESULT NOTIFICATION (never takes over current view or draft) -->
@@ -1552,8 +1633,11 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
           </div>
           <button id="toggleCompanionComposerBtn" class="btn ghost" style="padding:3px 8px;font-size:11.5px;">Quick ask</button>
         </div>
-        <div id="companionStatusText" class="sub">Ready alongside your conversation.</div>
-        <div id="companionRecent" class="companion-recent"></div>
+        <div id="companionStatusText" class="sub" style="font-size:11.5px;">Ready alongside your conversation.</div>
+        <details class="companion-recent-toggle">
+          <summary>Recent reviews</summary>
+          <div id="companionRecent" class="companion-recent"></div>
+        </details>
       </div>
 
       <!-- LIVE 3-RING CONVERGENCE CHAMBER (stays visible with Open Review button on completion!) -->
@@ -1597,20 +1681,8 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
 
       <details id="priorContext" class="hidden" style="margin:0 0 12px;overflow-wrap:anywhere"><summary style="cursor:pointer">Previous recommendation included</summary><p id="priorText"></p></details>
 
-      <!-- THE COUNCIL TABLE: The chat window IS the table surface, surrounded evenly by 7 chairs -->
+      <!-- THE COUNCIL TABLE: Clean, unobstructed center stage surrounded by 7 chairs -->
       <section id="councilTableWrap" class="council-table-wrap" aria-label="Council table with 7 chairs surrounding the chat composer">
-        <div class="council-table-head">
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <span id="councilTableTitle" class="council-table-title">The Council Table</span>
-            <div id="tableTeamsBar" class="teams-bar"></div>
-            <span id="councilTableSub" class="sub" style="font-size:11.5px;"></span>
-            <button type="button" class="table-tip-btn" title="Drag any seated model onto another chair to rearrange. Seat 1 is your Session Orchestrator. Click any vacant chair to invite up to 7 seats." aria-label="Council table tips">?</button>
-          </div>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <button id="healthTogglePill" type="button" class="btn health-pill" aria-expanded="false" title="View usage health and cooldown status for seated models"><span class="health-pill-dot"></span><span id="healthPillLabel">Health · All ready</span></button>
-            <button id="calmModeToggleBtn" type="button" class="btn silence-pill" title="Silence all table animations and idle speech bubbles for distraction-free focus">Silence table</button>
-          </div>
-        </div>
         <div id="councilTableStage" class="council-table-stage">
           <div id="tableChairSlot0" class="table-slot table-slot-0"></div>
           <div id="tableChairSlot1" class="table-slot table-slot-1"></div>
@@ -1634,7 +1706,8 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
               <div id="playbackWhyStrip" class="playback-why-strip hidden"></div>
               <div id="playbackVoiceNote" class="playback-voice-note"></div>
               <div class="playback-bar">
-                <button id="playbackSendBtn" type="button" class="btn primary" style="font-size:12px;">Do this next →</button>
+                <button id="playbackSendBtn" type="button" class="btn primary" style="font-size:12px;">Use in table →</button>
+                <button id="playbackCopyBtn" type="button" class="btn" style="font-size:12px;">Copy</button>
                 <button id="playbackAskSeatBtn" type="button" class="btn" style="font-size:12px;">Ask this expert</button>
                 <button id="playbackFollowUpBtn" type="button" class="btn ghost" style="font-size:12px;">Ask whole table</button>
               </div>
@@ -1682,6 +1755,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
             </div>
           </div>
         </div>
+        <div id="vacantChairs" aria-label="Vacant chairs"></div>
       </section>
 
       <!-- Quiet Meta Row: Clickable Reviewer Avatars + Cost + Contextual Continue Review -->
@@ -2268,7 +2342,17 @@ function computeEnsembleDepth() {
   const avg = weights.reduce((a, b) => a + b, 0) / Math.max(1, weights.length);
   const estSec = Math.round(Math.max(...secs, 4) + Math.max(0, state.seats.length - 3) * 2);
   const allSameModel = state.seats.length >= 2 && state.seats.every((s) => s.model === state.seats[0].model) && (state.temperature || 0.2) >= 0.6;
-  const tier = allSameModel ? 'variance' : avg <= 1.35 ? 'light' : avg >= 2.45 ? 'heavy' : 'balanced';
+  const efforts = state.seats.map((s) => String(s.reasoningEffort || '').toLowerCase()).filter(Boolean);
+  const uniformEffort = efforts.length === state.seats.length && efforts.every((e) => e === efforts[0]) ? efforts[0] : '';
+  const tier = allSameModel
+    ? 'variance'
+    : uniformEffort === 'low'
+      ? 'light'
+      : uniformEffort === 'high'
+        ? 'heavy'
+        : uniformEffort === 'medium'
+          ? 'balanced'
+          : avg <= 1.35 ? 'light' : avg >= 2.45 ? 'heavy' : 'balanced';
   return { tier, estSec, costLabel: askCostLabel() };
 }
 
@@ -2291,6 +2375,11 @@ function renderAskCost() {
   const el = document.getElementById('estMeta');
   if (!el) return;
   const provs = state.providers || {};
+  if ((state.seats || []).some(s=>['custom','cursor','openrouter'].includes(s.provider))) {
+    el.textContent = 'Usage or API charges may apply · Read-only';
+    el.style.color = 'var(--muted)';
+    return;
+  }
   const anyApiSeat = (state.seats || []).some((s) => {
     const p = String(s.provider || '').toLowerCase();
     const info = provs[p] || {};
@@ -2350,7 +2439,17 @@ function applyDepthTier(t) {
     setToast('3× blind variance on ' + baseSeat.model);
   } else {
     state.temperature = 0.2;
-    state.seats = pickModelsForConnectedProviders(t);
+    const effort = t === 'heavy' ? 'high' : t === 'light' ? 'low' : 'medium';
+    if (Array.isArray(state.seats) && state.seats.length > 0) {
+      state.seats = state.seats.map((s) => ({ ...s, reasoningEffort: effort }));
+    } else {
+      state.seats = pickModelsForConnectedProviders(t);
+    }
+    if (typeof callMcpTool === 'function') {
+      callMcpTool('council_set_prefs', { seats: state.seats, quorum: state.quorum }).catch(() => {});
+    }
+    const label = t === 'heavy' ? 'Deep thinking' : t === 'light' ? 'Fast thinking' : 'Balanced thinking';
+    if (typeof setToast === 'function') setToast(label + ' applied to all ' + state.seats.length + ' seated chairs.');
   }
   renderAll();
 }
@@ -3091,7 +3190,7 @@ function renderReviewView() {
   const sendNextBtn = document.getElementById('sendNextActionBtn');
   if (sendNextBtn) {
     const canSend = !standaloneCfg && mcpHostReady && hostCapabilities && hostCapabilities.message;
-    sendNextBtn.textContent = canSend ? 'Send next step to chat →' : 'Send / Copy next step →';
+    sendNextBtn.textContent = canSend ? 'Send next step to chat →' : 'Use next step in table →';
   }
   const cert = (r.decisionBrief && r.decisionBrief.certainty) || (() => {
     const resp = Number(r.respondedCount || (r.rawSeats || []).length || 0);
@@ -4247,9 +4346,41 @@ document.getElementById('prefsBtn').onclick = (e) => {
   document.getElementById('prefsMenu').classList.toggle('hidden');
 };
 document.addEventListener('click', (e) => {
+  const t = e.target;
+  // 1. Universal backdrop click-outside dismiss for EVERY <dialog> modal in the app
+  if (t && t.tagName === 'DIALOG' && t.open) {
+    const r = t.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) {
+      t.close();
+      return;
+    }
+  }
+  // 2. Preferences menu
   const menu = document.getElementById('prefsMenu');
-  if (menu && !menu.classList.contains('hidden') && !e.target.closest('.prefs-wrap')) {
+  if (menu && !menu.classList.contains('hidden') && !t?.closest?.('.prefs-wrap')) {
     menu.classList.add('hidden');
+  }
+  // 3. Activity drawer
+  const actDrawer = document.getElementById('activityDrawer');
+  if (actDrawer && !actDrawer.classList.contains('hidden') && !t?.closest?.('#activityDrawer, #activityBtn')) {
+    actDrawer.classList.add('hidden');
+    document.getElementById('activityBtn')?.setAttribute('aria-expanded', 'false');
+  }
+  // 4. Health pulse drawer (when manually expanded)
+  if (state.healthExpanded && !t?.closest?.('#memberPulseGrid, #healthTogglePill')) {
+    state.healthExpanded = false;
+    if (typeof syncPulseGridVisibility === 'function') syncPulseGridVisibility();
+  }
+  // 5. Models & Seats panel (when open and no modal dialog is active)
+  const advPanel = document.getElementById('advancedPanel');
+  if (advPanel && advPanel.open && !document.querySelector('dialog[open]') && !t?.closest?.('#advancedPanel, #railModelsBtn, #modeBadge, #reviewerMetaBtn, .table-chair, .pulse-card')) {
+    advPanel.open = false;
+    if (typeof syncPulseGridVisibility === 'function') syncPulseGridVisibility();
+  }
+  // 6. Shortcuts overlay
+  const scModal = document.getElementById('shortcutsModal');
+  if (scModal && !scModal.classList.contains('hidden') && t === scModal) {
+    scModal.classList.add('hidden');
   }
 });
 
@@ -4512,7 +4643,7 @@ document.getElementById('addSeatBtn').onclick = () => {
     ? state.connectedProviders
     : [...new Set(state.seats.map((s) => s.provider))];
   const nextProvider = connected[state.seats.length % connected.length] || 'claude';
-  const catalogMatch = state.catalog.find((c) => c.provider === nextProvider) || state.catalog[0];
+  const catalogMatch = state.catalog.find((c) => c.provider === nextProvider) || state.catalog.find(c=>c.provider==='claude');
   const lensOrder = ['security', 'red_team', 'architect', 'minimalist', 'neutral'];
   const nextLens = lensOrder[state.seats.length % lensOrder.length];
   state.seats.push({
@@ -5063,7 +5194,8 @@ function swapTableChairs(fromIdx, toIdx) {
   const moved = copy[fromIdx];
   copy[fromIdx] = copy[toIdx];
   copy[toIdx] = moved;
-  state.seats = copy;
+  const positions = chairNumbers(state.seats);
+  state.seats = copy.map((seat,i)=>({...seat,chair:positions[i]}));
   state.seatsDirty = false;
   if (typeof callMcpTool === 'function') {
     callMcpTool('council_set_prefs', { preferred_seats: state.seats, preferred_quorum: state.quorum }).catch(() => {});
@@ -5077,11 +5209,188 @@ function swapTableChairs(fromIdx, toIdx) {
   }
 }
 
+// Chair numbers are stable even when the compact reviewer array has gaps.
+function chairNumbers(seats) {
+  const free = [1,2,3,4,5,6,7];
+  const occupied = seats.map((s, i) => {
+    const number = i === 0 ? 1 : s.chair;
+    return free.includes(number) ? free.splice(free.indexOf(number), 1)[0] : null;
+  });
+  return occupied.map(n => n || free.shift()).concat(free);
+}
+
+function chooseChair(index) {
+  const current = state.seats[index];
+  const numbers = chairNumbers(state.seats);
+  const number = numbers[index];
+  const before = JSON.stringify([state.repoPath, state.scope, state.seats]);
+  const dialog = document.createElement('dialog');
+  dialog.className = 'member-picker';
+  dialog.setAttribute('aria-labelledby','memberTitle');
+  document.body.appendChild(dialog);
+  dialog.onclose = () => dialog.remove();
+  const line = (tag, text) => {
+    const el = document.createElement(tag);
+    el.textContent = text;
+    dialog.appendChild(el);
+    return el;
+  };
+  const action = (label, fn, note) => {
+    const button = line('button',label);
+    button.type = 'button';
+    button.onclick = fn;
+    if (note) {
+      const detail = document.createElement('small');
+      detail.textContent = note;
+      button.appendChild(detail);
+    }
+    return button;
+  };
+  function start(title) {
+    dialog.replaceChildren();
+    line('small','COUNCIL   /   CHAIR ' + number);
+    line('h2',title).id = 'memberTitle';
+  }
+  function commit(provider, model) {
+    dialog.close();
+    if (before !== JSON.stringify([state.repoPath, state.scope, state.seats]) || state.activity !== 'idle') {
+      setToast('The table changed. Please choose the chair again.');
+      return;
+    }
+    const seats = state.seats.map((s,i) => ({...s,chair:numbers[i]}));
+    if (!provider) {
+      seats.splice(index,1);
+    } else {
+      const seat = {id: 'chair-' + number, chair:number, provider, model,
+        roleLens:current?.roleLens || 'neutral', reasoningEffort:current?.reasoningEffort || 'medium',
+        temperature:current?.temperature ?? state.temperature ?? 0.2};
+      if (current) seats[index] = seat;
+      else seats.push(seat);
+    }
+    state.seats = seats;
+    state.seatsDirty = false;
+    renderAll();
+    document.querySelector('.table-chair[data-chair="' + number + '"]')?.focus({preventScroll:true});
+    callMcpTool('council_set_prefs',{seats,quorum:state.quorum}).then(res=>{
+      if(!res.ok) setToast('Table updated for this session. Could not save preferences.');
+    }).catch(()=>setToast('Could not save table preferences.'));
+  }
+  function models(key, label, modeOverride) {
+    start(label);
+    const info = state.providers?.[key] || {};
+    const available = info.ready && !info.cooldownUntil;
+    const setup = {
+      cursor:'Install Cursor Agent, sign in with cursor-agent login, then restart Council. The Cursor editor alone does not provide a reviewer.',
+      openrouter:'Set OPENROUTER_API_KEY in the Council server environment and restart Council.',
+      custom:'Set COUNCIL_CUSTOM_BASE_URL on the server to an OpenAI-compatible API base such as http://localhost:11434/v1. Use HTTPS for remote services. Set COUNCIL_CUSTOM_API_KEY if required, then restart Council.'
+    };
+    const entries = state.catalog.filter(c => c.provider === key);
+    if (!available) {
+      line('p',info.limitNote || setup[key] || 'Connect this account in Models & Seats, then return to this chair.');
+      if (!setup[key]) action('Models & Seats',()=>{dialog.close();openModelsConfigurator(key,{forceOpen:true})});
+    } else {
+      if (key === 'cursor') line('p','Uses Cursor Agent in Ask mode. Check sign-in and available IDs with cursor-agent models. Account usage applies.');
+      if (key === 'openrouter') line('p','This API can incur charges. Choose a model or enter its OpenRouter ID.');
+      if (key === 'custom') line('p','Your review will go to ' + info.transport + '. Check its data and billing policies.');
+      const planEntries = entries.filter(item => item.value.includes('-cli'));
+      const apiEntries = entries.filter(item => !item.value.includes('-cli'));
+      const hasPlan = Boolean(info.cliAvailable) && planEntries.length > 0;
+      const hasApi = Boolean(info.apiAvailable !== undefined ? info.apiAvailable : info.billingType !== 'plan') && apiEntries.length > 0;
+      const activeMode = modeOverride || (hasPlan ? 'plan' : 'api');
+      if (hasPlan && hasApi) {
+        const seg = document.createElement('div');
+        seg.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 0 12px;';
+        const mkTab = (m, title, sub) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.style.cssText = 'margin:0;padding:8px 10px;text-align:center;' + (activeMode === m ? 'border-color:#ee9350;background:rgba(217,119,6,.16);' : 'opacity:.72;');
+          b.textContent = title;
+          const sm = document.createElement('small');
+          sm.textContent = sub;
+          b.appendChild(sm);
+          b.onclick = () => models(key, label, m);
+          return b;
+        };
+        seg.append(
+          mkTab('plan', (info.cliSignedIn ? '✓ ' : '') + 'My Plan', '$0 extra · uses plan'),
+          mkTab('api', 'API Key', 'Pay per question')
+        );
+        dialog.appendChild(seg);
+      }
+      const shown = key === 'cursor'
+        ? entries
+        : (activeMode === 'plan' && hasPlan ? planEntries : apiEntries);
+      for (const item of shown) {
+        const isSel = current?.provider===key && current?.model===item.value;
+        const usageNote = isSel
+          ? 'Selected'
+          : item.value.includes('-cli')
+            ? (info.cliSignedIn ? 'Included in your plan · $0' : 'Sign in needed in Models & Seats')
+            : key === 'cursor'
+              ? 'Uses Cursor Agent account'
+              : 'Pay-per-question API';
+        action(item.label,()=>commit(key,item.value),usageNote);
+      }
+      const input = line('input','');
+      input.placeholder = setup[key] ? 'Model ID' : 'Or type any custom model ID (e.g. ' + (key === 'claude' ? 'claude-cli:fable' : key === 'codex' ? 'codex-cli:gpt-6.3-astra' : 'gemini-cli:gemini-4-neon-xhigh') + ')';
+      input.setAttribute('aria-label',label+' model ID');
+      input.value = current?.provider===key ? current.model.replace(/^cursor:/,'') : key==='custom'?info.model||'':'';
+      input.maxLength=160;
+      const submit = action('Use custom model ID',()=>{
+        const value=input.value.trim();
+        if(!/^[a-z0-9][a-z0-9._:/-]{0,159}$/i.test(value)) {
+          input.setCustomValidity('Enter a valid model ID.');input.reportValidity();return;
+        }
+        commit(key,key==='cursor'?'cursor:'+value:value);
+      });
+      input.oninput=()=>input.setCustomValidity('');
+      input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();submit.click()}};
+    }
+    action('← All connections',menu);
+    dialog.querySelector('button,input')?.focus();
+  }
+  function menu() {
+    start(current?'Change member':'Add a member');
+    for(const [id,label] of Object.entries({claude:'Claude',codex:'Codex',gemini:'Gemini',cursor:'Cursor',openrouter:'OpenRouter',custom:'Custom or local model'})){
+      const info=state.providers?.[id];
+      const hasPlan = Boolean(info?.cliAvailable && info?.cliSignedIn);
+      const hasApi = Boolean(info?.apiAvailable);
+      const status = info?.limitNote
+        || (!info?.ready
+          ? 'Set up connection'
+          : id === 'cursor'
+            ? 'Agent installed · Check sign-in'
+            : id === 'custom'
+              ? info.transport
+              : hasPlan && hasApi
+                ? 'Plan ($0) · API also available'
+                : hasPlan
+                  ? 'Plan ($0) · Signed in'
+                  : info.billingLabel || 'Choose model');
+      action(label,()=>models(id,label),status).dataset.provider=id;
+    }
+    if(current) action('Edit role and reasoning',()=>{
+      dialog.close();
+      openModelsConfigurator(current.provider,{forceOpen:true});
+      document.querySelectorAll('#seatList .seat-card:not(.vacant-slot)')[index]?.scrollIntoView({block:'nearest'});
+    });
+    if(current && index>0 && state.seats.length>2) action('Remove member',()=>commit(null));
+    action('Cancel',()=>dialog.close());
+    dialog.querySelector('button')?.focus();
+  }
+  menu();
+  dialog.showModal();
+}
+
 function renderCouncilTable() {
   const stage = document.getElementById('councilTableStage');
   if (!stage) return;
   const provs = state.providers || {};
   const activeSeats = Array.isArray(state.seats) ? state.seats : [];
+  const numbers = chairNumbers(activeSeats);
+  const bench = document.getElementById('vacantChairs');
+  stage.dataset.count = String(activeSeats.length);
+  if (bench) bench.hidden = activeSeats.length >= 7;
   const isLive = state.activity === 'reviewing' || state.activity === 'synthesizing';
   const liveSeats = Array.isArray(state.liveProgress?.seats) ? state.liveProgress.seats : [];
   const nextSigs = activeSeats.map((s) => String(s.provider || '') + ':' + String(s.model || ''));
@@ -5205,8 +5514,8 @@ function renderCouncilTable() {
       if (sendPlayBtn) {
         const canSend = !standaloneCfg && mcpHostReady && hostCapabilities && hostCapabilities.message;
         sendPlayBtn.textContent = delivInTable
-          ? (canSend ? 'Send consensus prompt →' : 'Copy consensus prompt →')
-          : (canSend ? 'Send next step to chat →' : 'Copy next step →');
+          ? (canSend ? 'Send consensus prompt →' : 'Use prompt in table →')
+          : (canSend ? 'Send next step to chat →' : 'Use in table →');
       }
       const rawSeats = Array.isArray(r.rawSeats) ? r.rawSeats : [];
       const curSeat = rawSeats.length > 0 ? rawSeats[(state.playbackStep || 0) % rawSeats.length] : null;
@@ -5231,6 +5540,9 @@ function renderCouncilTable() {
     const slot = document.getElementById('tableChairSlot' + i);
     if (!slot) continue;
     slot.innerHTML = '';
+    const number = numbers[i];
+    const parent = i < activeSeats.length ? stage : bench;
+    if (parent && slot.parentElement !== parent) parent.appendChild(slot);
     const angle = (-Math.PI / 2) + ((i * 2 * Math.PI) / 7);
     const seat = activeSeats[i] || null;
     const btn = document.createElement('button');
@@ -5286,7 +5598,7 @@ function renderCouncilTable() {
         + (isDone ? ' finished' : '')
         + (inCooldown ? ' cooldown' : '');
       const effortNote = effort === 'high' ? 'Deep thinking (buff)' : effort === 'low' ? 'Fast thinking' : 'Balanced thinking';
-      btn.title = (i === 0 ? 'Seat 1 (Session Orchestrator): ' : 'Seat ' + (i + 1) + ': ') + shortName + ' · ' + effortNote + ' — click to configure or drag to another chair';
+      btn.title = (i === 0 ? 'Seat 1 (Session Orchestrator): ' : 'Seat ' + number + ': ') + shortName + ' · ' + effortNote + ' — click to configure or drag to another chair';
       btn.draggable = true;
       btn.ondragstart = (e) => {
         draggedChairIndex = i;
@@ -5315,15 +5627,7 @@ function renderCouncilTable() {
         draggedChairIndex = null;
         if (Number.isInteger(from) && from !== i) swapTableChairs(from, i);
       };
-      btn.onclick = () => {
-        if (typeof openModelsConfigurator === 'function') openModelsConfigurator(id, { forceOpen: true });
-        const seatCards = document.querySelectorAll('#seatList .seat-card:not(.vacant-slot)');
-        if (seatCards[i]) {
-          seatCards[i].classList.add('just-added');
-          seatCards[i].querySelector('select')?.focus({ preventScroll: true });
-          setTimeout(() => seatCards[i]?.classList.remove('just-added'), 1800);
-        }
-      };
+      btn.onclick = () => chooseChair(i);
 
       if (i === 0) {
         const isHostSeat = Boolean(seat.isHostIde || (state.hostIde?.provider && seat.provider === state.hostIde.provider));
@@ -5338,7 +5642,9 @@ function renderCouncilTable() {
 
       const nameEl = document.createElement('span');
       nameEl.className = 'chair-name';
-      nameEl.textContent = shortName;
+      nameEl.textContent = id === 'custom' || id === 'openrouter' || id === 'cursor'
+        ? (seat.model === 'cursor:auto' ? 'Cursor' : seat.model.split('/').pop().replace(/^cursor:/,'')) : shortName;
+      nameEl.title = seat.model;
 
       const stEl = document.createElement('span');
       stEl.className = 'chair-status';
@@ -5354,14 +5660,17 @@ function renderCouncilTable() {
               : hasUsageWarn
                 ? (info.planQuota?.lowWarning ? '⚠ ' + info.planQuota.minPct + '% left' : '⚠ Usage warning')
                 : effort === 'high'
-                  ? 'Seat ' + (i + 1) + ' · Deep'
+                  ? 'Seat ' + number + ' · Deep'
                   : effort === 'low'
-                    ? 'Seat ' + (i + 1) + ' · Fast'
-                    : 'Seat ' + (i + 1) + ' · Filled';
+                    ? 'Seat ' + number + ' · Fast'
+                    : 'Seat ' + number + ' · Filled';
 
       const billEl = document.createElement('span');
       billEl.className = 'chair-billing ' + (needsSignIn ? 'signin' : isPlanSeat ? 'plan' : 'api');
       billEl.textContent = needsSignIn ? 'Sign in needed ↗' : isPlanSeat ? 'In plan · $0' : 'Pay/question';
+      if (['cursor','openrouter','custom'].includes(id)) {
+        billEl.textContent = id === 'cursor' ? 'Cursor usage' : id === 'custom' ? 'Custom' : 'OpenRouter';
+      }
       billEl.title = needsSignIn
         ? 'Click this chair to sign into your plan before asking'
         : isPlanSeat
@@ -5442,19 +5751,9 @@ function renderCouncilTable() {
       }
     } else {
       btn.className = 'table-chair vacant';
-      btn.title = 'Empty chair ' + (i + 1) + ' — click to add a member';
-      btn.onclick = () => {
-        if (typeof openModelsConfigurator === 'function') openModelsConfigurator('', { forceOpen: true });
-        const addBtn = document.getElementById('addSeatBtn');
-        if (addBtn && state.seats.length < 7) addBtn.click();
-      };
-      const plus = document.createElement('span');
-      plus.className = 'chair-name';
-      plus.textContent = '+ Chair ' + (i + 1);
-      const stEl = document.createElement('span');
-      stEl.className = 'chair-status';
-      stEl.textContent = 'Vacant';
-      btn.append(plus, stEl);
+      btn.title = 'Add a member to Chair ' + number;
+      btn.onclick = () => chooseChair(i);
+      btn.innerHTML = '<span class="add">＋</span><span><b>Chair ' + number + ' · Vacant</b><br>Add member</span>';
     }
     if (i === 0) {
       const note = document.createElement('div');
@@ -5463,6 +5762,8 @@ function renderCouncilTable() {
       note.textContent = 'Default orchestrator: ' + hostName + ' model — drag any chair here or click to change';
       slot.appendChild(note);
     }
+    btn.dataset.chair = String(number);
+    btn.disabled = isLive;
     slot.appendChild(btn);
   }
   prevTableSeatSigs = nextSigs;
@@ -5724,20 +6025,35 @@ if (typeof window !== 'undefined' && !window.__COUNCIL_BANTER_STARTED__) {
     const nowExp = actEl.classList.toggle('expanded');
     e.currentTarget.textContent = nowExp ? 'Show less' : 'Read full output';
   });
+  function loadNextActionIntoTable(text, title) {
+    const clean = String(text || '').trim();
+    if (!clean) return;
+    stopTablePlaybackTimer();
+    state.tablePlayback = false;
+    clearTableBubbles();
+    state.parentRunId = state.review?.runId || '';
+    state.parentRunTitle = title || state.review?.title || 'Next step';
+    state.objective = clean;
+    state.view = 'start';
+    renderAll();
+    const f = document.getElementById('northStar');
+    if (f) { f.value = clean; f.focus(); f.setSelectionRange?.(clean.length, clean.length); }
+    if (typeof setToast === 'function') setToast('Loaded next step into the Table — hit Send or edit first.');
+  }
+  document.getElementById('playbackCopyBtn')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    const deliv = typeof extractReviewDeliverable === 'function' ? extractReviewDeliverable(state.review) : '';
+    const txt = String(deliv || state.review?.doFirst || '').trim();
+    if (!txt) return;
+    if (typeof copyReviewText === 'function') await copyReviewText(txt);
+    if (typeof flashCopiedBtn === 'function') flashCopiedBtn(btn, '✓ Copied!');
+  });
   document.getElementById('playbackSendBtn')?.addEventListener('click', async (e) => {
     const btn = e.currentTarget;
     const deliv = typeof extractReviewDeliverable === 'function' ? extractReviewDeliverable(state.review) : '';
-    if (deliv && standaloneCfg) {
-      if (typeof copyReviewText === 'function') await copyReviewText(deliv);
-      if (typeof flashCopiedBtn === 'function') flashCopiedBtn(btn, '✓ Copied! Paste in chat');
-      if (typeof setToast === 'function') setToast('Copied consensus prompt to clipboard.');
-      return;
-    }
-    const actionText = String(state.review?.doFirst || '').trim();
+    const actionText = String(deliv || state.review?.doFirst || '').trim();
     if (standaloneCfg && actionText) {
-      if (typeof copyReviewText === 'function') await copyReviewText(actionText);
-      if (typeof flashCopiedBtn === 'function') flashCopiedBtn(btn, '✓ Copied! Paste in chat');
-      if (typeof setToast === 'function') setToast('Copied next step to clipboard.');
+      loadNextActionIntoTable(actionText, deliv ? 'Consensus prompt' : 'Next step');
       return;
     }
     document.getElementById('sendNextActionBtn')?.click();
@@ -6251,6 +6567,20 @@ if (sendNextActionBtn) {
         setToast('Sent recommended next step to chat.');
         return;
       }
+    }
+    if (standaloneCfg) {
+      const deliv = typeof extractReviewDeliverable === 'function' ? extractReviewDeliverable(r) : '';
+      const nextText = String(deliv || actionText).trim();
+      state.tablePlayback = false;
+      state.parentRunId = r.runId || '';
+      state.parentRunTitle = deliv ? 'Consensus prompt' : 'Next step';
+      state.objective = nextText;
+      state.view = 'start';
+      renderAll();
+      const f = document.getElementById('northStar');
+      if (f) { f.value = nextText; f.focus(); f.setSelectionRange?.(nextText.length, nextText.length); }
+      setToast('Loaded next step into the Table — hit Send or edit first.');
+      return;
     }
     await copyReviewText(msg);
   };

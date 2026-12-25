@@ -639,13 +639,36 @@ export function checkCliSignedIn(provider) {
   return false;
 }
 
+export function findCursorAgent() {
+  const exe = process.env.COUNCIL_CURSOR_BIN || findLocalCliOnPath('cursor-agent');
+  return exe && path.isAbsolute(exe) && fs.existsSync(exe) &&
+    (process.platform !== 'win32' || /[.]exe$/i.test(exe)) ? exe : '';
+}
+
+// Endpoint and credentials are operator configuration, never request parameters.
+function customEndpoint() {
+  const base = process.env.COUNCIL_CUSTOM_BASE_URL;
+  if (!base) return null;
+  try {
+    const url = new URL(base);
+    const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+    if (url.username || url.password || url.search || url.hash ||
+        !(url.protocol === 'https:' || (local && url.protocol === 'http:'))) return null;
+    url.pathname = url.pathname.replace(/[/]+$/, '') + '/chat/completions';
+    return url;
+  } catch { return null; }
+}
+
 export function checkProviderStatus() {
+  const cursor = Boolean(findCursorAgent());
+  const endpoint = customEndpoint();
   const claudeKey = Boolean(resolveSecretKey(['ANTHROPIC_API_KEY']));
   const openrouterKey = Boolean(resolveSecretKey(['OPENROUTER_API_KEY']));
   const claudeExe = findLocalClaudeExe();
+  const claudeSignedIn = Boolean(claudeExe) && checkCliSignedIn('claude');
   const claudePreferCli = process.env.COUNCIL_CLAUDE_MODE === 'cli';
   const claudeApiOnly = process.env.COUNCIL_CLAUDE_MODE === 'api';
-  const claudeUsesCli = !claudeApiOnly && Boolean(claudeExe) && (claudePreferCli || (!claudeKey && !openrouterKey));
+  const claudeUsesCli = !claudeApiOnly && Boolean(claudeExe) && (claudePreferCli || claudeSignedIn || (!claudeKey && !openrouterKey));
   const claudeUsable = claudeApiOnly ? (claudeKey || openrouterKey) : (claudeKey || openrouterKey || Boolean(claudeExe));
 
   const openaiKey = Boolean(resolveSecretKey(['OPENAI_API_KEY']));
@@ -656,9 +679,10 @@ export function checkProviderStatus() {
 
   const geminiKey = Boolean(resolveSecretKey(['GEMINI_API_KEY', 'GOOGLE_API_KEY']));
   const geminiExe = findLocalGeminiExe();
+  const geminiSignedIn = Boolean(geminiExe) && checkCliSignedIn('gemini');
   const geminiPreferCli = process.env.COUNCIL_GEMINI_MODE === 'cli';
   const geminiApiOnly = process.env.COUNCIL_GEMINI_MODE === 'api';
-  const geminiUsesCli = !geminiApiOnly && Boolean(geminiExe) && (geminiPreferCli || !geminiKey);
+  const geminiUsesCli = !geminiApiOnly && Boolean(geminiExe) && (geminiPreferCli || geminiSignedIn || !geminiKey);
   const geminiUsable = geminiApiOnly ? geminiKey : (geminiKey || Boolean(geminiExe));
 
   const cdClaude = getActiveCooldown('claude');
@@ -672,6 +696,21 @@ export function checkProviderStatus() {
   const returnedById = Object.fromEntries(returned.map((r) => [r.id, r]));
 
   return {
+    cursor: {
+      ready: cursor && !getActiveCooldown('cursor'), cliAvailable: cursor,
+      transport: cursor ? 'Cursor Agent · check sign-in in Cursor' : 'Install cursor-agent',
+      model: 'cursor:auto', billingType: 'unknown', billingLabel: 'Cursor usage',
+    },
+    openrouter: {
+      ready: openrouterKey && !getActiveCooldown('openrouter'), model: 'deepseek/deepseek-r1',
+      transport: openrouterKey ? 'OpenRouter API' : 'Set OPENROUTER_API_KEY',
+      billingType: 'api', billingLabel: 'OpenRouter API',
+    },
+    custom: {
+      ready: Boolean(endpoint), model: process.env.COUNCIL_CUSTOM_MODEL || '',
+      transport: endpoint ? endpoint.host : 'Set COUNCIL_CUSTOM_BASE_URL',
+      billingType: 'unknown', billingLabel: 'Custom endpoint',
+    },
     claude: {
       ready: claudeUsable && !cdClaude,
       cooldownUntil: cdClaude?.resetLabel || null,
@@ -680,7 +719,8 @@ export function checkProviderStatus() {
       justReturned: Boolean(returnedById.claude),
       previousResetLabel: returnedById.claude?.previousResetLabel || null,
       cliAvailable: Boolean(claudeExe),
-      cliSignedIn: Boolean(claudeExe) && checkCliSignedIn('claude'),
+      cliSignedIn: claudeSignedIn,
+      apiAvailable: Boolean(claudeKey || openrouterKey),
       billingType: claudeUsesCli ? 'plan' : (claudeKey || openrouterKey) ? 'api' : 'none',
       billingLabel: claudeUsesCli
         ? 'Plan (Claude CLI)'
@@ -711,6 +751,7 @@ export function checkProviderStatus() {
       previousResetLabel: returnedById.codex?.previousResetLabel || null,
       cliAvailable: Boolean(codexExe),
       cliSignedIn: Boolean(codexExe) && checkCliSignedIn('codex'),
+      apiAvailable: Boolean(openaiKey),
       billingType: codexUsesLocalCli ? 'plan' : openaiKey ? 'api' : 'none',
       billingLabel: codexUsesLocalCli
         ? 'Plan (Codex CLI)'
@@ -737,7 +778,8 @@ export function checkProviderStatus() {
       justReturned: Boolean(returnedById.gemini),
       previousResetLabel: returnedById.gemini?.previousResetLabel || null,
       cliAvailable: Boolean(geminiExe),
-      cliSignedIn: Boolean(geminiExe) && checkCliSignedIn('gemini'),
+      cliSignedIn: geminiSignedIn,
+      apiAvailable: Boolean(geminiKey),
       billingType: geminiUsesCli ? 'plan' : geminiKey ? 'api' : 'none',
       billingLabel: geminiUsesCli
         ? (findLocalAgyExe() ? 'Plan (Antigravity CLI)' : 'Plan (Gemini CLI)')
@@ -1352,6 +1394,55 @@ export async function callGemini(
   throw new Error(`Gemini failed: ${lastErr}`);
 }
 
+export async function callCursor(packetText, {
+  signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, modelOverride = 'cursor:auto', images = [],
+} = {}) {
+  const exe = findCursorAgent();
+  if (!exe) throw new Error('Install cursor-agent and sign in before using Cursor.');
+  if (images.length) throw new Error('Cursor reviews accept text only.');
+  const model = modelOverride.replace(/^cursor:/, '');
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,159}$/.test(model)) throw new Error('Invalid Cursor model ID');
+  const args = ['--print', '--mode', 'ask', '--output-format', 'text'];
+  if (model !== 'auto') args.push('--model', model);
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'council-cursor-'));
+  try {
+    const rawText = await new Promise((resolve, reject) => {
+      const child = execFile(exe, args, {
+        cwd, signal, windowsHide: true, timeout: REVIEW_TIME_MS, maxBuffer: 2097152,
+        env: { ...process.env, COUNCIL_ACTIVE: '1' },
+      }, (err, stdout) => err ? reject(new Error('Cursor review failed. Check cursor-agent login, model and quota.')) : resolve(stdout.trim()));
+      child.stdin.on('error', () => {});
+      child.stdin.end(systemPrompt + '\n\n' + packetText);
+    });
+    return { provider: 'Cursor', model: 'cursor:' + model, rawText, parsed: readAnswer(rawText, { model }), usage: null };
+  } finally {
+    fs.rmSync(cwd, { recursive: true, force: true });
+  }
+}
+
+export async function callCustom(packetText, {
+  signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, modelOverride, temperature = 0.2, images = [],
+} = {}) {
+  const endpoint = customEndpoint();
+  const model = modelOverride || process.env.COUNCIL_CUSTOM_MODEL;
+  if (!endpoint || !model) throw new Error('Configure a custom API base URL and model first.');
+  if (images.length) throw new Error('Custom reviews accept text only.');
+  const key = resolveSecretKey(['COUNCIL_CUSTOM_API_KEY']);
+  const headers = { 'Content-Type': 'application/json' };
+  if (key) headers.Authorization = 'Bearer ' + key;
+  const res = await fetch(endpoint, {
+    method: 'POST', headers, signal, redirect: 'error',
+    body: JSON.stringify({ model, temperature, messages: [
+      { role: 'system', content: systemPrompt }, { role: 'user', content: packetText },
+    ] }),
+  });
+  if (!res.ok) throw new Error('Custom endpoint HTTP ' + res.status);
+  const data = await res.json();
+  const choice = data.choices?.[0];
+  const rawText = choice?.message?.content?.trim();
+  return { provider: 'Custom', model, rawText, parsed: readAnswer(rawText, { model, ranOut: choice?.finish_reason === 'length' }), usage: data.usage ?? null };
+}
+
 export async function callOpenRouter(
   packetText,
   {
@@ -1446,6 +1537,8 @@ export async function fanOutBlind(
     claude: callClaude,
     codex: callCodex,
     gemini: callGemini,
+    cursor: callCursor,
+    custom: callCustom,
     openrouter: callOpenRouter,
     deepseek: callOpenRouter,
     grok: callOpenRouter,

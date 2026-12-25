@@ -14,7 +14,7 @@ export const JOB_NAMES = {
 };
 const EFFORTS = ['low', 'medium', 'high'];
 const VENDORS = ['claude', 'codex', 'gemini'];
-const PROVIDERS = [...VENDORS, 'openrouter', 'deepseek', 'grok', 'qwen'];
+const PROVIDERS = [...VENDORS, 'openrouter', 'cursor', 'custom', 'deepseek', 'grok', 'qwen'];
 const usualSeat = (provider) => DEFAULT_PRESETS.balanced.seats.find((s) => s.provider === provider);
 const seat = (provider, roleLens) => ({ ...usualSeat(provider), roleLens });
 

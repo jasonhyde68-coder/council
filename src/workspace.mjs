@@ -364,7 +364,7 @@ export function enforceProviderCeiling(requestedModels, taskCeiling) {
   const hasExplicitCeiling = Array.isArray(taskCeiling) && taskCeiling.length > 0;
   const ceiling = hasExplicitCeiling
     ? taskCeiling
-    : ['claude', 'codex', 'gemini', 'openrouter', 'deepseek', 'grok', 'qwen'];
+    : ['claude', 'codex', 'gemini', 'openrouter', 'cursor', 'custom', 'deepseek', 'grok', 'qwen'];
 
   if (!Array.isArray(requestedModels) || requestedModels.length === 0) {
     return hasExplicitCeiling ? [...taskCeiling] : ['claude', 'codex', 'gemini'];
@@ -713,7 +713,42 @@ const SINGLE_ACCOUNT_SEATS = {
  * (e.g. only Claude) immediately gets a working 3-seat blind Council with distinct
  * Role Lenses and a quiet 1-line note on optional cross-vendor upgrades.
  */
-export function buildAutoRoster(providers = {}, tier = 'balanced') {
+export function detectHostIde(clientInfo = null, env = process.env) {
+  const rawName = String(clientInfo?.name || '').trim();
+  const lower = rawName.toLowerCase();
+  if (lower.includes('antigravity') || lower.includes('gemini') || env.ANTIGRAVITY_LS_ADDRESS || env.ANTIGRAVITY_CSRF_TOKEN) {
+    return { name: rawName || 'Antigravity', provider: 'gemini', label: 'Host IDE (Antigravity)' };
+  }
+  if (lower.includes('claude') || env.CLAUDECODE || env.CLAUDE_CODE) {
+    return { name: rawName || 'Claude Code', provider: 'claude', label: 'Host IDE (Claude Code)' };
+  }
+  if (lower.includes('codex') || lower.includes('openai') || env.CODEX_CLI || env.CODEX_SANDBOX) {
+    return { name: rawName || 'Codex', provider: 'codex', label: 'Host IDE (Codex)' };
+  }
+  if (lower.includes('cursor') || env.CURSOR_TRACE_ID) {
+    return { name: rawName || 'Cursor', provider: null, label: 'Host IDE (Cursor)' };
+  }
+  if (lower.includes('windsurf') || env.WINDSURF_SESSION) {
+    return { name: rawName || 'Windsurf', provider: null, label: 'Host IDE (Windsurf)' };
+  }
+  if (rawName) {
+    return { name: rawName, provider: null, label: `Host IDE (${rawName})` };
+  }
+  return { name: 'Host IDE', provider: null, label: 'Host IDE' };
+}
+
+export function buildAutoRoster(providers = {}, tier = 'balanced', options = {}) {
+  const hostProvider = options?.hostProvider || null;
+  const promoteHostOrchestrator = (list) => {
+    if (!hostProvider || !Array.isArray(list) || list.length < 2) return list;
+    const idx = list.findIndex((s) => s.provider === hostProvider);
+    if (idx < 0) return list;
+    if (idx === 0) return list.map((s, i) => (i === 0 ? { ...s, isHostIde: true } : s));
+    const next = list.slice();
+    const [hostSeat] = next.splice(idx, 1);
+    next.unshift({ ...hostSeat, isHostIde: true });
+    return next;
+  };
   const core = ['claude', 'codex', 'gemini', 'openrouter'];
   const ready = core.filter((p) => providers[p]?.ready && !providers[p]?.cooldownUntil);
   const missing = ['claude', 'codex', 'gemini'].filter((p) => !ready.includes(p));
@@ -724,14 +759,14 @@ export function buildAutoRoster(providers = {}, tier = 'balanced') {
       mode: 'none',
       connected: [],
       missing,
-      seats: DEFAULT_PRESETS[tier]?.seats || DEFAULT_PRESETS.balanced.seats,
+      seats: promoteHostOrchestrator(DEFAULT_PRESETS[tier]?.seats || DEFAULT_PRESETS.balanced.seats),
       note: 'Connect any 1 account (Claude, Codex, Gemini, or OpenRouter) to run a 3-seat blind Council.',
     };
   }
 
   if (ready.length === 1) {
     const solo = ready[0];
-    const seats = SINGLE_ACCOUNT_SEATS[solo] || SINGLE_ACCOUNT_SEATS.claude;
+    const seats = promoteHostOrchestrator(SINGLE_ACCOUNT_SEATS[solo] || SINGLE_ACCOUNT_SEATS.claude);
     return {
       mode: 'single_account',
       connected: ready,
@@ -758,7 +793,7 @@ export function buildAutoRoster(providers = {}, tier = 'balanced') {
       mode: 'dual_account',
       connected: ready,
       missing,
-      seats: [...active, bonusSeat],
+      seats: promoteHostOrchestrator([...active, bonusSeat]),
       note: `Using ${ready.map(title).join(' + ')} with a 3rd Red-Team seat on ${title(bonusProvider)}. Add ${missing.map(title).join(' or ')} anytime.`,
     };
   }
@@ -771,7 +806,7 @@ export function buildAutoRoster(providers = {}, tier = 'balanced') {
     mode: 'multi_vendor',
     connected: ready,
     missing,
-    seats: presetSeats,
+    seats: promoteHostOrchestrator(presetSeats),
     note: `${ready.length} providers connected (${ready.map(title).join(' · ')}) — full cross-vendor blind review active.`,
   };
 }
@@ -855,6 +890,7 @@ export function loadDeveloperMemory(councilHome = getCouncilHome()) {
     defaultMode: saved.defaultMode || 'on_demand',
     defaultPreset: saved.defaultPreset || 'balanced',
     detailLevel: saved.detailLevel === 'technical' ? 'technical' : 'plain',
+    layoutMode: ['inline', 'sidebar', 'fullscreen'].includes(saved.layoutMode) ? saved.layoutMode : 'inline',
     paused: Boolean(saved.paused),
     calmMode: Boolean(saved.calmMode),
     preferredSeats: Array.isArray(saved.preferredSeats) && saved.preferredSeats.length >= 2 ? saved.preferredSeats : null,
@@ -1603,6 +1639,7 @@ export function resumeWorkspaceTask({
       ambiguousOwnership,
       paused: Boolean(devMem.paused),
       detailLevel: devMem.detailLevel,
+      layoutMode: devMem.layoutMode || 'inline',
       task: null,
       repoMemory: repoMem,
       developerMemory: devMem,
@@ -1705,6 +1742,7 @@ export function resumeWorkspaceTask({
     resumedFromGlobal,
     paused: Boolean(task.paused || devMem.paused),
     detailLevel: devMem.detailLevel,
+    layoutMode: devMem.layoutMode || 'inline',
     task,
     repoMemory: repoMem,
     developerMemory: devMem,

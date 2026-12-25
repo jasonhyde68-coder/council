@@ -22,6 +22,7 @@ import {
 import {
   appendTaskDecision,
   captureRepoSnapshot,
+  detectHostIde,
   enforceProviderCeiling,
   getLastActiveSession,
   getProgressiveSummary,
@@ -52,6 +53,7 @@ for (let i = 2; i < process.argv.length; i++) {
 
 // Host-provided MCP workspace roots (refreshed on connect and notifications/roots/list_changed)
 let mcpClientRoots = [];
+let mcpHostIde = detectHostIde(null);
 
 function uriToLocalPath(uri) {
   try {
@@ -103,7 +105,7 @@ const COUNCIL_APP_URI = 'ui://council/app.html';
 const AUX_PANE_META = {
   ui: { resourceUri: COUNCIL_APP_URI },
 };
-// Single sidebar & side-pane entrypoint on council_status for full-view access anytime
+// Single optional sidebar & side-pane entrypoint on council_open_panel (never auto-triggered by normal chat tools)
 const GLOBAL_AND_AUX_PANE_META = {
   ui: { resourceUri: COUNCIL_APP_URI },
   'com.google.antigravity/ui': {
@@ -129,9 +131,10 @@ function filterRunsForWorkspace(runs, repoPath, isGeneral) {
   });
   return scoped;
 }
-const PROVIDER_ENUM = z.enum(['claude', 'codex', 'gemini', 'openrouter', 'deepseek', 'grok', 'qwen']);
+const PROVIDER_ENUM = z.enum(['claude', 'codex', 'gemini', 'openrouter', 'cursor', 'custom', 'deepseek', 'grok', 'qwen']);
 const ROLE_LENS_ENUM = z.enum(Object.keys(ROLE_LENS_PROMPTS));
 const SEAT_SCHEMA = z.object({
+  chair: z.number().int().min(1).max(7).optional(),
   id: z.string().min(1),
   label: z.string().optional(),
   provider: z.string().min(1),
@@ -161,6 +164,8 @@ function buildAppStructuredContent(state, providers, extra = {}) {
     resumedFromGlobal: Boolean(state.resumedFromGlobal),
     paused: Boolean(state.paused || state.task?.paused || devMem.paused),
     detailLevel: devMem.detailLevel || 'plain',
+    layoutMode: devMem.layoutMode || 'inline',
+    hostIde: mcpHostIde,
     objective: state.task?.objective || '',
     tier: state.task?.preset || state.task?.strengthRecommendation?.tier || 'balanced',
     seats: state.task?.seats || [],
@@ -218,6 +223,11 @@ async function refreshMcpRoots() {
 }
 
 server.server.oninitialized = () => {
+  try {
+    mcpHostIde = detectHostIde(server.server.getClientVersion?.() || null);
+  } catch {
+    mcpHostIde = detectHostIde(null);
+  }
   refreshMcpRoots();
 };
 try {
@@ -247,6 +257,7 @@ server.registerResource(
     let state = {
       paused: devMem.paused,
       detailLevel: devMem.detailLevel,
+      layoutMode: devMem.layoutMode || 'inline',
       snapshot: { repoName: 'General Workspace', branch: 'general', dirtyFiles: [] },
       effectiveConstraints: [],
     };
@@ -272,6 +283,10 @@ server.registerResource(
               ...state,
               task: null,
               driftAlerts: [],
+              layoutMode: devMem.layoutMode || 'inline',
+              hostIde: mcpHostIde,
+              preferredSeats: Array.isArray(devMem.preferredSeats) && devMem.preferredSeats.length >= 2 ? devMem.preferredSeats : undefined,
+              preferredQuorum: typeof devMem.preferredQuorum === 'number' ? devMem.preferredQuorum : undefined,
               calmMode: Boolean(devMem.calmMode),
               preferredSeats: Array.isArray(devMem.preferredSeats) && devMem.preferredSeats.length >= 2 ? devMem.preferredSeats : undefined,
               preferredQuorum: typeof devMem.preferredQuorum === 'number' ? devMem.preferredQuorum : undefined,
@@ -347,22 +362,35 @@ server.registerTool(
   }
 );
 
-/* 0b. App-only user preference tool (Plain English / Technical, On / Off) */
+/* 0b. App-only user preference tool (Plain English / Technical, Layout, On / Off) */
 server.registerTool(
   'council_set_prefs',
   {
-    description: 'App-only preference saver for Plain English/Technical mode and global On/Off toggle.',
+    description: 'App-only preference saver for Plain English/Technical mode, Layout (inline/sidebar/fullscreen), and global On/Off toggle.',
     inputSchema: {
       detail_level: z.enum(['plain', 'technical']).optional(),
+      layout_mode: z.enum(['inline', 'sidebar', 'fullscreen']).optional(),
+      preferred_seats: z.array(z.any()).min(2).max(7).optional(),
+      preferred_quorum: z.number().int().min(2).max(7).optional(),
+      seats: z.array(z.any()).min(2).max(7).optional(),
+      quorum: z.number().int().min(2).max(7).optional(),
       paused: z.boolean().optional(),
       repo_path: z.string().optional(),
       scope: z.enum(['repo', 'general']).optional(),
     },
     _meta: { ui: { visibility: ['app'] } },
   },
-  async ({ detail_level, paused, repo_path, scope } = {}) => {
+  async ({ detail_level, layout_mode, preferred_seats, preferred_quorum, seats, quorum, paused, repo_path, scope } = {}) => {
     if (detail_level) {
       saveDeveloperMemory({ detailLevel: detail_level });
+    }
+    if (layout_mode) {
+      saveDeveloperMemory({ layoutMode: layout_mode });
+    }
+    const incomingSeats = Array.isArray(seats) ? seats : Array.isArray(preferred_seats) ? preferred_seats : null;
+    const incomingQuorum = Number(quorum || preferred_quorum) || undefined;
+    if (incomingSeats && incomingSeats.length >= 2 && incomingSeats.length <= 7) {
+      saveDeveloperMemory({ preferredSeats: incomingSeats, preferredQuorum: incomingQuorum });
     }
     let state = null;
     if (typeof paused === 'boolean') {
@@ -384,10 +412,11 @@ server.registerTool(
     publishLiveUi({});
     const devMem = loadDeveloperMemory();
     return {
-      content: [{ type: 'text', text: `Updated Council preferences (detailLevel=${devMem.detailLevel}, paused=${devMem.paused}).` }],
+      content: [{ type: 'text', text: `Updated Council preferences (detailLevel=${devMem.detailLevel}, layoutMode=${devMem.layoutMode}, paused=${devMem.paused}).` }],
       structuredContent: {
         liveRev: liveUiState.rev,
         detailLevel: devMem.detailLevel,
+        layoutMode: devMem.layoutMode,
         paused: state ? Boolean(state.paused) : devMem.paused,
       },
     };
@@ -737,6 +766,34 @@ server.registerTool(
   {
     description:
       'Report Council provider readiness, active workspace task state, preserved boundaries, and verification staleness.',
+    inputSchema: {
+      repo_path: z.string().optional().describe('Optional workspace path within authorized boundary.'),
+    },
+    _meta: AUX_PANE_META,
+  },
+  async ({ repo_path } = {}) => {
+    const repo = authorizedRepo(repo_path);
+    const state = resumeWorkspaceTask({
+      repoPath: repo,
+      scope: repo === '__general__' ? 'general' : 'repo',
+      fallbackToLastActive: true,
+      readOnly: true,
+      allowedWorkspaces: startupAllowedWorkspaces.length ? startupAllowedWorkspaces : null,
+    });
+    const providers = checkProviderStatus();
+    return {
+      content: [{ type: 'text', text: renderSessionBanner(state, providers) }],
+      structuredContent: buildAppStructuredContent(state, providers),
+    };
+  }
+);
+
+/* 3a. council_open_panel (optional sidebar / full-page entrypoint) */
+server.registerTool(
+  'council_open_panel',
+  {
+    description:
+      'Open the optional Council sidebar panel or full-page view. Only call when the user explicitly asks to open Council in the sidebar.',
     inputSchema: {
       repo_path: z.string().optional().describe('Optional workspace path within authorized boundary.'),
     },

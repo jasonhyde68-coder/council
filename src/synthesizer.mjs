@@ -744,6 +744,8 @@ const FILE_PATH_EXTRACT_RE = /\b(?:src|test|scripts|lib|app|packages|config)\/[\
 const COMMIT_SHA_RE = /\bcommit\s+([0-9a-f]{7,40})\b/i;
 const NEEDS_SOURCE_EVIDENCE_RE = /\b(?:attach|collect|provide|include|supply|read|inspect|missing|without)\b.{0,50}\b(?:diff|source(?:\s+files?)?|files?|code|commit|implementation)\b/i;
 
+const WORK_STEP_RE = /\b(?:fix|write|add|implement|change|build|remove|delete|update|replace|create|refactor|rename|correct)\b/i;
+
 /**
  * Prepares one structured, executable next action from a completed Council run.
  * Distinguishes evidence collection, reconvening, directive prep, verification,
@@ -758,7 +760,8 @@ export function prepareNextAction(run, context = {}) {
   const disagreements = listDisagreements(run);
   const doFirst = String(syn.do_first || '').trim();
   const question = String(run?.question || '').trim();
-  const scope = String(context.scope || (run?.repoPath === '__general__' ? 'general' : 'repo'));
+  const isGeneral = [run?.repoPath, run?.workspacePath].some((p) => path.basename(String(p || '')) === '__general__');
+  const scope = String(context.scope || (isGeneral ? 'general' : 'repo'));
   const combinedEvidenceText = [
     question,
     doFirst,
@@ -774,12 +777,12 @@ export function prepareNextAction(run, context = {}) {
   )].slice(0, 12);
 
   const alreadyCollectedFollowUp = Boolean(run?.parentRunId) && !prov.summaryOnly;
+  // Another review is the next step only when that is what the advice says. A worker can read the code itself, so files
+  // the reviewers missed are no reason to go round again.
   const asksForSource =
-    !alreadyCollectedFollowUp && (
-      NEEDS_SOURCE_EVIDENCE_RE.test(doFirst) ||
-      missing.some((m) => NEEDS_SOURCE_EVIDENCE_RE.test(String(m))) ||
-      (prov.summaryOnly && missing.length > 0)
-    );
+    !alreadyCollectedFollowUp && (doFirst
+      ? NEEDS_SOURCE_EVIDENCE_RE.test(doFirst) && !WORK_STEP_RE.test(doFirst)
+      : missing.length > 0 && (prov.summaryOnly || missing.some((m) => NEEDS_SOURCE_EVIDENCE_RE.test(String(m)))));
 
   // 1. No reviewers answered — cannot proceed; declare exact blocker
   if (responded === 0) {
@@ -878,7 +881,36 @@ export function prepareNextAction(run, context = {}) {
     };
   }
 
-  // 4. Ready to prepare an executable directive (no code modified yet)
+  // 4. Work that a member can do once it is approved
+  const worker = scope === 'general' || !doFirst ? null : recommendWorker(run);
+  if (worker) {
+    return {
+      type: 'do_work',
+      executable: true,
+      scope: 'separate-copy',
+      modifiesCode: true,
+      headline: doFirst,
+      why: prov.summaryOnly
+        ? `${responded} of ${total} reviewers answered, but none of them saw your code. The work gets tested before you decide.`
+        : `${responded} of ${total} reviewers looked at what you sent. This is the step they recommend.`,
+      blocker: null,
+      shortestPath: '',
+      worker,
+      steps: [
+        'The work is done on a separate copy, so your own files stay as they are.',
+        "Council runs your project's own tests on it.",
+        'You get three lines: what changed, how we know it works, and what you need to decide.',
+      ],
+      safetyNote: 'Nothing is merged or published.',
+      buttonLabel: 'Approve & do the work →',
+      payload: {
+        runId: run?.runId || '',
+        originalQuestion: question,
+      },
+    };
+  }
+
+  // 5. No repository or no permitted worker: prepare a directive to hand over yourself (no code modified yet)
   return {
     type: 'create_directive',
     executable: true,
@@ -1744,6 +1776,33 @@ export function recommendExecutionModel(directive = {}, context = {}) {
     bumpedFromFailure,
     signals: { fileCount, highRiskReasons, unresolvedCount, failedVerifyCount, topicId: topic.id },
   };
+}
+
+const PLAIN_RISKS = {
+  'security/auth scope': 'it touches sign-in or security',
+  'billing/payment impact': 'it touches payments',
+  'concurrency/locking risk': 'timing problems are easy to get wrong',
+  'schema/migration risk': 'it could affect saved data',
+};
+
+/**
+ * Recommends one member to do the approved step. Only the step itself is sized, not every remark in the review: a
+ * well-scoped job is a cheaper job. Never reaches a provider the review was not allowed to use.
+ */
+export function recommendWorker(run, { ready = () => true } = {}) {
+  const usable = (provider) => (run?.allowedProviders || []).includes(provider) && ready(provider);
+  if (usable('claude')) {
+    const { tier, signals } = recommendExecutionModel({ directive_body: run?.synthesis?.do_first || '' });
+    if (tier !== 'flagship') {
+      return { id: 'sonnet', provider: 'claude', model: 'sonnet', name: 'Sonnet', reason: 'This is one clear job, so a cheaper model can handle it.' };
+    }
+    const why = PLAIN_RISKS[signals.highRiskReasons[0]] || 'it touches many files';
+    return { id: 'opus', provider: 'claude', model: 'opus', name: 'Opus', reason: `Worth the stronger model: ${why}.` };
+  }
+  if (usable('codex')) {
+    return { id: 'codex', provider: 'codex', model: '', name: 'Codex', reason: "Claude can't take this one right now." };
+  }
+  return null;
 }
 
 export async function generateDirective({

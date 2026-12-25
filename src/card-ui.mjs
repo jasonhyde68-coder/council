@@ -1465,6 +1465,11 @@ body:not(.dark) .exec-rec-badge.flagship{color:#be123c}
 .guided-plan-steps li{display:flex;align-items:flex-start;gap:8px;line-height:1.45}
 .guided-plan-steps li::before{content:'✓';color:var(--green);font-weight:700;flex-shrink:0;margin-top:1px}
 .guided-plan-safety{font-size:12px;color:var(--muted);padding-top:6px;border-top:1px solid var(--line);font-weight:500}
+.work-line{font-size:14px;line-height:1.5;color:var(--ink)}
+.work-line strong{display:block;font-size:12px;font-weight:600;color:var(--muted)}
+#workBox details{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+#workBox summary{cursor:pointer}
+#workBox pre{white-space:pre-wrap;max-height:180px;overflow:auto;margin:6px 0 0}
 .guided-blocker-box{padding:11px 13px;border-radius:10px;border:1px solid rgba(244,63,94,.4);background:rgba(244,63,94,.1);color:var(--ink);font-size:12.5px;line-height:1.45}
 .guided-blocker-box strong{display:block;color:#fb7185;margin-bottom:3px;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
 body:not(.dark) .guided-blocker-box strong{color:#be123c}
@@ -2045,6 +2050,7 @@ body[data-surface="companion"].dev-inspector-open main.workspace{margin-right:0}
               </div>
               <div id="deliverableBody" class="deliverable-body"></div>
             </div>
+            <div id="workBox" class="guided-plan-box hidden" role="status" aria-live="polite"></div>
             <div id="guidedPlanBox" class="guided-plan-box hidden"></div>
             <div id="guidedAuthRow" class="guided-auth-row hidden">
               <button id="authorizeProceedBtn" type="button" class="btn primary guided-auth-btn">Authorize &amp; proceed →</button>
@@ -3708,6 +3714,7 @@ function renderReviewView() {
   if (reasonEl) reasonEl.textContent = cert.shortReason || '';
   if (typeof renderReviewTelemetry === 'function') renderReviewTelemetry(r);
   if (typeof renderGuidedGovernance === 'function') renderGuidedGovernance(r, isDev, cert);
+  if (typeof renderWork === 'function') renderWork(r);
   const whyEl = document.getElementById('certaintyWhyBox');
   if (whyEl) {
     const missing = Array.isArray(cert.whyMissing) ? cert.whyMissing : [];
@@ -3849,7 +3856,7 @@ function renderReviewView() {
   const adviceHead = document.getElementById('adviceHead');
   if (adviceHead) {
     const from = r.decisionBrief?.adviceFrom;
-    adviceHead.textContent = from ? from + "'s suggestion only" : 'Recommended next action';
+    adviceHead.textContent = r.work ? 'What you approved' : from ? from + "'s suggestion only" : 'Recommended next action';
   }
 
   const againstEl = document.getElementById('briefAgainst');
@@ -8533,8 +8540,11 @@ function renderGuidedGovernance(r, isDev, cert) {
   }
 
   planBox.innerHTML = '';
-  planBox.classList.remove('hidden');
-  if (!action.executable) {
+  planBox.classList.toggle('hidden', Boolean(r.work));
+  if (r.work && !r.work.canRetry) {
+    authBtn.classList.add('hidden');
+  } else if (!action.executable) {
+    planBox.classList.remove('hidden');
     const blk = document.createElement('div');
     blk.className = 'guided-blocker-box';
     const strong = document.createElement('strong');
@@ -8554,6 +8564,14 @@ function renderGuidedGovernance(r, isDev, cert) {
     const head = document.createElement('div');
     head.className = 'guided-plan-head';
     head.textContent = 'What happens when you proceed';
+    if (action.worker) {
+      const who = document.createElement('div');
+      who.className = 'work-line';
+      const label = document.createElement('strong');
+      label.textContent = 'Recommended for the job';
+      who.append(label, action.worker.name + '. ' + action.worker.reason);
+      planBox.appendChild(who);
+    }
     planBox.appendChild(head);
 
     const ul = document.createElement('ul');
@@ -8577,9 +8595,117 @@ function renderGuidedGovernance(r, isDev, cert) {
     authBtn.classList.toggle('is-busy', Boolean(isBusy));
     authBtn.textContent = isBusy
       ? (state.activityMessage || 'Working…')
-      : (action.buttonLabel || 'Authorize & proceed →');
+      : r.work
+        ? 'Try again →'
+        : (action.buttonLabel || 'Authorize & proceed →');
   }
   authRow.classList.remove('hidden');
+}
+
+/** The approved work: still going, stopped, or the three-line summary. Everything technical stays under Details. */
+function renderWork(r) {
+  const box = document.getElementById('workBox');
+  if (!box) return;
+  const w = r && r.work;
+  box.innerHTML = '';
+  box.classList.toggle('hidden', !w);
+  if (!w) return;
+  const add = (parent, tag, text, cls) => {
+    const node = document.createElement(tag);
+    if (text) node.textContent = text;
+    if (cls) node.className = cls;
+    parent.appendChild(node);
+    return node;
+  };
+  const line = (label, text) => {
+    const row = add(box, 'div', '', 'work-line');
+    add(row, 'strong', label);
+    add(row, 'span', text);
+  };
+  if (w.status === 'working') {
+    line(w.worker + ' is doing the work', 'This can take several minutes. You can keep using Council.');
+    watchWork(r.runId);
+    return;
+  }
+  if (w.status === 'failed') {
+    line("The work didn't finish", w.problem);
+  } else {
+    line('What changed for you', w.summary.changed);
+    line('How we know it works', w.summary.proof);
+    line('What you need to decide', w.summary.decide);
+  }
+  const d = w.details || {};
+  const facts = [
+    'Done by: ' + w.worker,
+    d.branch && 'Branch: ' + d.branch,
+    d.folder && 'Folder: ' + d.folder,
+    d.changedFiles && d.changedFiles.length && 'Files: ' + d.changedFiles.join(', '),
+    d.leftOut && 'Not included: changes in your own folder that you had not committed yet.',
+    d.reason,
+  ].filter(Boolean);
+  const more = add(box, 'details');
+  add(more, 'summary', 'Details');
+  facts.forEach((f) => add(more, 'div', f));
+  if (d.testOutput) add(more, 'pre', d.testOutput);
+}
+
+const watchedWork = new Set();
+function watchWork(runId) {
+  if (!standaloneCfg || watchedWork.has(runId)) return;
+  watchedWork.add(runId);
+  const check = async () => {
+    const res = await callMcpTool('council_work_status', { run_id: runId });
+    const w = res.ok && res.result?.structuredContent?.work;
+    if (!w || w.status === 'working') return setTimeout(check, 3000);
+    watchedWork.delete(runId);
+    setToast(w.status === 'done' ? 'The work you approved is ready to look at.' : "The work you approved didn't finish.");
+    if (state.review?.runId === runId) {
+      state.review.work = w;
+      renderAll();
+    }
+  };
+  setTimeout(check, 3000);
+}
+
+/** Inside a chat app the chat's own agent does the work, so the step goes there with the same rules and ending. */
+function workMessage(r, action) {
+  return [
+    'I approved this step from Council. Please do it now, and nothing more:',
+    action.headline,
+    '',
+    'Recommended for the job: ' + action.worker.name + '. ' + action.worker.reason + ' Use a helper with that model if you can.',
+    'Work on a separate branch and keep the rules already set for this project. Do not merge, push or publish.',
+    'Notes from the reviewers: council_inspect(run_id: "' + r.runId + '")',
+    '',
+    'When you are done, run the tests of this project, then reply with only these three lines in everyday words, at most 25 words each:',
+    'What changed for you:',
+    'How we know it works: (what you actually ran and what happened, or "Not proven" and why)',
+    'What you need to decide:',
+  ].join('\\n');
+}
+
+async function approveWork(r, action) {
+  if (!standaloneCfg) {
+    const sent = hostCapabilities && hostCapabilities.message ? await sendHostMessage(workMessage(r, action)) : { ok: false };
+    if (!sent.ok) await copyReviewText(workMessage(r, action));
+    setToast(sent.ok ? 'Approved. The work is now in your chat.' : 'Approved. Copied, so you can paste it into your chat.');
+    return;
+  }
+  const res = await callMcpTool('council_authorize_next_action', {
+    run_id: r.runId,
+    action_type: action.type,
+    worker_id: action.worker?.id,
+    scope: state.scope,
+    repo_path: state.repoPath || undefined,
+    session_id: sessionForFolder(currentFolder()),
+  });
+  const data = res.result?.structuredContent || {};
+  if (data.work) {
+    r.work = data.work;
+  } else {
+    if (data.nextAction && r.decisionBrief) r.decisionBrief.nextAction = data.nextAction;
+    setToast(data.blocker || res.error || "The work couldn't be started.");
+  }
 }
 
 document.getElementById('authorizeProceedBtn')?.addEventListener('click', async () => {
@@ -8592,6 +8718,10 @@ document.getElementById('authorizeProceedBtn')?.addEventListener('click', async 
   }
   const btn = document.getElementById('authorizeProceedBtn');
   if (btn) { btn.disabled = true; btn.textContent = 'Running…'; }
+  if (action.type === 'do_work') {
+    await approveWork(r, action);
+    return renderAll();
+  }
   const isLong = action.type === 'collect_and_reconvene' || action.type === 'reconvene';
   const expectedFolder = currentFolder();
   const revAtStart = folderRevision;

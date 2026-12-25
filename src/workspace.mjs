@@ -466,7 +466,7 @@ export function captureRepoSnapshot(repoPath) {
   };
 }
 
-function matchesPathRule(filePath, rule) {
+export function matchesPathRule(filePath, rule) {
   const normFile = String(filePath || '').replaceAll('\\', '/').replace(/^\.\//, '');
   const normRule = String(rule || '').replaceAll('\\', '/').replace(/^\.\//, '');
   if (!normRule) return false;
@@ -1137,7 +1137,7 @@ function createTaskBranch(repoPath, objective, taskId) {
   return { created: true, verified: true, worktreeCreated: false, worktreePath: '', baseBranch, taskBranch: branchName, reason: '' };
 }
 
-function createTaskWorktree(repoPath, objective, taskId) {
+export function createTaskWorktree(repoPath, objective, taskId) {
   const resolved = canonicalPath(repoPath);
   const baseBranch = gitSafe(resolved, ['rev-parse', '--abbrev-ref', 'HEAD']);
   const headSha = gitSafe(resolved, ['rev-parse', '--short', 'HEAD']);

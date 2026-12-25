@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {runInNewContext} from 'node:vm';
+import { pageWords } from './helpers/page-words.mjs';
 import {renderInteractiveFlightCard} from '../src/card-ui.mjs';
 
 const page = renderInteractiveFlightCard();
@@ -19,7 +20,7 @@ function fixture(){
     slice('function presentAnswer(', 'let checkingContext'),
     slice('async function copyReviewText(', "document.getElementById('copyReviewBtn').onclick"),
     '({beginFollowUp, previousRecommendation, presentAnswer, copyReviewText})'
-  ].join('\n'),{document,state,navigator,standaloneCfg:true,renderAll(){},setToast(){},
+  ].join('\n'),{document,state,...pageWords(state),navigator,standaloneCfg:true,renderAll(){},setToast(){},
     applyStructuredPayload(payload,{autoSwitchView}){
       state.review=payload.review;
       if(autoSwitchView) state.view=payload.view;
@@ -63,5 +64,5 @@ test('clipboard success requires confirmation and failure presents a manual copy
   f.navigator.clipboard.writeText=async()=>{throw Error('denied');};
   await f.copyReviewText('prompt');
   assert.equal(f.els.dialog.open,true);
-  assert.match(f.els.clipboardFeedback.textContent,/manually/);
+  assert.match(f.els.clipboardFeedback.textContent,/copy it yourself/);
 });

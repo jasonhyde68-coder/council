@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runInNewContext } from 'node:vm';
+import { pageWords } from './helpers/page-words.mjs';
 import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -143,6 +144,7 @@ test('Guided and Developer render one canonical review with zero provider calls,
   const prefsCalls = [];
   const ctx = {
     state,
+    ...pageWords(state),
     standaloneCfg: true,
     mcpHostReady: false,
     hostCapabilities: null,

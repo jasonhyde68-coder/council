@@ -202,7 +202,7 @@ export function attachWork(review, run, { ready = workerReady, runsDir } = {}) {
     worker: null,
     executable: false,
     blocker: 'Nobody can do this work on this computer right now.',
-    shortestPath: 'Sign in to Claude Code or Codex here, or wait for a usage limit to reset, then open this review again.',
+    shortestPath: 'Sign in to Claude or Codex under "Choose members", or wait until a usage limit is over. Then open this answer again.',
   });
   return review;
 }

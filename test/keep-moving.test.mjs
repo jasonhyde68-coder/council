@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { runInNewContext } from 'node:vm';
+import { pageWords } from './helpers/page-words.mjs';
 import { renderInteractiveFlightCard } from '../src/card-ui.mjs';
 import { buildContextPacket, listProjectFiles, suggestFiles } from '../src/context.mjs';
 import { prepareNextAction } from '../src/synthesizer.mjs';
@@ -74,7 +75,7 @@ test('members are shown exactly what was on the screen when it was approved', as
     put('src/map.mjs', 'export const street = "Side Street";\n');
     const now = await call('council_authorize_next_action', { run_id: run.runId, repo_path: shop, shown: seen });
     assert.equal(now.blocked, true, 'nothing is sent that was not on the screen');
-    assert.match(now.nextAction.steps[0], /, and your changes since the last commit\.$/);
+    assert.match(now.nextAction.steps[0], /, and your latest changes\.$/);
     assert.equal((await open()).steps[0], now.nextAction.steps[0]);
   } finally {
     app.server.close();
@@ -115,7 +116,7 @@ function page(store = {}, over = {}) {
     'function renderAll() { persistTabState(); }', // as the real one does
     '({ doJob, restoreTabState, waiting, leave() { leavingPage = true; } })',
   ].join('\n'), {
-    state, standaloneCfg: {}, mcpHostReady: true, folderLoading: false, askingSeat: '', console, Date, Math,
+    state, ...pageWords(state), standaloneCfg: {}, mcpHostReady: true, folderLoading: false, askingSeat: '', console, Date, Math,
     window: { addEventListener() {} }, document: { getElementById: (id) => (els[id] ??= {}) },
     sessionStorage: { getItem: () => store.saved ?? null, setItem: (_, v) => { store.saved = v; } },
     setInterval: () => 0, clearInterval() {}, setTimeout: (fn) => setImmediate(fn),

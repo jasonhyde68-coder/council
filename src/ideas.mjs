@@ -58,6 +58,22 @@ export function ideaCast({ want = '', seats = [], providers = {}, catalog = [], 
   return { cast, why };
 }
 
+/**
+ * True when someone wants something checked, judged or fixed. Ideas can only suggest; a review looks at it and answers.
+ * Asking for ideas, names or ways to do something is never one, unless they open with "review", "check" and so on.
+ * Runs in the page too, so it uses nothing from outside itself.
+ */
+export function soundsLikeReview(want = '') {
+  const text = String(want).trim().toLowerCase().replace(/[’‘]/g, "'");
+  const look = '(?:re-?)?(?:evaluate|review|check|audit|assess|critique|inspect|judge|examine|analy[sz]e|compare|proofread|debug|fix|double-check|look (?:over|at|into|through))\\b';
+  const lead = "(?:(?:hey|hi|ok|okay|so|now|council|please|let'?s|lets|can you|could you|would you|will you|help me|i(?:'d| would)? (?:want|need|like)(?: you)? to|we (?:need|want) to)[\\s,:]+)*";
+  if (new RegExp('^' + lead + look).test(text)) return true;
+  if (/\b(ideas\b|ideas? for|names?\b|naming|slogans?|taglines?|ways? to|brainstorm|suggest|come up with|think of|inspir|invent|themes?\b|gifts?\b|presents?\b|recipes?\b)/.test(text)) return false;
+  return new RegExp("\\b(?:and|then|please|let'?s|can you|could you) " + look).test(text)
+    || /^(?:is|are|was|were|does|do|did|has|have|should|will|would) (?:this|that|these|those|it|its|my|our|the|i|we|there)\b/.test(text)
+    || /\b(?:blind spots?|pros and cons|what(?:'s| is| could be| could go| went| might be) wrong|(?:did|have|might|am|are) (?:i|we) (?:have )?miss(?:ed|ing)?|which (?:one )?(?:is|would be) (?:better|best|safer|cheaper|right)|is (?:it|this|that) (?:safe|ready|right|good|worth))\b/.test(text);
+}
+
 const IDEA_PROMPT = `You come up with ideas for someone who may never have used AI before.
 Think of many ideas first, then keep only the best for each angle you are given.
 Every idea must fit what they asked for, be something they can really do, and be clearly different from the others.

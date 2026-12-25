@@ -31,15 +31,15 @@ test('Acceptance Test — Gateway security review prepares executable collect_an
   assert.equal(action.executable, true);
   assert.equal(action.scope, 'read-only');
   assert.equal(action.modifiesCode, false);
-  assert.equal(action.buttonLabel, 'Authorize & proceed →');
-  assert.equal(action.safetyNote, 'No source code will be modified.');
+  assert.equal(action.buttonLabel, 'Show them the files →');
+  assert.equal(action.safetyNote, 'Nothing in your project is changed.');
   assert.equal(action.payload.runId, '202612250822-gw01');
   assert.equal(action.payload.commitSha, '766df0b');
   assert.ok(action.payload.files.includes('src/remote-mcp.mjs'));
   assert.equal(action.payload.originalQuestion, gatewayRun.question);
   assert.ok(action.steps.some((s) => /766df0b/.test(s)));
-  assert.ok(action.steps.some((s) => /Secret Gate/i.test(s)));
-  assert.match(action.why, /not verification/i);
+  assert.ok(action.steps.some((s) => /passwords and secret keys/i.test(s)));
+  assert.match(action.why, /not checked/i);
 });
 
 test('prepareNextAction declares explicit blocker instead of misleading proceed button when repo is missing or 0 reviewers answered', () => {
@@ -59,8 +59,8 @@ test('prepareNextAction declares explicit blocker instead of misleading proceed 
   );
   assert.equal(generalMissing.type, 'human_decision');
   assert.equal(generalMissing.executable, false);
-  assert.match(generalMissing.blocker, /No repository/i);
-  assert.match(generalMissing.shortestPath, /Repo/i);
+  assert.match(generalMissing.blocker, /No project/i);
+  assert.match(generalMissing.shortestPath, /"Project"/);
 
   const zeroResponded = prepareNextAction({
     runId: 'run-zero',
@@ -71,7 +71,7 @@ test('prepareNextAction declares explicit blocker instead of misleading proceed 
   });
   assert.equal(zeroResponded.type, 'human_decision');
   assert.equal(zeroResponded.executable, false);
-  assert.match(zeroResponded.blocker, /failed|timed out|cooldown/i);
+  assert.match(zeroResponded.blocker, /ran out of time, reached a limit, or needs you to sign in/i);
 });
 
 test('prepareNextAction distinguishes reconvene (disagreements) and create_directive (code-backed consensus)', () => {
@@ -120,7 +120,7 @@ test('prepareNextAction distinguishes reconvene (disagreements) and create_direc
   assert.equal(aligned.type, 'create_directive');
   assert.equal(aligned.executable, true);
   assert.equal(aligned.modifiesCode, false);
-  assert.match(aligned.safetyNote, /No source code will be modified/i);
+  assert.match(aligned.safetyNote, /Nothing is changed or sent/i);
 });
 
 test('Guided-mode Governance Decision Card renders single Authorize & proceed control and hides competing operational buttons', () => {

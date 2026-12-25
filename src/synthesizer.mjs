@@ -799,13 +799,13 @@ export function prepareNextAction(run, context = {}) {
       executable: false,
       scope: 'blocked',
       modifiesCode: false,
-      headline: 'No reviewers were able to respond.',
-      why: 'Council could not reach any seated reviewer for this request.',
-      blocker: 'All seated reviewers failed, timed out, or are in cooldown.',
-      shortestPath: 'Open Models & Seats to verify provider sign-in or pick an available model, then retry.',
+      headline: 'Nobody could answer this time.',
+      why: 'Council asked everyone at the table, but no answer came back.',
+      blocker: 'Every member ran out of time, reached a limit, or needs you to sign in.',
+      shortestPath: 'Open "Choose members" to sign in or pick someone else, then ask again.',
       steps: [],
-      safetyNote: 'No action will be taken until at least one reviewer is available.',
-      buttonLabel: 'Open Models & Seats',
+      safetyNote: 'Nothing happens until someone can answer.',
+      buttonLabel: 'Choose members',
       payload: { runId: run?.runId || '' },
     };
   }
@@ -818,41 +818,41 @@ export function prepareNextAction(run, context = {}) {
         executable: false,
         scope: 'blocked',
         modifiesCode: false,
-        headline: doFirst || 'Attach a repository to collect the missing source evidence.',
-        why: 'Reviewers identified missing source files or commit diff, but this review ran in General workspace with no repository selected.',
-        blocker: 'No repository is connected to this General workspace.',
-        shortestPath: 'Switch to a Repo workspace in the top bar so Council can collect the relevant files and diff automatically.',
+        headline: doFirst || 'Pick the project this is about, so members can see the files.',
+        why: 'Members need to see your files to be sure, and this question is not linked to a project.',
+        blocker: 'No project is picked for this question.',
+        shortestPath: 'Press "Project" at the top, pick yours, and ask again.',
         steps: [],
-        safetyNote: 'No source code will be modified.',
-        buttonLabel: 'Select a repository first',
+        safetyNote: 'Nothing in your project is changed.',
+        buttonLabel: 'Pick a project first',
         payload: { runId: run?.runId || '', commitSha, files: extractedFiles, missingContext: missing },
       };
     }
 
     const collectStep = commitSha
-      ? `Collect the full diff and source files for commit ${commitSha}.`
+      ? `Show the members what was changed in version ${commitSha}.`
       : extractedFiles.length > 0
-        ? `Collect ${extractedFiles.length} referenced source ${extractedFiles.length === 1 ? 'file' : 'files'} and the current git diff.`
-        : 'Collect the relevant source files and current git diff.';
+        ? `Show the members the ${extractedFiles.length === 1 ? 'file' : `${extractedFiles.length} files`} they asked for, and your latest changes.`
+        : 'Show the members the files that matter, and your latest changes.';
 
     return {
       type: 'collect_and_reconvene',
       executable: true,
       scope: 'read-only',
       modifiesCode: false,
-      headline: doFirst || 'Collect the missing source evidence and complete the review.',
+      headline: doFirst || 'Let the members see your files, so they can be sure.',
       why: prov.summaryOnly
-        ? `The ${responded} of ${total} reviewers aligned on the gap, but could not verify the implementation without reading the source files. Consensus without source evidence is not verification.`
-        : `Reviewers flagged missing evidence (${missing[0] || 'source files / diff'}) required before a verified decision can be made.`,
+        ? `${responded} of ${total} members answered, but none of them has seen your files yet, so this is not checked.`
+        : `Members need to see more before they can be sure: ${missing[0] || 'the files this is about'}.`,
       blocker: null,
       shortestPath: '',
       steps: [
         collectStep,
-        'Scan all collected material for credentials and secrets (Secret Gate).',
-        'Reconvene the independent reviewers with the full evidence and original question.',
+        'First, Council checks them for passwords and secret keys.',
+        'Then everyone answers your question again.',
       ],
-      safetyNote: 'No source code will be modified.',
-      buttonLabel: 'Authorize & proceed →',
+      safetyNote: 'Nothing in your project is changed.',
+      buttonLabel: 'Show them the files →',
       payload: {
         runId: run?.runId || '',
         commitSha,
@@ -880,7 +880,7 @@ export function prepareNextAction(run, context = {}) {
         'Each one keeps its answer or changes it, and says why.',
         'You get one updated answer, and who changed their mind.',
       ],
-      safetyNote: 'No source code will be modified.',
+      safetyNote: 'Nothing in your project is changed.',
       buttonLabel: 'Approve & ask them again →',
       payload: {
         runId: run?.runId || '',
@@ -899,8 +899,8 @@ export function prepareNextAction(run, context = {}) {
       modifiesCode: true,
       headline: doFirst,
       why: prov.summaryOnly
-        ? `${responded} of ${total} reviewers answered, but none of them saw your code. The work gets tested before you decide.`
-        : `${responded} of ${total} reviewers looked at what you sent. This is the step they recommend.`,
+        ? `${responded} of ${total} members answered, but none of them saw your files. The work gets tested before you decide.`
+        : `${responded} of ${total} members looked at what you sent. This is the step they recommend.`,
       blocker: null,
       shortestPath: '',
       worker,
@@ -925,19 +925,19 @@ export function prepareNextAction(run, context = {}) {
     executable: true,
     scope: 'directive',
     modifiesCode: false,
-    headline: doFirst || 'Prepare the implementation directive from Council findings.',
+    headline: doFirst || 'Turn this answer into clear instructions.',
     why: prov.summaryOnly
-      ? `${responded} of ${total} reviewers aligned on this direction based on your prompt (no source files were attached; consensus is not code-level verification).`
-      : `${responded} of ${total} reviewers reviewed the attached code and aligned on this next move.`,
+      ? `${responded} of ${total} members answered from what you typed. They have not seen any files.`
+      : `${responded} of ${total} members looked at what you sent. This is the step they recommend.`,
     blocker: null,
     shortestPath: '',
     steps: [
-      'Compile Council findings and boundaries into one executable directive.',
-      'Recommend the right-sized execution model (Fast, Balanced, or Flagship).',
-      'Present the directive for your final review before any code edits.',
+      'Council turns this answer into clear instructions you can paste into any AI app.',
+      'It tells you which kind of AI is good enough, so you do not pay for more than you need.',
+      'You read them first, and change anything you like.',
     ],
-    safetyNote: 'No source code will be modified until you approve execution.',
-    buttonLabel: 'Authorize & prepare directive →',
+    safetyNote: 'Nothing is changed or sent. The instructions are yours to use.',
+    buttonLabel: 'Approve & write the instructions →',
     payload: {
       runId: run?.runId || '',
       originalQuestion: question,

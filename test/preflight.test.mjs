@@ -5,6 +5,7 @@ import {mkdtempSync, mkdirSync, writeFileSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
+import { pageWords } from './helpers/page-words.mjs';
 import {startStandaloneWebApp} from '../src/web-app.mjs';
 import {renderInteractiveFlightCard} from '../src/card-ui.mjs';
 
@@ -23,7 +24,7 @@ test('standalone restores drafts and alerts per folder and ignores a late folder
   const state={repoPath:'/c',scope:'repo',objective:field.value,view:'start',knownWorkspaces:[],driftAlerts:['changed'],parentRunId:'abc'};
   let delay;
   const select = runInNewContext(script.slice(script.indexOf('const folderSessions ='),script.indexOf('async function openHistoricalRun'))+';selectFolder',{
-    state, toggleRail(){},setToast(){},renderAll(){},document:{getElementById:()=>field},
+    state, ...pageWords(state), toggleRail(){},setToast(){},renderAll(){},document:{getElementById:()=>field},
     callMcpTool:async(_,args)=>{
       if(args.repo_path==='/slow') await new Promise(resolve=>delay=resolve);
       return {ok:true,result:{structuredContent:{repoPath:args.repo_path,driftAlerts:args.repo_path==='/c'?['changed']:[],review:{runId:'latest',question:'saved '+args.repo_path}}}};

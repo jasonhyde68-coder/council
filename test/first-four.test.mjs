@@ -259,7 +259,7 @@ test('what was sent is described in plain words, and today\'s total refreshes af
   assert.equal(badge({ includedFiles: ['a.mjs'], diffMode: 'head', diffHunks: 2 }), 'Reviewers were sent 1 file and 2 code changes');
   assert.equal(badge({ includedFiles: [], diffMode: 'head', diffHunks: 1 }), 'Reviewers were sent 1 code change');
   assert.match(renderInteractiveFlightCard(), /if \(payload\.usage\) state\.usage = payload\.usage/, 'the member cards refresh too');
-  assert.match(renderInteractiveFlightCard(), /getElementById\('railUsage'\)\.textContent = payload\.usageOneLiner/);
+  assert.match(renderInteractiveFlightCard(), /state\.usageOneLiner = payload\.usageOneLiner;[^}]*wordSpending\(\);/);
 });
 
 const high = (issue, quote = '') => ({ location: 'src/pay.mjs', severity: 'high', issue, quote });

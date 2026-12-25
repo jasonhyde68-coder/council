@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { runInNewContext } from 'node:vm';
+import { pageWords } from './helpers/page-words.mjs';
 import { renderInteractiveFlightCard } from '../src/card-ui.mjs';
 import { extractRateLimitInfo } from '../src/providers.mjs';
 import { searchSavedRuns } from '../src/synthesizer.mjs';
@@ -70,6 +71,7 @@ test('Activity feed deduplicates notifications, keeps persistent warnings on cle
   const announced = [];
   const api = runInNewContext(code + '\n({ recordActivity, renderActivityFeed, setToast })', {
     state,
+    ...pageWords(state),
     document: {
       getElementById: (id) => (els[id] ??= makeEl()),
       createElement: () => makeEl(),

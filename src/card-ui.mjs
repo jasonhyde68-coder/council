@@ -5,8 +5,9 @@ import {
   recommendCouncilStrength,
 } from './workspace.mjs';
 import { CHECK_LEGEND } from './code-check.mjs';
+import { PLAIN_WORDS } from './plain-words.mjs';
 import { defaultModels } from './providers.mjs';
-import { ideaCast } from './ideas.mjs';
+import { ideaCast, soundsLikeReview } from './ideas.mjs';
 import { currentPricing, estimateAskCost, formatUsageOneLiner } from './usage.mjs';
 
 function esc(str) {
@@ -119,13 +120,13 @@ async function checkReviewContext(q) {
 
     }, true);
   }
-  if (previousRecommendation()) add('p','Includes the previous recommendation and your new question.');
+  if (previousRecommendation()) add('p',say('Includes the previous recommendation and your new question.'));
   const options = add('div','');
   const manifest = add('div','');
   manifest.setAttribute('role','status');
   if (typeof pageArea === 'function') [options, manifest].forEach((el) => pageArea(el));
   const footer = add('footer','');
-  action('Back to draft', () => dialog.close(), false, footer);
+  action(say('Back to draft'), () => dialog.close(), false, footer);
   let key, version = 0;
   const selected = new Set(found.suggested);
   const send = action('Checking…', () => {
@@ -167,41 +168,41 @@ async function checkReviewContext(q) {
     const seq = ++version;
     send.disabled = true;
     key = null;
-    manifest.textContent = 'Checking locally…';
+    manifest.textContent = say('Checking locally…');
     const res = first || await preview({diff_mode:diff ? 'head' : 'none', files:[...selected]});
     first = null;
     if (seq !== version || !dialog.open) return;
     const m = res.result?.structuredContent;
     manifest.replaceChildren();
     if (!res.ok || !m?.previewKey) {
-      add('p',res.error || 'Choose an authorized repository to preview.',manifest);
+      add('p',say(res.error) || say('Choose an authorized repository to preview.'),manifest);
       return;
     }
     if (!options.children.length) {
       add('p',selected.size ? 'Files from ' + name + ' that fit your question. Untick any to keep back.'
         : 'Members cannot open ' + name + ' themselves. If this is about your code, add the file.',options);
       for (const file of selected) fileChoice(file,true);
-      if (m.untracked === null) add('p','Git changes unavailable here. Choose a repository or send the question alone.',options);
+      if (m.untracked === null) add('p',say('Git changes unavailable here. Choose a repository or send the question alone.'),options);
       if (m.projectFiles?.length) filePicker(m.projectFiles);
-      if (m.hasChanges || diff) choice('Your changes since the last commit',diff,v => diff=v);
+      if (m.hasChanges || diff) choice(say('Your changes since the last commit'),diff,v => diff=v);
       const fresh = codeQuestion || diff ? (m.untracked || []).filter(f => !selected.has(f)) : [];
       if (fresh.length) {
-        add('p','New files are separate. Select any to include.',options);
+        add('p',say('New files are separate. Select any to include.'),options);
         for (const file of fresh) fileChoice(file,false);
       }
     }
     const hasCode = m.diffFiles.length || m.includedFiles.length;
     const blocked = m.secretCount || (diff && !m.diffFiles.length) || m.droppedFiles.length || selected.size !== m.includedFiles.length;
-    add('strong',hasCode ? 'Members will read' : 'Only your question. No code is sent.',manifest);
+    add('strong',hasCode ? 'Members will read' : say('Only your question. No code is sent.'),manifest);
     if (hasCode) add('p',m.diffFiles.concat(m.includedFiles).join(' · '),manifest);
-    if (diff && !m.diffFiles.length) add('p','No tracked changes available. Uncheck changes to continue.',manifest);
-    if (m.truncated) add('p','Only part of the code fits. Narrow the selection for full coverage.',manifest);
+    if (diff && !m.diffFiles.length) add('p',say('No tracked changes available. Uncheck changes to continue.'),manifest);
+    if (m.truncated) add('p',say('Only part of the code fits. Narrow the selection for full coverage.'),manifest);
     if (m.excludedFiles.length || m.droppedFiles.length) add('p','Skipped · '+m.excludedFiles.concat(m.droppedFiles).join(' · '),manifest);
-    if (m.secretCount) add('p','Possible secret detected. Remove it before sending.',manifest);
+    if (m.secretCount) add('p',say('Possible secret detected. Remove it before sending.'),manifest);
     add('small','Cost if you send it: '+askCostLabel(m.estimatedTokens),manifest);
-    add('small','Local preview · ~'+m.estimatedTokens.toLocaleString()+' tokens · Nothing sent',manifest);
+    add('small',say('Local preview · ~'+m.estimatedTokens.toLocaleString()+' tokens · Nothing sent','Nothing has been sent yet.'),manifest);
     key = m.previewKey;
-    send.textContent = blocked ? 'Check selection' : hasCode ? 'Send with code' : 'Send question only';
+    send.textContent = blocked ? say('Check selection') : hasCode ? say('Send with code') : say('Send question only');
     send.disabled = Boolean(blocked);
   }
   dialog.showModal();
@@ -262,6 +263,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     workspaceOptions.unshift({ name: repoName, path: currentRepoPath });
   }
 
+  const plainWords = JSON.stringify(PLAIN_WORDS).replaceAll('<', '\\u003c');
   const initialPayload = JSON.stringify({
     liveRev: typeof state.liveRev === 'number' ? state.liveRev : 1,
     activity: state.activity || 'idle',
@@ -1520,6 +1522,7 @@ body:not(.dark) .exec-rec-badge.flagship{color:var(--rose)}
 .exec-rec-plan{font-size:11.5px;color:var(--green);font-weight:500}
 .exec-rec-reason{color:var(--muted);font-size:12px}
 .exec-rec-supervision{color:var(--muted);font-size:11.5px;opacity:.88}
+body:not(.guided) .for-guided,body.guided .for-dev{display:none!important}
 .guided-plan-box{margin:12px 0 14px;padding:13px 15px;border-radius:12px;border:1px solid var(--line);background:var(--side);display:flex;flex-direction:column;gap:8px}
 .guided-plan-box.hidden{display:none}
 .guided-plan-head{font-size:12px;font-weight:650;color:var(--ink);letter-spacing:.01em}
@@ -1756,19 +1759,29 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
 .one-screen .idea-card .by{display:flex;justify-content:space-between;gap:8px;font-size:11.5px;color:var(--muted)}
 .one-screen .idea-card .by b{color:var(--accent)}
 .one-screen .idea-card small{display:block;font-size:11.5px;font-weight:600;color:var(--muted)}
-.one-screen .idea-card .btn{margin-top:auto;align-self:flex-start}
+.one-screen .idea-card .pick{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto}
+.one-screen #ideasNext:not(.hidden){display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:0 0 8px;font-size:13.5px;color:var(--muted)}
+.one-screen #ideasNext .btn{padding:3px 10px;font-size:12px}
 .one-screen #ideaPages.snug .idea-card{gap:5px;padding:11px 13px;font-size:12.5px;line-height:1.4}
 .one-screen #ideaPages.snug .idea-card h3{font-size:15px}
 .one-screen #ideaPages.stacked .idea-row{display:block;break-inside:auto;margin:0}
 .one-screen #ideaPages.stacked .idea-card{display:grid;grid-template-columns:1fr auto;gap:6px 10px;padding:12px 14px;margin-bottom:12px}
-.one-screen #ideaPages.stacked .idea-card>:not(.by,.btn){grid-column:1/-1}
+.one-screen #ideaPages.stacked .idea-card>:not(.by,.pick){grid-column:1/-1}
 .one-screen #ideaPages.stacked .idea-card .by{justify-content:flex-start;flex-wrap:wrap;gap:0 10px;align-self:center}
-.one-screen #ideaPages.stacked .idea-card .btn{grid-area:1/2;margin:0;align-self:center}
+.one-screen #ideaPages.stacked .idea-card .pick{grid-area:1/2;margin:0;align-self:center}
+.one-screen.guided #ideaPages.stacked .idea-card .pick{grid-area:auto;grid-column:1/-1}
+@media (max-width:500px){
+  /* On a phone the plain words are longer, so the count steps aside and the menu uses the whole width. */
+  .one-screen.guided #councilTableSub.count{display:none}
+  .one-screen.guided .prefs-wrap{position:static}
+  .one-screen.guided .prefs-menu{left:10px;right:10px;width:auto}
+}
 .one-screen .ideas-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;padding:8px 0}
 
 /* Other screens */
 .one-screen #directBody{flex:1 1 0!important;min-height:90px;resize:none}
 .one-screen #directConstraints{max-height:84px}
+.one-screen.guided #directConstraints{align-items:flex-start}
 .one-screen #whereWereWeCard{max-height:40%}
 .one-screen #activityDrawer{position:absolute;top:92px;right:16px;z-index:15;width:min(440px,calc(100% - 32px));border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);max-height:none;overflow:visible}
 .one-screen #activityLogList{max-height:min(380px,calc(100dvh - 230px))}
@@ -2456,6 +2469,7 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
     <div id="viewIdeas" class="stage hidden">
       <div class="ideas-head">
         <h2>Ideas for <span id="ideasFor"></span></h2>
+        <div id="ideasNext" class="hidden"><span></span><button type="button" class="btn hidden">Ask for a review instead</button></div>
         <div id="ideasMissed"></div>
       </div>
       <div id="ideaPages"></div>
@@ -2609,11 +2623,95 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
   <div class="guide-tabs" role="tablist" aria-label="Guide sections">
     <button type="button" class="guide-tab active" data-guide-tab="quickstart" role="tab" aria-selected="true">Quick Start</button>
     <button type="button" class="guide-tab" data-guide-tab="ide" role="tab" aria-selected="false">IDE /council</button>
-    <button type="button" class="guide-tab" data-guide-tab="web" role="tab" aria-selected="false">Web Connectors</button>
+    <button type="button" class="guide-tab for-dev" data-guide-tab="web" role="tab" aria-selected="false">Web Connectors</button>
     <button type="button" class="guide-tab" data-guide-tab="safety" role="tab" aria-selected="false">Privacy &amp; Billing</button>
   </div>
   <div class="guide-body">
-    <div class="guide-pane" data-guide-pane="quickstart">
+    <div class="guide-pane for-guided" data-guide-pane="quickstart">
+      <div class="guide-step">
+        <h3>1. Ask</h3>
+        <ul>
+          <li>Type a question, a choice you need to make, or a problem.</li>
+          <li>If it is about something you have, press <strong>Add files or pictures</strong> so members can see it.</li>
+          <li>Just want ideas? Press <strong>Ideas</strong> above the question.</li>
+        </ul>
+      </div>
+      <div class="guide-step">
+        <h3>2. Several AIs answer</h3>
+        <ul>
+          <li>Each one answers on its own, without seeing what the others say. That way they can't just copy each other.</li>
+          <li>Council compares the answers and tells you one clear next step.</li>
+          <li>You can always read what each one said.</li>
+        </ul>
+      </div>
+      <div class="guide-step">
+        <h3>3. You decide</h3>
+        <ul>
+          <li>Say yes to the next step, ask a follow-up, or do nothing. Nothing changes until you say yes.</li>
+          <li>If Council does work for you, it uses a separate copy. You then keep it or throw it away.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="guide-pane for-guided hidden" data-guide-pane="ide">
+      <p style="margin:0 0 10px;color:var(--muted);font-size:12.5px;">Do you use Claude Code, Codex or Antigravity? You can talk to Council there too. Paste one of these into your chat:</p>
+      <div class="guide-cmd-list">
+        <div class="guide-cmd-row">
+          <div class="guide-cmd-meta">
+            <code class="guide-cmd-code">/council Is this a good plan?</code>
+            <div class="guide-cmd-desc">Asks everyone at the table your question.</div>
+          </div>
+          <button type="button" class="btn guide-copy-btn" data-copy-cmd="/council Is this a good plan?" style="padding:4px 10px;font-size:11.5px;">Copy</button>
+        </div>
+        <div class="guide-cmd-row">
+          <div class="guide-cmd-meta">
+            <code class="guide-cmd-code">/council off</code>
+            <div class="guide-cmd-desc">Turns Council off. Your other AI apps work as usual.</div>
+          </div>
+          <button type="button" class="btn guide-copy-btn" data-copy-cmd="/council off" style="padding:4px 10px;font-size:11.5px;">Copy</button>
+        </div>
+        <div class="guide-cmd-row">
+          <div class="guide-cmd-meta">
+            <code class="guide-cmd-code">/council on</code>
+            <div class="guide-cmd-desc">Turns it back on.</div>
+          </div>
+          <button type="button" class="btn guide-copy-btn" data-copy-cmd="/council on" style="padding:4px 10px;font-size:11.5px;">Copy</button>
+        </div>
+        <div class="guide-cmd-row">
+          <div class="guide-cmd-meta">
+            <code class="guide-cmd-code">keep it simple</code>
+            <div class="guide-cmd-desc">Asks for everyday words.</div>
+          </div>
+          <button type="button" class="btn guide-copy-btn" data-copy-cmd="keep it simple" style="padding:4px 10px;font-size:11.5px;">Copy</button>
+        </div>
+      </div>
+      <p style="margin:12px 0 0;color:var(--muted);font-size:12.5px;">You can also use Council from ChatGPT or Claude in your web browser, but that takes some technical setup. Switch to <strong>Developer</strong> at the top and open Help again to see how.</p>
+    </div>
+    <div class="guide-pane for-guided hidden" data-guide-pane="safety">
+      <div class="guide-step">
+        <h3>What it costs</h3>
+        <ul>
+          <li>Council uses the AI plans you already pay for, such as Claude, ChatGPT or Gemini. That costs nothing extra, but it does count toward the limits of those plans.</li>
+          <li>Some members cost a little for each question. You see about how much before you ask.</li>
+          <li>One AI is enough to start. Council then lets it look at your question from three sides.</li>
+        </ul>
+      </div>
+      <div class="guide-step">
+        <h3>What is shared</h3>
+        <ul>
+          <li>Members see your question, and only the files you choose. You see what will be sent first.</li>
+          <li>If something looks like a password or a secret key, Council stops and asks you.</li>
+          <li>Your questions and answers are saved on this computer.</li>
+        </ul>
+      </div>
+      <div class="guide-step">
+        <h3>What can change</h3>
+        <ul>
+          <li>Asking never changes your files.</li>
+          <li>Work you approve is done on a separate copy. It is added to your project only when you say so.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="guide-pane for-dev" data-guide-pane="quickstart">
       <div class="guide-step">
         <h3>1. Ask the table</h3>
         <ul>
@@ -2640,7 +2738,7 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
       </div>
     </div>
 
-    <div class="guide-pane hidden" data-guide-pane="ide">
+    <div class="guide-pane for-dev hidden" data-guide-pane="ide">
       <p style="margin:0 0 10px;color:var(--muted);font-size:12.5px;">Copy any command straight into Antigravity, Claude Code, or Codex:</p>
       <div class="guide-cmd-list">
         <div class="guide-cmd-row">
@@ -2688,7 +2786,7 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
       </div>
     </div>
 
-    <div class="guide-pane hidden" data-guide-pane="web">
+    <div class="guide-pane for-dev hidden" data-guide-pane="web">
       <div class="guide-step">
         <h3>Connect ChatGPT Web, Claude.ai Web &amp; Cloud IDEs</h3>
         <ul>
@@ -2721,7 +2819,7 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
       </div>
     </div>
 
-    <div class="guide-pane hidden" data-guide-pane="safety">
+    <div class="guide-pane for-dev hidden" data-guide-pane="safety">
       <div class="guide-step">
         <h3>Works with 1 account or many</h3>
         <ul>
@@ -2757,6 +2855,55 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
 <script>
 const state = ${initialPayload};
 state.showFullDetails = false;
+
+// Guided says it in everyday words. Developer always gets its own words back, exactly as written here.
+const PLAIN_WORDS = ${plainWords};
+const isGuided = () => state.detailLevel !== 'technical';
+function say(words, plain) {
+  if (!isGuided()) return words;
+  return plain ?? (Object.hasOwn(PLAIN_WORDS, words) ? PLAIN_WORDS[words] : words);
+}
+/** Model names carry notes like "(API · Balanced)". Guided says which one is quick and which one is strongest. */
+function sayModel(label) {
+  const notes = { api: '', openrouter: '', local: 'on this computer', flagship: 'strongest', balanced: 'all-round', fast: 'quick', default: 'picked for you', 'latest alias': 'newest', xhigh: 'thinks hardest', high: 'thinks hard', medium: 'thinks normally' };
+  const text = String(label || '').replace('Antigravity Plan', 'Gemini Plan').replace(/· Default$/, '· picked for you').replace(/ [(]([^)]*)[)]$/, (all, inside) => {
+    const kept = inside.split(' · ').map((n) => notes[n.toLowerCase()] ?? n).filter(Boolean).join(', ');
+    return kept && ' (' + kept + ')';
+  });
+  return say(label, text);
+}
+// The words that are part of the page itself: found once, then swapped when the view changes.
+const fixedWords = [];
+(function findFixedWords() {
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node; (node = walk.nextNode());) {
+    if (node.parentElement.closest('script,style')) continue;
+    const words = node.nodeValue.replace(/\\s+/g, ' ').trim();
+    if (!Object.hasOwn(PLAIN_WORDS, words)) continue;
+    const own = node.nodeValue;
+    fixedWords.push((guided) => { node.nodeValue = guided ? own.replace(own.trim(), () => PLAIN_WORDS[words]) : own; });
+  }
+  document.querySelectorAll('[title],[placeholder],[aria-label]').forEach((el) => ['title', 'placeholder', 'aria-label'].forEach((name) => {
+    const words = el.getAttribute(name);
+    if (words && Object.hasOwn(PLAIN_WORDS, words)) fixedWords.push((guided) => el.setAttribute(name, guided ? PLAIN_WORDS[words] : words));
+  }));
+})();
+function wordSpending(atTheBottomToo) {
+  const line = say(state.usageOneLiner, 'Spent today: $' + Number(state.usage?.today?.costUsd || 0).toFixed(2));
+  const side = document.getElementById('railUsage'), bottom = document.getElementById('toast');
+  if (atTheBottomToo && bottom.textContent === side.textContent) bottom.textContent = line;
+  side.textContent = line;
+}
+let wordedFor = null;
+function wordPage() {
+  const guided = isGuided();
+  if (wordedFor === guided) return;
+  wordedFor = guided;
+  document.body.classList.toggle('guided', guided);
+  document.querySelectorAll('[data-orig-label]').forEach((b) => { delete b.dataset.origLabel; });
+  fixedWords.forEach((swap) => swap(guided));
+  wordSpending(true);
+}
 state.parentRunId = '';
 state.parentRunTitle = '';
 state.chamberReady = false;
@@ -2927,7 +3074,7 @@ function renderActivityFeed() {
   if (items.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'sub';
-    empty.textContent = 'No notifications yet.';
+    empty.textContent = say('No notifications yet.');
     list.appendChild(empty);
     return;
   }
@@ -2976,11 +3123,12 @@ document.getElementById('clearActivityBtn')?.addEventListener('click', () => {
   renderActivityFeed();
 });
 
-function setToast(msg) {
+function setToast(words) {
+  const msg = words && say(String(words));
   const el = document.getElementById('toast');
   if (el) el.textContent = msg;
   if (msg && typeof recordActivity === 'function') {
-    const isWarn = /fail|error|unavailable|cooldown|cannot|limit|conflict|without branch/i.test(String(msg));
+    const isWarn = /fail|error|unavailable|cooldown|cannot|limit|conflict|without branch/i.test(String(words)) || (isGuided() && /n't /.test(String(msg)));
     recordActivity({ kind: isWarn ? 'warning' : 'notice', title: String(msg), persistent: isWarn });
   }
 }
@@ -3046,18 +3194,22 @@ function computeEnsembleDepth() {
 
 // The same estimate the server uses, so the panel, the preview and the CLI never disagree
 ${ideaCast.toString()}
+${soundsLikeReview.toString()}
 ${estimateAskCost.toString()}
 
 function askCostLabel(packetTokens) {
   const typed = String(state.objective || '').length + previousRecommendation().length;
   const code = state.scope === 'repo' && state.attachDiff ? Number(state.diffManifest?.estimatedTokens) || 0 : 0;
-  return estimateAskCost({
+  const ask = estimateAskCost({
     seats: state.seats,
     packetTokens: packetTokens ?? Math.ceil(typed / 4) + code,
     pricing: state.pricing,
     compareModels: state.compareModels,
     blocked: Object.keys(state.providers || {}).filter((p) => state.providers[p]?.limitNote),
-  }).label;
+  });
+  const price = ask.usd > 0 ? (ask.usd < 0.01 ? 'under $0.01' : 'about $' + ask.usd.toFixed(2)) : '';
+  return say(ask.label, ask.unknown.length ? (price ? price + ', and more for a member whose price is not known' : 'not known for every member')
+    : price || 'nothing extra, your plans cover it');
 }
 
 function renderAskCost() {
@@ -3066,7 +3218,7 @@ function renderAskCost() {
   if (state.askMode === 'ideas' && typeof renderIdeaCast === 'function') return renderIdeaCast(el);
   const provs = state.providers || {};
   if ((state.seats || []).some(s=>['custom','cursor','openrouter'].includes(s.provider))) {
-    el.textContent = 'Usage or API charges may apply · Read-only';
+    el.textContent = say('Usage or API charges may apply · Read-only');
     el.style.color = 'var(--muted)';
     return;
   }
@@ -3077,12 +3229,12 @@ function renderAskCost() {
     return !isPlan;
   });
   if (!anyApiSeat) {
-    el.textContent = 'All seats in your plan · Read-only';
+    el.textContent = say('All seats in your plan · Read-only');
     el.style.color = 'var(--muted)';
     return;
   }
   const ensemble = computeEnsembleDepth();
-  el.textContent = 'API credits: ' + ensemble.costLabel + ' · Read-only';
+  el.textContent = say('API credits: ' + ensemble.costLabel + ' · Read-only', 'Cost: ' + ensemble.costLabel);
   el.style.color = 'var(--amber, #fbbf24)';
 }
 
@@ -3126,7 +3278,7 @@ function applyDepthTier(t) {
       roleLens: 'neutral',
       temperature: 0.7,
     }));
-    setToast('3× blind variance on ' + baseSeat.model);
+    setToast(say('3× blind variance on ' + baseSeat.model, 'The same AI will answer 3 times, without seeing its other answers.'));
   } else {
     state.temperature = 0.2;
     const effort = t === 'heavy' ? 'high' : t === 'light' ? 'low' : 'medium';
@@ -3139,7 +3291,7 @@ function applyDepthTier(t) {
       callMcpTool('council_set_prefs', { seats: state.seats, quorum: state.quorum }).catch(() => {});
     }
     const label = t === 'heavy' ? 'Deep thinking' : t === 'light' ? 'Fast thinking' : 'Balanced thinking';
-    if (typeof setToast === 'function') setToast(label + ' applied to all ' + state.seats.length + ' seated chairs.');
+    if (typeof setToast === 'function') setToast(say(label + ' applied to all ' + state.seats.length + ' seated chairs.', 'All ' + state.seats.length + ' members will now ' + (t === 'heavy' ? 'think hard.' : t === 'light' ? 'answer quickly.' : 'think for a normal time.')));
   }
   renderAll();
 }
@@ -3169,16 +3321,16 @@ function renderProviderAvatars() {
     const badge = document.createElement('i');
     badge.textContent = id[0].toUpperCase();
     if (info.ready !== false) badge.className = 'seat-' + id;
-    badge.title = (seat.model || id) + (info.limitNote ? ' (' + info.limitNote + ')' : '');
+    badge.title = say(seat.model || id, id[0].toUpperCase() + id.slice(1)) + (info.limitNote ? ' (' + info.limitNote + ')' : '');
     stack.appendChild(badge);
   });
   const txt = document.createElement('span');
-  txt.textContent = formatActiveRosterSummary() || 'No seats configured';
+  txt.textContent = formatActiveRosterSummary() || say('No seats configured');
   wrap.append(stack, txt);
 
   const statusEl = document.getElementById('seatApplyStatus');
   if (statusEl) {
-    statusEl.textContent = 'Live roster: ' + (formatActiveRosterSummary() || 'None') + ' (' + seats.length + ' seat' + (seats.length === 1 ? '' : 's') + ')';
+    statusEl.textContent = say('Live roster: ' + (formatActiveRosterSummary() || 'None') + ' (' + seats.length + ' seat' + (seats.length === 1 ? '' : 's') + ')', 'At the table: ' + (formatActiveRosterSummary() || 'nobody yet'));
   }
 }
 
@@ -3249,7 +3401,7 @@ async function selectFolder(path, runId='', transferDraft=false) {
   folderLoading = true;
   field.disabled = true;
   renderAll();
-  setToast('Opening ' + repoName + '…');
+  setToast(say('Opening ' + repoName + '…', general ? 'Opening…' : undefined));
   const res = await callMcpTool('council_workspace_view',{scope:state.scope,repo_path:state.repoPath,run_id:runId || saved?.review?.runId,session_id:sessionForFolder()});
   if (revision !== folderRevision) return;
   folderLoading = false;
@@ -3268,7 +3420,7 @@ async function selectFolder(path, runId='', transferDraft=false) {
     }
     if (transferDraft) Object.assign(state,{objective:draft,view:'start',attachDiff:false,diffManifest:null,
       parentRunId:'',parentRunTitle:'',chamberReady:false,proseMode:false});
-    setToast('Opened ' + repoName);
+    setToast(say('Opened ' + repoName, general ? 'Your question is not about a project now.' : undefined));
   }
   field.value = state.objective;
   field.scrollTop = saved?.scroll || 0;
@@ -3313,12 +3465,12 @@ function renderReviewMatchCallout(r) {
   const head = document.createElement('div');
   head.className = 'match-callout-head';
   const title = document.createElement('span');
-  title.textContent = 'Matched "' + active.query + '" in this review';
+  title.textContent = say('Matched "' + active.query + '" in this review', 'Found "' + active.query + '" here');
   const close = document.createElement('button');
   close.type = 'button';
   close.className = 'btn ghost';
   close.style.cssText = 'padding:1px 6px;font-size:12px;';
-  close.setAttribute('aria-label', 'Dismiss search highlight');
+  close.setAttribute('aria-label', say('Dismiss search highlight'));
   close.textContent = '×';
   close.onclick = () => {
     state.activeSearchMatch = null;
@@ -3350,13 +3502,13 @@ async function openHistoricalRun(runId, searchMatch = null) {
   }
   toggleRail(false);
   if (!mcpHostReady) {
-    setToast('Run ' + runId);
+    setToast(say('Run ' + runId, 'Opened.'));
     return;
   }
   const res = await callMcpTool('council_open_run', { run_id: runId });
   if (res.ok && res.result?.structuredContent) {
     applyStructuredPayload(res.result.structuredContent, { autoSwitchView: true });
-    setToast('Loaded review ' + runId);
+    setToast(say('Loaded review ' + runId, 'Opened.'));
   }
 }
 
@@ -3394,7 +3546,7 @@ function renderRailAndRecent() {
     gav.style.color = 'var(--accent)';
     gav.textContent = 'G';
     const glbl = document.createElement('span');
-    glbl.textContent = 'General';
+    glbl.textContent = say('General');
     genBtn.append(gav, glbl);
     genBtn.onclick = () => {
       if (standaloneCfg) return selectFolder('__general__');
@@ -3420,7 +3572,7 @@ function renderRailAndRecent() {
       const empty = document.createElement('div');
       empty.className = 'sub';
       empty.style.padding = '4px 9px';
-      empty.textContent = isSearching ? 'No matching reviews for "' + q + '"' : 'No saved reviews yet';
+      empty.textContent = isSearching ? say('No matching reviews for "' + q + '"', 'Nothing found for "' + q + '"') : say('No saved reviews yet');
       railHist.appendChild(empty);
     } else {
       runs.slice(0, isSearching ? 15 : 8).forEach((r) => {
@@ -3438,7 +3590,7 @@ function renderRailAndRecent() {
         const m = document.createElement('span');
         m.className = 'rail-run-meta';
         const isStarred = Boolean(state.journalMeta?.starred?.[r.runId]);
-        m.textContent = (isStarred ? '★ ' : '') + r.repoName + ' · ' + r.respondedCount + '/' + r.totalSeats;
+        m.textContent = (isStarred ? '★ ' : '') + say(r.repoName + ' · ' + r.respondedCount + '/' + r.totalSeats, say(r.repoName) + ' · ' + r.respondedCount + (r.respondedCount === 1 ? ' answer' : ' answers'));
         wrap.append(t, m);
         if (isSearching && Array.isArray(r.snippets) && r.snippets.length > 0) {
           const sn = document.createElement('div');
@@ -3471,11 +3623,11 @@ function renderNavTabs() {
   tabShip.classList.toggle('hidden', !state.verification);
 
   tabRev.classList.toggle('has-new', Boolean(state.unreadReview) && state.view !== 'review' && !state.tablePlayback);
-  tabRev.textContent = state.unreadReview && state.view !== 'review' ? 'Read Report (New)' : 'Review';
+  tabRev.textContent = state.unreadReview && state.view !== 'review' ? say('Read Report (New)') : 'Review';
   tabDir.classList.toggle('has-new', Boolean(state.unreadDirect) && state.view !== 'direct');
-  tabDir.textContent = state.unreadDirect && state.view !== 'direct' ? 'Directive (New)' : 'Directive';
+  tabDir.textContent = state.unreadDirect && state.view !== 'direct' ? say('Directive (New)') : say('Directive');
   tabShip.classList.toggle('has-new', Boolean(state.unreadShip) && state.view !== 'ship');
-  tabShip.textContent = state.unreadShip && state.view !== 'ship' ? 'Verify (New)' : 'Verify';
+  tabShip.textContent = state.unreadShip && state.view !== 'ship' ? say('Verify (New)') : say('Verify');
 
   bar.querySelectorAll('.nav-tab').forEach((btn) => {
     btn.classList.toggle('active', !state.proseMode && btn.dataset.view === state.view);
@@ -3500,10 +3652,10 @@ function renderConvergenceChamber() {
   chamber.classList.toggle('reviewing', active && !isSynth);
   chamber.classList.toggle('synthesizing', active && isSynth);
   document.getElementById('chamberTitle').textContent = ready
-    ? 'Review ready (' + (state.review.respondedCount || 0) + '/' + (state.review.totalSeats || 0) + ' complete)'
+    ? say('Review ready (' + (state.review.respondedCount || 0) + '/' + (state.review.totalSeats || 0) + ' complete)', 'Your answer is ready')
     : isSynth
-      ? 'Converging into one direction'
-      : forIdeas ? 'Coming up with ideas' : 'Council is reviewing';
+      ? say('Converging into one direction')
+      : forIdeas ? 'Coming up with ideas' : say('Council is reviewing');
   const liveNoteEl = document.getElementById('chamberLiveNote');
   const liveTextEl = document.getElementById('chamberLiveText');
   const progTrackEl = document.getElementById('chamberProgressTrack');
@@ -3514,9 +3666,9 @@ function renderConvergenceChamber() {
       const doneN = (Array.isArray(state.liveProgress?.seats) ? state.liveProgress.seats : []).filter((s) => s.status === 'complete').length;
       const totN = (Array.isArray(state.liveProgress?.seats) && state.liveProgress.seats.length) || state.seats.length || 3;
       liveTextEl.textContent = isSynth
-        ? 'Still working — weaving ' + (doneN || totN) + ' independent answers into one clear direction…'
+        ? say('Still working — weaving ' + (doneN || totN) + ' independent answers into one clear direction…', 'Turning ' + (doneN || totN) + ' answers into one clear next step…')
         : forIdeas ? 'Thinking of many, keeping the best three…'
-        : 'Still working — ' + doneN + ' of ' + totN + ' experts finished so far…';
+        : say('Still working — ' + doneN + ' of ' + totN + ' experts finished so far…', doneN + ' of ' + totN + ' have answered so far…');
     }
   }
 
@@ -3575,16 +3727,16 @@ function renderConvergenceChamber() {
     const right = document.createElement('span');
     right.className = 'chamber-status' + (s.status === 'complete' ? ' done' : '');
     if (s.status === 'complete') {
-      right.textContent = 'Finished' + (s.durationMs ? ' · ' + (s.durationMs / 1000).toFixed(1) + 's' : '');
+      right.textContent = say('Finished') + (s.durationMs && !isGuided() ? ' · ' + (s.durationMs / 1000).toFixed(1) + 's' : '');
     } else if (s.status === 'cooldown') {
       right.textContent = s.note || 'Hit its usage limit';
     } else if (s.status === 'failed') {
-      right.textContent = 'Unavailable';
+      right.textContent = say('Unavailable');
     } else if (ready || isSynth) {
-      right.textContent = 'Status unavailable';
+      right.textContent = say('Status unavailable');
     } else {
       right.className += ' working';
-      right.textContent = forIdeas ? 'Thinking' : state.attachDiff ? 'Reviewing changes' : 'Reviewing';
+      right.textContent = forIdeas ? 'Thinking' : state.attachDiff ? say('Reviewing changes') : say('Reviewing');
     }
     row.append(left, right);
     listEl.appendChild(row);
@@ -3600,7 +3752,7 @@ function renderViewSwitch() {
   if (actBar) {
     actBar.classList.toggle('hidden', !busy || state.view === 'start');
     if (busy) {
-      document.getElementById('activityText').textContent = state.activityMessage || 'Consulting Council...';
+      document.getElementById('activityText').textContent = say(state.activityMessage) || say('Consulting Council...');
     }
   }
   renderConvergenceChamber();
@@ -3616,10 +3768,10 @@ function renderViewSwitch() {
   document.getElementById('railPromptsBtn')?.classList.toggle('active', state.view === 'prompts');
   document.getElementById('railShiplistBtn')?.classList.toggle('active', state.view === 'shiplist');
   document.getElementById('railNewBtn')?.classList.toggle('active', state.view === 'start');
-  document.getElementById('toggleProseBtn').textContent = proseOn ? 'Panel' : 'Prose';
+  document.getElementById('toggleProseBtn').textContent = proseOn ? say('Panel') : say('Prose');
   if (proseOn) {
     document.getElementById('proseBody').textContent =
-      state.proseMarkdown || document.getElementById('nextPrompt')?.value || 'No prose report loaded yet.';
+      state.proseMarkdown || document.getElementById('nextPrompt')?.value || say('No prose report loaded yet.');
   }
   renderNavTabs();
 }
@@ -3629,16 +3781,16 @@ function renderDirectView() {
   if (!d) return;
   const rawType = String(d.directive_type || 'implementation').toLowerCase();
   const typeLabels = {
-    implementation: 'Ready-to-Execute Fix Prompt',
-    investigation: 'Ready-to-Execute Investigation Prompt',
-    decision_request: 'Decision Required Before Editing',
+    implementation: say('Ready-to-Execute Fix Prompt'),
+    investigation: say('Ready-to-Execute Investigation Prompt'),
+    decision_request: say('Decision Required Before Editing'),
   };
-  document.getElementById('directTypeBadge').textContent = typeLabels[rawType] || ('Ready-to-Execute ' + rawType.toUpperCase() + ' Prompt');
-  document.getElementById('directExecutor').textContent = d.recommended_executor ? 'Target: ' + d.recommended_executor : '';
+  document.getElementById('directTypeBadge').textContent = typeLabels[rawType] || say('Ready-to-Execute ' + rawType.toUpperCase() + ' Prompt', 'Instructions for your AI');
+  document.getElementById('directExecutor').textContent = d.recommended_executor ? say('Target: ' + d.recommended_executor, '') : '';
   const withheldEl = document.getElementById('directWithheld');
   if (d.authorization_withheld) {
     withheldEl.classList.remove('hidden');
-    withheldEl.textContent = 'Authorization withheld: model prose conflicted with preserved boundaries.';
+    withheldEl.textContent = say('Authorization withheld: model prose conflicted with preserved boundaries.');
   } else {
     withheldEl.classList.add('hidden');
   }
@@ -3652,7 +3804,7 @@ function renderDirectView() {
       topRow.className = 'exec-rec-top';
       const badge = document.createElement('span');
       badge.className = 'exec-rec-badge ' + (rec.tier === 'fast' || rec.tier === 'balanced' || rec.tier === 'flagship' ? rec.tier : 'balanced');
-      badge.textContent = 'Model to run this fix: ' + rec.label;
+      badge.textContent = say('Model to run this fix: ' + rec.label, 'Which AI to use: ' + ({ fast: 'a quick, low-cost one is enough', flagship: 'the strongest one you have' }[rec.tier] || 'an all-round one'));
       topRow.appendChild(badge);
 
       const modelsSpan = document.createElement('span');
@@ -3660,7 +3812,7 @@ function renderDirectView() {
       modelsSpan.textContent = Array.isArray(rec.models) ? rec.models.join(' · ') : '';
       topRow.appendChild(modelsSpan);
 
-      if (rec.topic && rec.topic.label && rec.topic.id !== 'general') {
+      if (rec.topic && rec.topic.label && rec.topic.id !== 'general' && !isGuided()) {
         const topicSpan = document.createElement('span');
         topicSpan.className = 'chip';
         topicSpan.style.cssText = 'font-size:10.5px;padding:1px 7px;';
@@ -3672,7 +3824,7 @@ function renderDirectView() {
       if (hasPlanCli && rec.tier !== 'flagship') {
         const planSpan = document.createElement('span');
         planSpan.className = 'exec-rec-plan';
-        planSpan.textContent = '· Or run on your Plan CLI ($0)';
+        planSpan.textContent = say('· Or run on your Plan CLI ($0)');
         topRow.appendChild(planSpan);
       }
       execRecEl.appendChild(topRow);
@@ -3680,13 +3832,13 @@ function renderDirectView() {
       if (rec.reason) {
         const reasonEl = document.createElement('div');
         reasonEl.className = 'exec-rec-reason';
-        reasonEl.textContent = rec.reason;
+        reasonEl.textContent = say(rec.reason, { fast: 'This is a small, clear job, so there is no need to pay for a stronger one.', flagship: 'A mistake here could be costly or hard to spot, so it is worth the best one.' }[rec.tier] || 'There is a bit to get right here, but it does not need the strongest one.');
         execRecEl.appendChild(reasonEl);
       }
       if (rec.supervision) {
         const supEl = document.createElement('div');
         supEl.className = 'exec-rec-supervision';
-        supEl.textContent = rec.supervision;
+        supEl.textContent = say(rec.supervision);
         execRecEl.appendChild(supEl);
       }
     } else {
@@ -3695,13 +3847,13 @@ function renderDirectView() {
   }
   const promptParts = [d.directive_body || ''];
   if (Array.isArray(d.verified_findings) && d.verified_findings.length) {
-    promptParts.push('', 'Key findings to address:', ...d.verified_findings.map((f) => '- ' + f));
+    promptParts.push('', say('Key findings to address:'), ...d.verified_findings.map((f) => '- ' + f));
   }
   if (Array.isArray(d.acceptance_criteria) && d.acceptance_criteria.length) {
-    promptParts.push('', 'Acceptance criteria:', ...d.acceptance_criteria.map((c) => '- ' + c));
+    promptParts.push('', say('Acceptance criteria:'), ...d.acceptance_criteria.map((c) => '- ' + c));
   }
   if (Array.isArray(d.preserved_constraints) && d.preserved_constraints.length) {
-    promptParts.push('', 'Constraints (must preserve):', ...d.preserved_constraints.map((c) => '- ' + c));
+    promptParts.push('', say('Constraints (must preserve):'), ...d.preserved_constraints.map((c) => '- ' + c));
   }
   document.getElementById('directBody').value = promptParts.join('\\n').trim();
   const chips = document.getElementById('directConstraints');
@@ -3852,7 +4004,7 @@ function checkMark(item) {
   const wrong = item?.codeCheck?.why === 'not_found';
   const mark = document.createElement('span');
   mark.className = 'check-mark' + (found ? ' found' : wrong ? ' wrong' : '');
-  mark.textContent = item?.checkNote || 'Not checked';
+  mark.textContent = say(item?.checkNote || 'Not checked');
   if (item?.codeCheck?.quote) mark.title = item.codeCheck.quote;
   return mark;
 }
@@ -3887,7 +4039,7 @@ function renderSides(r) {
   if (answers.length) {
     const failed = brief.comparison === 'not_compared';
     add(el, 'mini-head', failed ? 'Not compared' : answers.length > 1 ? 'What each one said' : 'The one answer');
-    if (failed) add(el, 'sides-topic', 'The step that compares the answers failed, so here is each one on its own.');
+    if (failed) add(el, 'sides-topic', say('The step that compares the answers failed, so here is each one on its own.'));
     grid(answers);
     return;
   }
@@ -3937,8 +4089,8 @@ function renderReviewView() {
   document.getElementById('followUpFromReviewBtn').classList.toggle('primary', !needsCode);
   document.getElementById('reviewRunMeta').textContent = isDev
     ? (r.respondedCount || 0) + '/' + (r.totalSeats || 0) + (r.influencedRound ? ' in round 2 · ' : ' blind · ') + (r.runId || '')
-    : (r.respondedCount || 0) + ' of ' + (r.totalSeats || 0) + ' participated' + (r.decisionBrief?.cost ? ' · cost ' + r.decisionBrief.cost.label : '');
-  document.getElementById('reviewDoFirst').textContent = r.work?.step || r.doFirst || 'Review findings below.';
+    : (r.respondedCount || 0) + ' of ' + (r.totalSeats || 0) + ' answered' + (r.decisionBrief?.cost ? ' · cost ' + r.decisionBrief.cost.label : '');
+  document.getElementById('reviewDoFirst').textContent = r.work?.step || r.doFirst || say('Review findings below.', r.respondedCount ? undefined : 'Get one of the members ready, then ask again.');
 
   const delivText = extractReviewDeliverable(r);
   const delivBox = document.getElementById('deliverableBox');
@@ -3958,7 +4110,7 @@ function renderReviewView() {
   const sendNextBtn = document.getElementById('sendNextActionBtn');
   if (sendNextBtn) {
     const canSend = !standaloneCfg && mcpHostReady && hostCapabilities && hostCapabilities.message;
-    sendNextBtn.textContent = canSend ? 'Send next step to chat →' : 'Use next step in table →';
+    sendNextBtn.textContent = canSend ? say('Send next step to chat →') : say('Use next step in table →');
   }
   const cert = (r.decisionBrief && r.decisionBrief.certainty) || (() => {
     const resp = Number(r.respondedCount || (r.rawSeats || []).length || 0);
@@ -4014,7 +4166,7 @@ function renderReviewView() {
   const pillEl = document.getElementById('certaintyPill');
   if (pillEl) {
     pillEl.className = 'certainty-pill ' + (cert.band || 'medium');
-    pillEl.textContent = cert.pct + '% Certainty · ' + cert.label;
+    pillEl.textContent = say(cert.pct + '% Certainty · ' + cert.label, howSure(cert));
   }
   const reasonEl = document.getElementById('certaintyReason');
   if (reasonEl) reasonEl.textContent = cert.shortReason || '';
@@ -4029,7 +4181,7 @@ function renderReviewView() {
     whyEl.innerHTML = '';
     if (showWhy) {
       const h = document.createElement('strong');
-      h.textContent = cert.singleVoice ? 'Why only 1 seat responded:' : 'Why not all seated members responded:';
+      h.textContent = cert.singleVoice ? say('Why only 1 seat responded:') : say('Why not all seated members responded:');
       whyEl.appendChild(h);
       if (missing.length > 0) {
         const chairOneProv = (state.seats && state.seats[0]?.provider) || 'claude';
@@ -4051,8 +4203,8 @@ function renderReviewView() {
           const bubble = document.createElement('div');
           bubble.className = 'confess-bubble';
           const whoStrong = document.createElement('strong');
-          whoStrong.textContent = prettySeat + ' confesses:';
-          bubble.append(whoStrong, document.createTextNode(' “Okay, okay! ' + String(m.reason || 'I did not answer.') + '”'));
+          whoStrong.textContent = say(prettySeat + ' confesses:', prettySeat + ':');
+          bubble.append(whoStrong, document.createTextNode(' “Okay, okay! ' + say(String(m.reason || 'I did not answer.')) + '”'));
           const actions = document.createElement('span');
           actions.style.cssText = 'display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;';
           const fix = typeof fixButton === 'function' ? fixButton(r, m) : null;
@@ -4065,14 +4217,14 @@ function renderReviewView() {
             a.rel = 'noopener noreferrer';
             a.className = 'btn';
             a.style.cssText = 'padding:3px 9px;font-size:11.5px;text-decoration:none;';
-            a.textContent = (m.actionLabel || 'Open billing') + ' ↗';
+            a.textContent = say(m.actionLabel || 'Open billing', 'Add credit') + ' ↗';
             actions.appendChild(a);
           }
           const swapBtn = document.createElement('button');
           swapBtn.type = 'button';
           swapBtn.className = 'btn ghost';
           swapBtn.style.cssText = 'padding:3px 8px;font-size:11.5px;';
-          swapBtn.textContent = 'Swap chair';
+          swapBtn.textContent = say('Swap chair');
           swapBtn.onclick = () => {
             state.askMode = 'review';
             state.view = 'start';
@@ -4085,7 +4237,7 @@ function renderReviewView() {
         });
       } else {
         const line = document.createElement('div');
-        line.textContent = '• Only 1 seat participated. Add another active seat or check provider limits.';
+        line.textContent = say('• Only 1 seat participated. Add another active seat or check provider limits.');
         whyEl.appendChild(line);
       }
     }
@@ -4098,7 +4250,7 @@ function renderReviewView() {
   const secSum = document.getElementById('guidedSecondarySummary');
   if (secSum) {
     const riskCount = (r.decisionBrief?.topRisks || r.onlyOne || []).length;
-    secSum.textContent = 'Show individual views, objection & ' + riskCount + ' watch-' + (riskCount === 1 ? 'out' : 'outs');
+    secSum.textContent = say('Show individual views, objection & ' + riskCount + ' watch-' + (riskCount === 1 ? 'out' : 'outs'), 'See what each one said, and ' + riskCount + (riskCount === 1 ? ' thing' : ' things') + ' to look out for');
   }
 
   renderParticipantBreakdown(r, isDev);
@@ -4108,7 +4260,7 @@ function renderReviewView() {
   if (starBtn) {
     const starred = Boolean(state.journalMeta?.starred?.[r.runId]);
     starBtn.textContent = starred ? '★' : '☆';
-    starBtn.setAttribute?.('aria-label', starred ? 'Unstar review' : 'Star review');
+    starBtn.setAttribute?.('aria-label', starred ? say('Unstar review') : say('Star review'));
   }
   const reconBtn = document.getElementById('reconveneBtn');
   if (reconBtn) {
@@ -4166,7 +4318,7 @@ function renderReviewView() {
   const adviceHead = document.getElementById('adviceHead');
   if (adviceHead) {
     const from = r.decisionBrief?.adviceFrom;
-    adviceHead.textContent = r.work ? 'What you approved' : from ? from + "'s suggestion only" : 'Recommended next action';
+    adviceHead.textContent = r.work ? 'What you approved' : from ? from + say("'s suggestion only", "'s suggestion") : say('Recommended next action', 'What to do next');
   }
 
   const againstEl = document.getElementById('briefAgainst');
@@ -4174,7 +4326,7 @@ function renderReviewView() {
     againstEl.innerHTML = '';
     const head = document.createElement('div');
     head.className = 'mini-head';
-    head.textContent = 'Strongest case against this advice';
+    head.textContent = say('Strongest case against this advice');
     const line = document.createElement('div');
     line.className = 'against-line';
     const against = r.decisionBrief?.caseAgainst;
@@ -4184,7 +4336,7 @@ function renderReviewView() {
       tag.textContent = against.reviewer;
       line.append(tag, document.createTextNode(against.point));
     } else {
-      line.textContent = 'No model gave one for this review.';
+      line.textContent = say('No model gave one for this review.');
     }
     againstEl.append(head, line);
   }
@@ -4197,7 +4349,7 @@ function renderReviewView() {
       const h = document.createElement('div');
       h.className = 'sub';
       h.style.cssText = 'font-weight:600;margin-bottom:6px;text-transform:uppercase;font-size:11px;letter-spacing:.05em;';
-      h.textContent = 'Key watch-outs';
+      h.textContent = say('Key watch-outs');
       topRisksEl.appendChild(h);
       briefRisks.forEach((item) => {
         const line = document.createElement('div');
@@ -4217,7 +4369,7 @@ function renderReviewView() {
       const whys = briefRisks.map((c) => c.codeCheck).filter(Boolean);
       legend.textContent = whys.some((c) => c.status === 'found' || c.why === 'not_found')
         ? state.checkLegend || ''
-        : whys.some((c) => c.why === 'no_code') ? 'No code was sent, so there was nothing to check these against.' : '';
+        : whys.some((c) => c.why === 'no_code') ? say('No code was sent, so there was nothing to check these against.') : '';
       topRisksEl.appendChild(legend);
     }
   }
@@ -4226,7 +4378,7 @@ function renderReviewView() {
   if (decEl) {
     const dec = r.decisionBrief?.decisionNeeded || '';
     decEl.classList.toggle('hidden', !dec && !needsCode);
-    decEl.textContent = needsCode ? 'I didn’t see your code. Want me to check it?' : dec;
+    decEl.textContent = needsCode ? say('I didn’t see your code. Want me to check it?', 'Members have not seen your files. Want them to?') : say(dec);
   }
 
   const detWrap = document.getElementById('reviewFullDetails');
@@ -4236,8 +4388,8 @@ function renderReviewView() {
     detWrap.classList.toggle('hidden', !showDetails);
     detBtn.classList.toggle('hidden', isDev);
     detBtn.textContent = state.showFullDetails
-      ? 'Hide full details'
-      : 'Show full details (all models & findings)';
+      ? say('Hide full details')
+      : say('Show full details (all models & findings)');
   }
 
   const catches = Array.isArray(r.onlyOne) ? r.onlyOne : [];
@@ -4248,7 +4400,7 @@ function renderReviewView() {
     const boxes = [...catchEl.querySelectorAll('input[type=checkbox]')];
     const checked = boxes.filter((b) => b.checked);
     const lbl = document.getElementById('selectedCountLabel');
-    if (lbl) lbl.textContent = checked.length + ' of ' + boxes.length + ' kept (uncheck to skip)';
+    if (lbl) lbl.textContent = say(checked.length + ' of ' + boxes.length + ' kept (uncheck to skip)', checked.length + ' of ' + boxes.length + ' ticked');
     const sendBtn = document.getElementById('sendSelectedBtn');
     if (sendBtn) {
       const canSendToChat = !standaloneCfg && mcpHostReady && hostCapabilities && hostCapabilities.message;
@@ -4297,20 +4449,20 @@ function renderReviewView() {
       b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); fn(); };
       actBar.appendChild(b);
     };
-    mkAct('Investigate', () => {
+    mkAct(say('Investigate'), () => {
       state.parentRunId = r.runId || '';
       state.parentRunTitle = String(c.point || r.runId || '').slice(0, 48);
-      state.objective = 'Investigate this finding and propose the smallest verified check: ' + (c.point || '');
+      state.objective = say('Investigate this finding and propose the smallest verified check: ', 'Is this true, and what is the quickest way to check it? ') + (c.point || '');
       state.askMode = 'review';
       state.view = 'start';
       const f = document.getElementById('northStar');
       if (f) { f.value = state.objective; f.focus(); }
       renderAll();
     });
-    mkAct('Prepare fix', () => {
+    mkAct(say('Prepare fix'), () => {
       document.getElementById('fixSelectedBtn')?.click();
     });
-    mkAct('Defer to Ideas', async () => {
+    mkAct(say('Defer to Ideas'), async () => {
       if (typeof callMcpTool === 'function') {
         const repoArgs = { scope: state.scope, repo_path: state.scope === 'general' ? undefined : (state.repoPath || undefined) };
         const res = await callMcpTool('council_ideas', {
@@ -4342,7 +4494,7 @@ function renderReviewView() {
   conflicts.forEach((c) => {
     const row = document.createElement('div');
     row.className = 'signal-row';
-    row.textContent = (c.topic || 'Split') + (c.settle_check || c.how_to_settle ? ' — ' + (c.settle_check || c.how_to_settle) : '');
+    row.textContent = (c.topic || say('Split')) + (c.settle_check || c.how_to_settle ? ' — ' + (c.settle_check || c.how_to_settle) : '');
     confEl.appendChild(row);
   });
 
@@ -4363,7 +4515,7 @@ function renderReviewView() {
   const rawPanel = document.getElementById('rawSeatsPanel');
   rawPanel.style.display = rawSeats.length ? 'block' : 'none';
   if (rawSeats.length) {
-    document.getElementById('rawSeatsSummary').textContent = 'Inspect raw seat evidence (' + rawSeats.length + ')';
+    document.getElementById('rawSeatsSummary').textContent = say('Inspect raw seat evidence (' + rawSeats.length + ')', 'Read every answer in full (' + rawSeats.length + ')');
     const tabs = document.getElementById('rawSeatTabs');
     const body = document.getElementById('rawSeatBody');
     tabs.innerHTML = '';
@@ -4375,22 +4527,22 @@ function renderReviewView() {
       btn.className = 'btn' + (i === activeIdx ? ' primary' : '');
       btn.style.padding = '4px 9px';
       btn.style.fontSize = '12px';
-      btn.textContent = (s.provider || s.id) + (s.roleLens && s.roleLens !== 'neutral' ? ' [' + s.roleLens + ']' : '');
+      btn.textContent = (s.provider || s.id) + (s.roleLens && s.roleLens !== 'neutral' && !isGuided() ? ' [' + s.roleLens + ']' : '');
       btn.onclick = () => { state.activeRawSeatIdx = i; renderReviewView(); };
       tabs.appendChild(btn);
     });
     const cur = rawSeats[activeIdx];
     const p = cur.parsed || {};
     const lines = [
-      'Model: ' + (cur.model || 'unknown') + '  (' + ((cur.durationMs || 0) / 1000).toFixed(1) + 's)',
-      'Verdict: ' + (p.verdict || '(none)'),
+      ...say(['Model: ' + (cur.model || 'unknown') + '  (' + ((cur.durationMs || 0) / 1000).toFixed(1) + 's)'], []),
+      say('Verdict: ', 'Answer: ') + (p.verdict || '(none)'),
       '',
-      'Key Points:',
+      say('Key Points:', 'Why:'),
       ...(Array.isArray(p.key_points) && p.key_points.length ? p.key_points.map((k) => '  - ' + k) : ['  (none)']),
       '',
-      'Bugs / Risks:',
+      say('Bugs / Risks:', 'What could go wrong:'),
       ...(Array.isArray(p.bugs_or_risks) && p.bugs_or_risks.length
-        ? p.bugs_or_risks.map((b) => '  - [' + String(b.severity || 'med').toUpperCase() + '] ' + (b.location ? b.location + ' — ' : '') + (b.issue || ''))
+        ? p.bugs_or_risks.map((b) => say('  - [' + String(b.severity || 'med').toUpperCase() + '] ' + (b.location ? b.location + ' — ' : '') + (b.issue || ''), '  - ' + (b.issue || '')))
         : ['  (none)']),
     ];
     body.textContent = lines.join('\\n');
@@ -4407,11 +4559,11 @@ function renderShipView() {
   reqs.forEach((req) => {
     const row = document.createElement('div');
     row.className = 'signal-row';
-    row.textContent = '[' + req.id + '] ' + req.requirement + ' (' + String(req.disposition).toUpperCase() + ')';
+    row.textContent = say('[' + req.id + '] ' + req.requirement + ' (' + String(req.disposition).toUpperCase() + ')', { satisfied: '✓ ' + req.requirement, failed: '✗ ' + req.requirement + ' (not right yet)', not_applicable: '– ' + req.requirement + ' (not needed)' }[req.disposition] || '? ' + req.requirement + ' (nobody could check this)');
     wrap.appendChild(row);
   });
   const regs = (v.demonstrated_regressions || []).length;
-  document.getElementById('shipMeta').textContent = reqs.length + ' requirements · ' + regs + ' regressions';
+  document.getElementById('shipMeta').textContent = say(reqs.length + ' requirements · ' + regs + ' regressions', reqs.length + (reqs.length === 1 ? ' thing' : ' things') + ' checked · ' + (regs ? regs + ' got worse' : 'nothing got worse'));
 }
 
 function renderResumeInline() {
@@ -4422,7 +4574,7 @@ function renderResumeInline() {
     return;
   }
   wrap.classList.remove('hidden');
-  document.getElementById('continueLastBtn').title = 'Resume: "' + last.objective + '"';
+  document.getElementById('continueLastBtn').title = say('Resume: "', 'Go on with: "') + last.objective + '"';
 }
 
 function renderDrift() {
@@ -4437,12 +4589,12 @@ function renderDrift() {
   sec.style.display = 'block';
   box.innerHTML = '';
   const strong = document.createElement('strong');
-  strong.textContent = 'DRIFT DETECTED (' + alerts.length + ')';
+  strong.textContent = say('DRIFT DETECTED (' + alerts.length + ')', 'This may be moving away from your goal');
   const ul = document.createElement('ul');
   ul.style.cssText = 'margin:5px 0 0 16px;padding:0;';
   alerts.forEach((a) => {
     const li = document.createElement('li');
-    li.textContent = '[' + String(a.severity || 'high').toUpperCase() + '] ' + String(a.message || '');
+    li.textContent = say('[' + String(a.severity || 'high').toUpperCase() + '] ', '') + String(a.message || '');
     ul.appendChild(li);
   });
   box.append(strong, ul);
@@ -4459,7 +4611,7 @@ function renderRepoSelector() {
   diffBtn.classList.toggle('attached', hasCtx);
   document.getElementById('ctxCodeChangesBtn')?.classList.toggle('hidden', state.scope !== 'repo');
   document.getElementById('ctxFilesBtn')?.classList.toggle('hidden', !standaloneCfg || state.scope !== 'repo' || state.askMode === 'ideas');
-  document.getElementById('attachDiffLabel').textContent = hasCtx ? 'Context added' : 'Add context';
+  document.getElementById('attachDiffLabel').textContent = hasCtx ? say('Context added') : say('Add context');
   document.getElementById('trackSessionBtn')?.classList.toggle('hidden', state.scope !== 'repo');
   if (typeof renderContextAttachments === 'function') renderContextAttachments();
 
@@ -4472,9 +4624,11 @@ function renderRepoSelector() {
       const m = state.diffManifest;
       const excl = Array.isArray(m.excludedFiles) ? m.excludedFiles.length : 0;
       const secs = Number(m.secretCount || 0);
-      manifestText.textContent =
+      manifestText.textContent = say(
         'Will share: ' + (m.diffHunks || 0) + ' diff hunk(s) (~' + (m.estimatedTokens || 0) + ' tok) · ' +
-        excl + ' excluded' + (secs > 0 ? ' · ' + secs + ' secret(s) detected!' : ' · 0 secrets');
+        excl + ' excluded' + (secs > 0 ? ' · ' + secs + ' secret(s) detected!' : ' · 0 secrets'),
+        secs > 0 ? 'Your changes seem to hold a password or a secret key. Take it out before sending.'
+          : 'Members will see ' + (m.diffHunks || 0) + (m.diffHunks === 1 ? ' change' : ' changes') + ' you made' + (excl ? '. Left out: ' + excl + (excl === 1 ? ' file' : ' files') : ''));
     }
   }
 
@@ -4502,12 +4656,13 @@ function renderRepoSelector() {
   });
   const customOpt = document.createElement('option');
   customOpt.value = '__custom__';
-  customOpt.textContent = '+ Other folder...';
+  customOpt.textContent = say('+ Other folder...');
   if (!list.some(w => folderKey(w.path) === currentFolder())) { customOpt.selected = true; customOpt.textContent = state.repoName || customOpt.textContent; }
   sel.appendChild(customOpt);
 }
 
 function renderAll() {
+  wordPage();
   renderViewSwitch();
   renderReviewView();
   const applyBtn = document.getElementById('applySeatsBtn');
@@ -4546,21 +4701,21 @@ function renderAll() {
   const badge = document.getElementById('modeBadge');
   badge.className = 'pill-seat' + (state.paused ? ' paused' : '');
   const seatNames = [...new Set(state.seats.map((s) => (s.provider || 'seat')[0].toUpperCase() + (s.provider || 'seat').slice(1)))];
-  document.getElementById('modeBadgeText').textContent = state.paused ? 'Paused' : 'Configured: ' + (formatActiveRosterSummary() || seatNames.join(' · '));
-  document.getElementById('togglePause').textContent = state.paused ? 'Turn On' : 'Pause';
+  document.getElementById('modeBadgeText').textContent = state.paused ? say('Paused') : say('Configured: ', 'At the table: ') + (formatActiveRosterSummary() || seatNames.join(' · '));
+  document.getElementById('togglePause').textContent = state.paused ? say('Turn On') : say('Pause');
 
   const compLivePill = document.getElementById('companionLivePill');
   const compLiveLabel = document.getElementById('companionLiveLabel');
   if (compLivePill && compLiveLabel) {
     const busy = state.activity === 'reviewing' || state.activity === 'synthesizing';
     compLivePill.classList.toggle('busy', busy);
-    compLiveLabel.textContent = state.paused ? 'Paused' : busy ? 'Reviewing live…' : 'Ready · listening';
+    compLiveLabel.textContent = state.paused ? say('Paused') : busy ? say('Reviewing live…') : say('Ready · listening');
   }
   const compStatus = document.getElementById('companionStatusText');
   if (compStatus) {
     compStatus.textContent = state.paused
-      ? 'Council is paused — host chat runs solo.'
-      : 'Seated: ' + seatNames.join(', ') + ' (' + state.seats.length + ' of 7 chairs) · ' + (state.repoName || 'General');
+      ? say('Council is paused — host chat runs solo.')
+      : say('Seated: ', 'At the table: ') + seatNames.join(', ') + say(' (' + state.seats.length + ' of 7 chairs) · ', ' · ') + say(state.repoName || 'General');
   }
   const compRecent = document.getElementById('companionRecent');
   if (compRecent) {
@@ -4569,7 +4724,7 @@ function renderAll() {
     if (runs.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'sub';
-      empty.textContent = 'No reviews in this workspace yet. Run /council in chat or click Quick ask.';
+      empty.textContent = say('No reviews in this workspace yet. Run /council in chat or click Quick ask.');
       compRecent.appendChild(empty);
     } else {
       runs.forEach((run) => {
@@ -4581,7 +4736,7 @@ function renderAll() {
         title.textContent = run.title || run.runId;
         const meta = document.createElement('span');
         meta.className = 'companion-recent-meta';
-        meta.innerHTML = '<span>' + run.respondedCount + '/' + run.totalSeats + '</span><span class="companion-recent-open">Open →</span>';
+        meta.innerHTML = '<span>' + run.respondedCount + say('/' + run.totalSeats, run.respondedCount === 1 ? ' answer' : ' answers') + '</span><span class="companion-recent-open">Open →</span>';
         btn.append(title, meta);
         btn.onclick = () => openHistoricalRun(run.runId);
         compRecent.appendChild(btn);
@@ -4621,10 +4776,11 @@ function renderAll() {
     const rosterPart = ensemble.tier === 'variance'
       ? state.seats.length + ' blind runs of the same model for variety'
       : state.seats.length + ' reviewers (' + seatNames.join(', ') + ') blindly';
-    expectEl.textContent =
+    expectEl.textContent = say(
       'First-use guide: Asks ' + rosterPart + diffPart +
       ' (~' + ensemble.estSec + 's, ' + ensemble.costLabel + '), then converges on 1 recommended next step in ' +
-      toneWord + '. Read-only — no files are edited.';
+      toneWord + '. Read-only — no files are edited.',
+      seatNames.join(', ') + ' will each answer on their own. Then Council gives you one next step. Nothing in your project is changed.');
   }
 
   const seatList = document.getElementById('seatList');
@@ -4633,8 +4789,8 @@ function renderAll() {
   const centerTable = document.createElement('div');
   centerTable.className = 'seat-map-center';
   centerTable.innerHTML = '<div style="font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--fg);">Council Table</div>'
-    + '<div class="sub" style="font-size:11.5px;">' + state.seats.length + ' of 7 chairs filled</div>'
-    + '<div class="sub" style="font-size:10.5px;">Top center = ★ Orchestrator</div>';
+    + '<div class="sub" style="font-size:11.5px;">' + say(state.seats.length + ' of 7 chairs filled', state.seats.length + ' of 7 places filled') + '</div>'
+    + '<div class="sub" style="font-size:10.5px;">' + say('Top center = ★ Orchestrator', 'The ★ lead compares the answers') + '</div>';
   seatList.appendChild(centerTable);
 
   for (let idx = 0; idx < 7; idx++) {
@@ -4643,7 +4799,7 @@ function renderAll() {
       const vac = document.createElement('button');
       vac.type = 'button';
       vac.className = 'seat-card vacant-slot seat-slot-' + idx;
-      vac.innerHTML = '<strong style="font-size:12px;">+ Fill Chair ' + (idx + 1) + '</strong><span class="sub" style="font-size:11px;">Vacant</span>';
+      vac.innerHTML = '<strong style="font-size:12px;">' + say('+ Fill Chair ' + (idx + 1), '+ Add a member') + '</strong><span class="sub" style="font-size:11px;">' + say('Vacant', 'Empty place') + '</span>';
       vac.onclick = () => {
         const addBtn = document.getElementById('addSeatBtn');
         if (addBtn && state.seats.length < 7) addBtn.click();
@@ -4665,11 +4821,11 @@ function renderAll() {
       title.appendChild(mini);
     }
     const isHostSeat = idx === 0 && Boolean(seat.isHostIde || (state.hostIde?.provider && seat.provider === state.hostIde.provider));
-    title.appendChild(document.createTextNode((idx === 0 ? (isHostSeat ? '★ Seat 1 · Host IDE Orchestrator' : '★ Seat 1 · Orchestrator') : 'Seat ' + (idx + 1) + ' · Filled')));
+    title.appendChild(document.createTextNode((idx === 0 ? (isHostSeat ? say('★ Seat 1 · Host IDE Orchestrator') : say('★ Seat 1 · Orchestrator')) : say('Seat ' + (idx + 1) + ' · Filled', 'Member ' + (idx + 1)))));
     const rm = document.createElement('button');
     rm.className = 'btn danger';
     rm.textContent = '×';
-    rm.title = 'Remove seat (min 2)';
+    rm.title = say('Remove seat (min 2)');
     rm.disabled = state.seats.length <= 2;
     rm.onclick = () => {
       if (state.seats.length <= 2) return;
@@ -4694,27 +4850,27 @@ function renderAll() {
       const isCli = String(item.value || '').includes('-cli');
       let tag = '';
       if (isCli) {
-        tag = pInfo.cliAvailable ? (pInfo.cliSignedIn === false ? 'Sign in — ' : '✓ Ready · In your plan — ') : 'Connect account — ';
+        tag = pInfo.cliAvailable ? (pInfo.cliSignedIn === false ? say('Sign in — ') : say('✓ Ready · In your plan — ', '✓ In your plan — ')) : say('Connect account — ');
       } else if (pInfo.cooldownUntil) {
-        tag = 'At limit — ';
+        tag = say('At limit — ');
       } else if (pInfo.ready && pInfo.billingType !== 'plan') {
-        tag = '✓ Ready · Pay per question — ';
+        tag = say('✓ Ready · Pay per question — ', '✓ Pay per question — ');
       } else if (pInfo.ready) {
         tag = '✓ Ready — ';
       } else {
-        tag = 'Connect key — ';
+        tag = say('Connect key — ');
       }
-      opt.textContent = tag + item.label;
+      opt.textContent = tag + sayModel(item.label);
       if (item.value === seat.model) opt.selected = true;
       selModel.appendChild(opt);
     });
     const customModelOpt = document.createElement('option');
     customModelOpt.value = '__custom_model__';
-    customModelOpt.textContent = '+ Custom model ID… (any Claude / Codex / Gemini / OpenRouter model)';
+    customModelOpt.textContent = say('+ Custom model ID… (any Claude / Codex / Gemini / OpenRouter model)');
     selModel.appendChild(customModelOpt);
     selModel.onchange = () => {
       if (selModel.value === '__custom_model__') {
-        const raw = window.prompt ? window.prompt('Enter any model ID (e.g. claude-cli:claude-opus-5-6, claude-cli:fable, codex-cli:gpt-6.3-astra, gemini-cli:gemini-4-neon):', seat.model || '') : '';
+        const raw = window.prompt ? window.prompt(say('Enter any model ID (e.g. claude-cli:claude-opus-5-6, claude-cli:fable, codex-cli:gpt-6.3-astra, gemini-cli:gemini-4-neon):'), seat.model || '') : '';
         const val = String(raw || '').trim();
         if (!val) { renderAll(); return; }
         state.seats[idx].model = val;
@@ -4740,7 +4896,7 @@ function renderAll() {
     state.lenses.forEach((lens) => {
       const opt = document.createElement('option');
       opt.value = lens.value;
-      opt.textContent = 'Lens: ' + lens.label;
+      opt.textContent = say('Lens: ' + lens.label, PLAIN_WORDS[lens.label]);
       if ((seat.roleLens || 'neutral') === lens.value) opt.selected = true;
       selLens.appendChild(opt);
     });
@@ -4753,7 +4909,7 @@ function renderAll() {
     ['low', 'medium', 'high'].forEach((lvl) => {
       const opt = document.createElement('option');
       opt.value = lvl;
-      opt.textContent = lvl === 'low' ? 'Thinking: Fast' : lvl === 'high' ? 'Thinking: Deep (buff)' : 'Thinking: Balanced';
+      opt.textContent = lvl === 'low' ? say('Thinking: Fast') : lvl === 'high' ? say('Thinking: Deep (buff)') : say('Thinking: Balanced');
       if ((seat.reasoningEffort || 'medium') === lvl) opt.selected = true;
       selEff.appendChild(opt);
     });
@@ -4769,14 +4925,14 @@ function renderAll() {
   }
 
   document.getElementById('addSeatBtn').disabled = state.seats.length >= 7;
-  document.getElementById('seatCountLabel').textContent = state.seats.length + ' of 7 seats active';
+  document.getElementById('seatCountLabel').textContent = say(state.seats.length + ' of 7 seats active', state.seats.length + ' of 7 places filled');
 
   const qSel = document.getElementById('quorumSelect');
   qSel.innerHTML = '';
   for (let q = 2; q <= Math.max(2, state.seats.length); q++) {
     const opt = document.createElement('option');
     opt.value = String(q);
-    opt.textContent = q + ' of ' + state.seats.length + (q === state.seats.length ? ' (All)' : '+');
+    opt.textContent = say(q + ' of ' + state.seats.length + (q === state.seats.length ? ' (All)' : '+'), q === state.seats.length ? 'All ' + q : 'At least ' + q);
     if (q === state.quorum) opt.selected = true;
     qSel.appendChild(opt);
   }
@@ -4798,11 +4954,11 @@ function renderAll() {
       burnEl.classList.toggle('high', maxN >= 4);
       const parts = heavy.map(([p, n]) => {
         const pretty = p[0].toUpperCase() + p.slice(1);
-        return n + ' chairs share your ' + pretty + ' plan (~' + n + '× your normal plan usage per question)';
+        return say(n + ' chairs share your ' + pretty + ' plan (~' + n + '× your normal plan usage per question)', n + ' members use your ' + pretty + ' plan, so each question uses about ' + n + ' times as much of it');
       });
-      burnEl.textContent = (maxN >= 4 ? 'High plan usage: ' : 'Heads up: ')
+      burnEl.textContent = (maxN >= 4 ? say('High plan usage: ', 'This uses a lot of your plan: ') : 'Heads up: ')
         + parts.join('; ')
-        + (maxN >= 4 ? '. You will reach your plan limit much faster.' : '.');
+        + (maxN >= 4 ? say('. You will reach your plan limit much faster.', '. You will reach its limit much sooner.') : '.');
     } else {
       burnEl.classList.add('hidden');
       burnEl.textContent = '';
@@ -4828,23 +4984,24 @@ function renderAll() {
       const b = document.createElement('button');
       b.type = 'button';
       const isSignedIn = Boolean(pInfo.cliAvailable && pInfo.cliSignedIn);
+      const plainName = memberName({ seat: c.id });
       b.className = isSignedIn ? 'btn plan-signedin-btn' : pInfo.cliAvailable ? 'btn plan-signin-btn' : 'btn';
       b.style.cssText = 'font-size:11.5px;padding:5px 10px;';
       b.textContent = isSignedIn
-        ? '✓ ' + c.short + ' · Signed in'
+        ? say('✓ ' + c.short + ' · Signed in', '✓ ' + plainName + ' · Signed in')
         : pInfo.cliAvailable
-          ? c.label + ' ↗'
-          : 'Install ' + c.cmd;
+          ? say(c.label, 'Sign in to ' + plainName) + ' ↗'
+          : say('Install ' + c.cmd, 'Set up ' + plainName);
       b.title = isSignedIn
-        ? c.short + ' is signed in — click anytime to switch accounts'
+        ? say(c.short + ' is signed in — click anytime to switch accounts', 'You are signed in. Click to use a different account')
         : pInfo.cliAvailable
-          ? 'Opens the official ' + c.cmd + ' sign-in window on your computer'
-          : 'Copy install command for ' + c.cmd;
+          ? say('Opens the official ' + c.cmd + ' sign-in window on your computer', 'Opens the ' + plainName + ' sign-in window on your computer')
+          : say('Copy install command for ' + c.cmd, 'Copies what you need to set up ' + plainName);
       b.onclick = async () => {
         if (!pInfo.cliAvailable) {
           const pkg = c.id === 'claude' ? '@anthropic-ai/claude-code' : c.id === 'gemini' ? '@google/gemini-cli' : '@openai/codex';
           if (typeof copyReviewText === 'function') await copyReviewText('npm install -g ' + pkg);
-          if (typeof setToast === 'function') setToast('Copied install command for ' + c.cmd + '.');
+          if (typeof setToast === 'function') setToast(say('Copied install command for ' + c.cmd + '.', 'Copied. Paste it into a terminal window and press Enter to set up ' + plainName + '.'));
           return;
         }
         const statusEl = document.getElementById('cliSignInStatus') || (() => {
@@ -4856,10 +5013,10 @@ function renderAll() {
         })();
         if (standaloneCfg && typeof callMcpTool === 'function') {
           const prevLabel = b.textContent;
-          b.textContent = 'Opening ' + c.short + '…';
+          b.textContent = say('Opening ' + c.short + '…', 'Opening ' + plainName + '…');
           try {
             const res = await callMcpTool('council_cli_login', { provider: c.id });
-            const msg = res?.result?.structuredContent?.message || res?.error || ('Opened ' + c.short + ' sign-in window.');
+            const msg = say(res?.result?.structuredContent?.message || res?.error || ('Opened ' + c.short + ' sign-in window.'), res?.result?.structuredContent?.launched === false ? plainName + ' is not set up on this computer yet.' : res?.error || 'Finish signing in to ' + plainName + ' in the window that opened. Council notices when you are done.');
             if (typeof setToast === 'function') setToast(msg);
             statusEl.innerHTML = '';
             const txt = document.createElement('span');
@@ -4868,7 +5025,7 @@ function renderAll() {
             refreshBtn.type = 'button';
             refreshBtn.className = 'btn';
             refreshBtn.style.cssText = 'font-size:11px;padding:3px 9px;';
-            refreshBtn.textContent = 'Refresh status';
+            refreshBtn.textContent = say('Refresh status');
             refreshBtn.onclick = async () => {
               const chk = await callMcpTool('council_cli_login', { check_only: true }).catch(() => null);
               if (chk?.result?.structuredContent?.providers) {
@@ -4880,10 +5037,10 @@ function renderAll() {
             copyBtn.type = 'button';
             copyBtn.className = 'btn';
             copyBtn.style.cssText = 'font-size:11px;padding:3px 9px;';
-            copyBtn.textContent = 'Copy "' + c.cmd + '"';
+            copyBtn.textContent = say('Copy "' + c.cmd + '"', 'No window opened? Copy the command');
             copyBtn.onclick = async () => {
               if (typeof copyReviewText === 'function') await copyReviewText(c.cmd);
-              if (typeof setToast === 'function') setToast('Copied "' + c.cmd + '" — paste in any terminal to sign in.');
+              if (typeof setToast === 'function') setToast(say('Copied "' + c.cmd + '" — paste in any terminal to sign in.', 'Copied. Paste it into a terminal window and press Enter to sign in.'));
             };
             statusEl.appendChild(txt);
             statusEl.appendChild(refreshBtn);
@@ -4900,17 +5057,17 @@ function renderAll() {
                 clearInterval(window.__councilSignInPoll);
                 state.providers = nextProviders;
                 renderAll();
-                if (typeof setToast === 'function') setToast('✓ ' + c.short + ' is now signed in and ready at the table.');
+                if (typeof setToast === 'function') setToast(say('✓ ' + c.short + ' is now signed in and ready at the table.', '✓ You are signed in. ' + plainName + ' is ready.'));
               }
             }, 3000);
           } catch (err) {
-            if (typeof setToast === 'function') setToast('Could not open sign-in window: ' + (err?.message || 'unknown error'));
+            if (typeof setToast === 'function') setToast(say('Could not open sign-in window: ' + (err?.message || 'unknown error'), "The sign-in window couldn't be opened. Try again."));
           } finally {
             b.textContent = prevLabel;
           }
         } else {
           if (typeof copyReviewText === 'function') await copyReviewText(c.cmd);
-          if (typeof setToast === 'function') setToast('Copied "' + c.cmd + '" — run it in your terminal to sign in.');
+          if (typeof setToast === 'function') setToast(say('Copied "' + c.cmd + '" — run it in your terminal to sign in.', 'Copied. Paste it into a terminal window and press Enter to sign in.'));
         }
       };
       signInBtns.appendChild(b);
@@ -4921,8 +5078,8 @@ function renderAll() {
       switchAll.type = 'button';
       switchAll.className = 'btn emerald';
       switchAll.style.cssText = 'font-size:11.5px;padding:5px 10px;font-weight:600;';
-      switchAll.textContent = 'Use Plans for All Chairs ($0)';
-      switchAll.title = 'Switch every eligible chair on the table to its local CLI subscription plan';
+      switchAll.textContent = say('Use Plans for All Chairs ($0)');
+      switchAll.title = say('Switch every eligible chair on the table to its local CLI subscription plan');
       switchAll.onclick = () => {
         const cliMap = { claude: 'claude-cli', codex: 'codex-cli', gemini: 'gemini-cli' };
         let changed = 0;
@@ -4939,7 +5096,7 @@ function renderAll() {
         }
         renderAll();
         if (typeof setToast === 'function') {
-          setToast(changed > 0 ? 'Switched ' + changed + ' chair(s) to Plan ($0) and activated roster.' : 'All eligible chairs are already on Plan ($0).');
+          setToast(changed > 0 ? say('Switched ' + changed + ' chair(s) to Plan ($0) and activated roster.', 'Done. Everyone who can now uses the plans you already pay for.') : 'All eligible chairs are already on Plan ($0).');
         }
       };
       signInBtns.appendChild(switchAll);
@@ -5053,7 +5210,7 @@ document.getElementById('applySeatsBtn')?.addEventListener('click', async () => 
   if (mcpHostReady) {
     await callMcpTool('council_set_prefs', { seats: state.seats, quorum: state.quorum });
   }
-  setToast('Council roster saved & active: ' + formatActiveRosterSummary() + '.');
+  setToast(say('Council roster saved & active: ' + formatActiveRosterSummary() + '.', 'Saved. At the table: ' + formatActiveRosterSummary() + '.'));
 });
 document.getElementById('advancedPanel')?.addEventListener('toggle', syncPulseGridVisibility);
 
@@ -5112,7 +5269,7 @@ function beginFollowUp(withCode=false) {
   state.chamberReady = false;
   state.askMode = 'review';
   state.view = 'start';
-  if (withCode && !state.objective) state.objective = 'Check the previous recommendation against the selected code. What should I do next?';
+  if (withCode && !state.objective) state.objective = say('Check the previous recommendation against the selected code. What should I do next?');
   field.value = state.objective;
   field.scrollTop = 0;
   renderAll();
@@ -5268,7 +5425,7 @@ function getClientImageCompatibility() {
     const ok = p === 'claude' || p === 'gemini' || p === 'codex' || p === 'openrouter';
     const lbl = s.label || (p ? p[0].toUpperCase() + p.slice(1) : 'Seat');
     if (ok) supported.push({ seat: s, label: lbl });
-    else unsupported.push({ seat: s, label: lbl, reason: 'No screenshot support' });
+    else unsupported.push({ seat: s, label: lbl, reason: say('No screenshot support') });
   });
   return { allSupported: unsupported.length === 0, supported, unsupported };
 }
@@ -5290,13 +5447,13 @@ function renderContextAttachments() {
     chip.className = 'ctx-chip';
     const m = state.diffManifest;
     const summary = m
-      ? 'Current code changes (' + (m.diffHunks || 0) + ' hunks, ' + (m.excludedFiles?.length || 0) + ' excluded, ' + (m.secretCount || 0) + ' secrets)'
-      : 'Current code changes (since last commit)';
+      ? say('Current code changes (' + (m.diffHunks || 0) + ' hunks, ' + (m.excludedFiles?.length || 0) + ' excluded, ' + (m.secretCount || 0) + ' secrets)', 'My latest changes')
+      : say('Current code changes (since last commit)');
     const txt = document.createElement('span');
     txt.textContent = summary;
     const rm = document.createElement('button');
     rm.type = 'button';
-    rm.setAttribute('aria-label', 'Remove current code changes');
+    rm.setAttribute('aria-label', say('Remove current code changes'));
     rm.textContent = '×';
     rm.onclick = () => {
       state.attachDiff = false;
@@ -5311,12 +5468,12 @@ function renderContextAttachments() {
     chip.className = 'ctx-chip';
     const thumb = document.createElement('img');
     thumb.src = 'data:' + img.mimeType + ';base64,' + img.dataBase64;
-    thumb.alt = img.name || 'Screenshot';
+    thumb.alt = img.name || say('Screenshot', 'Picture');
     const txt = document.createElement('span');
-    txt.textContent = img.name || ('Screenshot ' + (idx + 1));
+    txt.textContent = img.name || (say('Screenshot ', 'Picture ') + (idx + 1));
     const rm = document.createElement('button');
     rm.type = 'button';
-    rm.setAttribute('aria-label', 'Remove ' + (img.name || 'screenshot'));
+    rm.setAttribute('aria-label', 'Remove ' + (img.name || say('screenshot', 'picture')));
     rm.textContent = '×';
     rm.onclick = () => {
       state.attachedImages.splice(idx, 1);
@@ -5336,17 +5493,17 @@ function renderContextAttachments() {
       compatEl.classList.toggle('warn', !compat.allSupported);
       const msg = document.createElement('span');
       if (compat.allSupported) {
-        msg.textContent = 'Screenshots will be sent to: ' + compat.supported.map((s) => s.label).join(', ');
+        msg.textContent = say('Screenshots will be sent to: ', 'Who will see your picture: ') + compat.supported.map((s) => s.label).join(', ');
         compatEl.appendChild(msg);
       } else {
-        msg.textContent = 'Cannot send screenshots to: ' + compat.unsupported.map((s) => s.label + ' (' + s.reason + ')').join('; ') + '.';
+        msg.textContent = say('Cannot send screenshots to: ' + compat.unsupported.map((s) => s.label + ' (' + s.reason + ')').join('; ') + '.', compat.unsupported.map((s) => s.label).join(' and ') + " can't see pictures.");
         compatEl.appendChild(msg);
         if (compat.supported.length >= 2) {
           const fixBtn = document.createElement('button');
           fixBtn.type = 'button';
           fixBtn.className = 'btn';
           fixBtn.style.cssText = 'padding:3px 8px;font-size:11px;';
-          fixBtn.textContent = 'Use vision-capable reviewers only';
+          fixBtn.textContent = say('Use vision-capable reviewers only');
           fixBtn.onclick = () => {
             state.seats = compat.supported.map((s) => s.seat);
             renderAll();
@@ -5365,11 +5522,11 @@ function addImageFiles(fileList) {
   if (!state.attachedImages) state.attachedImages = [];
   files.forEach((file) => {
     if (!allowed.includes(file.type)) {
-      setToast('Unsupported image type: ' + (file.type || file.name));
+      setToast(say('Unsupported image type: ' + (file.type || file.name), "Council can't use this kind of picture. Try a PNG or a JPEG."));
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
-      setToast(file.name + ' exceeds the 5 MB screenshot limit.');
+      setToast(say(file.name + ' exceeds the 5 MB screenshot limit.', file.name + ' is too big. Pictures can be up to 5 MB.'));
       return;
     }
     if (state.attachedImages.length >= 4) {
@@ -5576,7 +5733,7 @@ document.getElementById('toggleCompanionComposerBtn')?.addEventListener('click',
   if (!card) return;
   const collapsed = card.classList.toggle('companion-collapsed');
   const btn = document.getElementById('toggleCompanionComposerBtn');
-  if (btn) btn.textContent = collapsed ? 'Quick ask' : 'Hide ask';
+  if (btn) btn.textContent = collapsed ? say('Quick ask') : say('Hide ask');
   if (!collapsed) document.getElementById('northStar')?.focus();
 });
 
@@ -5687,7 +5844,7 @@ function arrivedLate(payload, job) {
 const JOBS = {
   review: {
     word: 'Reviewing',
-    begin() { Object.assign(state, { askMode: 'review', activityMessage: 'Council is reviewing...' }); },
+    begin() { Object.assign(state, { askMode: 'review', activityMessage: say('Council is reviewing...') }); },
     done(res, job, here) {
       const payload = res.ok && res.result?.structuredContent;
       if (!payload) return setToast(res.error || 'Review failed or timed out — check provider status.');
@@ -5747,7 +5904,7 @@ function countUp(job) {
   const secs = Math.max(0, Math.round((Date.now() - job.since) / 1000));
   document.getElementById('askBtnText').textContent = word + ' · ' + secs + 's';
   const el = document.getElementById('chamberElapsed');
-  if (el) el.textContent = secs + (secs === 1 ? ' second elapsed' : ' seconds elapsed');
+  if (el) el.textContent = secs + (secs === 1 ? ' second' : ' seconds') + say(' elapsed', ' so far');
 }
 function doJob(job, name, args) {
   const ticket = Date.now().toString(36) + Math.random().toString(36).slice(2);
@@ -5781,7 +5938,7 @@ document.getElementById('copyPrompt').onclick = async () => {
   if (folderLoading || checkingContext || askBtn.disabled || state.paused) return;
   if (state.askMode === 'ideas') return getIdeas();
   const invokeCmd = buildInvokeCommand();
-  const q = state.objective.trim() || (state.attachDiff ? 'Review my current git diff for bugs, risks, and improvements.' : '');
+  const q = state.objective.trim() || (state.attachDiff ? say('Review my current git diff for bugs, risks, and improvements.') : '');
   if (q.length < 3) {
     setToast('Type a question or attach git diff first.');
     return;
@@ -5861,10 +6018,10 @@ function syncPulseGridVisibility() {
     pillLbl.textContent = typeof standaloneCfg !== 'undefined' && standaloneCfg && state.healthExpanded
       ? '‹ Back to table'
       : signInNeededCount > 0
-      ? 'Health · ' + signInNeededCount + ' need sign-in'
+      ? say('Health · ' + signInNeededCount + ' need sign-in', signInNeededCount + (signInNeededCount === 1 ? ' needs' : ' need') + ' you to sign in')
       : issueN > 0
-        ? 'Health · ' + issueN + ' needs attention'
-        : (state.healthExpanded ? 'Health · Hide' : 'Health · All ready');
+        ? say('Health · ' + issueN + ' needs attention', issueN + (issueN === 1 ? ' needs' : ' need') + ' a look')
+        : (state.healthExpanded ? say('Health · Hide') : say('Health · All ready'));
   }
   const shouldShow = !(panel && panel.open) && Boolean(state.healthExpanded);
   grid.classList.toggle('hidden', !shouldShow);
@@ -5893,7 +6050,7 @@ function replaceUnavailableSeat(providerId) {
   if (mcpHostReady) {
     callMcpTool('council_set_prefs', { seats: state.seats, quorum: state.quorum });
   }
-  setToast('Replaced ' + oldName + ' seat with ' + newName + '.');
+  setToast(say('Replaced ' + oldName + ' seat with ' + newName + '.', newName + ' has taken the place of ' + oldName + '.'));
   renderAll();
   return true;
 }
@@ -6080,8 +6237,8 @@ function swapTableChairs(fromIdx, toIdx) {
     const s0Info = s0 && typeof formatChairLabels === 'function' ? formatChairLabels(s0) : null;
     const chairName = s0Info ? (s0Info.providerLabel + ' · ' + s0Info.modelLabel) : (s0?.label || s0?.provider || 'Seat 1');
     setToast(toIdx === 0 || fromIdx === 0
-      ? 'Seat 1 Orchestrator is now ' + chairName + '.'
-      : 'Swapped chairs ' + (fromIdx + 1) + ' and ' + (toIdx + 1) + '.');
+      ? say('Seat 1 Orchestrator is now ' + chairName + '.', (s0Info?.providerLabel || 'This member') + ' is the lead now.')
+      : say('Swapped chairs ' + (fromIdx + 1) + ' and ' + (toIdx + 1) + '.', 'They changed places.'));
   }
 }
 
@@ -6124,7 +6281,7 @@ function chooseChair(index) {
   };
   function start(title) {
     dialog.replaceChildren();
-    line('small','COUNCIL   /   CHAIR ' + number);
+    line('small',say('COUNCIL   /   CHAIR ' + number, index === 0 ? 'THE LEAD' : 'PLACE ' + number + ' AT THE TABLE'));
     line('h2',title).id = 'memberTitle';
   }
   function commit(provider, model) {
@@ -6156,18 +6313,18 @@ function chooseChair(index) {
     const info = state.providers?.[key] || {};
     const available = info.ready && !info.cooldownUntil;
     const setup = {
-      cursor:'Install Cursor Agent, sign in with cursor-agent login, then restart Council. The Cursor editor alone does not provide a reviewer.',
-      openrouter:'Set OPENROUTER_API_KEY in the Council server environment and restart Council.',
-      custom:'Set COUNCIL_CUSTOM_BASE_URL on the server to an OpenAI-compatible API base such as http://localhost:11434/v1. Use HTTPS for remote services. Set COUNCIL_CUSTOM_API_KEY if required, then restart Council.'
+      cursor:say('Install Cursor Agent, sign in with cursor-agent login, then restart Council. The Cursor editor alone does not provide a reviewer.'),
+      openrouter:say('Set OPENROUTER_API_KEY in the Council server environment and restart Council.'),
+      custom:say('Set COUNCIL_CUSTOM_BASE_URL on the server to an OpenAI-compatible API base such as http://localhost:11434/v1. Use HTTPS for remote services. Set COUNCIL_CUSTOM_API_KEY if required, then restart Council.')
     };
     const entries = state.catalog.filter(c => c.provider === key);
     if (!available) {
-      line('p',info.limitNote || setup[key] || 'Connect this account in Models & Seats, then return to this chair.');
-      if (!setup[key]) action('Models & Seats',()=>{dialog.close();openModelsConfigurator(key,{forceOpen:true})});
+      line('p',info.limitNote || setup[key] || say('Connect this account in Models & Seats, then return to this chair.'));
+      if (!setup[key]) action(say('Models & Seats'),()=>{dialog.close();openModelsConfigurator(key,{forceOpen:true})});
     } else {
-      if (key === 'cursor') line('p','Uses Cursor Agent in Ask mode. Check sign-in and available IDs with cursor-agent models. Account usage applies.');
-      if (key === 'openrouter') line('p','This API can incur charges. Choose a model or enter its OpenRouter ID.');
-      if (key === 'custom') line('p','Your review will go to ' + info.transport + '. Check its data and billing policies.');
+      if (key === 'cursor') line('p',say('Uses Cursor Agent in Ask mode. Check sign-in and available IDs with cursor-agent models. Account usage applies.'));
+      if (key === 'openrouter') line('p',say('This API can incur charges. Choose a model or enter its OpenRouter ID.'));
+      if (key === 'custom') line('p',say('Your review will go to ' + info.transport + '. Check its data and billing policies.','Your question will go to ' + info.transport + '. Check what it costs and how it treats your data.'));
       const planEntries = entries.filter(item => item.value.includes('-cli'));
       const apiEntries = entries.filter(item => !item.value.includes('-cli'));
       const hasPlan = Boolean(info.cliAvailable) && planEntries.length > 0;
@@ -6188,8 +6345,8 @@ function chooseChair(index) {
           return b;
         };
         seg.append(
-          mkTab('plan', (info.cliSignedIn ? '✓ ' : '') + 'My Plan', '$0 extra · uses plan'),
-          mkTab('api', 'API Key', 'Pay per question')
+          mkTab('plan', (info.cliSignedIn ? '✓ ' : '') + say('My Plan'), say('$0 extra · uses plan')),
+          mkTab('api', say('API Key'), 'Pay per question')
         );
         dialog.appendChild(seg);
       }
@@ -6201,56 +6358,56 @@ function chooseChair(index) {
         const usageNote = isSel
           ? 'Selected'
           : item.value.includes('-cli')
-            ? (info.cliSignedIn ? 'Included in your plan · $0' : 'Sign in needed in Models & Seats')
+            ? (info.cliSignedIn ? say('Included in your plan · $0') : say('Sign in needed in Models & Seats'))
             : key === 'cursor'
-              ? 'Uses Cursor Agent account'
-              : 'Pay-per-question API';
-        action(item.label,()=>commit(key,item.value),usageNote);
+              ? say('Uses Cursor Agent account')
+              : say('Pay-per-question API');
+        action(sayModel(item.label),()=>commit(key,item.value),usageNote);
       }
       const input = line('input','');
-      input.placeholder = setup[key] ? 'Model ID' : 'Or type any custom model ID (e.g. ' + (key === 'claude' ? 'claude-cli:fable' : key === 'codex' ? 'codex-cli:gpt-6.3-astra' : 'gemini-cli:gemini-4-neon-xhigh') + ')';
-      input.setAttribute('aria-label',label+' model ID');
+      input.placeholder = setup[key] ? say('Model ID') : say('Or type any custom model ID (e.g. ' + (key === 'claude' ? 'claude-cli:fable' : key === 'codex' ? 'codex-cli:gpt-6.3-astra' : 'gemini-cli:gemini-4-neon-xhigh') + ')', 'Or type the exact name of another model');
+      input.setAttribute('aria-label',label+say(' model ID',': name of the model'));
       input.value = current?.provider===key ? current.model.replace(/^cursor:/,'') : key==='custom'?info.model||'':'';
       input.maxLength=160;
-      const submit = action('Use custom model ID',()=>{
+      const submit = action(say('Use custom model ID'),()=>{
         const value=input.value.trim();
         if(!/^[a-z0-9][a-z0-9._:/-]{0,159}$/i.test(value)) {
-          input.setCustomValidity('Enter a valid model ID.');input.reportValidity();return;
+          input.setCustomValidity(say('Enter a valid model ID.'));input.reportValidity();return;
         }
         commit(key,key==='cursor'?'cursor:'+value:value);
       });
       input.oninput=()=>input.setCustomValidity('');
       input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();submit.click()}};
     }
-    action('← All connections',menu);
+    action(say('← All connections'),menu);
     dialog.querySelector('button,input')?.focus();
   }
   function menu() {
     start(current?'Change member':'Add a member');
-    for(const [id,label] of Object.entries({claude:'Claude',codex:'Codex',gemini:'Gemini',cursor:'Cursor',openrouter:'OpenRouter',custom:'Custom or local model'})){
+    for(const [id,label] of Object.entries({claude:'Claude',codex:'Codex',gemini:'Gemini',cursor:'Cursor',openrouter:'OpenRouter',custom:say('Custom or local model')})){
       const info=state.providers?.[id];
       const hasPlan = Boolean(info?.cliAvailable && info?.cliSignedIn);
       const hasApi = Boolean(info?.apiAvailable);
       const status = info?.limitNote
         || (!info?.ready
-          ? 'Set up connection'
+          ? say('Set up connection')
           : id === 'cursor'
-            ? 'Agent installed · Check sign-in'
+            ? say('Agent installed · Check sign-in')
             : id === 'custom'
               ? info.transport
               : hasPlan && hasApi
-                ? 'Plan ($0) · API also available'
+                ? say('Plan ($0) · API also available')
                 : hasPlan
-                  ? 'Plan ($0) · Signed in'
-                  : info.billingLabel || 'Choose model');
+                  ? say('Plan ($0) · Signed in')
+                  : say(info.billingLabel || 'Choose model', 'Pay as you go'));
       action(label,()=>models(id,label),status).dataset.provider=id;
     }
-    if(current) action('Edit role and reasoning',()=>{
+    if(current) action(say('Edit role and reasoning'),()=>{
       dialog.close();
       openModelsConfigurator(current.provider,{forceOpen:true});
       document.querySelectorAll('#seatList .seat-card:not(.vacant-slot)')[index]?.scrollIntoView({block:'nearest'});
     });
-    if(current && index>0 && state.seats.length>2) action('Remove member',()=>commit(null));
+    if(current && index>0 && state.seats.length>2) action(say('Remove member'),()=>commit(null));
     action('Cancel',()=>dialog.close());
     dialog.querySelector('button')?.focus();
   }
@@ -6261,7 +6418,7 @@ function chooseChair(index) {
 function formatChairLabels(seat) {
   const id = String(seat?.provider || 'seat').toLowerCase();
   const rawModel = String(seat?.model || '').trim();
-  const provMap = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', cursor: 'Cursor', openrouter: 'OpenRouter', custom: 'Custom', ollama: 'Local' };
+  const provMap = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', cursor: 'Cursor', openrouter: 'OpenRouter', custom: say('Custom'), ollama: 'Local' };
   const providerLabel = provMap[id] || (id ? id[0].toUpperCase() + id.slice(1) : 'Seat');
   const catalogMatch = (state.catalog || []).find((c) => c.value === rawModel);
 
@@ -6275,7 +6432,7 @@ function formatChairLabels(seat) {
         .replace(/^Gemini\s+(?=\d|Helium|Orchestrator)/i, '')
         .trim();
     } else if (id === 'cursor' && rawModel === 'cursor:auto') {
-      modelLabel = 'Auto (Default)';
+      modelLabel = say('Auto (Default)');
     } else {
       modelLabel = lbl
         .replace(/\s*\([^)]*\)\s*$/, '')
@@ -6288,14 +6445,15 @@ function formatChairLabels(seat) {
       .replace(/^(?:cursor|ollama):/i, '')
       .split('/').pop()
       .trim();
-    if (!modelLabel) modelLabel = 'Auto (CLI default)';
+    if (!modelLabel) modelLabel = say('Auto (CLI default)');
   } else {
-    modelLabel = 'Default';
+    modelLabel = say('Default');
   }
+  if (isGuided()) modelLabel = /[(]Default[)]$|^Default$/.test(modelLabel) ? 'Picked for you' : modelLabel.replace(/ [(][^)]*[)]$/, '');
   return {
     providerLabel,
-    modelLabel: modelLabel || 'Default',
-    fullLabel: providerLabel + ' · ' + (modelLabel || 'Default'),
+    modelLabel: modelLabel || say('Default'),
+    fullLabel: providerLabel + ' · ' + (modelLabel || say('Default')),
   };
 }
 
@@ -6316,9 +6474,10 @@ function renderCouncilTable() {
 
   const subEl = document.getElementById('councilTableSub');
   if (subEl) {
+    subEl.classList.toggle('count', !isLive);
     subEl.textContent = isLive
-      ? (state.askMode === 'ideas' ? state.ideaChairs.length : activeSeats.length) + ' deliberating…'
-      : activeSeats.length + '/7 seated';
+      ? (state.askMode === 'ideas' ? state.ideaChairs.length : activeSeats.length) + say(' deliberating…', ' thinking…')
+      : say(activeSeats.length + '/7 seated', activeSeats.length + ' of 7 places filled');
   }
 
   // Render Saved Teams pills (Everyday, Red team, Bug hunt, + custom saved tables)
@@ -6330,12 +6489,12 @@ function renderCouncilTable() {
       const tp = document.createElement('button');
       tp.type = 'button';
       tp.className = 'team-pill' + (state.activeTeamId === team.id ? ' active' : '');
-      tp.textContent = team.name;
-      tp.title = team.line || team.name;
+      tp.textContent = say(team.name);
+      tp.title = say(team.line || team.name);
       tp.onclick = () => {
         state.activeTeamId = team.id;
         const titleEl = document.getElementById('councilTableTitle');
-        if (titleEl) titleEl.textContent = team.id === 'everyday' ? 'The Council Table' : team.name;
+        if (titleEl) titleEl.textContent = team.id === 'everyday' ? 'The Council Table' : say(team.name);
         if (Array.isArray(team.seats) && team.seats.length >= 2) {
           const curModelsByProv = {};
           (state.seats || []).forEach((s) => {
@@ -6357,17 +6516,17 @@ function renderCouncilTable() {
           callMcpTool('council_set_prefs', { seats: state.seats, quorum: state.quorum }).catch(() => {});
         }
         renderAll();
-        if (typeof setToast === 'function') setToast('Seated team: ' + team.name + (team.line ? ' — ' + team.line : ''));
+        if (typeof setToast === 'function') setToast(say('Seated team: ' + team.name + (team.line ? ' — ' + team.line : ''), say(team.name) + (team.line ? '. ' + say(team.line) + '.' : ': these members are at the table now.')));
       };
       teamsBar.appendChild(tp);
     });
     const saveBtn = document.createElement('button');
     saveBtn.type = 'button';
     saveBtn.className = 'team-save-btn';
-    saveBtn.textContent = '+ Save table';
-    saveBtn.title = 'Save your current chair lineup, roles, and thinking levels as a reusable team';
+    saveBtn.textContent = say('+ Save table');
+    saveBtn.title = say('Save your current chair lineup, roles, and thinking levels as a reusable team');
     saveBtn.onclick = async () => {
-      const rawName = window.prompt ? window.prompt('Name this Council Table (max 26 chars):', '') : '';
+      const rawName = window.prompt ? window.prompt(say('Name this Council Table (max 26 chars):'), '') : '';
       const name = String(rawName || '').trim();
       if (!name) return;
       if (typeof callMcpTool === 'function') {
@@ -6378,9 +6537,9 @@ function renderCouncilTable() {
           const titleEl = document.getElementById('councilTableTitle');
           if (titleEl) titleEl.textContent = name;
           renderAll();
-          if (typeof setToast === 'function') setToast('Saved table "' + name + '".');
+          if (typeof setToast === 'function') setToast(say('Saved table "' + name + '".', 'Saved the group "' + name + '".'));
         } else if (typeof setToast === 'function') {
-          setToast(res?.error || 'Could not save table.');
+          setToast(say(res?.error || 'Could not save table.', PLAIN_WORDS['Could not save table.']));
         }
       }
     };
@@ -6400,11 +6559,11 @@ function renderCouncilTable() {
       const cp = document.getElementById('playbackCertPill');
       if (cp) {
         cp.className = 'certainty-pill ' + (cert.band || 'medium');
-        cp.textContent = cert.pct + '% Certainty · ' + cert.label;
+        cp.textContent = say(cert.pct + '% Certainty · ' + cert.label, howSure(cert));
       }
       const actEl = document.getElementById('playbackActionText');
       const delivInTable = typeof extractReviewDeliverable === 'function' ? extractReviewDeliverable(r) : '';
-      const fullAction = String(delivInTable || r.doFirst || 'Inspect the table voices around you.').trim();
+      const fullAction = String(delivInTable || r.doFirst || say('Inspect the table voices around you.')).trim();
       if (actEl) {
         actEl.textContent = fullAction;
         actEl.classList.remove('expanded');
@@ -6413,7 +6572,7 @@ function renderCouncilTable() {
       if (expBtn) {
         const isLong = fullAction.length > 180;
         expBtn.classList.toggle('hidden', !isLong);
-        expBtn.textContent = 'Read full output (' + fullAction.split(/\s+/).length + ' words)';
+        expBtn.textContent = say('Read full output (' + fullAction.split(/\s+/).length + ' words)', 'Read all of it');
       }
       const whyStrip = document.getElementById('playbackWhyStrip');
       if (whyStrip) {
@@ -6422,17 +6581,18 @@ function renderCouncilTable() {
         whyStrip.classList.toggle('hidden', !showWarn);
         if (showWarn) {
           const names = missing.map((m) => m.seat + ' (' + m.reason + ')').join(' · ');
+          const quiet = missing.map((m) => memberName(m)).join(' and ');
           whyStrip.textContent = cert.singleVoice
-            ? 'Only 1 seat answered — not consensus. ' + (names ? 'Silent: ' + names : 'Open Text brief to see why.')
-            : 'Some seats did not answer: ' + names;
+            ? say('Only 1 seat answered — not consensus. ' + (names ? 'Silent: ' + names : 'Open Text brief to see why.'), 'Only one member answered, so there was nothing to compare.' + (quiet ? ' ' + quiet + ' did not answer.' : ''))
+            : say('Some seats did not answer: ' + names, quiet + ' did not answer.');
         }
       }
       const sendPlayBtn = document.getElementById('playbackSendBtn');
       if (sendPlayBtn) {
         const canSend = !standaloneCfg && mcpHostReady && hostCapabilities && hostCapabilities.message;
         sendPlayBtn.textContent = delivInTable
-          ? (canSend ? 'Send consensus prompt →' : 'Use prompt in table →')
-          : (canSend ? 'Send next step to chat →' : 'Use in table →');
+          ? (canSend ? say('Send consensus prompt →') : say('Use prompt in table →'))
+          : (canSend ? say('Send next step to chat →') : say('Use in table →'));
       }
       const rawSeats = Array.isArray(r.rawSeats) ? r.rawSeats : [];
       const curSeat = rawSeats.length > 0 ? rawSeats[(state.playbackStep || 0) % rawSeats.length] : null;
@@ -6440,15 +6600,15 @@ function renderCouncilTable() {
       const askSeatBtn = document.getElementById('playbackAskSeatBtn');
       if (curSeat && vn) {
         const who = curSeat.provider || curSeat.id || 'Expert';
-        const line = curSeat.parsed?.conclusion || curSeat.parsed?.summary || (Array.isArray(curSeat.parsed?.key_points) ? curSeat.parsed.key_points[0] : '') || 'Shared its perspective on this review.';
+        const line = curSeat.parsed?.conclusion || curSeat.parsed?.summary || (Array.isArray(curSeat.parsed?.key_points) ? curSeat.parsed.key_points[0] : '') || say('Shared its perspective on this review.');
         vn.textContent = who + ': “' + line + '”';
         if (askSeatBtn) {
-          askSeatBtn.textContent = 'Ask ' + who + ' 1-on-1';
+          askSeatBtn.textContent = say('Ask ' + who + ' 1-on-1', 'Ask only ' + memberName({ seat: who }));
           askSeatBtn.dataset.speaker = who;
           askSeatBtn.dataset.line = line;
         }
       } else if (vn) {
-        vn.textContent = 'Click any seated expert around the table to hear their take.';
+        vn.textContent = say('Click any seated expert around the table to hear their take.');
       }
     }
   }
@@ -6513,7 +6673,7 @@ function renderCouncilTable() {
         + (isDone ? ' finished' : '')
         + (inCooldown ? ' cooldown' : '');
       const effortNote = effort === 'high' ? 'Deep thinking (buff)' : effort === 'low' ? 'Fast thinking' : 'Balanced thinking';
-      btn.title = (i === 0 ? 'Seat 1 (Session Orchestrator): ' : 'Seat ' + number + ': ') + shortName + ' · ' + effortNote + ' — click to configure or drag to another chair';
+      btn.title = say((i === 0 ? 'Seat 1 (Session Orchestrator): ' : 'Seat ' + number + ': ') + shortName + ' · ' + effortNote + ' — click to configure or drag to another chair', (i === 0 ? 'The lead: ' : '') + chairLabels.providerLabel + '. Click to change who sits here');
       btn.draggable = true;
       btn.ondragstart = (e) => {
         draggedChairIndex = i;
@@ -6548,7 +6708,7 @@ function renderCouncilTable() {
         const isHostSeat = Boolean(seat.isHostIde || (state.hostIde?.provider && seat.provider === state.hostIde.provider));
         const crown = document.createElement('span');
         crown.className = 'chair-crown';
-        crown.textContent = isHostSeat ? '★ Host IDE · Orchestrator' : '★ Orchestrator';
+        crown.textContent = isHostSeat ? say('★ Host IDE · Orchestrator') : say('★ Orchestrator');
         btn.appendChild(crown);
       }
 
@@ -6558,12 +6718,12 @@ function renderCouncilTable() {
       const nameEl = document.createElement('span');
       nameEl.className = 'chair-name';
       nameEl.textContent = chairLabels.providerLabel;
-      nameEl.title = chairLabels.fullLabel + (seat.model ? ' (' + seat.model + ')' : '');
+      nameEl.title = chairLabels.fullLabel + (seat.model ? say(' (' + seat.model + ')', '') : '');
 
       const modelEl = document.createElement('span');
       modelEl.className = 'chair-model';
       modelEl.textContent = chairLabels.modelLabel;
-      modelEl.title = seat.model || chairLabels.modelLabel;
+      modelEl.title = say(seat.model || chairLabels.modelLabel, chairLabels.modelLabel);
 
       const stEl = document.createElement('span');
       stEl.className = 'chair-status';
@@ -6571,30 +6731,30 @@ function renderCouncilTable() {
       stEl.textContent = needsSignIn
         ? 'Not signed in'
         : inCooldown
-          ? 'At limit'
+          ? say('At limit')
           : isDone
-            ? 'Finished'
+            ? say('Finished')
             : isSpeaking
-              ? 'Speaking…'
+              ? say('Speaking…')
               : hasUsageWarn
-                ? (info.planQuota?.lowWarning ? '⚠ ' + info.planQuota.minPct + '% left' : '⚠ Usage warning')
+                ? (info.planQuota?.lowWarning ? '⚠ ' + info.planQuota.minPct + '% left' : say('⚠ Usage warning'))
                 : effort === 'high'
-                  ? 'Seat ' + number + ' · Deep'
+                  ? say('Seat ' + number + ' · Deep', 'Thinks hard')
                   : effort === 'low'
-                    ? 'Seat ' + number + ' · Fast'
-                    : 'Seat ' + number + ' · Filled';
+                    ? say('Seat ' + number + ' · Fast', 'Thinks quickly')
+                    : say('Seat ' + number + ' · Filled', 'Ready');
 
       const billEl = document.createElement('span');
       billEl.className = 'chair-billing ' + (needsSignIn ? 'signin' : isPlanSeat ? 'plan' : 'api');
-      billEl.textContent = needsSignIn ? 'Sign in needed ↗' : isPlanSeat ? 'In plan · $0' : 'Pay/question';
+      billEl.textContent = needsSignIn ? say('Sign in needed ↗') : isPlanSeat ? say('In plan · $0') : say('Pay/question');
       if (['cursor','openrouter','custom'].includes(id)) {
-        billEl.textContent = id === 'cursor' ? 'Cursor usage' : id === 'custom' ? 'Custom' : 'OpenRouter';
+        billEl.textContent = id === 'cursor' ? say('Cursor usage') : id === 'custom' ? say('Custom') : 'OpenRouter';
       }
       billEl.title = needsSignIn
-        ? 'Click this chair to sign into your plan before asking'
+        ? say('Click this chair to sign into your plan before asking')
         : isPlanSeat
-          ? (info.billingLabel || 'Included in your subscription plan ($0 extra API cost)')
-          : (info.billingLabel || 'Pay-per-question API key');
+          ? say(info.billingLabel || 'Included in your subscription plan ($0 extra API cost)', 'Covered by the plan you already pay for')
+          : say(info.billingLabel || 'Pay-per-question API key', 'You pay a little for each question');
 
       const bubbleEl = document.createElement('span');
       bubbleEl.className = 'chair-bubble';
@@ -6612,19 +6772,19 @@ function renderCouncilTable() {
       if (inCooldown) {
         fuelClass += ' low';
         fuelPct = 0;
-        fuelText = 'Reset ' + info.cooldownUntil;
+        fuelText = say('Reset ' + info.cooldownUntil, 'Back ' + (/^[0-9]/.test(info.cooldownUntil) ? 'at ' : '') + info.cooldownUntil);
       } else if (sw) {
         fuelClass += ' warn';
         fuelPct = 15;
-        fuelText = sw.resetLabel ? '⚠ Limit · ' + sw.resetLabel : '⚠ Session warning';
+        fuelText = say(sw.resetLabel ? '⚠ Limit · ' + sw.resetLabel : '⚠ Session warning', '⚠ Near its limit');
       } else if (pq) {
         const pct5 = pq.fiveHourPct !== null ? pq.fiveHourPct : pq.weeklyPct;
         fuelPct = pct5;
         if (pq.minPct <= 5) fuelClass += ' low';
         else if (pq.minPct <= 20) fuelClass += ' warn';
-        fuelText = (pq.fiveHourPct !== null ? '5h ' + pq.fiveHourPct + '%' : '')
+        fuelText = say((pq.fiveHourPct !== null ? '5h ' + pq.fiveHourPct + '%' : '')
           + (pq.fiveHourPct !== null && pq.weeklyPct !== null ? ' · ' : '')
-          + (pq.weeklyPct !== null ? 'Wk ' + pq.weeklyPct + '%' : '');
+          + (pq.weeklyPct !== null ? 'Wk ' + pq.weeklyPct + '%' : ''), pct5 + '% left');
       } else if (rl) {
         fuelPct = rl.pctRemaining;
         if (rl.pctRemaining <= 10) fuelClass += ' low';
@@ -6632,8 +6792,8 @@ function renderCouncilTable() {
         fuelText = rl.pctRemaining + '% left';
       } else if (isPlanSeat && !needsSignIn) {
         fuelText = (uToday.calls || 0) > 0
-          ? 'Session: ' + uToday.calls + (uToday.calls === 1 ? ' run' : ' runs')
-          : 'Session: Ready';
+          ? say('Session: ' + uToday.calls + (uToday.calls === 1 ? ' run' : ' runs'), 'Used ' + uToday.calls + '× today')
+          : say('Session: Ready');
       } else if (!needsSignIn) {
         fuelText = 'Today: $' + Number(uToday.costUsd || 0).toFixed(2);
       }
@@ -6665,20 +6825,20 @@ function renderCouncilTable() {
         );
         const stanceEl = document.createElement('span');
         stanceEl.className = 'chair-stance ' + (failed ? 'silent' : objected ? 'objects' : 'agrees');
-        stanceEl.textContent = failed ? '⚠ Silent' : objected ? '⚡ Objects' : '✓ Agrees';
+        stanceEl.textContent = failed ? say('⚠ Silent') : objected ? say('⚡ Objects') : '✓ Agrees';
         btn.appendChild(stanceEl);
       }
     } else {
       btn.className = 'table-chair vacant';
-      btn.title = 'Add a member to Chair ' + number;
+      btn.title = say('Add a member to Chair ' + number, 'Add a member here');
       btn.onclick = () => chooseChair(i);
-      btn.innerHTML = '<span class="add">＋</span><span><b>Chair ' + number + ' · Vacant</b><br>Add member</span>';
+      btn.innerHTML = '<span class="add">＋</span><span><b>' + say('Chair ' + number + ' · Vacant', 'Empty place') + '</b><br>' + say('Add member', 'Add a member') + '</span>';
     }
     if (i === 0) {
       const note = document.createElement('div');
       note.className = 'orchestrator-note';
       const hostName = state.hostIde?.name && state.hostIde.name !== 'Host IDE' ? state.hostIde.name : 'your IDE';
-      note.textContent = 'Default orchestrator: ' + hostName + ' model — drag any chair here or click to change';
+      note.textContent = say('Default orchestrator: ' + hostName + ' model — drag any chair here or click to change', 'The lead compares the answers. Click a chair to change who it is.');
       slot.appendChild(note);
     }
     btn.dataset.chair = String(number);
@@ -6704,14 +6864,14 @@ function tickTableBanter() {
     clearTableBubbles();
     return;
   }
-  const repo = state.scope === 'general' ? 'your next idea' : (state.repoName || 'this repo');
+  const repo = state.scope === 'general' ? 'your next idea' : (state.repoName || say('this repo', 'your project'));
   const clues = [];
   if (state.userVibe === 'stoked') {
-    clues.push('Fired up! Ready to push the next iteration on ' + repo + ' even further.');
+    clues.push(say('Fired up! Ready to push the next iteration on ' + repo + ' even further.', 'Glad you liked it! What shall we look at next?'));
   } else if (state.userVibe === 'frustrated') {
-    clues.push('We hear you — we need to do better. We will dig deeper on the next pass.');
+    clues.push(say('We hear you — we need to do better. We will dig deeper on the next pass.', 'Sorry that one missed. We will look harder next time.'));
   } else if (state.userVibe === 'confused') {
-    clues.push('We will break the next answer down step by step in plain English.');
+    clues.push(say('We will break the next answer down step by step in plain English.', 'We will explain the next one step by step.'));
   }
   if (state.review?.doFirst) {
     const step = String(state.review.doFirst).slice(0, 56) + (String(state.review.doFirst).length > 56 ? '…' : '');
@@ -6719,33 +6879,33 @@ function tickTableBanter() {
   }
   if (Array.isArray(state.review?.conflicts) && state.review.conflicts.length > 0) {
     const topic = String(state.review.conflicts[0]?.topic || 'an open point').slice(0, 36);
-    clues.push('We still disagree on "' + topic + '" — want a second round?');
+    clues.push(say('We still disagree on "' + topic + '" — want a second round?', "We don't agree about " + '"' + topic + '". Want us to talk it over?'));
   }
   if (Array.isArray(state.driftAlerts) && state.driftAlerts.length > 0) {
-    clues.push('Notice: scope or branch drifted in ' + repo + ' — worth checking first.');
+    clues.push(say('Notice: scope or branch drifted in ' + repo + ' — worth checking first.', 'Something changed in ' + repo + ' since last time. Take a look before you go on.'));
   }
   if (state.nextAction && state.nextAction.summary && !state.review?.doFirst) {
     const na = String(state.nextAction.summary).slice(0, 54) + (String(state.nextAction.summary).length > 54 ? '…' : '');
-    clues.push('Trajectory clue: ' + na);
+    clues.push(say('Trajectory clue: ' + na, 'You could do this next: ' + na));
   }
   const latestRun = Array.isArray(state.recentRuns) && state.recentRuns[0] ? state.recentRuns[0] : null;
   if (latestRun && latestRun.title) {
     const shortTitle = String(latestRun.title).slice(0, 38) + (String(latestRun.title).length > 38 ? '…' : '');
-    clues.push('Want to build on "' + shortTitle + '"?');
+    clues.push(say('Want to build on "' + shortTitle + '"?', 'Want to go on with "' + shortTitle + '"?'));
   }
   if (state.scope === 'repo' && !state.attachDiff) {
-    clues.push('Click + Add context to share your current git changes in ' + repo + '.');
+    clues.push(say('Click + Add context to share your current git changes in ' + repo + '.', 'Want us to look at your files? Press "Add files or pictures".'));
   }
   const provs = state.providers || {};
   const unsignedCli = ['claude', 'gemini', 'codex'].find((p) => provs[p]?.cliAvailable && !provs[p]?.cliSignedIn);
   if (unsignedCli) {
     const pName = unsignedCli[0].toUpperCase() + unsignedCli.slice(1);
-    clues.push('Sign in to ' + pName + ' in Models & Seats to run that chair at $0.');
+    clues.push(say('Sign in to ' + pName + ' in Models & Seats to run that chair at $0.', 'If you have a ' + pName + ' plan, sign in and it costs nothing extra.'));
   }
   if (clues.length < 3) {
-    clues.push('Try Craft prompt to sharpen a rough idea before asking the table.');
-    clues.push('Switch a chair to Deep thinking when a decision is high-stakes.');
-    clues.push('Drag any of us to Seat 1 to choose who orchestrates.');
+    clues.push(say('Try Craft prompt to sharpen a rough idea before asking the table.', 'Not sure how to ask? Press "Help me ask".'));
+    clues.push(say('Switch a chair to Deep thinking when a decision is high-stakes.', 'Big decision? Pick "Think hard" and we will take more time.'));
+    clues.push(say('Drag any of us to Seat 1 to choose who orchestrates.', 'Click any of us to change who answers.'));
   }
 
   clearTableBubbles();
@@ -6757,20 +6917,20 @@ function tickTableBanter() {
   let spokenLine = '';
   if (speakingInfo.sessionWarning) {
     const rs = speakingInfo.sessionWarning.resetLabel ? ' (resets ' + speakingInfo.sessionWarning.resetLabel + ')' : '';
-    spokenLine = 'Heads up — my CLI flagged a usage warning' + rs + '.';
+    spokenLine = say('Heads up — my CLI flagged a usage warning' + rs + '.', 'I am close to my usage limit, so save me for the big questions.');
   } else if (speakingInfo.cooldownUntil) {
-    spokenLine = 'I am cooling down until ' + speakingInfo.cooldownUntil + ' — click my chair to swap me if needed.';
+    spokenLine = say('I am cooling down until ' + speakingInfo.cooldownUntil + ' — click my chair to swap me if needed.', 'I have reached my limit, back ' + (/^[0-9]/.test(speakingInfo.cooldownUntil) ? 'at ' : '') + speakingInfo.cooldownUntil + '. Click me to pick someone else.');
   } else if (speakingInfo.planQuota?.lowWarning) {
-    spokenLine = 'Fuel low! ' + speakingInfo.planQuota.lowWarning + ' — save me for the big calls.';
+    spokenLine = say('Fuel low! ' + speakingInfo.planQuota.lowWarning + ' — save me for the big calls.', 'I am close to my usage limit, so save me for the big questions.');
   } else if (tableBanterIdx % 2 === 1 && speakingInfo.planQuota) {
     const pq = speakingInfo.planQuota;
     const parts = [];
     if (pq.fiveHourPct !== null) parts.push(pq.fiveHourPct + '% on my 5-hour tank');
     if (pq.weeklyPct !== null) parts.push(pq.weeklyPct + '% weekly');
-    spokenLine = 'Fuel check: ' + parts.join(' · ') + ' — ready whenever you are.';
+    spokenLine = say('Fuel check: ' + parts.join(' · ') + ' — ready whenever you are.', 'I have plenty left in your plan. Ready when you are.');
   } else if (tableBanterIdx % 2 === 1 && (speakingUsage.calls || 0) > 0) {
     const n = speakingUsage.calls;
-    spokenLine = 'Done ' + n + (n === 1 ? ' run' : ' runs') + ' with you today — still fresh on your plan.';
+    spokenLine = say('Done ' + n + (n === 1 ? ' run' : ' runs') + ' with you today — still fresh on your plan.', 'You have asked me ' + n + (n === 1 ? ' time' : ' times') + ' today. Ready for the next one.');
   } else {
     spokenLine = clues[tableBanterIdx % clues.length];
   }
@@ -6854,9 +7014,9 @@ if (typeof window !== 'undefined' && !window.__COUNCIL_BANTER_STARTED__) {
     if (state.detailLevel === 'technical') return raw;
     return raw
       .replace(new RegExp('\\\\[[^\\\\]]*\\\\.(?:mjs|js|ts|tsx|py|json|md)[^\\\\]]*\\\\]\\\\s*', 'gi'), '')
-      .replace(/Checked:\s*\S+/gi, '')
+      .replace(/Checked:\\s*\\S+/gi, '')
       .replace(new RegExp('\\\\b(?:src|test)/[\\\\w./-]+(?::\\\\d+)?\\\\b', 'g'), 'your code')
-      .replace(/\s{2,}/g, ' ')
+      .replace(/\\s{2,}/g, ' ')
       .trim();
   }
   function stopTablePlaybackTimer() {
@@ -6889,7 +7049,7 @@ if (typeof window !== 'undefined' && !window.__COUNCIL_BANTER_STARTED__) {
     const who = cur?.provider || cur?.id || 'Expert';
     if (vn) vn.textContent = who + ': “' + cleanLine + '”';
     if (askSeatBtn) {
-      askSeatBtn.textContent = 'Ask ' + who + ' 1-on-1';
+      askSeatBtn.textContent = say('Ask ' + who + ' 1-on-1', 'Ask only ' + memberName({ seat: who }));
       askSeatBtn.dataset.speaker = who;
       askSeatBtn.dataset.line = cleanLine;
     }
@@ -6945,7 +7105,7 @@ if (typeof window !== 'undefined' && !window.__COUNCIL_BANTER_STARTED__) {
     const actEl = document.getElementById('playbackActionText');
     if (!actEl) return;
     const nowExp = actEl.classList.toggle('expanded');
-    e.currentTarget.textContent = nowExp ? 'Show less' : 'Read full output';
+    e.currentTarget.textContent = nowExp ? 'Show less' : say('Read full output');
   });
   function loadNextActionIntoTable(text, title) {
     const clean = String(text || '').trim();
@@ -6993,8 +7153,8 @@ if (typeof window !== 'undefined' && !window.__COUNCIL_BANTER_STARTED__) {
     state.tablePlayback = false;
     clearTableBubbles();
     state.parentRunId = state.review?.runId || '';
-    state.parentRunTitle = who + ' follow-up';
-    state.objective = '@' + who + ': Explain your point more clearly and show the exact next step — "' + prevLine.slice(0, 80) + '"';
+    state.parentRunTitle = who + say(' follow-up', "'s answer");
+    state.objective = say('@' + who + ': Explain your point more clearly and show the exact next step — "' + prevLine.slice(0, 80) + '"', '@' + who + ': Can you explain this more simply, and tell me exactly what to do next? "' + prevLine.slice(0, 80) + '"');
     state.askMode = 'review';
     state.view = 'start';
     renderAll();
@@ -7005,10 +7165,11 @@ if (typeof window !== 'undefined' && !window.__COUNCIL_BANTER_STARTED__) {
   const syncCalmModeUi = () => {
     const isCalm = Boolean(state.calmMode);
     document.body.classList.toggle('calm-mode', isCalm);
-    if (calmBtn) calmBtn.textContent = isCalm ? 'Table silenced · Wake' : 'Silence table';
+    if (calmBtn) calmBtn.textContent = isCalm ? say('Table silenced · Wake') : say('Silence table');
     if (isCalm) clearTableBubbles();
   };
   syncCalmModeUi();
+  fixedWords.push(syncCalmModeUi); // set only when it changes, so it needs the new words too
   if (calmBtn) {
     calmBtn.addEventListener('click', () => {
       state.calmMode = !state.calmMode;
@@ -7038,7 +7199,7 @@ if (typeof window !== 'undefined' && !window.__COUNCIL_BANTER_STARTED__) {
       state.vibeSteering = steering[state.userVibe] || '';
       document.querySelectorAll('#reviewVibeRow .vibe-btn').forEach((b) => b.classList.toggle('active', b.dataset.vibe === state.userVibe));
       const repEl = document.getElementById('reviewVibeReply');
-      if (repEl) repEl.textContent = replies[state.userVibe] || '';
+      if (repEl) repEl.textContent = say(replies[state.userVibe] || '', { stoked: 'Glad you liked it! The next answer will build on this one.', confused: 'Got it. The next answer will be simpler, step by step.', frustrated: 'Sorry that one missed. The next answer will look harder at the details.' }[state.userVibe] || '');
       if (typeof renderReviewView === 'function') renderReviewView();
       if (typeof renderCouncilTable === 'function') renderCouncilTable();
     });
@@ -7064,7 +7225,7 @@ function renderMemberPulseGrid() {
     const rawName = catalogMatch
       ? catalogMatch.label.replace(/\s*\([^)]*\)\s*$/, '').trim()
       : String(seat.label || '').trim();
-    const displayName = rawName || (id[0].toUpperCase() + id.slice(1));
+    const displayName = say(rawName || (id[0].toUpperCase() + id.slice(1)), memberName({ seat: id }));
     const inCooldown = Boolean(info.cooldownUntil);
     const isUnavailable = inCooldown || info.ready === false;
     const rl = u.rateLimit && typeof u.rateLimit.pctRemaining === 'number' ? u.rateLimit : null;
@@ -7073,7 +7234,7 @@ function renderMemberPulseGrid() {
     const spendPct = isApi && softCapUsd > 0 ? Math.min(100, Math.round(((u.costUsd || 0) / softCapUsd) * 100)) : null;
 
     let cardClass = 'pulse-card';
-    let stateLabel = info.ready !== false ? 'Ready' : 'Not configured';
+    let stateLabel = info.ready !== false ? 'Ready' : say('Not configured', info.cliAvailable && info.cliSignedIn === false ? 'Needs you to sign in' : 'Not set up');
     const pq = info.planQuota || null;
     const sw = info.sessionWarning || null;
     if (inCooldown) {
@@ -7081,7 +7242,7 @@ function renderMemberPulseGrid() {
       stateLabel = 'At its limit';
     } else if (sw) {
       cardClass += ' warn';
-      stateLabel = 'Usage warning';
+      stateLabel = say('Usage warning');
     } else if (pq && pq.lowWarning) {
       cardClass += ' warn';
       stateLabel = pq.minPct + '% left';
@@ -7090,16 +7251,16 @@ function renderMemberPulseGrid() {
       stateLabel = rl.pctRemaining + '% left';
     } else if (spendPct !== null && spendPct >= 75) {
       cardClass += ' warn';
-      stateLabel = 'Near soft cap';
+      stateLabel = say('Near soft cap');
     } else if (info.justReturned) {
-      stateLabel = 'Returned';
+      stateLabel = say('Returned');
     }
 
     const card = document.createElement('div');
     card.className = cardClass;
     card.setAttribute('role', 'button');
     card.setAttribute('tabindex', '0');
-    card.title = 'Click to configure Seat ' + (idx + 1) + ' (' + displayName + ')';
+    card.title = say('Click to configure Seat ' + (idx + 1) + ' (' + displayName + ')', 'Click to change ' + displayName);
     const openForSeat = () => {
       openModelsConfigurator(id, { forceOpen: true });
       const seatCards = document.querySelectorAll('#seatList .seat-card:not(.vacant-slot)');
@@ -7118,8 +7279,8 @@ function renderMemberPulseGrid() {
     left.textContent = displayName;
     const seatTag = document.createElement('span');
     seatTag.className = 'pulse-seat-count';
-    seatTag.textContent = 'Seat ' + (idx + 1);
-    left.appendChild(seatTag);
+    seatTag.textContent = say('Seat ' + (idx + 1), idx === 0 ? '★ Lead' : '');
+    if (seatTag.textContent) left.appendChild(seatTag);
     const sEl = document.createElement('span');
     sEl.className = 'pulse-state';
     sEl.textContent = stateLabel;
@@ -7130,6 +7291,7 @@ function renderMemberPulseGrid() {
     metric.className = 'pulse-metric';
     const sub = document.createElement('div');
     sub.className = 'pulse-sub';
+    const usedToday = u.calls ? 'Used ' + u.calls + (u.calls === 1 ? ' time' : ' times') + ' today' : 'Not used yet today';
     const tokLabel = (u.totalTokens || 0) >= 1000 ? ((u.totalTokens / 1000).toFixed(1) + 'k tok') : ((u.totalTokens || 0) + ' tok');
 
     if (inCooldown) {
@@ -7141,7 +7303,7 @@ function renderMemberPulseGrid() {
       track.appendChild(fill);
       card.appendChild(track);
       metric.textContent = info.limitNote || 'Paused until ' + info.cooldownUntil;
-      sub.textContent = (u.calls || 0) + ' calls today · ' + tokLabel;
+      sub.textContent = say((u.calls || 0) + ' calls today · ' + tokLabel, usedToday);
     } else if (sw) {
       const track = document.createElement('div');
       track.className = 'pulse-track';
@@ -7150,8 +7312,8 @@ function renderMemberPulseGrid() {
       fill.style.width = '88%';
       track.appendChild(fill);
       card.appendChild(track);
-      metric.textContent = sw.message;
-      sub.textContent = (sw.resetLabel ? 'Resets ' + sw.resetLabel + ' · ' : '') + 'Reported by local CLI';
+      metric.textContent = say(sw.message, 'Close to its usage limit');
+      sub.textContent = say((sw.resetLabel ? 'Resets ' + sw.resetLabel + ' · ' : '') + 'Reported by local CLI', sw.resetLabel ? 'Starts fresh ' + sw.resetLabel : usedToday);
     } else if (pq) {
       const track = document.createElement('div');
       track.className = 'pulse-track';
@@ -7161,13 +7323,13 @@ function renderMemberPulseGrid() {
       track.appendChild(fill);
       card.appendChild(track);
       const parts = [];
-      if (pq.fiveHourPct !== null) parts.push('5h: ' + pq.fiveHourPct + '% left');
-      if (pq.weeklyPct !== null) parts.push('Weekly: ' + pq.weeklyPct + '% left');
+      if (pq.fiveHourPct !== null) parts.push(say('5h: ' + pq.fiveHourPct + '% left', pq.fiveHourPct + '% left for now'));
+      if (pq.weeklyPct !== null) parts.push(say('Weekly: ' + pq.weeklyPct + '% left', pq.weeklyPct + '% left this week'));
       metric.textContent = parts.join(' · ');
       const resets = [];
-      if (pq.fiveHourResetLabel) resets.push('5h resets ' + pq.fiveHourResetLabel);
-      if (pq.weeklyResetLabel) resets.push('Weekly resets ' + pq.weeklyResetLabel);
-      sub.textContent = resets.length ? resets.join(' · ') : 'Live Antigravity plan quota';
+      if (pq.fiveHourResetLabel) resets.push(say('5h resets ' + pq.fiveHourResetLabel, 'Starts fresh ' + pq.fiveHourResetLabel));
+      if (pq.weeklyResetLabel) resets.push(say('Weekly resets ' + pq.weeklyResetLabel, 'new week ' + pq.weeklyResetLabel));
+      sub.textContent = resets.length ? resets.join(' · ') : say('Live Antigravity plan quota');
     } else if (rl) {
       const track = document.createElement('div');
       track.className = 'pulse-track';
@@ -7176,8 +7338,8 @@ function renderMemberPulseGrid() {
       fill.style.width = rl.pctRemaining + '%';
       track.appendChild(fill);
       card.appendChild(track);
-      metric.textContent = rl.pctRemaining + '% ' + (rl.unit || 'quota') + ' left (provider header)';
-      sub.textContent = (u.calls || 0) + ' calls · ' + tokLabel + (rl.reset ? ' · resets ' + rl.reset : '');
+      metric.textContent = say(rl.pctRemaining + '% ' + (rl.unit || 'quota') + ' left (provider header)', rl.pctRemaining + '% left for now');
+      sub.textContent = say((u.calls || 0) + ' calls · ' + tokLabel + (rl.reset ? ' · resets ' + rl.reset : ''), usedToday);
     } else if (isApi) {
       const track = document.createElement('div');
       track.className = 'pulse-track';
@@ -7186,11 +7348,11 @@ function renderMemberPulseGrid() {
       fill.style.width = Math.max(u.costUsd > 0 ? 4 : 0, spendPct || 0) + '%';
       track.appendChild(fill);
       card.appendChild(track);
-      metric.textContent = '$' + Number(u.costUsd || 0).toFixed(2) + ' / $' + softCapUsd.toFixed(2) + ' soft cap';
-      sub.textContent = (u.calls || 0) + ' calls · ' + tokLabel + ' · Provider does not report % quota';
+      metric.textContent = say('$' + Number(u.costUsd || 0).toFixed(2) + ' / $' + softCapUsd.toFixed(2) + ' soft cap', '$' + Number(u.costUsd || 0).toFixed(2) + ' spent today');
+      sub.textContent = say((u.calls || 0) + ' calls · ' + tokLabel + ' · Provider does not report % quota', usedToday);
     } else {
-      metric.textContent = (u.calls || 0) + ' calls today · ' + tokLabel;
-      sub.textContent = 'Subscription plan · Provider does not report % quota';
+      metric.textContent = say((u.calls || 0) + ' calls today · ' + tokLabel, usedToday);
+      sub.textContent = say('Subscription plan · Provider does not report % quota');
     }
 
     card.append(metric, sub);
@@ -7198,7 +7360,7 @@ function renderMemberPulseGrid() {
       const swapBtn = document.createElement('button');
       swapBtn.type = 'button';
       swapBtn.className = 'pulse-swap-btn';
-      swapBtn.textContent = 'Replace seat';
+      swapBtn.textContent = say('Replace seat');
       swapBtn.onclick = (e) => {
         e.stopPropagation();
         replaceUnavailableSeat(id);
@@ -7228,19 +7390,19 @@ function renderTrackingStatusStrip() {
     strip.appendChild(s);
   };
   if (hasAmbiguity && !hasTask) {
-    addItem('Tracking', 'Multiple sessions active — unassigned until you pick or start a task');
+    addItem(say('Tracking'), say('Multiple sessions active — unassigned until you pick or start a task'));
   } else {
-    const obj = state.savedObjective || state.objective || 'Tracked task';
-    addItem('Task', obj.length > 48 ? obj.slice(0, 47) + '…' : obj);
-    addItem('Workspace', state.scope === 'general' ? 'General' : (state.repoName || 'Repository'));
+    const obj = state.savedObjective || state.objective || say('Tracked task');
+    addItem(say('Task'), obj.length > 48 ? obj.slice(0, 47) + '…' : obj);
+    addItem(say('Workspace'), state.scope === 'general' ? say('General') : say(state.repoName || 'Repository'));
     const bs = state.branchStatus;
     if (bs && bs.worktreeCreated && bs.verified && bs.branchName) {
-      addItem('Worktree', bs.branchName + ' (' + (bs.worktreePath || 'verified') + ')');
+      addItem(say('Worktree', 'Where'), say(bs.branchName + ' (' + (bs.worktreePath || 'verified') + ')', 'a separate folder'));
     } else if (bs && bs.created && bs.verified && bs.branchName) {
-      addItem('Branch', bs.branchName + ' (verified)');
+      addItem(say('Branch', 'Where'), say(bs.branchName + ' (verified)', 'a separate version'));
     } else if (state.scope === 'repo' && state.branch && state.branch !== 'no-git') {
-      addItem('Branch', state.branch + ' (task-only, no new branch)');
-    } else {
+      if (!isGuided()) addItem('Branch', state.branch + ' (task-only, no new branch)');
+    } else if (!isGuided()) {
       addItem('Git', 'Task-only (no branch)');
     }
   }
@@ -7258,11 +7420,11 @@ function openTrackWorkDialog(objective) {
 
     const h = document.createElement('h3');
     h.style.margin = '0 0 8px';
-    h.textContent = 'Track this work';
+    h.textContent = say('Track this work');
     const intro = document.createElement('p');
     intro.className = 'sub';
     intro.style.margin = '0 0 12px';
-    intro.textContent = 'Choose what Council should change before anything runs:';
+    intro.textContent = say('Choose what Council should change before anything runs:');
 
     const form = document.createElement('div');
     form.style.cssText = 'display:flex;flex-direction:column;gap:8px;margin-bottom:12px;';
@@ -7272,12 +7434,12 @@ function openTrackWorkDialog(objective) {
       pickerWrap.style.cssText = 'padding:8px 10px;border-radius:8px;background:var(--side);border:1px solid var(--line);';
       const lbl = document.createElement('div');
       lbl.style.cssText = 'font-size:12px;font-weight:600;margin-bottom:6px;';
-      lbl.textContent = 'This folder contains multiple repositories. Pick one or track task-only:';
+      lbl.textContent = say('This folder contains multiple repositories. Pick one or track task-only:');
       const sel = document.createElement('select');
       sel.style.width = '100%';
       const optNone = document.createElement('option');
       optNone.value = '';
-      optNone.textContent = 'Keep parent folder (task-only tracking)';
+      optNone.textContent = say('Keep parent folder (task-only tracking)');
       sel.appendChild(optNone);
       childRepos.forEach((cr) => {
         const opt = document.createElement('option');
@@ -7323,9 +7485,9 @@ function openTrackWorkDialog(objective) {
       return radio;
     };
 
-    const taskRadio = addOption('task', 'Save task only', 'Saves your objective and progress locally. Makes zero Git changes.');
-    const branchRadio = addOption('branch', 'Create branch', 'Saves your objective and switches this repository to a new isolated branch.', !isGitRepo);
-    const worktreeRadio = addOption('worktree', 'Create isolated worktree', 'Saves your objective and creates a separate folder with its own branch, leaving your current checkout untouched.', !isGitRepo);
+    const taskRadio = addOption('task', say('Save task only'), say('Saves your objective and progress locally. Makes zero Git changes.'));
+    const branchRadio = addOption('branch', say('Create branch'), say('Saves your objective and switches this repository to a new isolated branch.'), !isGitRepo);
+    const worktreeRadio = addOption('worktree', say('Create isolated worktree'), say('Saves your objective and creates a separate folder with its own branch, leaving your current checkout untouched.'), !isGitRepo);
 
     const footer = document.createElement('footer');
     const cancelBtn = document.createElement('button');
@@ -7334,7 +7496,7 @@ function openTrackWorkDialog(objective) {
     cancelBtn.onclick = () => { dialog.close(); resolve(null); };
     const okBtn = document.createElement('button');
     okBtn.className = 'btn primary';
-    okBtn.textContent = 'Start tracking';
+    okBtn.textContent = say('Start tracking');
     okBtn.onclick = () => {
       dialog.close();
       resolve({ trackingMode: selectedMode, repoPath: selectedRepo });
@@ -7391,11 +7553,11 @@ document.getElementById('trackSessionBtn').onclick = async () => {
   });
   const bs = sc.branchStatus;
   if (bs && bs.worktreeCreated && bs.verified && bs.branchName) {
-    setToast('Task saved with verified worktree on ' + bs.branchName + '.');
+    setToast(say('Task saved with verified worktree on ' + bs.branchName + '.', 'Goal saved. There is a separate folder for the work.'));
   } else if (bs && bs.created && bs.verified && bs.branchName) {
-    setToast('Task saved on verified branch ' + bs.branchName + '.');
+    setToast(say('Task saved on verified branch ' + bs.branchName + '.', 'Goal saved. You are now on a separate version of your project.'));
   } else if (bs && bs.requested && !bs.verified) {
-    setToast('Task saved without branch: ' + (bs.reason || 'branch could not be verified.'));
+    setToast(say('Task saved without branch: ' + (bs.reason || 'branch could not be verified.'), "Goal saved, but the separate version couldn't be made. Your project was not touched."));
   } else {
     setToast('Task saved (no Git changes).');
   }
@@ -7450,13 +7612,13 @@ async function copyReviewText(text) {
   const feedback = document.getElementById('clipboardFeedback');
   try {
     await navigator.clipboard.writeText(text);
-    feedback.textContent = 'Copied to clipboard. Paste into your coding chat.';
+    feedback.textContent = say('Copied to clipboard. Paste into your coding chat.');
   } catch {
-    feedback.textContent = 'Clipboard unavailable. Copy the selected text manually.';
+    feedback.textContent = say('Clipboard unavailable. Copy the selected text manually.');
     const dialog = document.createElement('dialog');
     dialog.className = 'context-check';
     const label = document.createElement('p');
-    label.textContent = 'Select and copy this text into your coding chat.';
+    label.textContent = say('Select and copy this text into your coding chat.');
     const box = document.createElement('textarea');
     box.value = text;
     box.readOnly = true;
@@ -7538,7 +7700,7 @@ document.getElementById('fixSelectedBtn').onclick = async () => {
   if (state.review?.runId) {
     const revision = folderRevision;
     state.activity = 'directing';
-    state.activityMessage = 'Authoring directive...';
+    state.activityMessage = say('Authoring directive...');
     renderViewSwitch();
     const res = await callMcpTool('council_direct', {
       run_id: state.review.runId,
@@ -7598,8 +7760,8 @@ function renderPromptLibrary() {
     empty.className = 'sub';
     empty.style.padding = '12px 4px';
     empty.textContent = list.length === 0
-      ? 'No saved prompts yet. Click "+ Save Prompt" to bring in your own, or "Craft with Council" to build one.'
-      : 'No prompts match that filter.';
+      ? say('No saved prompts yet. Click "+ Save Prompt" to bring in your own, or "Craft with Council" to build one.')
+      : say('No prompts match that filter.');
     wrap.appendChild(empty);
     return;
   }
@@ -7615,18 +7777,18 @@ function renderPromptLibrary() {
     const ver = document.createElement('span');
     ver.className = 'prompt-tag';
     ver.textContent = 'v' + (p.version || 1);
-    titleWrap.append(strong, ver);
+    titleWrap.append(strong, ...(isGuided() ? [] : [ver]));
     if (p.mode && p.mode !== 'custom') {
       const mTag = document.createElement('span');
       mTag.className = 'prompt-tag';
-      mTag.textContent = p.mode === 'vary' ? 'Vary wildly' : 'Converged';
+      mTag.textContent = p.mode === 'vary' ? say('Vary wildly') : say('Converged');
       titleWrap.appendChild(mTag);
     }
     const fav = document.createElement('button');
     fav.type = 'button';
     fav.className = 'btn ghost';
     fav.style.cssText = 'padding:2px 6px;font-size:14px;';
-    fav.setAttribute('aria-label', p.favorite ? 'Unfavorite prompt' : 'Favorite prompt');
+    fav.setAttribute('aria-label', p.favorite ? say('Unfavorite prompt', 'Remove from favorites') : say('Favorite prompt', 'Mark as a favorite'));
     fav.textContent = p.favorite ? '★' : '☆';
     fav.onclick = async () => {
       const res = await callMcpTool('council_prompts', { op: 'favorite', id: p.id });
@@ -7647,7 +7809,7 @@ function renderPromptLibrary() {
     useBtn.type = 'button';
     useBtn.className = 'btn primary';
     useBtn.style.cssText = 'padding:4px 10px;font-size:12px;';
-    useBtn.textContent = 'Use in composer';
+    useBtn.textContent = say('Use in composer');
     useBtn.onclick = async () => {
       state.objective = p.body || '';
       state.askMode = 'review';
@@ -7656,7 +7818,7 @@ function renderPromptLibrary() {
       const field = document.getElementById('northStar');
       if (field) { field.value = state.objective; field.focus(); }
       renderAll();
-      setToast('Loaded prompt "' + p.title + '" into composer.');
+      setToast(say('Loaded prompt "' + p.title + '" into composer.', 'It is in the question box. Change it if you like, then press Ask Council.'));
       if (mcpHostReady) {
         const res = await callMcpTool('council_prompts', { op: 'use', id: p.id });
         if (res.ok && res.result?.structuredContent?.prompts) state.prompts = res.result.structuredContent.prompts;
@@ -7672,7 +7834,7 @@ function renderPromptLibrary() {
       if (res.ok && res.result?.structuredContent?.prompts) {
         state.prompts = res.result.structuredContent.prompts;
         renderPromptLibrary();
-        setToast('Removed prompt "' + p.title + '".');
+        setToast(say('Removed prompt "' + p.title + '".', 'Deleted "' + p.title + '".'));
       }
     };
     actions.append(useBtn, delBtn);
@@ -7694,16 +7856,16 @@ function openCraftPromptDialog() {
   let style = 'converge';
   const h = document.createElement('h3');
   h.style.margin = '0 0 6px';
-  h.textContent = 'Craft a Prompt with Council';
+  h.textContent = say('Craft a Prompt with Council');
   const intro = document.createElement('p');
   intro.className = 'sub';
   intro.style.margin = '0 0 10px';
-  intro.textContent = 'Describe what you want in plain words. Council supplies the expert vocabulary you might not know yet.';
+  intro.textContent = say('Describe what you want in plain words. Council supplies the expert vocabulary you might not know yet.');
 
   const ta = document.createElement('textarea');
   ta.rows = 3;
   ta.style.cssText = 'width:100%;margin-bottom:10px;';
-  ta.placeholder = 'e.g., Make my app feel calm, alive, and unmistakably high-craft without clutter…';
+  ta.placeholder = say('e.g., Make my app feel calm, alive, and unmistakably high-craft without clutter…');
   ta.value = state.objective || '';
 
   const modes = document.createElement('div');
@@ -7729,8 +7891,8 @@ function openCraftPromptDialog() {
     lbl.append(r, b);
     modes.appendChild(lbl);
   };
-  addMode('converge', 'Converge on one sharp prompt', 'Multiple minds independently upgrade your vocabulary and combine into one ready-to-use prompt.');
-  addMode('vary', 'Vary wildly (distinct creative worlds)', 'Each mind diverges into a bold, different direction (higher creativity) so you can compare worlds and pick your favorite.');
+  addMode('converge', say('Converge on one sharp prompt'), say('Multiple minds independently upgrade your vocabulary and combine into one ready-to-use prompt.'));
+  addMode('vary', say('Vary wildly (distinct creative worlds)'), say('Each mind diverges into a bold, different direction (higher creativity) so you can compare worlds and pick your favorite.'));
 
   const footer = document.createElement('footer');
   const cancelBtn = document.createElement('button');
@@ -7739,7 +7901,7 @@ function openCraftPromptDialog() {
   cancelBtn.onclick = () => dialog.close();
   const loadBtn = document.createElement('button');
   loadBtn.className = 'btn primary';
-  loadBtn.textContent = 'Prepare in composer';
+  loadBtn.textContent = say('Prepare in composer');
   loadBtn.onclick = async () => {
     const rough = ta.value.trim();
     if (rough.length < 3) {
@@ -7856,11 +8018,16 @@ function renderIdeaCast(costEl) {
   const want = state.objective.trim();
   const { cast, why } = castForIdeas(want);
   const stuck = !cast.length;
-  line.firstElementChild.textContent = state.ideaProblem || (stuck || want.length >= 3 ? why : 'Council picks who to ask, and keeps the cost down.');
+  const forReview = isGuided() && !stuck && !state.ideaProblem && soundsLikeReview(want);
+  line.firstElementChild.textContent = state.ideaProblem || (forReview ? 'This sounds like something to check. In a review, members look at it and you get one clear answer. Ideas only gives you suggestions.'
+    : stuck || want.length >= 3 ? why : 'Council picks who to ask, and keeps the cost down.');
   line.classList.toggle('problem', Boolean(state.ideaProblem || stuck));
-  line.lastElementChild.classList.toggle('hidden', !stuck && !state.ideaProblem);
+  const button = line.lastElementChild;
+  button.textContent = forReview ? 'Ask for a review instead' : 'Choose who is at the table';
+  button.onclick = forReview ? () => setAskMode('review') : () => openModelsConfigurator('', { forceOpen: true });
+  button.classList.toggle('hidden', !forReview && !stuck && !state.ideaProblem);
   costEl.style.color = 'var(--muted)';
-  const cost = cast.some((m) => ['custom', 'cursor', 'openrouter'].includes(m.provider)) ? 'usage or API charges may apply'
+  const cost = cast.some((m) => ['custom', 'cursor', 'openrouter'].includes(m.provider)) ? say('usage or API charges may apply')
     : estimateAskCost({ seats: cast, packetTokens: Math.ceil(want.length / 4), pricing: state.pricing }).label;
   costEl.textContent = 'Only what you type is sent' + (cast.length ? ' · ' + cost : '');
 }
@@ -7915,6 +8082,23 @@ function showIdeas(res, { more, cameFrom, folder }, here) {
   }
 }
 
+/** Puts a question in the box, ready to send. Nothing is sent until the person presses Ask Council. */
+function askAbout(question) {
+  Object.assign(state, { askMode: 'review', view: 'start', tablePlayback: false, proseMode: false, objective: question, parentRunId: '', parentRunTitle: '', attachDiff: false, diffManifest: null });
+  const field = document.getElementById('northStar');
+  field.value = question;
+  renderAll();
+  field.focus();
+}
+
+/** The step after picking an idea: keep it, and have Council help with the first step. */
+async function goWithIdea(idea) {
+  const want = state.ideaBoard.want;
+  const kept = (state.ideasList || []).some((i) => i.id === idea.id) || await saveIdea(idea);
+  askAbout('I want to go with this idea: ' + idea.title + '\\n' + idea.idea + '\\n\\nIt is for: ' + want + '\\n\\nWhat should I do first, and what should I look out for?');
+  setToast((kept ? 'Idea saved. ' : '') + 'Your next question is ready. Change it if you like, then press Ask Council.');
+}
+
 async function saveIdea(idea) {
   const res = await callMcpTool('council_ideas', {
     op: 'capture', id: idea.id, title: idea.title, sourcePassage: 'Ideas for: ' + state.ideaBoard.want,
@@ -7922,10 +8106,11 @@ async function saveIdea(idea) {
     ...ideaFolder(),
   });
   const inbox = res.result?.structuredContent?.inbox;
-  if (!inbox) return setToast(res.error || 'Could not save it. Try again.');
+  if (!inbox) { setToast(res.error || 'Could not save it. Try again.'); return false; }
   state.ideasList = inbox.ideas;
   setToast('Saved to your ideas list.');
   renderAll();
+  return true;
 }
 
 let ideasShown = '';
@@ -7934,10 +8119,9 @@ function renderIdeas() {
   const on = state.askMode === 'ideas';
   if (!standaloneCfg || !view) return;
   view.classList.toggle('ideas-mode', on);
-  view.querySelector('.intro h1').textContent = on ? 'What do you want ideas for?' : 'What should we review?';
+  view.querySelector('.intro h1').textContent = on ? 'What do you want ideas for?' : say('What should we review?');
   const field = document.getElementById('northStar');
-  field.dataset.ask ||= field.placeholder;
-  field.placeholder = on ? 'A name for my bakery, a birthday surprise, ways to find my first customers…' : field.dataset.ask;
+  field.placeholder = on ? 'A name for my bakery, a birthday surprise, ways to find my first customers…' : say('Write on the Council Table — ask a question, compare approaches, or describe a decision…');
   document.querySelectorAll('[data-ask-mode]').forEach((b) => {
     b.setAttribute('aria-pressed', String(b.dataset.askMode === state.askMode));
     b.disabled = Boolean(state.activity && state.activity !== 'idle');
@@ -7946,11 +8130,18 @@ function renderIdeas() {
 
   const board = state.ideaBoard;
   const saved = new Set((state.ideasList || []).map((i) => i.id));
-  const showing = JSON.stringify([board, [...saved]]);
+  const guided = isGuided();
+  const showing = JSON.stringify([board, [...saved], guided]);
   if (!board || showing === ideasShown) return;
   ideasShown = showing;
   document.getElementById('ideasFor').textContent = '“' + board.want + '”';
   document.getElementById('ideasFor').title = board.want;
+  const next = document.getElementById('ideasNext');
+  const forReview = soundsLikeReview(board.want);
+  next.classList.toggle('hidden', !guided);
+  next.firstElementChild.textContent = forReview ? 'You asked for something to be checked. A review does that: members look at it and give you one clear answer.'
+    : 'Pick the one you like best. Council then helps you take the first step.';
+  next.lastElementChild.classList.toggle('hidden', !forReview);
   document.getElementById('ideasMissed').textContent = board.rounds[0].missed.map((m) => m.name + ' did not answer: ' + MISSED_BECAUSE[m.fix]).join(' ');
   const el = (tag, text, cls = '') => Object.assign(document.createElement(tag), { textContent: text, className: cls });
   const pages = document.getElementById('ideaPages');
@@ -7970,10 +8161,18 @@ function renderIdeas() {
         p.append(el('small', label), text);
         card.append(p);
       });
-      const pick = el('button', kept ? 'Saved ✓' : 'Save this idea', 'btn' + (kept ? '' : ' primary'));
-      pick.type = 'button';
-      pick.setAttribute('aria-disabled', String(kept));
-      pick.onclick = async () => { if (saved.has(idea.id)) return; pick.disabled = true; await saveIdea(idea); pick.disabled = false; };
+      const pick = el('div', '', 'pick');
+      const keep = el('button', kept ? 'Saved ✓' : say('Save this idea', 'Save for later'), 'btn' + (kept ? '' : say(' primary', ' ghost')));
+      keep.type = 'button';
+      keep.setAttribute('aria-disabled', String(kept));
+      keep.onclick = async () => { if (saved.has(idea.id)) return; keep.disabled = true; await saveIdea(idea); keep.disabled = false; };
+      if (guided) {
+        const go = el('button', 'Go with this one →', 'btn primary');
+        go.type = 'button';
+        go.onclick = async () => { go.disabled = true; await goWithIdea(idea); go.disabled = false; };
+        pick.append(go);
+      }
+      pick.append(keep);
       card.append(pick);
       return card;
     }));
@@ -7985,7 +8184,7 @@ function renderIdeas() {
 if (standaloneCfg) {
   document.getElementById('askModes').classList.remove('hidden');
   document.querySelectorAll('[data-ask-mode]').forEach((b) => { b.onclick = () => setAskMode(b.dataset.askMode); });
-  document.querySelector('#ideaCastLine .btn').onclick = () => openModelsConfigurator('', { forceOpen: true });
+  document.querySelector('#ideasNext .btn').onclick = () => askAbout(state.ideaBoard.want);
   document.getElementById('moreIdeasBtn').onclick = () => getIdeas(true);
   document.getElementById('savedIdeasBtn').onclick = () => {
     state.shiplistTab = 'ideas';
@@ -8018,7 +8217,7 @@ function renderShiplistView() {
   document.getElementById('tabShiplistBtn')?.classList.toggle('active', !isIdeas);
   document.getElementById('tabIdeasBtn')?.classList.toggle('active', isIdeas);
   const addBtn = document.getElementById('addShiplistToggleBtn');
-  if (addBtn) addBtn.textContent = isIdeas ? '+ Capture idea' : '+ Add objective';
+  if (addBtn) addBtn.textContent = isIdeas ? say('+ Capture idea') : say('+ Add objective');
 
   const wwwEl = document.getElementById('whereWereWeCard');
   if (wwwEl) {
@@ -8028,13 +8227,13 @@ function renderShiplistView() {
       wwwEl.innerHTML = '';
       const k = document.createElement('div');
       k.className = 'kicker';
-      k.textContent = 'Where were we? (' + (w.branch || 'workspace') + ')';
+      k.textContent = say('Where were we? (' + (w.branch || 'workspace') + ')', 'Where were we?');
       const obj = document.createElement('div');
       obj.style.cssText = 'font-weight:600;margin-bottom:6px;';
-      obj.textContent = w.objective || 'No active objective yet';
+      obj.textContent = w.objective || say('No active objective yet');
       const next = document.createElement('div');
       next.className = 'sub';
-      next.textContent = 'Next action: ' + (w.nextAction || 'Pick an objective') + (w.changesSinceLeaving?.length ? ' · Changes: ' + w.changesSinceLeaving.join('; ') : '');
+      next.textContent = say('Next action: ', 'What to do next: ') + say(w.nextAction || 'Pick an objective') + (w.changesSinceLeaving?.length ? say(' · Changes: ', ' · What changed: ') + w.changesSinceLeaving.join('; ') : '');
       wwwEl.append(k, obj, next);
     }
   }
@@ -8046,7 +8245,7 @@ function renderShiplistView() {
     if (items.length === 0) {
       const e = document.createElement('div');
       e.className = 'sub';
-      e.textContent = 'No shiplist objectives saved for this workspace yet. Click "+ Add objective" to start one.';
+      e.textContent = say('No shiplist objectives saved for this workspace yet. Click "+ Add objective" to start one.');
       wrap.appendChild(e);
       return;
     }
@@ -8059,11 +8258,11 @@ function renderShiplistView() {
       st.textContent = it.title;
       const stageTag = document.createElement('span');
       stageTag.className = 'prompt-tag';
-      stageTag.textContent = String(it.stage || 'observed').toUpperCase();
+      stageTag.textContent = say(String(it.stage || 'observed').toUpperCase(), { observed: 'Noticed', proposed: 'To do', authorized: 'Approved', performed: 'Done, not checked', verified: 'Done and checked' }[String(it.stage || 'observed').toLowerCase()] || String(it.stage).replace(/_/g, ' '));
       head.append(st, stageTag);
       const body = document.createElement('div');
       body.className = 'prompt-card-body';
-      body.textContent = it.originalIntent + (it.evidence?.length ? ' — Evidence: ' + it.evidence.join('; ') : '');
+      body.textContent = it.originalIntent + (it.evidence?.length ? say(' — Evidence: ', ' How we know: ') + it.evidence.join('; ') : '');
       card.append(head, body);
       wrap.appendChild(card);
     });
@@ -8072,7 +8271,7 @@ function renderShiplistView() {
     if (ideas.length === 0) {
       const e = document.createElement('div');
       e.className = 'sub';
-      e.textContent = 'Ideas Inbox is empty. Capture tangents here without losing focus on your main objective.';
+      e.textContent = say('Ideas Inbox is empty. Capture tangents here without losing focus on your main objective.');
       wrap.appendChild(e);
       return;
     }
@@ -8085,7 +8284,7 @@ function renderShiplistView() {
       st.textContent = idea.title;
       const statusTag = document.createElement('span');
       statusTag.className = 'prompt-tag';
-      statusTag.textContent = idea.status || 'open';
+      statusTag.textContent = say(idea.status || 'open', { open: 'New', explored: 'Looking into it', promoted: 'Now a goal', combined: 'Joined with another', deferred: 'Later', dismissed: 'Put aside' }[idea.status || 'open'] || idea.status);
       head.append(st, statusTag);
       const body = document.createElement('div');
       body.className = 'prompt-card-body';
@@ -8098,13 +8297,13 @@ function renderShiplistView() {
         b.type = 'button';
         b.className = 'btn ghost';
         b.style.cssText = 'padding:3px 8px;font-size:11.5px;';
-        b.textContent = act[0].toUpperCase() + act.slice(1);
+        b.textContent = say(act[0].toUpperCase() + act.slice(1), { explore: 'Look into it', promote: 'Make it a goal', defer: 'Later', dismiss: 'Not for me', restore: 'Bring back' }[act]);
         b.onclick = async () => {
           const res = await callMcpTool('council_ideas', { op: 'update', ideaId: idea.id, action: act, ...repoArgs });
           if (res.ok && res.result?.structuredContent?.inbox) {
             state.ideasList = res.result.structuredContent.inbox.ideas || [];
             renderShiplistView();
-            setToast('Idea marked "' + act + '".');
+            setToast(say('Idea marked "' + act + '".', { explore: 'Marked as something to look into.', promote: 'It is one of your goals now.', defer: 'Kept for later.', dismiss: 'Put aside. You can bring it back.', restore: 'It is back on your list.' }[act]));
           }
         };
         acts.appendChild(b);
@@ -8206,7 +8405,9 @@ document.getElementById('reconveneBtn')?.addEventListener('click', async () => {
   h.textContent = 'Ask for a second round?';
   const meta = document.createElement('p');
   meta.className = 'sub';
-  meta.textContent = 'Sent to: ' + (p.recipients || []).map((x) => x.provider + (x.model ? ' (' + x.model + ')' : '')).join(', ') + ' · Estimated cost: ' + (p.estimatedCostLabel || '~$0.02');
+  const goesTo = p.recipients || [];
+  meta.textContent = say('Sent to: ' + goesTo.map((x) => x.provider + (x.model ? ' (' + x.model + ')' : '')).join(', ') + ' · Estimated cost: ' + (p.estimatedCostLabel || '~$0.02'),
+    'Goes to ' + goesTo.map((x) => memberName({ seat: x.provider })).join(' and ') + '. ' + (goesTo.every((x) => /-cli/.test(x.model || '')) ? 'Your plans cover it, so there is no extra charge.' : 'It costs about ' + String(p.estimatedCostLabel || '$0.02').replace('~', '') + '.'));
   const disc = document.createElement('p');
   disc.style.cssText = 'font-size:12px;padding:8px 10px;border-radius:8px;background:var(--side);border:1px solid var(--line);';
   disc.textContent = "Members see each other's points, without names, and keep or change their answer. Agreeing now counts for less than it did the first time, because they have seen each other's points. The exact text they get is below.";
@@ -8251,16 +8452,16 @@ document.getElementById('exportReviewBtn')?.addEventListener('click', () => {
   let detail = state.detailLevel === 'technical' ? 'detailed' : 'short';
   const h = document.createElement('h3');
   h.style.margin = '0 0 8px';
-  h.textContent = 'Export Review';
+  h.textContent = say('Export Review');
   const fmtSel = document.createElement('select');
   fmtSel.style.cssText = 'width:100%;margin-bottom:8px;';
-  [['markdown', 'Markdown (.md)'], ['html', 'HTML / Printable PDF (.html)'], ['json', 'JSON (.json)']].forEach(([v, l]) => {
+  [['markdown', say('Markdown (.md)')], ['html', say('HTML / Printable PDF (.html)')], ['json', say('JSON (.json)')]].forEach(([v, l]) => {
     const o = document.createElement('option'); o.value = v; o.textContent = l; fmtSel.appendChild(o);
   });
   fmtSel.onchange = () => { format = fmtSel.value; };
   const detSel = document.createElement('select');
   detSel.style.cssText = 'width:100%;margin-bottom:12px;';
-  [['short', 'Short (Guided brief)'], ['detailed', 'Detailed (Developer evidence)']].forEach(([v, l]) => {
+  [['short', say('Short (Guided brief)')], ['detailed', say('Detailed (Developer evidence)')]].forEach(([v, l]) => {
     const o = document.createElement('option'); o.value = v; o.textContent = l; if (v === detail) o.selected = true; detSel.appendChild(o);
   });
   detSel.onchange = () => { detail = detSel.value; };
@@ -8271,11 +8472,11 @@ document.getElementById('exportReviewBtn')?.addEventListener('click', () => {
   cancelBtn.onclick = () => dialog.close();
   const printBtn = document.createElement('button');
   printBtn.className = 'btn';
-  printBtn.textContent = 'Print / PDF';
+  printBtn.textContent = say('Print / PDF');
   printBtn.onclick = () => { dialog.close(); window.print(); };
   const dlBtn = document.createElement('button');
   dlBtn.className = 'btn primary';
-  dlBtn.textContent = 'Download';
+  dlBtn.textContent = say('Download');
   dlBtn.onclick = async () => {
     const res = await callMcpTool('council_journal', { op: 'export', run_id: state.review.runId, format, detail });
     if (res.ok && res.result?.structuredContent) {
@@ -8286,9 +8487,9 @@ document.getElementById('exportReviewBtn')?.addEventListener('click', () => {
       a.download = exp.filename || 'council-export.md';
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1500);
-      setToast('Exported ' + exp.filename + (exp.redactedSecretCount ? ' (redacted ' + exp.redactedSecretCount + ' secret)' : '') + '.');
+      setToast(say('Exported ' + exp.filename + (exp.redactedSecretCount ? ' (redacted ' + exp.redactedSecretCount + ' secret)' : '') + '.', 'Saved as ' + exp.filename + '.' + (exp.redactedSecretCount ? ' Passwords and keys were taken out.' : '')));
     } else {
-      setToast(res.error || 'Could not export review.');
+      setToast(say(res.error || 'Could not export review.', PLAIN_WORDS['Could not export review.']));
     }
     dialog.close();
   };
@@ -8414,7 +8615,7 @@ function applyStructuredPayload(payload, { autoSwitchView = false } = {}) {
   if (payload.usage) state.usage = payload.usage;
   if (payload.usageOneLiner) {
     state.usageOneLiner = payload.usageOneLiner;
-    document.getElementById('railUsage').textContent = payload.usageOneLiner;
+    wordSpending();
   }
   if (typeof payload.objective === 'string' && payload.objective) state.savedObjective = payload.objective;
   if (typeof payload.paused === 'boolean') state.paused = payload.paused;
@@ -8467,7 +8668,7 @@ window.addEventListener('message', (event) => {
     const args = msg.params?.arguments || {};
     if (args.question || args.diff_mode || args.run_id) {
       state.activity = 'reviewing';
-      state.activityMessage = 'Council is reviewing…';
+      state.activityMessage = say('Council is reviewing…');
       renderAll();
     }
     return;
@@ -8524,7 +8725,7 @@ function renderLateReviewNotice() {
   if (hide) return;
   const txt = document.getElementById('lateReviewText');
   if (txt) {
-    txt.textContent = 'Review finished' + (late.repoName ? ' for ' + late.repoName : '') + '.';
+    txt.textContent = say('Review finished' + (late.repoName ? ' for ' + late.repoName : '') + '.', 'Your answer is ready' + (late.repoName && late.repoName !== 'General' ? ' for ' + late.repoName : '') + '.');
   }
 }
 
@@ -8665,10 +8866,10 @@ function renderSessionBrief() {
 
   const metaEl = document.getElementById('sessionBriefMeta');
   if (metaEl) {
-    const wsLabel = state.scope === 'general' ? 'General' : (state.repoName || 'this workspace');
+    const wsLabel = state.scope === 'general' ? say('General') : (state.repoName || say('this workspace', 'this project'));
     metaEl.textContent = runs.length
-      ? runs.length + (runs.length === 1 ? ' milestone in ' : ' milestones in ') + wsLabel
-      : 'No reviews yet in ' + wsLabel;
+      ? say(runs.length + (runs.length === 1 ? ' milestone in ' : ' milestones in ') + wsLabel, runs.length + (runs.length === 1 ? ' question' : ' questions') + (state.scope === 'general' ? '' : ' in ' + wsLabel))
+      : say('No reviews yet in ' + wsLabel, 'Nothing here yet');
   }
 
   const listEl = document.getElementById('sessionChronicleList');
@@ -8677,7 +8878,7 @@ function renderSessionBrief() {
     if (!runs.length) {
       const empty = document.createElement('div');
       empty.className = 'sub';
-      empty.textContent = 'Run your first review and your session chronology will appear here.';
+      empty.textContent = say('Run your first review and your session chronology will appear here.');
       listEl.appendChild(empty);
     } else {
       const chrono = [...runs].reverse();
@@ -8689,7 +8890,7 @@ function renderSessionBrief() {
         const dot = document.createElement('span');
         dot.className = 'session-chronicle-dot';
         const txt = document.createElement('span');
-        const headline = String(item.doFirst || item.summary || item.question || 'Saved review').trim();
+        const headline = String(item.doFirst || item.summary || item.question || say('Saved review', 'A question you asked')).trim();
         const shortLine = truncateWordsUi(headline, 140);
         txt.textContent = (isLatest ? 'Latest: ' : '') + shortLine;
         btn.append(dot, txt);
@@ -8708,8 +8909,8 @@ function renderSessionBrief() {
     const strong = document.createElement('strong');
     strong.textContent = latest ? 'Where you left off: ' : 'Ready to start: ';
     const nextHint = latest
-      ? String(latest.doFirst || latest.question || 'Open the latest review to continue.').trim()
-      : 'Ask a question on the Council Table to begin tracking milestones.';
+      ? String(latest.doFirst || latest.question || say('Open the latest review to continue.')).trim()
+      : say('Ask a question on the Council Table to begin tracking milestones.');
     recEl.append(strong, document.createTextNode(truncateWordsUi(nextHint, 220)));
   }
 }
@@ -8750,7 +8951,7 @@ document.getElementById('sessionAuditBtn')?.addEventListener('click', () => {
   closeSessionBriefDialog();
   if (!runs.length) return;
   const chrono = [...runs].reverse().map((r, i) => (i + 1) + '. ' + String(r.doFirst || r.question || r.runId).slice(0, 160)).join('\\n');
-  const prompt = 'Review our session chronology below as an independent Chief of Staff. Summarize what is actually completed, flag any loose ends or drift, and recommend the single highest-value next move:\\n\\n' + chrono;
+  const prompt = say('Review our session chronology below as an independent Chief of Staff. Summarize what is actually completed, flag any loose ends or drift, and recommend the single highest-value next move:', 'Here is what I have done so far. What is really finished, what did I leave open, and what is the one best thing to do next?') + '\\n\\n' + chrono;
   state.tablePlayback = false;
   state.askMode = 'review';
   state.view = 'start';
@@ -8828,7 +9029,7 @@ function closeGuideDialog() {
 function tryGuideExample() {
   try { localStorage.setItem('council_guide_dismissed', '1'); } catch {}
   closeGuideDialog();
-  const sample = 'What are the 3 biggest risks of launching a local-first developer tool without automated state backups, and what is the simplest safeguard to ship first?';
+  const sample = say('What are the 3 biggest risks of launching a local-first developer tool without automated state backups, and what is the simplest safeguard to ship first?', 'I want to open a small café. What are the 3 biggest risks, and what should I do first?');
   state.tablePlayback = false;
   state.askMode = 'review';
   state.view = 'start';
@@ -8912,7 +9113,7 @@ document.getElementById('refreshModelsBtn')?.addEventListener('click', async (e)
   e.stopPropagation();
   const btn = e.currentTarget;
   const statusEl = document.getElementById('seatApplyStatus');
-  if (btn) { btn.disabled = true; btn.textContent = '↻ Syncing…'; }
+  if (btn) { btn.disabled = true; btn.textContent = say('↻ Syncing…'); }
   try {
     const res = await callMcpTool('council_refresh_models', {
       scope: state.scope,
@@ -8923,22 +9124,22 @@ document.getElementById('refreshModelsBtn')?.addEventListener('click', async (e)
       state.modelIntel = mi;
       const added = mergeDiscoveredCatalog(mi.discoveredCatalog);
       const msg = mi.totalDiscovered > 0
-        ? 'Models synced · ' + mi.totalDiscovered + ' live' + (added ? ' (+' + added + ' new)' : '')
-        : 'Models synced · using Plan CLI & built-in catalog';
+        ? say('Models synced · ' + mi.totalDiscovered + ' live' + (added ? ' (+' + added + ' new)' : ''), added ? 'Found ' + added + (added === 1 ? ' new model.' : ' new models.') : 'You already have the newest list.')
+        : say('Models synced · using Plan CLI & built-in catalog');
       if (statusEl) statusEl.textContent = msg;
       setToast(msg);
       renderAll();
     } else {
-      const msg = mi?.reason || 'Model sync unavailable';
+      const msg = say(mi?.reason || 'Model sync unavailable', PLAIN_WORDS['Model sync unavailable']);
       if (statusEl) statusEl.textContent = msg;
       setToast(msg);
     }
   } catch (err) {
-    const msg = 'Model sync failed: ' + (err?.message || 'network error');
+    const msg = say('Model sync failed: ' + (err?.message || 'network error'), PLAIN_WORDS['Model sync unavailable']);
     if (statusEl) statusEl.textContent = msg;
     setToast(msg);
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = '↻ Refresh models'; }
+    if (btn) { btn.disabled = false; btn.textContent = say('↻ Refresh models'); }
   }
 });
 
@@ -9016,13 +9217,13 @@ function resolveGuidedNextAction(r) {
     return {
       type: 'human_decision',
       executable: false,
-      headline: 'No reviewers were able to respond.',
-      why: 'Council could not reach any seated reviewer for this request.',
-      blocker: 'All seated reviewers failed, timed out, or are in cooldown.',
-      shortestPath: 'Open Models & Seats to verify provider sign-in or choose an available model.',
+      headline: 'Nobody could answer this time.',
+      why: 'Council asked everyone at the table, but no answer came back.',
+      blocker: 'Every member ran out of time, reached a limit, or needs you to sign in.',
+      shortestPath: 'Open "Choose members" to sign in or pick someone else, then ask again.',
       steps: [],
-      safetyNote: 'No action will be taken.',
-      buttonLabel: 'Open Models & Seats',
+      safetyNote: 'Nothing happens until someone can answer.',
+      buttonLabel: 'Choose members',
     };
   }
   if (asksSource) {
@@ -9030,44 +9231,51 @@ function resolveGuidedNextAction(r) {
       return {
         type: 'human_decision',
         executable: false,
-        headline: doFirst || 'Switch to a repository workspace to collect source evidence.',
-        why: 'Reviewers need source files or commit diff, but no repository is attached in General mode.',
-        blocker: 'No repository is attached to this General workspace.',
-        shortestPath: 'Switch to Repo in the top bar and select the repository.',
+        headline: doFirst || 'Pick the project this is about, so members can see the files.',
+        why: 'Members need to see your files to be sure, and this question is not linked to a project.',
+        blocker: 'No project is picked for this question.',
+        shortestPath: 'Press "Project" at the top, pick yours, and ask again.',
         steps: [],
-        safetyNote: 'No source code will be modified.',
-        buttonLabel: 'Select a repository first',
+        safetyNote: 'Nothing in your project is changed.',
+        buttonLabel: 'Pick a project first',
       };
     }
     return {
       type: 'collect_and_reconvene',
       executable: true,
-      headline: doFirst || 'Collect the missing source evidence and complete the review.',
-      why: 'Reviewers aligned on the missing evidence, but could not verify the implementation without reading the source files.',
+      headline: doFirst || 'Let the members see your files, so they can be sure.',
+      why: 'None of the members has seen your files yet, so this is not checked.',
       steps: [
-        'Collect the relevant source files and commit diff.',
-        'Scan all collected material for credentials (Secret Gate).',
-        'Reconvene the independent reviewers with the full evidence.',
+        'Show the members the files that matter, and your latest changes.',
+        'First, Council checks them for passwords and secret keys.',
+        'Then everyone answers your question again.',
       ],
-      safetyNote: 'No source code will be modified.',
-      buttonLabel: 'Authorize & proceed →',
+      safetyNote: 'Nothing in your project is changed.',
+      buttonLabel: 'Show them the files →',
     };
   }
   return {
     type: 'create_directive',
     executable: true,
-    headline: doFirst || 'Prepare the implementation directive from Council findings.',
+    headline: doFirst || 'Turn this answer into clear instructions.',
     why: summaryOnly
-      ? 'Reviewers aligned on this direction based on your prompt (no source files attached).'
-      : 'Reviewers reviewed the attached code and aligned on this next move.',
+      ? 'Members answered from what you typed. They have not seen any files.'
+      : 'Members looked at what you sent. This is the step they recommend.',
     steps: [
-      'Compile Council findings and boundaries into one executable directive.',
-      'Recommend the right-sized execution model.',
-      'Present the directive for your approval before any edits.',
+      'Council turns this answer into clear instructions you can paste into any AI app.',
+      'It tells you which kind of AI is good enough, so you do not pay for more than you need.',
+      'You read them first, and change anything you like.',
     ],
-    safetyNote: 'No source code will be modified until you approve execution.',
-    buttonLabel: 'Authorize & prepare directive →',
+    safetyNote: 'Nothing is changed or sent. The instructions are yours to use.',
+    buttonLabel: 'Approve & write the instructions →',
   };
+}
+
+/** What the answers add up to, in a few words and without a percentage. */
+function howSure(cert, r = state.review) {
+  if (cert?.label === 'No response' || (r && !r.respondedCount && !(r.rawSeats || []).length)) return 'Nobody could answer';
+  if (cert?.singleVoice) return 'Only one member answered';
+  return (r?.conflicts || []).length ? "They don't all agree" : 'Council has an answer';
 }
 
 function renderGuidedGovernance(r, isDev, cert) {
@@ -9090,14 +9298,7 @@ function renderGuidedGovernance(r, isDev, cert) {
   }
 
   const action = resolveGuidedNextAction(r);
-  if (adviceHead) adviceHead.textContent = 'RECOMMENDED NEXT MOVE';
-  if (pillEl) {
-    pillEl.textContent = cert?.singleVoice
-      ? 'Single voice — no consensus'
-      : (r?.respondedCount || 0) === 0
-        ? 'Action required'
-        : 'Council has reached a decision';
-  }
+  if (pillEl) pillEl.textContent = howSure(cert, r);
   if (reasonEl && action.why) {
     reasonEl.textContent = action.why;
   }
@@ -9111,14 +9312,14 @@ function renderGuidedGovernance(r, isDev, cert) {
     const blk = document.createElement('div');
     blk.className = 'guided-blocker-box';
     const strong = document.createElement('strong');
-    strong.textContent = 'Prerequisite required before proceeding';
+    strong.textContent = 'One thing first';
     const p1 = document.createElement('div');
-    p1.textContent = action.blocker || 'This action cannot run automatically yet.';
+    p1.textContent = action.blocker || "Council can't do this step for you yet.";
     blk.append(strong, p1);
     if (action.shortestPath) {
       const p2 = document.createElement('div');
       p2.style.cssText = 'margin-top:6px;color:var(--muted);';
-      p2.textContent = 'Shortest path: ' + action.shortestPath;
+      p2.textContent = action.shortestPath;
       blk.appendChild(p2);
     }
     planBox.appendChild(blk);
@@ -9126,12 +9327,12 @@ function renderGuidedGovernance(r, isDev, cert) {
   } else {
     const head = document.createElement('div');
     head.className = 'guided-plan-head';
-    head.textContent = 'What happens when you proceed';
+    head.textContent = 'What happens when you say yes';
     if (action.worker) {
       const who = document.createElement('div');
       who.className = 'work-line';
       const label = document.createElement('strong');
-      label.textContent = 'Recommended for the job';
+      label.textContent = 'Who will do it';
       who.append(label, action.worker.name + '. ' + action.worker.reason);
       planBox.appendChild(who);
     }
@@ -9157,10 +9358,10 @@ function renderGuidedGovernance(r, isDev, cert) {
     authBtn.disabled = Boolean(isBusy);
     authBtn.classList.toggle('is-busy', Boolean(isBusy));
     authBtn.textContent = isBusy
-      ? (state.activityMessage || 'Working…')
+      ? (say(state.activityMessage) || 'Working…')
       : r.work
         ? 'Try again →'
-        : (action.buttonLabel || 'Authorize & proceed →');
+        : (action.buttonLabel || 'Go ahead →');
   }
   authRow.classList.remove('hidden');
 }
@@ -9226,11 +9427,11 @@ function renderWork(r) {
   const d = w.details || {};
   const facts = [
     'Done by: ' + w.worker,
-    d.branch && 'Branch: ' + d.branch,
-    d.commit && 'Commit: ' + d.commit,
+    d.branch && say('Branch: ', 'Separate version: ') + d.branch,
+    d.commit && say('Commit: ', 'Saved as: ') + d.commit,
     d.folder && 'Folder: ' + d.folder,
     d.changedFiles && d.changedFiles.length && 'Files: ' + d.changedFiles.join(', '),
-    d.leftOut && 'Not included: changes in your own folder that you had not committed yet.',
+    d.leftOut && say('Not included: changes in your own folder that you had not committed yet.', 'Not included: your newest changes, because they were not saved as a version yet.'),
     d.reason,
   ].filter(Boolean);
   const more = add(box, 'details');
@@ -9351,16 +9552,16 @@ document.getElementById('authorizeProceedBtn')?.addEventListener('click', async 
       quorum: state.quorum,
       shown: r.decisionBrief?.nextAction?.steps?.[0],
     }, action.type === 'collect_and_reconvene'
-      ? 'Showing the members the files they asked for…'
+      ? say('Showing the members the files they asked for…')
       : action.type === 'reconvene'
-        ? 'Reconvening reviewers on Round-1 disagreements…'
-        : 'Preparing authorized directive…');
+        ? say('Reconvening reviewers on Round-1 disagreements…')
+        : say('Preparing authorized directive…'));
   } catch (err) {
     state.view = 'review';
-    setToast('Action failed: ' + (err?.message || 'unexpected error'));
+    setToast(say('Action failed: ' + (err?.message || 'unexpected error'), "That step couldn't be done. Try again."));
     renderAll();
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = action.buttonLabel || 'Authorize & proceed →'; }
+    if (btn) { btn.disabled = false; btn.textContent = action.buttonLabel || 'Go ahead →'; }
   }
 });
 function takeStep(args, message) {
@@ -9382,7 +9583,7 @@ function showStep(res, { message, args, folder }, here) {
     renderAll();
     if (!args.allow_redact && /BLOCKED BY SECRET GATE/i.test(String(res.error || ''))) {
       const okRedact = window.confirm
-        ? window.confirm(res.error + '\\n\\nRedact detected secrets and proceed with the authorized review?')
+        ? window.confirm(say(res.error + '\\n\\nRedact detected secrets and proceed with the authorized review?', 'These files seem to hold a password or a secret key. Hide it, and show the members the rest?'))
         : false;
       if (okRedact) { takeStep({ ...args, allow_redact: true }, message); return; }
       return setToast('Cancelled — secrets were not sent.');
@@ -9403,8 +9604,8 @@ function showStep(res, { message, args, folder }, here) {
   setToast(args.action_type === 'collect_and_reconvene'
     ? 'The members have read your files and answered again.'
     : args.action_type === 'create_directive'
-      ? 'Directive prepared for your approval.'
-      : 'Authorized action completed.');
+      ? say('Directive prepared for your approval.')
+      : say('Authorized action completed.'));
 }
 
 /** What stands between a member and an answer. Each has one fix, on a button beside it. */
@@ -9419,7 +9620,7 @@ const missesSince = new Map(); // what a fix led to, until the review itself is 
 let askingSeat = '';
 const missKey = (r, m) => r.runId + '|' + m.seatKey;
 const missNow = (r, m) => ({ ...m, ...missesSince.get(missKey(r, m)) });
-const memberName = (m) => String(m.seat || 'A member').replace(/^[a-z]/, (c) => c.toUpperCase());
+function memberName(m) { return String(m.seat || 'A member').replace(/^[a-z]/, (c) => c.toUpperCase()); }
 /** Someone ready to answer in place of a member who can't, preferably a model not heard from yet. */
 function standIn(r, m) {
   const heard = (r.rawSeats || []).map((s) => String(s.id || '').split('-')[0]);
@@ -9545,7 +9746,8 @@ function renderReviewPages(r, isDev) {
     return line;
   }));
   const hadFocus = bar.contains(document.activeElement);
-  bar.replaceChildren(...pages.map(([id, label]) => {
+  bar.replaceChildren(...pages.map(([id, words]) => {
+    const label = say(words, { decision: 'What to do', findings: 'Everything they noticed' }[id]);
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'btn';

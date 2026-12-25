@@ -230,7 +230,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
     const real = files.filter((f) => onDisk(repo, f));
     action.payload.files = real.length ? real : suggestFiles(repo, [originalQuestion, action.headline, ...missingContext].join('\n'));
     if (action.payload.files.length) {
-      action.steps[0] = `Show the members these files: ${action.payload.files.join(', ')}${hasChanges(repo) ? ', and your changes since the last commit' : ''}.`;
+      action.steps[0] = `Show the members these files: ${action.payload.files.join(', ')}${hasChanges(repo) ? ', and your latest changes' : ''}.`;
     }
     return action;
   };
@@ -970,7 +970,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         return {
           structuredContent: {
             blocked: true,
-            blocker: action.blocker || 'This next move cannot be executed automatically.',
+            blocker: action.blocker || "Council can't do this step for you.",
             shortestPath: action.shortestPath || '',
             nextAction: action,
           },

@@ -5,8 +5,8 @@ import { getCouncilHome, writeJsonAtomic } from './workspace.mjs';
 export const MODEL_INTEL_TTL_MS = 24 * 60 * 60 * 1000;
 
 export const RETIRED_MODELS = [
-  { re: /^gpt-4(?:\.1|o|-turbo|-32k)?(?:-mini)?$/i, replacement: 'GPT-5.2 Codex or o4-mini' },
-  { re: /^claude-3(?:\.5)?-(?:sonnet|opus|haiku)/i, replacement: 'Claude Sonnet 5.6 / Opus 5.6 / Haiku 4.5' },
+  { re: /^gpt-4(?:\.1|o|-turbo|-32k)?(?:-mini)?$/i, replacement: 'GPT-6.2 Sol or GPT-6 Luna' },
+  { re: /^claude-3(?:\.5)?-(?:sonnet|opus|haiku)/i, replacement: 'Claude Sonnet 5.6 / Opus 5.6 / Haiku 5.5' },
   { re: /^gemini-(?:1\.5|2\.0)-/i, replacement: 'Gemini 4 Neon / Gemini 3.8 Flash' },
 ];
 
@@ -66,14 +66,14 @@ export const TOPIC_PROFILES = {
 
 export const TIER_MODELS_BY_PROVIDER = {
   fast: {
-    claude: 'Haiku 4.5',
+    claude: 'Haiku 5.5',
     gemini: 'Gemini 3.8 Flash',
-    codex: 'o4-mini',
+    codex: 'GPT-6 Luna',
   },
   balanced: {
     claude: 'Sonnet 5.6',
     gemini: 'Gemini 4 Neon Medium',
-    codex: 'GPT-5.2 Codex',
+    codex: 'GPT-6.2 Sol',
   },
   flagship: {
     claude: 'Opus 5.6',

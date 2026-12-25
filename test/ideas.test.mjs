@@ -19,7 +19,7 @@ after(() => fs.rmSync(own, { recursive: true, force: true }));
 const plan = { ready: true, billingType: 'plan' };
 const paid = { ready: true, billingType: 'api' };
 const table = [
-  { provider: 'claude', model: 'claude-cli:claude-opus-5-6' }, { provider: 'claude', model: 'claude-cli:sonnet' },
+  { provider: 'claude', model: 'claude-cli:claude-opus-5-6' }, { provider: 'claude', model: 'claude-cli:claude-sonnet-5-6' },
   { provider: 'codex', model: 'codex-cli' }, { provider: 'gemini', model: 'gemini-cli' },
 ];
 const pick = (want, providers, seats = table, more = {}) => {
@@ -31,7 +31,7 @@ const GROW = 'How do I find more customers for my shop?';
 
 test('a small ask costs one call to a low-cost member, and still gives three angles', () => {
   const { who, models, angles, why } = pick(NAME, { claude: plan, codex: plan, gemini: plan });
-  assert.deepEqual([who, models, angles], [['claude'], ['claude-cli:sonnet'], [3]], 'never the flagship at the table');
+  assert.deepEqual([who, models, angles], [['claude'], ['claude-cli:claude-sonnet-5-6'], [3]], 'never the flagship at the table');
   assert.match(why, /just one: Claude Sonnet/);
   assert.equal(pick('A name for my business', { claude: plan, codex: plan }).who.length, 1, 'a name is a small ask, whatever it is for');
 });
@@ -101,7 +101,7 @@ test('odd answers never show an empty card, and a secret is never sent', async (
 test('the page decides exactly as the server does, and only the app shows the Ideas button', () => {
   const html = renderInteractiveFlightCard();
   const script = html.split('<script>')[1].split('</script>')[0];
-  const inPage = script.slice(script.indexOf('function planPays('), script.indexOf('function estimateAskCost('));
+  const inPage = script.slice(script.indexOf('function whoPays('), script.indexOf('function estimateAskCost('));
   const args = { want: GROW, seats: table, providers: { claude: plan, codex: plan }, catalog: MODEL_CATALOG, pricing: currentPricing() };
   assert.equal(JSON.stringify(runInNewContext(`${inPage}; ideaCast(args)`, { args })), JSON.stringify(ideaCast(args)));
   assert.match(html, /id="askModes" class="ask-modes hidden"/);

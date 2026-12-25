@@ -65,6 +65,7 @@ import {
   whereWereWe,
 } from './shiplist.mjs';
 import { currentPricing, formatUsageOneLiner, getUsageSummary } from './usage.mjs';
+import { getOpenRouterModels, openRouterPrices } from './plan-models.mjs';
 import {
   appendTaskDecision,
   captureRepoSnapshot,
@@ -878,6 +879,10 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       return { structuredContent: { modelIntel: result } };
     }
 
+    if (name === 'council_models') {
+      return { structuredContent: { models: getOpenRouterModels() } };
+    }
+
     if (name === 'council_plan_usage') {
       await askPlansWhatIsLeft({ afterAnswer: args.after_answer === true });
       return { structuredContent: { providers: checkProviderStatus() } };
@@ -1426,9 +1431,10 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         if (preflight.blocked) throw new Error(preflight.reason);
         const board = loadIdeasInbox(repo, councilHome, scope).board;
         const more = Boolean(args.more) && board?.want === args.want;
+        const seats = preflight.activeSeats || preflight.selectedModels.map((provider) => ({ provider }));
         const { cast, why } = ideaCast({
-          want: args.want, providers, catalog: MODEL_CATALOG, pricing: currentPricing(), justAsked: more ? board.rounds[0].asked : [],
-          seats: preflight.activeSeats || preflight.selectedModels.map((provider) => ({ provider })),
+          want: args.want, providers, catalog: MODEL_CATALOG, justAsked: more ? board.rounds[0].asked : [], seats,
+          pricing: { ...openRouterPrices(seats.map((s) => s.model)), ...currentPricing() },
         });
         if (!cast.length) throw new Error(why);
         const live = (patch) => publishLive({ owner: args.session_id || null, workspacePath: repo, ...patch });

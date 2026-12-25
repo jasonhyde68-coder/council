@@ -7,16 +7,17 @@ const page = renderInteractiveFlightCard();
 const css = page.slice(page.indexOf('<style>'), page.indexOf('</style>'));
 const script = page.split('<script>')[1].split('</script>')[0];
 
-test('every member says next to its name whether a plan or a key pays, at every window size', () => {
+test('every member says next to its name whether a plan, its paid credits or a key pays, at every window size', () => {
   const build = script.slice(script.indexOf("nameEl.className = 'chair-name';"), script.indexOf("const modelEl = document.createElement('span');"));
-  const tag = (id, isPlanSeat) => {
+  const tag = (id, isPlanSeat, onCredits = false) => {
     const last = { classList: { add: (c) => { last.kind = c; } } };
     const nameEl = { firstChild: {}, lastChild: last };
-    runInNewContext(build, { nameEl, id, isPlanSeat, seat: {}, chairLabels: { providerLabel: 'Claude' }, say: (dev, plain) => plain });
+    runInNewContext(build, { nameEl, id, isPlanSeat, onCredits, seat: {}, chairLabels: { providerLabel: 'Claude' }, say: (dev, plain) => plain });
     return [nameEl.firstChild.textContent, last.textContent, last.kind];
   };
   assert.deepEqual(tag('claude', true), ['Claude', 'Plan', 'plan']);
   assert.deepEqual(tag('claude', false), ['Claude', 'API', 'api']);
+  assert.deepEqual(tag('claude', false, true), ['Claude', 'Credits', 'credits'], 'a model the plan leaves out');
   assert.deepEqual(tag('openrouter', false).slice(1), ['API', 'api']);
   assert.deepEqual(tag('cursor', false).slice(1), ['Plan', 'plan'], 'Cursor is paid by its own plan');
   assert.deepEqual(css.split('}').filter((rule) => /display:\s*none/.test(rule) && /\.chair-pay/.test(rule)), []);

@@ -57,6 +57,7 @@ test('Activity feed deduplicates notifications, keeps persistent warnings on cle
           if (on) classes.add(c); else classes.delete(c);
           return on;
         },
+        add(c) { classes.add(c); },
         contains(c) { return classes.has(c); },
       },
       setAttribute(k, v) { this.attrs[k] = v; },
@@ -76,18 +77,34 @@ test('Activity feed deduplicates notifications, keeps persistent warnings on cle
       getElementById: (id) => (els[id] ??= makeEl()),
       createElement: () => makeEl(),
     },
-    setTimeout: (fn) => {
+    clearTimeout() {},
+    setTimeout: (fn, wait) => {
+      if (wait > 100) return;
       fn();
       if (els.srAnnouncer?.textContent) announced.push(els.srAnnouncer.textContent);
     },
   });
 
-  // Deduplication: same notice twice creates 1 entry with count 2
-  api.setToast('Review complete.');
-  api.setToast('Review complete.');
+  // What people just did themselves is said once and leaves nothing to check
+  for (const words of ['Developer view', 'Guided view', 'Copied Markdown.', 'Opened council', 'Saved. At the table: Claude, Gemini.', 'Nothing here is limited or an error.']) api.setToast(words);
+  assert.deepEqual([state.activityLog.length, state.activityUnread], [0, 0]);
+  assert.equal(els.toast.textContent, 'Nothing here is limited or an error.', 'it still shows for a moment');
+  assert.ok(announced.includes('Developer view'), 'and is still read out');
+
+  // Deduplication: the same news twice creates 1 entry with count 2
+  let opened = 0;
+  const open = ['Open it', () => { opened += 1; }];
+  api.setToast('Answer ready.', open);
+  api.setToast('Answer ready.', open);
   assert.equal(state.activityLog.length, 1);
   assert.equal(state.activityLog[0].count, 2);
   assert.equal(state.activityUnread, 1);
+
+  // Its next step is a button right there, and using it settles the alert
+  const step = () => els.activityLogList.children[0].children.find((b) => b.textContent === 'Open it');
+  step().onclick();
+  assert.deepEqual([opened, state.activityLog.length], [1, 0]);
+  api.setToast('Answer ready.', open);
 
   // Persistent warning stays even when Clear is clicked
   api.setToast('Codex unavailable (cooldown until 3:52 PM).');

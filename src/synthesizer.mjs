@@ -630,7 +630,8 @@ const PROVIDER_BILLING_LINKS = {
   gemini: { label: 'Add credits in AI Studio', url: 'https://aistudio.google.com/projects' },
   claude: { label: 'Add credits in Anthropic Console', url: 'https://console.anthropic.com/settings/billing' },
   codex: { label: 'Check Codex / OpenAI billing', url: 'https://platform.openai.com/settings/organization/billing/overview' },
-  openrouter: { label: 'Add credits in OpenRouter', url: 'https://openrouter.ai/credits' },
+  claudeCredits: { label: 'Add usage credits in Claude', url: 'https://claude.ai/settings/usage' },
+  openrouter: { label: 'Add credits in OpenRouter', url: 'https://openrouter.ai/settings/credits' },
   deepseek: { label: 'Add credits in DeepSeek', url: 'https://platform.deepseek.com/top_up' },
   grok: { label: 'Add credits in xAI Console', url: 'https://console.x.ai/' },
   qwen: { label: 'Check Qwen billing', url: 'https://dashscope.console.aliyun.com/' },
@@ -641,8 +642,10 @@ export function explainMiss(f) {
   const seat = f.seatLabel || f.label || f.provider || f.id || 'Seat';
   const provKey = String(f.id || f.provider || seat).toLowerCase().replace(/[^a-z]/g, '');
   const known = Object.keys(PROVIDER_BILLING_LINKS).find((k) => provKey.includes(k)) || '';
-  const billing = known ? { actionUrl: PROVIDER_BILLING_LINKS[known].url, actionLabel: PROVIDER_BILLING_LINKS[known].label } : {};
   const raw = String(f.error || f.note || f.reason || 'Did not respond');
+  // Claude can be paid for in three places. The message says which one ran out.
+  const seller = /^OpenRouter/i.test(raw) ? 'openrouter' : /^Claude CLI/i.test(raw) ? 'claudeCredits' : known;
+  const billing = seller ? { actionUrl: PROVIDER_BILLING_LINKS[seller].url, actionLabel: PROVIDER_BILLING_LINKS[seller].label } : {};
   const is = (re) => re.test(raw);
   const [reason, fix, link = {}] =
     is(/\b402\b|credit|billing|prepayment|depleted|insufficient_quota|balance/i) ? ['Out of prepaid credits or billing balance', 'credit', billing]

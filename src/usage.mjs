@@ -13,7 +13,9 @@ import path from 'node:path';
 export const MODEL_PRICING_PER_1M = {
   'anthropic/claude-opus-5.6': { input: 4.0, output: 20.0, billing: 'api', checked: '2026-12-24' },
   'anthropic/claude-sonnet-5.6': { input: 2.0, output: 10.0, billing: 'api', checked: '2026-12-24' },
-  'anthropic/claude-haiku-4.5': { input: 0.8, output: 4.0, billing: 'api' },
+  'anthropic/claude-haiku-5.5': { input: 0.1, output: 0.5, billing: 'api', checked: '2026-12-25' },
+  'anthropic/claude-fable-5.2': { input: 8.0, output: 40.0, billing: 'api', checked: '2026-12-25' },
+  'anthropic/claude-haiku-4.5': { input: 1.0, output: 5.0, billing: 'api', checked: '2026-12-25' },
   'gemini-4-neon': { input: 3.0, output: 15.0, billing: 'api', checked: '2026-12-24' },
   'gemini-3.8-flash': {
     input: 0.75,
@@ -99,14 +101,20 @@ export function estimateSeatCostUsd(model, promptTokens = 2500, completionTokens
 }
 
 /**
- * Whether the person's own plan pays for a member, or a key that is charged per question. This follows the way each
- * call really goes (callClaude, callCodex, callGemini): plan models use the signed-in app, any other model uses the key
- * when there is one, even for someone who is signed in too. Runs in the page as well.
+ * Who pays for a member: the person's 'plan', the paid usage 'credits' of that plan's account, or a 'key' that is
+ * charged per question. This follows the way each call really goes (callClaude, callCodex, callGemini): plan models use
+ * the signed-in app, any other model uses the key when there is one, even for someone who is signed in too.
+ * Claude's Fable models are part of Max and Ultra only (support.claude.com, "Claude Fable models on your plan",
+ * read 2026-12-25). While the plan is not known, nothing is promised to be free. Runs in the page as well.
  */
+export function whoPays(model, provider, info = {}) {
+  if (/^claude-cli:(?:claude-)?fable/i.test(model || '')) return /[ ](?:max|ultra)\b/i.test(info.planName || '') ? 'plan' : 'credits';
+  if (/^(?:claude|codex|gemini)-cli(?::|$)/i.test(model || '')) return 'plan';
+  if (!['claude', 'codex', 'gemini'].includes(provider) || info.billingType !== 'plan') return 'key';
+  return !model || !info.apiAvailable ? 'plan' : 'key';
+}
 export function planPays(model, provider, info = {}) {
-  if (/^(?:claude|codex|gemini)-cli(?::|$)/i.test(model || '')) return true;
-  if (!['claude', 'codex', 'gemini'].includes(provider) || info.billingType !== 'plan') return false;
-  return !model || !info.apiAvailable;
+  return whoPays(model, provider, info) === 'plan';
 }
 
 /**
@@ -122,7 +130,7 @@ const money = (usd) => (usd < 0.01 ? 'under $0.01' : `about $${usd.toFixed(2)}`)
 /**
  * What a question will cost, worked out before anything is sent. Includes the extra call that compares
  * the answers. Token shares come from the 16 real reviews saved on 2026-12-24 (see test/first-four).
- * Seats say with `onPlan` whether a plan pays for them (see planPays).
+ * Seats say with `onPlan` whether a plan pays for them, and with `onCredits` whether its paid credits do (see whoPays).
  * Self-contained on purpose: the panel runs this same function in the browser.
  */
 export function estimateAskCost({ seats = [], packetTokens = 0, pricing = {}, compareModels = {}, blocked = [] } = {}) {
@@ -132,9 +140,11 @@ export function estimateAskCost({ seats = [], packetTokens = 0, pricing = {}, co
     if (/flash/i.test(model)) return { input: 500 + 1.2 * P, output: Math.min(4200, 700 + 0.2 * P) };
     return { input: 500 + 1.25 * P, output: Math.min(7500, 1800 + 0.5 * P) };
   };
+  const asked = seats.filter((s) => !blocked.includes(s.provider));
   let usd = 0;
   const unknown = [];
   const onPlan = [];
+  const onCredits = asked.filter((s) => s.onCredits).map((s) => s.provider);
   const add = (model, provider, tokens, plan = false) => {
     const isPlanCli = plan || typeof model === 'string' && /^(?:claude|codex|gemini)-cli(?::|$)/i.test(model);
     const price = isPlanCli ? { input: 0, output: 0, billing: 'subscription' } : pricing[model];
@@ -146,8 +156,7 @@ export function estimateAskCost({ seats = [], packetTokens = 0, pricing = {}, co
       unknown.push(model);
     }
   };
-  const asked = seats.filter((s) => !blocked.includes(s.provider));
-  asked.forEach((s) => add(s.model, s.provider, shape(s.model), s.onPlan));
+  asked.filter((s) => !s.onCredits).forEach((s) => add(s.model, s.provider, shape(s.model), s.onPlan));
   const members = onPlan.length;
   if (asked.length >= 2) {
     const judge = ['gemini', 'codex', 'claude'].find((p) => compareModels[p] && asked.some((s) => s.provider === p));
@@ -165,10 +174,11 @@ export function estimateAskCost({ seats = [], packetTokens = 0, pricing = {}, co
   if (usd > 0) parts.push(usd < 0.01 ? 'under $0.01' : 'about $' + usd.toFixed(2));
   const who = onPlan.map(name);
   const all = who.length > 1 ? who.slice(0, -1).join(', ') + ' and ' + who.at(-1) + ' use your plans' : who[0] + ' uses your plan';
-  if (who.length) parts.push(all + (usd > 0 || unknown.length ? '' : ', no extra charge'));
+  if (who.length) parts.push(all + (usd > 0 || unknown.length || onCredits.length ? '' : ', no extra charge'));
+  if (onCredits.length) parts.push(name(onCredits[0]) + ' uses paid credits');
   if (comparing) parts.push('comparing uses your ' + name(comparing) + ' plan');
   if (unknown.length) parts.push('price not known for ' + unknown.join(', '));
-  return { usd, unknown, onPlan, label: parts.join(' · ') || 'no charge' };
+  return { usd, unknown, onPlan, onCredits, label: parts.join(' · ') || 'no charge' };
 }
 
 /** Prices in force today, in the shape estimateAskCost expects. */
@@ -185,7 +195,7 @@ export function actualRunCost(results = [], judge = null, now = new Date()) {
   let partial = false;
   let measured = false;
   for (const call of [...results, ...(judge ? [judge] : [])]) {
-    if (call.billing === 'subscription' || isSubscriptionModel(call.model)) continue;
+    if (call.billing === 'subscription' || (call.billing !== 'credits' && isSubscriptionModel(call.model))) continue;
     const price = priceFor(call.model, now);
     if (price && price.billing !== 'api') continue;
     const used = normalizeUsage(call.usage);

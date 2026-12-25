@@ -3,8 +3,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { z } from 'zod';
-import { describePlan, formatResetTime, getPlanUsage, getUsualModels, readClaudeUsage, refreshPlanUsage, savePlanUsage } from './plan-usage.mjs';
-import { currentPricing, estimateAskCost, normalizeUsage, planPays, recordProviderUsage } from './usage.mjs';
+import { describePlan, formatResetTime, getPlanUsage, getUsualModels, planIsOpenSince, readClaudeUsage, refreshPlanUsage, savePlanUsage } from './plan-usage.mjs';
+import { getPlanModels, openRouterPrices, refreshPlanModels } from './plan-models.mjs';
+import { currentPricing, estimateAskCost, normalizeUsage, planPays, recordProviderUsage, whoPays } from './usage.mjs';
 
 export { formatResetTime };
 
@@ -436,7 +437,9 @@ export function getActiveCooldown(providerId, nowMs = Date.now()) {
   const entry = map[key];
   if (!entry) return null;
   const resetMs = Date.parse(entry.resetAtIso);
-  if (!Number.isFinite(resetMs) || nowMs >= resetMs) {
+  // A plan can be topped up or start a new week early. Its own app says so, and that counts for more than an old message.
+  const openAgain = /CLI failed/.test(entry.reason || '') && planIsOpenSince(key, entry.recordedAt);
+  if (!Number.isFinite(resetMs) || nowMs >= resetMs || openAgain) {
     // Transition to returned notice so the user is explicitly told when the member comes back
     if (!map._returns) map._returns = {};
     map._returns[key] = {
@@ -511,12 +514,13 @@ export function askCost({ seats = null, selectedModels = [], providers = checkPr
   const models = defaultModels(providers);
   const list = (Array.isArray(seats) && seats.length ? seats : selectedModels.map((p) => ({ provider: p }))).map((s) => {
     const provider = String(s.provider || s.id || '').toLowerCase();
-    return { provider, model: s.model || models[provider] || provider, onPlan: planPays(s.model, provider, providers[provider]) };
+    const pays = whoPays(s.model, provider, providers[provider]);
+    return { provider, model: s.model || models[provider] || provider, onPlan: pays === 'plan', onCredits: pays === 'credits' };
   });
   return estimateAskCost({
     seats: list,
     packetTokens,
-    pricing: currentPricing(),
+    pricing: { ...openRouterPrices(list.map((s) => s.model)), ...currentPricing() },
     compareModels: Object.fromEntries(Object.entries(models).filter(([p]) => providers[p]?.billingType !== 'none')), // only who is connected
     blocked: Object.keys(providers).filter((p) => providers[p]?.limitNote),
   });
@@ -580,13 +584,21 @@ function customEndpoint() {
   } catch { return null; }
 }
 
-/** Asks Antigravity and Codex what is left of their plans: again right after an answer, otherwise at most once a minute. */
+/**
+ * Asks Antigravity and Codex what is left of their plans, and OpenRouter what is left on the account: again right after
+ * an answer, otherwise at most once a minute. The names of the models each one offers are asked for once an hour.
+ */
 export function askPlansWhatIsLeft({ afterAnswer = false, background = false } = {}) {
   const uses = (id) => process.env[`COUNCIL_${id}_MODE`] !== 'api';
-  return refreshPlanUsage(
-    { gemini: uses('GEMINI') && findLocalAgyExe(), codex: uses('CODEX') && findLocalCodexExe() },
-    { maxAgeMs: afterAnswer ? 0 : 55_000, background }
-  );
+  const gemini = uses('GEMINI') && findLocalAgyExe();
+  const codex = uses('CODEX') && findLocalCodexExe();
+  return Promise.all([
+    refreshPlanUsage({ gemini, codex }, { maxAgeMs: afterAnswer ? 0 : 55_000, background }),
+    refreshPlanModels(
+      { gemini, codex, claude: uses('CLAUDE') && checkCliSignedIn('claude') && findLocalClaudeExe(), openrouterKey: resolveSecretKey(['OPENROUTER_API_KEY']) },
+      { afterAnswer, background }
+    ),
+  ]);
 }
 
 export function checkProviderStatus() {
@@ -617,6 +629,8 @@ export function checkProviderStatus() {
 
   const plans = getPlanUsage();
   const usual = getUsualModels();
+  const offers = getPlanModels();
+  const named = (id) => ({ planName: offers[id].planName, planModels: offers[id].planModels });
   refreshPlanUsage({ gemini: findLocalAgyExe(), codex: codexUsesLocalCli && codexExe }, { background: true });
   // A plan its own app calls used up counts as at its limit, unless a paid key can still answer.
   const usedUp = (id, hasKey) => (!hasKey && plans[id]?.backAtIso
@@ -642,6 +656,7 @@ export function checkProviderStatus() {
       ready: openrouterKey && !getActiveCooldown('openrouter'), model: 'deepseek/deepseek-r1',
       transport: openrouterKey ? 'OpenRouter API' : 'Set OPENROUTER_API_KEY',
       billingType: 'api', billingLabel: 'OpenRouter API',
+      ...(openrouterKey ? { balance: offers.openrouter.balance, planModels: offers.openrouter.planModels } : {}),
     },
     custom: {
       ready: Boolean(endpoint), model: process.env.COUNCIL_CUSTOM_MODEL || '',
@@ -654,7 +669,9 @@ export function checkProviderStatus() {
       limitNote: cdClaude ? describeLimit(cdClaude) : null,
       sessionWarning: warnClaude,
       planQuota: claudeExe ? plans.claude : null,
-      usualModel: usual.claude,
+      usualModel: usual.claude || (claudeExe ? offers.claude.usual : null),
+      ...named('claude'),
+      keyFrom: claudeKey ? 'Anthropic' : openrouterKey ? 'OpenRouter' : '',
       justReturned: Boolean(returnedById.claude),
       previousResetLabel: returnedById.claude?.previousResetLabel || null,
       cliAvailable: Boolean(claudeExe),
@@ -688,6 +705,8 @@ export function checkProviderStatus() {
       sessionWarning: warnCodex,
       planQuota: codexExe ? plans.codex : null,
       usualModel: usual.codex,
+      ...named('codex'),
+      keyFrom: openaiKey ? 'OpenAI' : '',
       justReturned: Boolean(returnedById.codex),
       previousResetLabel: returnedById.codex?.previousResetLabel || null,
       cliAvailable: Boolean(codexExe),
@@ -716,6 +735,8 @@ export function checkProviderStatus() {
       limitNote: cdGemini ? describeLimit(cdGemini) : null,
       sessionWarning: warnGemini,
       planQuota: findLocalAgyExe() ? plans.gemini : null,
+      ...named('gemini'),
+      keyFrom: geminiKey ? 'Google' : '',
       justReturned: Boolean(returnedById.gemini),
       previousResetLabel: returnedById.gemini?.previousResetLabel || null,
       cliAvailable: Boolean(geminiExe),
@@ -932,6 +953,8 @@ async function callClaudeCli(
     : '';
   const effort = thinking(reasoningEffort);
   const model = cliModel ? ['--model', cliModel] : [];
+  const credits = whoPays(cliModel && `claude-cli:${cliModel}`, 'claude', { planName: getPlanModels().claude.planName }) === 'credits';
+  let charged = null;
   const room = fs.mkdtempSync(path.join(os.tmpdir(), 'council-claude-'));
   try {
     const savedImgs = writeImagesToRoom(room, validImages);
@@ -950,8 +973,11 @@ async function callClaudeCli(
       failed = Boolean(out.code || !text);
     } else {
       const said = eachJson(out.stdout);
-      const plan = noteClaudeUsage(said, { usualModel: !cliModel });
+      const limits = said.filter((m) => m.type === 'rate_limit_event').at(-1)?.rate_limit_info;
+      // Out of credits says nothing about the plan, which can still answer with its own models.
+      const plan = credits && limits?.status === 'rejected' ? null : noteClaudeUsage(said, { usualModel: !cliModel });
       const result = said.filter((m) => m.type === 'result').at(-1);
+      if ((credits || limits?.isUsingOverage === true) && typeof result?.total_cost_usd === 'number') charged = { costUsd: result.total_cost_usd };
       text = String(result?.result || '').trim();
       failed = Boolean(out.code || !text || result.is_error);
       const back = failed && plan ? describePlan({ ...plan, at: new Date().toISOString() }) : null;
@@ -959,7 +985,8 @@ async function callClaudeCli(
     }
     inspectCliOutputForWarnings('claude', out.stderr, text, failed);
     if (failed) throw new Error(`Claude CLI failed (${out.code}): ${(out.stderr.trim() || text).slice(-240)}`);
-    return { provider: 'Claude', model: cliModel ? `claude-cli:${cliModel}` : 'claude-cli', rawText: text, parsed: parseJsonLoose(text), usage: null, billing: 'subscription' };
+    const paid = credits || charged ? { usage: charged, billing: 'credits' } : { usage: null, billing: 'subscription' };
+    return { provider: 'Claude', model: cliModel ? `claude-cli:${cliModel}` : 'claude-cli', rawText: text, parsed: parseJsonLoose(text), ...paid };
   } finally {
     try { fs.rmSync(room, { recursive: true, force: true }); } catch { /* the system clears its own temp folder */ }
   }
@@ -1083,7 +1110,7 @@ export async function callClaude(
   }
 
   const models = modelOverride
-    ? [modelOverride.replace(/^anthropic\//, '')]
+    ? [modelOverride.replace(/^anthropic\//, '').replace(/(\d)\.(?=\d)/g, '$1-')] // OpenRouter writes 5.6, Anthropic 5-6
     : process.env.COUNCIL_CLAUDE_MODEL
       ? [process.env.COUNCIL_CLAUDE_MODEL]
       : ['claude-sonnet-4-6', 'claude-opus-4-6', 'claude-sonnet-4-5', 'claude-3-7-sonnet-latest', 'claude-3-5-sonnet-latest'];
@@ -1101,7 +1128,7 @@ export async function callClaude(
       body: JSON.stringify({
         model,
         max_tokens: ANSWER_ROOM,
-        temperature: temp,
+        ...(/^claude-[a-z]+-5/.test(model) ? {} : { temperature: temp }), // the newer models refuse it
         system: systemPrompt,
         messages: [{
           role: 'user',
@@ -1698,8 +1725,11 @@ export async function fanOutBlind(
       } catch (err) {
         clearTimeout(hardTimer);
         const timedOut = ctrl.signal.aborted;
-        const msg = timedOut ? `ran out of time (${REVIEW_TIME_MS / 1000} seconds)` : err?.message ?? String(err);
-        const quota = timedOut ? null : detectQuotaLimit(msg);
+        // A model on paid credits that cannot answer says nothing about the plan: Claude's other models still can.
+        const credits = seat.providerKey === 'claude' && whoPays(seat.model, 'claude', { planName: getPlanModels().claude.planName }) === 'credits';
+        const said = err?.message ?? String(err);
+        const msg = timedOut ? `ran out of time (${REVIEW_TIME_MS / 1000} seconds)` : credits && detectQuotaLimit(said) ? `${said} (paid usage credits)` : said;
+        const quota = timedOut || credits ? null : detectQuotaLimit(msg);
         if (quota) {
           recordProviderCooldown(seat.providerKey, quota);
           failures.push({

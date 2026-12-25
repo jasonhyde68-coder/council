@@ -206,14 +206,14 @@ test('a card always shows its face, its model and what is left, whatever the siz
   const hidden = css.split('}').filter((rule) => /display:\s*none/.test(rule) && /\.(chair-face|chair-mascot|chair-name|chair-model|chair-fuel|fuel-row|fuel-top)(?![-\w])/.test(rule.split('{').at(-2) || ''));
   assert.deepEqual(hidden, []);
 
-  const js = page.slice(page.indexOf('const askedSeats'), page.indexOf('/** Each choice says how long it takes'));
-  const build = () => new Function('state', 'onPlan', 'say', `${js}; return { planLeftWords, runningLow, planLeft };`);
+  const js = page.slice(page.indexOf('/** What the app itself says is left of the plan that pays'), page.indexOf('/** Each choice says how long it takes'));
+  const build = () => new Function('state', 'onPlan', 'say', 'creditLeft', `${js}; return { planLeftWords, runningLow, planLeft };`);
   const pq = (now, week) => ({ fiveHourPct: now, weeklyPct: week, fiveHourResetLabel: '8:50 PM', weeklyResetLabel: 'Thu, Dec 31, 10:13 AM', minPct: Math.min(now, week), lowWarning: null, seenLabel: null });
   const state = {
     providers: { claude: { planQuota: pq(95, 98) }, gemini: { planQuota: pq(88, 4) }, codex: { planQuota: pq(3, 90) } },
     seats: [{ provider: 'claude' }, { provider: 'gemini' }, { provider: 'gemini' }, { provider: 'codex', paid: true }],
   };
-  const plain = build()(state, (seat) => !seat.paid, (words, own) => own ?? words);
+  const plain = build()(state, (seat) => !seat.paid, (words, own) => own ?? words, () => null);
   assert.equal(plain.planLeftWords(pq(95, 98), true), '95% left for now, fresh again at 8:50 PM · 98% left this week, fresh again Thu, Dec 31, 10:13 AM');
   assert.deepEqual(plain.runningLow().map((m) => m.words), ['Gemini: only 4% left this week'], 'once per member, and not for one on a paid key');
   assert.equal(plain.planLeft(state.seats[3]), null, "a paid key does not use the plan's numbers");

@@ -8,7 +8,9 @@ import { CHECK_LEGEND } from './code-check.mjs';
 import { PLAIN_WORDS } from './plain-words.mjs';
 import { defaultModels } from './providers.mjs';
 import { ideaCast, soundsLikeReview } from './ideas.mjs';
-import { askTime, currentPricing, estimateAskCost, formatUsageOneLiner, planPays } from './usage.mjs';
+import { askTime, currentPricing, estimateAskCost, formatUsageOneLiner, planPays, whoPays } from './usage.mjs';
+import { openRouterPrices } from './plan-models.mjs';
+import { memberChoices } from './member-choices.mjs';
 import { styleButtons, styleCss } from './styles.mjs';
 import { aboutMyCode, CODE_WORDS, workFor } from './your-work.mjs';
 
@@ -26,22 +28,22 @@ export const MODEL_CATALOG = [
   { group: 'Claude', provider: 'claude', value: 'claude-cli', label: 'Claude Plan · Auto (Default)', weight: 2.5 },
   { group: 'Claude', provider: 'claude', value: 'claude-cli:claude-opus-5-6', label: 'Claude Plan · Opus 5.6 (Flagship)', weight: 3 },
   { group: 'Claude', provider: 'claude', value: 'claude-cli:claude-sonnet-5-6', label: 'Claude Plan · Sonnet 5.6 (Balanced)', weight: 2 },
-  { group: 'Claude', provider: 'claude', value: 'claude-cli:claude-haiku-4-5', label: 'Claude Plan · Haiku 4.5 (Fast)', weight: 1 },
-  { group: 'Claude', provider: 'claude', value: 'claude-cli:fable', label: 'Claude Plan · Fable', weight: 3 },
-  { group: 'Claude', provider: 'claude', value: 'claude-cli:opus', label: 'Claude Plan · Opus (Latest alias)', weight: 3 },
-  { group: 'Claude', provider: 'claude', value: 'claude-cli:sonnet', label: 'Claude Plan · Sonnet (Latest alias)', weight: 2 },
+  { group: 'Claude', provider: 'claude', value: 'claude-cli:claude-haiku-5-5', label: 'Claude Plan · Haiku 5.5 (Fast)', weight: 1 },
+  { group: 'Claude', provider: 'claude', value: 'claude-cli:claude-fable-5-2', label: 'Claude Plan · Fable 5.2', weight: 3 },
   { group: 'Claude', provider: 'claude', value: 'anthropic/claude-opus-5.6', label: 'Claude Opus 5.6 (API · Flagship)', weight: 3 },
   { group: 'Claude', provider: 'claude', value: 'anthropic/claude-sonnet-5.6', label: 'Claude Sonnet 5.6 (API · Balanced)', weight: 2 },
-  { group: 'Claude', provider: 'claude', value: 'anthropic/claude-haiku-4.5', label: 'Claude Haiku 4.5 (API · Fast)', weight: 1 },
+  { group: 'Claude', provider: 'claude', value: 'anthropic/claude-haiku-5.5', label: 'Claude Haiku 5.5 (API · Fast)', weight: 1 },
   { group: 'OpenAI / Codex', provider: 'codex', value: 'codex-cli', label: 'Codex Plan · Default', weight: 2.5 },
   { group: 'OpenAI / Codex', provider: 'codex', value: 'codex-cli:gpt-6.3-astra', label: 'Codex Plan · GPT-6.3 Astra (Flagship)', weight: 3 },
-  { group: 'OpenAI / Codex', provider: 'codex', value: 'codex-cli:gpt-5.3-codex', label: 'Codex Plan · GPT-5.3 Codex', weight: 3 },
-  { group: 'OpenAI / Codex', provider: 'codex', value: 'codex-cli:gpt-5.2-codex', label: 'Codex Plan · GPT-5.2 Codex', weight: 2.5 },
-  { group: 'OpenAI / Codex', provider: 'codex', value: 'codex-cli:o4-mini', label: 'Codex Plan · o4-mini (Fast)', weight: 1.5 },
+  { group: 'OpenAI / Codex', provider: 'codex', value: 'codex-cli:gpt-6.2-sol', label: 'Codex Plan · GPT-6.2 Sol (Balanced)', weight: 2 },
+  { group: 'OpenAI / Codex', provider: 'codex', value: 'codex-cli:gpt-6-luna', label: 'Codex Plan · GPT-6 Luna (Fast)', weight: 1 },
   { group: 'OpenAI / Codex', provider: 'codex', value: 'gpt-4.1', label: 'GPT-4.1 (API)', weight: 2.5 },
   { group: 'OpenAI / Codex', provider: 'codex', value: 'gpt-4o-mini', label: 'GPT-4o Mini (API · Fast)', weight: 1 },
   { group: 'Gemini', provider: 'gemini', value: 'gemini-cli', label: 'Antigravity Plan · Gemini (Default)', weight: 2 },
   { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-4-neon', label: 'Antigravity Plan · Gemini 4 Neon', weight: 2.5 },
+  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-4-carbon', label: 'Antigravity Plan · Gemini 4 Carbon', weight: 2.5 },
+  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-helium', label: 'Antigravity Plan · Gemini Helium', weight: 2 },
+  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-4-hydrogen', label: 'Antigravity Plan · Gemini 4 Hydrogen', weight: 1.5 },
   { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-4-neon-high', label: 'Antigravity Plan · Gemini 4 Neon (High)', weight: 3 },
   { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-4-neon-xhigh', label: 'Antigravity Plan · Gemini 4 Neon (XHigh)', weight: 3.5 },
   { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-4-carbon-high', label: 'Antigravity Plan · Gemini 4 Carbon (High)', weight: 3 },
@@ -52,9 +54,8 @@ export const MODEL_CATALOG = [
   { group: 'Gemini', provider: 'gemini', value: 'gemini-4-neon', label: 'Gemini 4 Neon (API · Flagship)', weight: 3 },
   { group: 'Gemini', provider: 'gemini', value: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (API · Balanced)', weight: 2 },
   { group: 'Gemini', provider: 'gemini', value: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (API · Fast)', weight: 1 },
-  { group: 'OpenRouter', provider: 'openrouter', value: 'deepseek/deepseek-r1', label: 'DeepSeek R1 (API · OpenRouter)', weight: 3 },
-  { group: 'OpenRouter', provider: 'openrouter', value: 'x-ai/grok-4', label: 'Grok 4 (OpenRouter)', weight: 2.5 },
-  { group: 'OpenRouter', provider: 'openrouter', value: 'qwen/qwen-2.5-coder-32b-instruct', label: 'Qwen 2.5 Coder 32B (OpenRouter)', weight: 2 },
+  { group: 'OpenRouter', provider: 'openrouter', value: 'x-ai/grok-4.7', label: 'Grok 4.7 (OpenRouter)', weight: 2.5 },
+  { group: 'OpenRouter', provider: 'openrouter', value: 'qwen/qwen4-max', label: 'Qwen4 Max (OpenRouter)', weight: 2 },
   { group: 'Local', provider: 'ollama', value: 'ollama:qwen2.5-coder:32b', label: 'Ollama Qwen 2.5 Coder (Local)', weight: 2 },
 ];
 
@@ -370,7 +371,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     lastActiveSession: state.lastActiveSession || null,
     usage: state.usage || null,
     usageOneLiner: formatUsageOneLiner(state.usage),
-    pricing: currentPricing(),
+    pricing: { ...openRouterPrices([...seats, ...(providers.openrouter?.planModels || [])].map((s) => s.model || s.id)), ...currentPricing() },
     compareModels: defaultModels(providers),
     checkLegend: CHECK_LEGEND,
     review: state.review || null,
@@ -1420,6 +1421,9 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .activity-drawer { background:var(--card); border-bottom:1px solid var(--line); padding:10px 20px; max-height:240px; overflow:auto; }
   .activity-drawer-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; font-size:12px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; }
   .activity-item { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; padding:6px 8px; border-radius:8px; background:var(--side); border:1px solid var(--line); margin-bottom:5px; font-size:12px; }
+  .activity-item > div:first-child { flex:1; min-width:0; }
+  .activity-item .low-fix { flex:none; align-self:center; white-space:nowrap; }
+  .activity-when { font-size:11px; }
   .activity-item.persistent { border-left:3px solid var(--accent); }
   .activity-badge { display:inline-flex; align-items:center; justify-content:center; min-width:16px; height:16px; padding:0 4px; border-radius:999px; background:var(--blaze); color:var(--on-blaze); font-size:10px; font-weight:700; margin-left:4px; }
   .member-pulse-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(195px, 1fr)); gap:8px; margin-top:8px; }
@@ -1536,14 +1540,30 @@ linear-gradient(var(--blaze),var(--blaze)) right center/10px 1px;background-repe
 #vacantChairs .add{border-radius:50%;border:1px solid rgb(var(--glow) / .60);font-size:17px;width:26px;text-align:center}
 #vacantChairs .vacant:hover,#vacantChairs .vacant:focus-visible{background:var(--card);border-color:var(--blaze)}
 
-.member-picker{color:var(--ink);background:var(--paper);padding:24px;width:min(370px,94vw);max-height:90dvh;overflow:auto;border:1px solid var(--line);border-radius:18px;box-shadow:0 24px 80px #0009}
+.member-picker{color:var(--ink);background:var(--paper);padding:22px 24px;width:min(720px,94vw);box-sizing:border-box;max-height:90dvh;overflow:auto;border:1px solid var(--line);border-radius:18px;box-shadow:0 24px 80px #0009}
 .member-picker::backdrop{background:#000f18b3;backdrop-filter:blur(4px)}
 .member-picker small{color:var(--tint);letter-spacing:1px}
 .member-picker h2{font:26px Georgia;margin:10px 0 18px}
 .member-picker button{display:block;text-align:left;background:var(--card);border:1px solid var(--line);color:var(--ink);padding:12px;border-radius:9px;width:100%;margin:6px 0;cursor:pointer}
 .member-picker button:hover{border-color:var(--blaze)}
 #cancel{color:var(--muted);background:none;text-align:center;border:none}
-.member-picker button small{display:block;color:var(--muted);margin-top:3px}.member-picker input{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--side);color:var(--ink)}.member-picker p{overflow-wrap:anywhere}body[data-surface="companion"] main.workspace{margin-left:0}#vacantChairs .table-slot{transform:none} @container(max-width:530px){#vacantChairs:not([hidden]){gap:5px}#vacantChairs .vacant{width:100%;padding:4px;gap:4px}#vacantChairs .table-slot{flex:1 1 125px}}
+.member-picker button small{display:block;color:var(--muted);margin-top:3px;letter-spacing:0}
+.member-picker .picks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:4px 16px;align-items:start}
+.member-picker .picks>section:only-child{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));column-gap:16px}
+.member-picker .picks>section:only-child>:not(button){grid-column:1/-1}
+.member-picker h3{font-size:13.5px;margin:4px 0 2px;color:var(--ink)}
+.member-picker section{margin-bottom:8px}
+.member-picker section>p,.member-picker .pick-left{font-size:12px;color:var(--muted);margin:0 0 6px}
+.member-picker section button{padding:8px 12px;margin:5px 0}
+.member-picker .pick-name{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:600}
+.member-picker [aria-current]{border-color:var(--blaze);background:var(--soft)}
+.member-picker .pick-next{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:12px 14px;margin:0 0 12px;display:flex;flex-wrap:wrap;gap:8px}
+.member-picker .pick-next p{flex:1 1 100%;margin:0 0 2px;line-height:1.45}
+.member-picker :is(.pick-next,.pick-foot,.pick-typed) button{width:auto;margin:0;padding:8px 14px}
+.member-picker .pick-next .main{background:var(--blaze);border-color:var(--blaze);color:var(--on-blaze);font-weight:600}
+.member-picker .pick-foot{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.member-picker .pick-typed{display:flex;gap:8px;margin-top:6px}
+.low-fix{padding:3px 9px;font-size:12px}.member-picker input{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--side);color:var(--ink)}.member-picker p{overflow-wrap:anywhere}body[data-surface="companion"] main.workspace{margin-left:0}#vacantChairs .table-slot{transform:none} @container(max-width:530px){#vacantChairs:not([hidden]){gap:5px}#vacantChairs .vacant{width:100%;padding:4px;gap:4px}#vacantChairs .table-slot{flex:1 1 125px}}
 .first-run-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 auto 14px;padding:11px 14px;max-width:720px;border-radius:13px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:12.5px;line-height:1.45;box-shadow:0 4px 16px rgba(0,0,0,.12)}
 .first-run-banner.hidden{display:none}
 .first-run-copy{flex:1 1 280px;min-width:0}
@@ -1779,7 +1799,9 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
 .one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) .table-chair.occupied:has(.chair-crown){padding-top:10px}
 .one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) .chair-fuel{padding:0;align-items:flex-start}
 @container(min-width:681px){.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) #councilTableStage{grid-template-columns:152px repeat(2,minmax(0,1fr)) 152px}.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) #councilTableStage .table-chair.occupied{width:152px}}
-@container(max-width:680px){.one-screen #councilTableStage .chair-name{gap:3px;font-size:12px}.one-screen .chair-pay{padding:0 3px;font-size:9px}}
+@container(max-width:680px){.one-screen #councilTableStage:is([data-count="1"],[data-count="2"]) .table-chair.occupied{width:min(150px,calc((100cqw - 12px)/2))}.one-screen #councilTableStage .chair-name{gap:3px;font-size:12px}.one-screen .chair-pay{padding:0 3px;font-size:9px}.one-screen .chair-pay.credits{padding:0 1px;letter-spacing:-.2px}.one-screen #councilTableStage .chair-name.long{flex-wrap:wrap;gap:0 3px}}
+.one-screen #councilTableStage .chair-model.long{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal;line-height:1.1;font-size:11px}
+@container(min-width:681px){.one-screen .chair-pay.credits{padding:0 2px;letter-spacing:-.2px}.one-screen #councilTableStage .chair-name.long{font-size:11px;letter-spacing:-.3px;gap:3px}.one-screen .chair-name.long .chair-pay{padding:0 3px;font-size:9px}}
 @container(max-width:680px){.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) .table-chair.occupied{grid-template-columns:24px minmax(0,1fr);gap:1px 6px;padding:5px 7px}.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) .chair-face{grid-row:1}.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) #councilTableStage .chair-mascot{width:24px;height:26px}.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) .chair-name{align-self:center}.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) .table-chair.occupied>:not(.chair-bubble,.chair-crown,.chair-face,.chair-name){grid-column:1/-1}}
 .one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) :is(.chair-status,.intro svg.mark-hero){display:none}
 .one-screen #viewStart:is(.fit-3,.fit-4,.fit-5) :is(.intro,#expectBox){display:none}
@@ -1870,6 +1892,7 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
 .one-screen .top-right{margin-left:auto}
 @media (max-width:500px){
 .one-screen .icon-btn{min-width:24px;padding:0 3px}
+.one-screen .top-right{gap:4px 1px}.one-screen .top-right .segmented button{padding-left:7px;padding-right:7px}
 .one-screen #modeBadge::after{right:auto;left:0}
 .one-screen .top-right>.segmented{margin-right:2px}
 .one-screen .work-start{padding:7px 10px}
@@ -1933,9 +1956,9 @@ ${styleCss()}
 .one-screen dialog:is(.tight-1,.tight-2,.tight-3){padding:14px 18px}
 .one-screen dialog:is(.tight-1,.tight-2,.tight-3) :is(h2,h3,p){margin-top:4px;margin-bottom:6px}
 .one-screen .context-check:is(.tight-1,.tight-2,.tight-3)>div{margin:8px 0}
-.one-screen .member-picker:is(.tight-1,.tight-2,.tight-3) button{padding:7px 11px;margin:4px 0}
-.one-screen .member-picker:is(.tight-2,.tight-3)[open]{display:grid;grid-template-columns:1fr 1fr;column-gap:8px;width:min(680px,94vw)}
-.one-screen .member-picker:is(.tight-2,.tight-3)>:not(button){grid-column:1/-1}
+.one-screen .member-picker:is(.tight-1,.tight-2,.tight-3) section button{padding:5px 10px;margin:4px 0}
+.one-screen .member-picker:is(.tight-2,.tight-3) .picks{grid-template-columns:1fr 1fr;gap:2px 8px}
+.one-screen .member-picker:is(.tight-2,.tight-3) button small{font-size:11px;margin-top:1px}
 .one-screen .context-check:is(.tight-2,.tight-3){width:min(640px,94vw)}
 .one-screen dialog.tight-3{zoom:.8;max-height:calc((100dvh - 24px)/.8)}
 .one-screen .guide-dialog .pager{border-top:1px solid var(--line);padding:7px 0}
@@ -3010,15 +3033,6 @@ function say(words, plain) {
   if (!isGuided()) return words;
   return plain ?? (Object.hasOwn(PLAIN_WORDS, words) ? PLAIN_WORDS[words] : words);
 }
-/** Model names carry notes like "(API · Balanced)". Guided says which one is quick and which one is strongest. */
-function sayModel(label) {
-  const notes = { api: '', openrouter: '', local: 'on this computer', flagship: 'strongest', balanced: 'all-round', fast: 'quick', default: 'picked for you', 'latest alias': 'newest', xhigh: 'thinks hardest', high: 'thinks hard', medium: 'thinks normally' };
-  const text = String(label || '').replace('Antigravity Plan', 'Gemini Plan').replace(/· Default$/, '· picked for you').replace(/ [(]([^)]*)[)]$/, (all, inside) => {
-    const kept = inside.split(' · ').map((n) => notes[n.toLowerCase()] ?? n).filter(Boolean).join(', ');
-    return kept && ' (' + kept + ')';
-  });
-  return say(label, text);
-}
 // The words that are part of the page itself: found once, then swapped when the view changes.
 const fixedWords = [];
 (function findFixedWords() {
@@ -3177,7 +3191,7 @@ function announceAccessible(text) {
   setTimeout(() => { sr.textContent = String(text); }, 10);
 }
 
-function recordActivity({ kind = 'info', title = '', detail = '', persistent = false, key = '' } = {}) {
+function recordActivity({ kind = 'info', title = '', detail = '', persistent = false, key = '', step = null } = {}) {
   if (!title) return;
   if (!Array.isArray(state.activityLog)) state.activityLog = [];
   const dedupeKey = key || (kind + ':' + title);
@@ -3185,6 +3199,7 @@ function recordActivity({ kind = 'info', title = '', detail = '', persistent = f
   if (existing) {
     existing.count = (existing.count || 1) + 1;
     existing.detail = detail || existing.detail;
+    existing.step = step || existing.step;
     existing.at = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   } else {
     state.activityLog.unshift({
@@ -3194,6 +3209,7 @@ function recordActivity({ kind = 'info', title = '', detail = '', persistent = f
       title,
       detail,
       persistent: Boolean(persistent),
+      step,
       count: 1,
       at: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     });
@@ -3231,8 +3247,11 @@ function renderActivityFeed() {
     const body = document.createElement('div');
     const head = document.createElement('div');
     head.style.fontWeight = '600';
-    head.textContent = item.title + (item.count > 1 ? ' (×' + item.count + ')' : '') + ' · ' + item.at;
-    body.appendChild(head);
+    head.textContent = item.title + (item.count > 1 ? ' (×' + item.count + ')' : '');
+    const when = document.createElement('div');
+    when.className = 'sub activity-when';
+    when.textContent = item.at;
+    body.append(head, when);
     if (item.detail) {
       const d = document.createElement('div');
       d.className = 'sub';
@@ -3249,7 +3268,22 @@ function renderActivityFeed() {
       state.activityLog = state.activityLog.filter((x) => x.id !== item.id);
       renderActivityFeed();
     };
-    row.append(body, dismiss);
+    row.append(body);
+    if (item.step) {
+      const go = document.createElement('button');
+      go.type = 'button';
+      go.className = 'btn low-fix';
+      go.textContent = item.step[0];
+      go.onclick = () => {
+        state.activityLog = state.activityLog.filter((x) => x.id !== item.id);
+        renderActivityFeed();
+        document.getElementById('activityDrawer')?.classList.add('hidden');
+        document.getElementById('activityBtn')?.setAttribute('aria-expanded', 'false');
+        item.step[1]();
+      };
+      row.append(go);
+    }
+    row.append(dismiss);
     list.appendChild(row);
   });
 }
@@ -3270,14 +3304,23 @@ document.getElementById('clearActivityBtn')?.addEventListener('click', () => {
   renderActivityFeed();
 });
 
-function setToast(words) {
+/**
+ * A short message at the bottom of the screen, gone after a moment. It only goes into Activity when it is worth coming
+ * back to: "news" is something that finished or needs the person, and so is anything that went wrong.
+ * What they just did themselves, like switching views or copying text, never asks for their attention again.
+ * News can bring its next step along, as ['Open it', what that does].
+ */
+let toastTimer = null;
+function setToast(words, news = false) {
   const msg = words && say(String(words));
   const el = document.getElementById('toast');
   if (el) el.textContent = msg;
-  if (msg && typeof recordActivity === 'function') {
-    const isWarn = /fail|error|unavailable|cooldown|cannot|limit|conflict|without branch/i.test(String(words)) || (isGuided() && /n't /.test(String(msg)));
-    recordActivity({ kind: isWarn ? 'warning' : 'notice', title: String(msg), persistent: isWarn });
-  }
+  clearTimeout(toastTimer);
+  if (!msg) return;
+  toastTimer = setTimeout(() => { if (el) el.textContent = document.getElementById('railUsage')?.textContent || ''; }, 8000);
+  const wrong = /\\b(?:fail|failed|unavailable|cooldown|cannot|conflict|could not|couldn't|did not work|didn't work|didn't finish)\\b|without branch/i.test(words + ' ' + msg);
+  if (news || wrong) recordActivity({ kind: wrong ? 'warning' : 'notice', title: String(msg), persistent: wrong, step: Array.isArray(news) ? news : null });
+  else announceAccessible(msg);
 }
 
 function toggleRail(open) {
@@ -3349,12 +3392,45 @@ function computeEnsembleDepth() {
   return { tier, time, costLabel: askCostLabel() };
 }
 
-/** Who pays for a member: your plan, or a key that is charged per question. The one place the page decides this. */
-function onPlan(seat) {
+/** Who pays for a member: your plan, its paid credits, or a key charged per question. The one place the page decides this. */
+function paidBy(seat) {
   const p = String(seat.provider || '').toLowerCase();
-  return planPays(seat.model, p, (state.providers || {})[p]);
+  return whoPays(seat.model, p, (state.providers || {})[p]);
 }
-const askedSeats = () => (state.seats || []).map((s) => ({ ...s, onPlan: onPlan(s) }));
+const onPlan = (seat) => paidBy(seat) === 'plan';
+/** What is left on OpenRouter, for a member that is paid from there. */
+function creditLeft(seat) {
+  const p = String(seat.provider || '').toLowerCase();
+  const there = p === 'openrouter' || (p === 'claude' && paidBy(seat) === 'key' && state.providers?.claude?.keyFrom === 'OpenRouter');
+  return there ? state.providers?.openrouter?.balance || null : null;
+}
+/** A plan that can take a member's place right now: its own, else one that is not at the table yet. */
+function planReady(seat) {
+  const free = ['claude', 'codex', 'gemini'].filter((p) => state.providers?.[p]?.cliSignedIn && state.providers[p].ready && !state.providers[p].cooldownUntil);
+  return free.includes(seat?.provider) ? seat.provider : free.find((p) => !state.seats.some((s) => s.provider === p)) || free[0];
+}
+/** Everyone who is paid from OpenRouter moves to a plan the person already has. */
+function useMyPlan() {
+  state.seats.forEach((s, i) => {
+    const p = creditLeft(s) && planReady(s);
+    if (p) state.seats[i] = { ...s, id: p + '-plan-' + (i + 1), provider: p, model: p + '-cli' };
+  });
+  renderAll();
+  callMcpTool('council_set_prefs', { seats: state.seats, quorum: state.quorum }).catch(() => {});
+  setToast('Done. Everyone at the table now uses a plan you already pay for.');
+}
+/** What one question costs with a model, in words. */
+function questionPrice(model) {
+  const price = state.pricing?.[model];
+  if (price && price.output === 0 && price.input === 0) return 'Free';
+  const typed = Math.ceil(String(state.objective || '').length / 4) + codeTokens();
+  const ask = estimateAskCost({ seats: [{ model, provider: '' }], pricing: state.pricing, packetTokens: typed });
+  return ask.unknown.length || !(ask.usd > 0) ? 'Pay per question' : (ask.usd < 0.01 ? 'Under $0.01' : 'About $' + ask.usd.toFixed(2)) + ' a question';
+}
+function knowPrice(m) {
+  state.pricing[m.id] = { input: m.input, output: m.output, billing: 'api', checked: 'today' };
+}
+const askedSeats = () => (state.seats || []).map((s) => ({ ...s, onPlan: onPlan(s), onCredits: paidBy(s) === 'credits' }));
 
 /** What the app itself says is left of the plan that pays for this member. */
 function planLeft(seat) {
@@ -3367,17 +3443,22 @@ function planLeftWords(pq, resets) {
   return [...part(pq.fiveHourPct, pq.fiveHourResetLabel, '5h', 'for now'), ...part(pq.weeklyPct, pq.weeklyResetLabel, 'Weekly', 'this week')].join(' · ')
     + (pq.seenLabel ? ' (as of ' + pq.seenLabel + ')' : '');
 }
-/** Members at the table that are nearly out, in words. */
+/** Members at the table that are nearly out, in words. Their step goes up as it gets worse. */
 function runningLow() {
   const seen = new Set();
   return (state.seats || []).flatMap((seat) => {
     const id = String(seat.provider || '').toLowerCase();
+    const money = creditLeft(seat);
+    if (money?.low && !seen.has('money')) {
+      seen.add('money');
+      return [{ id: 'money', step: money.low, words: 'OpenRouter: ' + (money.left ? 'only $' + money.left.toFixed(2) + ' left' : 'nothing left') }];
+    }
     const pq = planLeft(seat);
     if (!pq || pq.minPct > 20 || seen.has(id) || state.providers[id].limitNote) return [];
     seen.add(id);
     const week = pq.weeklyPct !== null && pq.weeklyPct <= 20;
     const left = week ? pq.weeklyPct : pq.fiveHourPct;
-    return [{ id, left, words: id[0].toUpperCase() + id.slice(1) + ': ' + (left ? 'only ' + left + '% left ' : 'nothing left ') + (week ? 'this week' : say('in this 5h window', 'for now')) }];
+    return [{ id, step: left <= 0 ? 3 : left <= 5 ? 2 : 1, words: id[0].toUpperCase() + id.slice(1) + ': ' + (left ? 'only ' + left + '% left ' : 'nothing left ') + (week ? 'this week' : say('in this 5h window', 'for now')) }];
   });
 }
 
@@ -3390,7 +3471,9 @@ function renderDepthTimes() {
 }
 
 // The same estimate the server uses, so the panel, the preview and the CLI never disagree
+${whoPays.toString()}
 ${planPays.toString()}
+${memberChoices.toString()}
 ${askTime.toString()}
 ${ideaCast.toString()}
 ${soundsLikeReview.toString()}
@@ -3423,6 +3506,7 @@ function codeTokens() {
 
 function sayCost(ask) {
   const price = ask.usd > 0 ? (ask.usd < 0.01 ? 'under $0.01' : 'about $' + ask.usd.toFixed(2)) : '';
+  if (ask.onCredits.length) return say(ask.label, (price ? price + ', plus ' : '') + 'paid credits for Claude');
   return say(ask.label, ask.unknown.length ? (price ? price + ', and more for a member whose price is not known' : 'not known for every member')
     : price || 'nothing extra, your plans cover it');
 }
@@ -3431,7 +3515,7 @@ function renderAskCost() {
   const el = document.getElementById('estMeta');
   if (!el) return;
   if (state.askMode === 'ideas' && typeof renderIdeaCast === 'function') return renderIdeaCast(el);
-  if ((state.seats || []).some(s=>['custom','cursor','openrouter'].includes(s.provider))) {
+  if ((state.seats || []).some(s=>['custom','cursor'].includes(s.provider) || (s.provider === 'openrouter' && !state.pricing?.[s.model]))) {
     el.textContent = say('Usage or API charges may apply · Read-only');
     el.style.color = 'var(--muted)';
     return;
@@ -3456,7 +3540,7 @@ function pickModelsForConnectedProviders(tierName) {
   const result = [];
   for (let i = 0; i < 3; i++) {
     const prov = connected[i % connected.length];
-    const candidates = state.catalog.filter((c) => c.provider === prov);
+    const candidates = state.catalog.filter((c) => c.provider === prov && paidBy({ provider: prov, model: c.value }) !== 'credits');
     candidates.sort((a, b) => Math.abs((a.weight || 2) - wantWeight) - Math.abs((b.weight || 2) - wantWeight));
     const chosen = candidates[0] || state.catalog[0];
     result.push({
@@ -4982,9 +5066,20 @@ function renderAll() {
     .filter(([, info]) => info && info.limitNote)
     .map(([p, info]) => p[0].toUpperCase() + p.slice(1) + ': ' + info.limitNote)
     .concat(runningLow().map((m) => m.words));
-  document.getElementById('availNote').textContent = limits
+  const avail = document.getElementById('availNote');
+  avail.textContent = limits
     .concat(state.autoRosterMode === 'single_account' && state.autoRosterNote ? [state.autoRosterNote] : [])
     .join(' · ');
+  if (runningLow().some((m) => m.id === 'money')) {
+    [['Add credits ↗', () => window.open('https://openrouter.ai/settings/credits', '_blank', 'noopener')], planReady() && ['Use my plan instead', useMyPlan]].filter(Boolean).forEach(([label, go]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn low-fix';
+      b.textContent = label;
+      b.onclick = go;
+      avail.append(' ', b);
+    });
+  }
 
   // First-use guidance: disappears automatically after the first completed review
   const expectEl = document.getElementById('expectBox');
@@ -5055,34 +5150,26 @@ function renderAll() {
     head.append(title, rm);
 
     const selModel = document.createElement('select');
-    const inCatalog = state.catalog.some((c) => c.value === seat.model);
+    const inCatalog = listChoices(seat).some((g) => g.items.some((item) => item.value === seat.model || (item.also && item.also === seat.model)));
     if (!inCatalog && seat.model) {
       const curOpt = document.createElement('option');
       curOpt.value = seat.model;
-      curOpt.textContent = 'Custom — ' + seat.model;
+      const own = formatChairLabels(seat);
+      curOpt.textContent = own.providerLabel + ' · ' + own.modelLabel;
       curOpt.selected = true;
       selModel.appendChild(curOpt);
     }
-    state.catalog.forEach((item) => {
-      const opt = document.createElement('option');
-      opt.value = item.value;
-      const pInfo = (state.providers || {})[item.provider] || {};
-      const isCli = String(item.value || '').includes('-cli');
-      let tag = '';
-      if (isCli) {
-        tag = pInfo.cliAvailable ? (pInfo.cliSignedIn === false ? say('Sign in — ') : say('✓ Ready · In your plan — ', '✓ In your plan — ')) : say('Connect account — ');
-      } else if (pInfo.cooldownUntil) {
-        tag = say('At limit — ');
-      } else if (pInfo.ready && !onPlan({ model: item.value, provider: item.provider })) {
-        tag = say('✓ Ready · Pay per question — ', '✓ Pay per question — ');
-      } else if (pInfo.ready) {
-        tag = '✓ Ready — ';
-      } else {
-        tag = say('Connect key — ');
-      }
-      opt.textContent = tag + sayModel(item.label);
-      if (item.value === seat.model) opt.selected = true;
-      selModel.appendChild(opt);
+    listChoices(seat).forEach(({ title, items }) => {
+      const part = document.createElement('optgroup');
+      part.label = title;
+      items.forEach((item) => {
+        const opt = document.createElement('option');
+        opt.value = item.value;
+        opt.textContent = item.name;
+        if (item.value === seat.model || (item.also && item.also === seat.model)) opt.selected = true;
+        part.appendChild(opt);
+      });
+      selModel.appendChild(part);
     });
     const customModelOpt = document.createElement('option');
     customModelOpt.value = '__custom_model__';
@@ -5977,6 +6064,15 @@ document.getElementById('copyInvokeBtn').onclick = () => {
 
 ${reviewTarget.toString()}
 ${checkReviewContext.toString()}
+/** The next step on an alert about an answer: open it, from wherever the person is by then. */
+function toAnswer(review) {
+  const home = state.scope === 'general' ? '__general__' : state.repoPath;
+  return review?.runId ? ['Open review', () => openLate({ runId: review.runId, folder: folderKey(home), repoPath: home, review })] : true;
+}
+function openHealth() {
+  state.healthExpanded = true;
+  renderAll();
+}
 function presentAnswer(payload, submitted, parent) {
   const open = state.view === 'start' && !state.proseMode && state.objective === submitted && state.parentRunId === parent;
   if (open && payload.review) {
@@ -6003,7 +6099,7 @@ function presentAnswer(payload, submitted, parent) {
       const answer = document.getElementById('reviewDoFirst');
       answer.focus({preventScroll:true});
       document.getElementById('viewReview')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      setToast(parent ? 'Follow-up answered.' : 'Review complete.');
+      setToast(parent ? 'Follow-up answered.' : 'Review complete.', document.hidden && toAnswer(payload.review));
     } else {
       state.tablePlayback = true;
       state.playbackStep = 0;
@@ -6011,7 +6107,7 @@ function presentAnswer(payload, submitted, parent) {
       renderAll();
       if (typeof window !== 'undefined') window.scrollTo?.({ top: 0, behavior: 'smooth' });
       startTablePlayback();
-      setToast(parent ? 'Follow-up answered — playing out around the table.' : 'Review complete — playing out around the table.');
+      setToast(parent ? 'Follow-up answered — playing out around the table.' : 'Review complete — playing out around the table.', document.hidden && toAnswer(payload.review));
     }
   } else {
     if (payload.review) {
@@ -6025,12 +6121,12 @@ function presentAnswer(payload, submitted, parent) {
     if (state.view !== 'start' || state.parentRunId !== parent) {
       if (payload.recentRuns) state.recentRuns = payload.recentRuns;
       renderAll();
-      setToast('Review finished. Click Open review to read it.');
+      setToast('Review finished. Click Open review to read it.', toAnswer(payload.review));
       return;
     }
     state.chamberReady = true;
     applyStructuredPayload(payload, {autoSwitchView:false});
-    setToast('Answer ready. Click Open review to read it.');
+    setToast('Answer ready. Click Open review to read it.', toAnswer(payload.review));
   }
 }
 /** A review that came in while another project was open. It waits there, with a notice here. */
@@ -6048,6 +6144,8 @@ function arrivedLate(payload, job) {
       repoName: job.folder === '__general__' ? 'General' : (originWs?.name || job.folder),
       review: payload.review,
     };
+    const late = state.lateReview;
+    setToast(say('Review finished for ' + late.repoName + '.', 'Your answer is ready' + (late.repoName === 'General' ? '.' : ' for ' + late.repoName + '.')), ['Open review', () => openLate(late)]);
   }
   if (payload.recentRuns) state.recentRuns = payload.recentRuns;
   renderAll();
@@ -6063,7 +6161,7 @@ const JOBS = {
     begin() { Object.assign(state, { askMode: 'review', activityMessage: say('Council is reviewing...') }); },
     done(res, job, here) {
       const payload = res.ok && res.result?.structuredContent;
-      if (!payload) return setToast(res.error || 'Review failed or timed out — check provider status.');
+      if (!payload) return setToast(res.error || 'Review failed or timed out — check provider status.', ['See members', openHealth]);
       if (!here) return arrivedLate(payload, job);
       state.vibeSteering = '';
       state.attachedImages = [];
@@ -6088,13 +6186,13 @@ const JOBS = {
     begin() { Object.assign(state, { askMode: 'review', activityMessage: "Members are looking at each other's points..." }); },
     done(res, job, here) {
       const payload = res.ok && res.result?.structuredContent;
-      if (!payload) return setToast(res.error || 'The second round did not work.');
+      if (!payload) return setToast(res.error || 'The second round did not work.', ['See members', openHealth]);
       if (!here) return arrivedLate(payload, job);
       state.vibeSteering = '';
       state.attachedImages = [];
       if (typeof renderContextAttachments === 'function') renderContextAttachments();
       applyStructuredPayload(payload, { autoSwitchView: true });
-      setToast('Second round done. The first answers are kept.');
+      setToast('Second round done. The first answers are kept.', document.hidden && toAnswer(payload.review));
     },
   },
   again: {
@@ -6222,9 +6320,10 @@ function syncPulseGridVisibility() {
     const spendPct = !isPlan && softCapUsd > 0 ? Math.round(((u.costUsd || 0) / softCapUsd) * 100) : 0;
     const rl = u.rateLimit && typeof u.rateLimit.pctRemaining === 'number' ? u.rateLimit.pctRemaining : null;
     const pq = planLeft(seat);
-    const hasCliWarn = Boolean(info.sessionWarning || pq?.lowWarning);
+    const money = creditLeft(seat);
+    const hasCliWarn = Boolean(info.sessionWarning || pq?.lowWarning || money?.low);
     if (needsSignIn) { alertCount += 1; signInNeededCount += 1; }
-    else if (info.cooldownUntil || pq?.backAtIso || info.ready === false) alertCount += 1;
+    else if (info.cooldownUntil || pq?.backAtIso || info.ready === false || money?.low === 3) alertCount += 1;
     else if (hasCliWarn || (rl !== null && rl <= 25) || spendPct >= 75) warnCount += 1;
   });
   const hasAttention = alertCount > 0 || warnCount > 0;
@@ -6474,7 +6573,7 @@ function chairNumbers(seats) {
   return occupied.map(n => n || free.shift()).concat(free);
 }
 
-function chooseChair(index) {
+function chooseChair(index, openAt) {
   const current = state.seats[index];
   const numbers = chairNumbers(state.seats);
   const number = numbers[index];
@@ -6489,17 +6588,6 @@ function chooseChair(index) {
     el.textContent = text;
     dialog.appendChild(el);
     return el;
-  };
-  const action = (label, fn, note) => {
-    const button = line('button',label);
-    button.type = 'button';
-    button.onclick = fn;
-    if (note) {
-      const detail = document.createElement('small');
-      detail.textContent = note;
-      button.appendChild(detail);
-    }
-    return button;
   };
   function start(title) {
     dialog.replaceChildren();
@@ -6530,120 +6618,300 @@ function chooseChair(index) {
       if(!res.ok) setToast('Table updated for this session. Could not save preferences.');
     }).catch(()=>setToast('Could not save table preferences.'));
   }
-  function models(key, label, modeOverride) {
+  /** One group of things to pick: what it has in common is said once, above it. */
+  function group(box, title, note, items, pick) {
+    if (!items.length) return null;
+    const g = document.createElement('section');
+    const h = document.createElement('h3');
+    h.textContent = title;
+    g.appendChild(h);
+    if (note) {
+      const p = document.createElement('p');
+      p.textContent = note;
+      g.appendChild(p);
+    }
+    for (const item of items) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.innerHTML = '<span class="pick-name"><span></span></span>';
+      b.querySelector('.pick-name > span').textContent = (item.on ? '✓ ' : '') + item.name;
+      if (item.tag) {
+        const tag = document.createElement('span');
+        tag.className = 'chair-pay ' + (item.tag === 'Plan' ? 'plan' : 'api');
+        tag.textContent = item.tag;
+        b.firstChild.appendChild(tag);
+      }
+      const words = [item.note, isGuided() || !item.value ? '' : item.value].filter(Boolean).join(' · ');
+      if (words) {
+        const s = document.createElement('small');
+        s.textContent = words;
+        b.appendChild(s);
+      }
+      if (item.on) b.setAttribute('aria-current', 'true');
+      if (item.id) b.dataset.provider = item.id;
+      b.onclick = () => pick(item);
+      g.appendChild(b);
+    }
+    box.appendChild(g);
+    return g;
+  }
+  /** The next step, when something has to happen before a model can be picked. */
+  function nextStep(words, steps) {
+    const box = document.createElement('div');
+    box.className = 'pick-next';
+    const p = document.createElement('p');
+    p.textContent = words;
+    box.appendChild(p);
+    steps.filter(Boolean).forEach(([label, go], i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      if (!i) b.className = 'main';
+      b.textContent = label;
+      b.onclick = go;
+      box.appendChild(b);
+    });
+    dialog.appendChild(box);
+  }
+  const picks = () => {
+    const box = document.createElement('div');
+    box.className = 'picks';
+    dialog.appendChild(box);
+    return box;
+  };
+  function foot(...steps) {
+    const box = document.createElement('div');
+    box.className = 'pick-foot';
+    steps.filter(Boolean).forEach(([label, go]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.onclick = go;
+      box.appendChild(b);
+    });
+    dialog.appendChild(box);
+  }
+  function done() {
+    (dialog.querySelector('[aria-current], .pick-next .main, section button, input') || dialog.querySelector('button'))?.focus();
+    if (typeof layoutScreen === 'function') layoutScreen();
+  }
+  const isOn = (key, item) => current?.provider === key && [item.value, item.also].filter(Boolean).includes(current.model || key + '-cli');
+  async function checkAgain(key, label) {
+    const res = await callMcpTool('council_plan_usage', { after_answer: true });
+    if (res.result?.structuredContent?.providers) state.providers = res.result.structuredContent.providers;
+    renderAll();
+    if (dialog.isConnected) models(key, label);
+  }
+  async function signIn(key, label) {
+    const res = await callMcpTool('council_cli_login', { provider: key });
+    const login = res.result?.structuredContent;
+    if (!login?.launched) return setUp(key, label);
+    models(key, label, 'signing');
+    for (let i = 0; i < 40 && dialog.isConnected; i++) {
+      await new Promise((r) => setTimeout(r, 3000));
+      const seen = (await callMcpTool('council_cli_login', { check_only: true })).result?.structuredContent?.providers;
+      if (seen?.[key]?.cliSignedIn) {
+        state.providers = seen;
+        setToast('You are signed in. ' + label + ' is ready.');
+        return checkAgain(key, label);
+      }
+    }
+  }
+  async function setUp(key, label) {
+    await copyReviewText('npm install -g ' + { claude: '@anthropic-ai/claude-code', codex: '@openai/codex', gemini: '@google/gemini-cli' }[key]);
+    setToast(say('Copied the install command for ' + label + '.', 'Copied. Paste it into a terminal window and press Enter to set up ' + label + '.'));
+  }
+  function models(key, label, page) {
     start(label);
     const info = state.providers?.[key] || {};
-    const available = info.ready && !info.cooldownUntil;
-    const setup = {
-      cursor:say('Install Cursor Agent, sign in with cursor-agent login, then restart Council. The Cursor editor alone does not provide a reviewer.'),
-      openrouter:say('Set OPENROUTER_API_KEY in the Council server environment and restart Council.'),
-      custom:say('Set COUNCIL_CUSTOM_BASE_URL on the server to an OpenAI-compatible API base such as http://localhost:11434/v1. Use HTTPS for remote services. Set COUNCIL_CUSTOM_API_KEY if required, then restart Council.')
-    };
-    const entries = state.catalog.filter(c => c.provider === key);
-    if (!available) {
-      line('p',info.limitNote || setup[key] || say('Connect this account in Models & Seats, then return to this chair.'));
-      if (!setup[key]) action(say('Models & Seats'),()=>{dialog.close();openModelsConfigurator(key,{forceOpen:true})});
-    } else {
-      if (key === 'cursor') line('p',say('Uses Cursor Agent in Ask mode. Check sign-in and available IDs with cursor-agent models. Account usage applies.'));
-      if (key === 'openrouter') line('p',say('This API can incur charges. Choose a model or enter its OpenRouter ID.'));
-      if (key === 'custom') line('p',say('Your review will go to ' + info.transport + '. Check its data and billing policies.','Your question will go to ' + info.transport + '. Check what it costs and how it treats your data.'));
-      const planEntries = entries.filter(item => item.value.includes('-cli'));
-      const apiEntries = entries.filter(item => !item.value.includes('-cli'));
-      const hasPlan = Boolean(info.cliAvailable) && planEntries.length > 0;
-      const hasApi = Boolean(info.apiAvailable !== undefined ? info.apiAvailable : info.billingType !== 'plan') && apiEntries.length > 0;
-      const activeMode = modeOverride || (hasPlan ? 'plan' : 'api');
-      if (hasPlan && hasApi) {
-        const seg = document.createElement('div');
-        seg.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 0 12px;';
-        const mkTab = (m, title, sub) => {
-          const b = document.createElement('button');
-          b.type = 'button';
-          b.style.cssText = 'margin:0;padding:8px 10px;text-align:center;' + (activeMode === m ? 'border-color:var(--blaze);background:var(--soft);' : 'opacity:.72;');
-          b.textContent = title;
-          const sm = document.createElement('small');
-          sm.textContent = sub;
-          b.appendChild(sm);
-          b.onclick = () => models(key, label, m);
-          return b;
-        };
-        seg.append(
-          mkTab('plan', (info.cliSignedIn ? '✓ ' : '') + say('My Plan'), say('$0 extra · uses plan')),
-          mkTab('api', say('API Key'), 'Pay per question')
-        );
-        dialog.appendChild(seg);
-      }
-      const shown = key === 'cursor'
-        ? entries
-        : (activeMode === 'plan' && hasPlan ? planEntries : apiEntries);
-      for (const item of shown) {
-        const isSel = current?.provider===key && current?.model===item.value;
-        const usageNote = isSel
-          ? 'Selected'
-          : item.value.includes('-cli')
-            ? (info.cliSignedIn ? say('Included in your plan · $0') : say('Sign in needed in Models & Seats'))
-            : key === 'cursor'
-              ? say('Uses Cursor Agent account')
-              : say('Pay-per-question API');
-        action(sayModel(item.label),()=>commit(key,item.value),usageNote);
-      }
-      const input = line('input','');
-      input.placeholder = setup[key] ? say('Model ID') : say('Or type any custom model ID (e.g. ' + (key === 'claude' ? 'claude-cli:fable' : key === 'codex' ? 'codex-cli:gpt-6.3-astra' : 'gemini-cli:gemini-4-neon-xhigh') + ')', 'Or type the exact name of another model');
-      input.setAttribute('aria-label',label+say(' model ID',': name of the model'));
-      input.value = current?.provider===key ? current.model.replace(/^cursor:/,'') : key==='custom'?info.model||'':'';
-      input.maxLength=160;
-      const submit = action(say('Use custom model ID'),()=>{
-        const value=input.value.trim();
-        if(!/^[a-z0-9][a-z0-9._:/-]{0,159}$/i.test(value)) {
-          input.setCustomValidity(say('Enter a valid model ID.'));input.reportValidity();return;
-        }
-        commit(key,key==='cursor'?'cursor:'+value:value);
-      });
-      input.oninput=()=>input.setCustomValidity('');
-      input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();submit.click()}};
+    const has = memberChoices(key, info, state.catalog, questionPrice);
+    const mark = (items) => items.map((item) => ({ ...item, on: isOn(key, item) }));
+    const choose = (item) => commit(key, item.value);
+    const back = [say('← All connections'), menu];
+    const other = [say('Pick another provider', 'Choose another AI'), menu];
+    const again = ['Check again', () => checkAgain(key, label)];
+    const own = ['claude', 'codex', 'gemini'].includes(key);
+    const money = state.providers?.openrouter?.balance;
+
+    if (page === 'signing') {
+      nextStep('Finish signing in to ' + label + ' in the window that opened. This screen moves on by itself.', [again]);
+      foot(back);
+      return done();
     }
-    action(say('← All connections'),menu);
-    dialog.querySelector('button,input')?.focus();
+    if (own && info.limitNote) {
+      nextStep(info.limitNote + '.', [other, current?.provider === key && ['Keep ' + label + ' and wait', () => dialog.close()]]);
+      foot(back);
+      return done();
+    }
+    if (own && !info.cliAvailable && !info.apiAvailable) {
+      nextStep(say('The ' + label + ' CLI is not installed.', 'Council works with the ' + label + ' app on this computer, and it is not here yet.'), [['Copy the setup command', () => setUp(key, label)], again]);
+      foot(back);
+      return done();
+    }
+    if (key === 'openrouter' && !info.ready) {
+      nextStep(say('Set OPENROUTER_API_KEY in ~/.council/.env, then check again.', 'OpenRouter sells models from many makers, and you pay per question. It takes three steps: get a key, paste the copied line into the file .env in the folder .council of your user folder, and put your key in it.'), [
+        ['1. Get a key ↗', () => window.open('https://openrouter.ai/settings/keys', '_blank', 'noopener')],
+        ['2. Copy the line', async () => { await copyReviewText('OPENROUTER_API_KEY=your-key-here'); setToast('Copied. Paste it into the file .env in the folder .council, then put your key in it.'); }],
+        ['3. ' + again[0], again[1]]]);
+      foot(back);
+      return done();
+    }
+    if (key === 'cursor' && !info.cliAvailable) {
+      nextStep(say('Install Cursor Agent, sign in with cursor-agent login, then restart Council. The Cursor editor alone does not provide a reviewer.'), isGuided() ? [other, again] : [
+        ['Copy the sign-in command', async () => { await copyReviewText('cursor-agent login'); setToast('Copied. Paste it into a terminal window and press Enter.'); }], again]);
+      foot(back);
+      return done();
+    }
+    if (key === 'custom' && !info.ready) {
+      nextStep(say('Set COUNCIL_CUSTOM_BASE_URL on the server to an OpenAI-compatible API base such as http://localhost:11434/v1. Use HTTPS for remote services. Set COUNCIL_CUSTOM_API_KEY if required, then restart Council.'), [other]);
+      foot(back);
+      return done();
+    }
+
+    if (own && info.cliAvailable && !info.cliSignedIn) {
+      nextStep('Sign in, and the ' + label + ' plan you already pay for covers its models.', [['Sign in to ' + label + ' ↗', () => signIn(key, label)]]);
+      has.covered = [];
+      has.more = [];
+    }
+    if (key === 'openrouter' && info.balance) {
+      const left = '$' + info.balance.left.toFixed(2);
+      const add = ['Add credits ↗', () => window.open('https://openrouter.ai/settings/credits', '_blank', 'noopener')];
+      if (info.balance.low) nextStep((info.balance.low === 3 ? 'Nothing is' : 'Only ' + left + ' is') + ' left on OpenRouter.', [add, planReady(current) && ['Use my plan instead', () => commit(planReady(current), planReady(current) + '-cli')], again]);
+      else line('p', left + ' left on OpenRouter' + (info.balance.seenLabel ? ' (as of ' + info.balance.seenLabel + ')' : '') + '. Council tells you when it runs low.').className = 'pick-left';
+    }
+
+    const box = picks();
+    const plan = has.plan + (key === 'cursor' ? 'your Cursor account' : ' plan');
+    const covers = say('Included in ' + (key === 'cursor' ? plan : 'your ' + plan) + ' ($0)', 'Covered by ' + (key === 'cursor' ? plan : 'your ' + plan));
+    if (page === 'more') {
+      const pays = (item) => whoPays(item.value, key, info) === 'plan';
+      group(box, covers, 'No extra charge', mark(has.more.filter(pays)).map((item) => ({ ...item, note: '' })), choose);
+      group(box, 'Costs extra', '', mark(has.more.filter((item) => !pays(item))), choose);
+      typed(key, label);
+      foot(['← Back to ' + label, () => models(key, label)]);
+      return done();
+    }
+    group(box, covers, key === 'cursor' ? 'Counts toward what Cursor lets you use' : 'No extra charge', mark(has.covered), choose);
+    const extra = group(box, key === 'openrouter' ? 'Pay per question' : key === 'custom' ? 'Your own model' : 'Costs extra',
+      key === 'openrouter' ? 'The newest from well-known makers' : key === 'custom' ? 'Your question goes to ' + info.transport : info.keyFrom === 'OpenRouter' && money ? '$' + money.left.toFixed(2) + ' left on OpenRouter' : '', mark(has.extra), choose);
+    if (key === 'openrouter' && standaloneCfg) search(extra);
+    else if (['openrouter', 'custom', 'cursor'].includes(key)) typed(key, label);
+    foot(back, has.more.length > 0 && [say('More models & custom ID', 'More models'), () => models(key, label, 'more')]);
+    done();
   }
+  /** Any other model, by its exact name. */
+  function typed(key, label) {
+    const box = document.createElement('div');
+    box.className = 'pick-typed';
+    const input = document.createElement('input');
+    input.placeholder = say('Custom model ID', 'Or the exact name of another model');
+    input.setAttribute('aria-label', label + say(' model ID',': name of the model'));
+    input.maxLength = 160;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = say('Use custom model ID');
+    b.onclick = () => {
+      const value = input.value.trim();
+      if (!/^[a-z0-9][a-z0-9._:/-]{0,159}$/i.test(value)) {
+        input.setCustomValidity(say('Enter a valid model ID.'));
+        input.reportValidity();
+        return;
+      }
+      const plain = !/[:/]/.test(value);
+      commit(key, key === 'cursor' ? 'cursor:' + value : plain && state.providers?.[key]?.cliAvailable ? key + '-cli:' + value : value);
+    };
+    input.oninput = () => input.setCustomValidity('');
+    input.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); b.click(); } };
+    box.append(input, b);
+    dialog.appendChild(box);
+  }
+  /** Finds a model among everything OpenRouter sells. What is found takes the place of the suggestions. */
+  async function search(suggested) {
+    const input = line('input', '');
+    input.type = 'search';
+    input.placeholder = 'Search all models by name or maker';
+    input.setAttribute('aria-label', 'Search all OpenRouter models');
+    const res = await callMcpTool('council_models');
+    const all = res.result?.structuredContent?.models || [];
+    if (!input.isConnected) return;
+    if (all.length) input.placeholder = 'Search all ' + all.length + ' models by name or maker';
+    input.oninput = () => {
+      const want = input.value.toLowerCase().split(' ').filter(Boolean);
+      const found = want.length ? all.filter((m) => want.every((w) => (m.maker + ' ' + m.name + ' ' + m.id).toLowerCase().includes(w))).sort((a, b) => b.created - a.created) : [];
+      found.slice(0, 6).forEach(knowPrice);
+      const box = document.createElement('div');
+      const g = want.length ? group(box, found.length ? 'Found ' + found.length : 'Nothing found', found.length > 6 ? 'These are the newest. Type more to narrow it down.' : '', found.length
+        ? found.slice(0, 6).map((m) => ({ value: m.id, name: m.name, tag: 'API', note: [m.maker, questionPrice(m.id)].filter(Boolean).join(' · '), on: isOn('openrouter', { value: m.id }), model: m }))
+        : [{ name: 'Clear the search', note: 'Try the name of a maker, like Google or Meta', clear: true }],
+        (item) => {
+          if (item.clear) { input.value = ''; input.oninput(); return input.focus(); }
+          state.catalog.push({ group: 'OpenRouter', provider: 'openrouter', value: item.value, label: item.name, weight: 2 });
+          commit('openrouter', item.value);
+        }) : suggested;
+      dialog.querySelector('.picks').replaceChildren(g);
+      if (typeof layoutScreen === 'function') layoutScreen();
+    };
+  }
+  const names = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', cursor: 'Cursor', openrouter: 'OpenRouter', custom: say('Custom or local model') };
   function menu() {
     start(current?'Change member':'Add a member');
-    for(const [id,label] of Object.entries({claude:'Claude',codex:'Codex',gemini:'Gemini',cursor:'Cursor',openrouter:'OpenRouter',custom:say('Custom or local model')})){
-      const info=state.providers?.[id];
-      const hasPlan = Boolean(info?.cliAvailable && info?.cliSignedIn);
-      const hasApi = Boolean(info?.apiAvailable);
-      const status = info?.limitNote
-        || (!info?.ready
-          ? say('Set up connection')
-          : id === 'cursor'
-            ? say('Agent installed · Check sign-in')
-            : id === 'custom'
-              ? info.transport
-              : hasPlan && hasApi
-                ? say('Plan ($0) · API also available')
-                : hasPlan && info.planQuota
-                  ? say('Plan ($0) · ', 'In your plan · ') + planLeftWords(info.planQuota)
-                : hasPlan
-                  ? say('Plan ($0) · Signed in')
-                  : say(info.billingLabel || 'Choose model', 'Pay as you go'));
-      action(label,()=>models(id,label),status).dataset.provider=id;
+    const groups = { plan: [], key: [], none: [] };
+    for (const [id, name] of Object.entries(names)) {
+      const info = state.providers?.[id] || {};
+      const onApp = Boolean(info.cliAvailable && (info.cliSignedIn || id === 'cursor'));
+      const kind = onApp || info.cliAvailable ? 'plan' : info.ready || info.apiAvailable ? 'key' : 'none';
+      const note = info.limitNote
+        || (kind === 'none' ? { cursor: 'Uses your Cursor account', openrouter: 'Models from many makers, pay per question', custom: 'One you run yourself' }[id] || 'Uses your ' + name + ' plan'
+          : !onApp && kind === 'plan' ? 'Needs you to sign in'
+          : id === 'cursor' ? say('Agent installed · Check sign-in')
+          : id === 'openrouter' ? (info.balance ? '$' + info.balance.left.toFixed(2) + ' left' : 'Models from many makers')
+          : id === 'custom' ? info.transport
+          : kind === 'key' ? 'With your ' + info.keyFrom + ' key'
+          : [info.planName, info.planQuota ? planLeftWords(info.planQuota) : ''].filter(Boolean).join(' · ') || 'Signed in');
+      groups[kind].push({ id, name, note, on: current?.provider === id, tag: kind === 'plan' ? 'Plan' : kind === 'key' ? 'API' : '' });
     }
-    if(current) action(say('Edit role and reasoning'),()=>{
-      dialog.close();
-      openModelsConfigurator(current.provider,{forceOpen:true});
-      document.querySelectorAll('#seatList .seat-card:not(.vacant-slot)')[index]?.scrollIntoView({block:'nearest'});
-    });
-    if(current && index>0 && state.seats.length>2) action(say('Remove member'),()=>commit(null));
-    action('Cancel',()=>dialog.close());
-    dialog.querySelector('button')?.focus();
+    const box = picks();
+    const open = (item) => models(item.id, item.name);
+    group(box, say('Your plans ($0 extra)', 'Covered by plans you have'), 'No extra charge for most of their models', groups.plan, open);
+    const side = document.createElement('div');
+    group(side, 'Pay per question', '', groups.key, open);
+    group(side, 'Not set up yet', '', groups.none, open);
+    if (side.childElementCount) box.appendChild(side);
+    foot(['Cancel', () => dialog.close()],
+      current && [say('Edit role and reasoning'), () => {
+        dialog.close();
+        openModelsConfigurator(current.provider,{forceOpen:true});
+        document.querySelectorAll('#seatList .seat-card:not(.vacant-slot)')[index]?.scrollIntoView({block:'nearest'});
+      }],
+      current && index>0 && state.seats.length>2 && [say('Remove member'), () => commit(null)]);
+    done();
   }
-  menu();
   dialog.showModal();
+  if (openAt) models(openAt, names[openAt]);
+  else menu();
 }
 
-/** "claude-opus-5-6" as people say it: Opus 5.6. Names from other places stay as they are. */
+/** Everything one place at the table can be given, in the groups the lists show: covered by a plan, or extra. */
+function listChoices(seat) {
+  const names = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', cursor: 'Cursor', openrouter: 'OpenRouter', custom: say('Custom or local model') };
+  return Object.keys(names).flatMap((p) => {
+    const info = state.providers?.[p] || {};
+    const has = memberChoices(p, info, state.catalog, questionPrice);
+    const named = (items, tag) => items.map((item) => ({ ...item, name: names[p] + ' · ' + item.name + (tag && item.tag ? ' (' + (item.tag === 'Credits' ? 'paid credits' : 'pay per question') + ')' : '') }));
+    const signedOut = info.cliAvailable && info.cliSignedIn === false && p !== 'cursor';
+    const ready = info.ready || info.cooldownUntil;
+    const older = has.more.filter((item) => [item.value, item.also].includes(seat.model));
+    return !ready && !info.cliAvailable ? [] : [
+      { title: names[p] + ': ' + (info.limitNote ? 'at its limit for now' : signedOut ? 'sign in first' : say('included in your plan', 'covered by your plan')), items: named([...has.covered, ...older]) },
+      { title: names[p] + ': costs extra', items: named(has.extra, true) },
+    ].filter((g) => g.items.length);
+  });
+}
+
+/** "claude-opus-5-6" as people say it: Opus 5.6. */
 function niceModel(name) {
-  if (!/^(claude|gpt|gemini)-/i.test(name)) return name;
-  return name.replace(/^claude-/i, '').replace(/[[].*$|-20[0-9]{6}$|-latest$/g, '').replace(/([0-9])-(?=[0-9])/g, '$1.')
-    .split('-').map((w) => (/^gpt$/i.test(w) ? 'GPT' : w[0].toUpperCase() + w.slice(1))).join(' ').replace(/^GPT /, 'GPT-');
+  if (!/-/.test(name) && !/^(opus|sonnet|haiku|fable)$/i.test(name)) return name;
+  return name.replace(/^claude-/i, '').replace(/[[].*$|-20[0-9]{6}$|-[01][0-9][0-3][0-9]$|-latest$/g, '').replace(/([0-9])-(?=[0-9])/g, '$1.')
+    .split('-').map((w) => (/^(gpt|glm)$/i.test(w) ? w.toUpperCase() : /^deepseek$/i.test(w) ? 'DeepSeek' : w[0].toUpperCase() + w.slice(1))).join(' ').replace(/^GPT /, 'GPT-');
 }
 function formatChairLabels(seat) {
   const id = String(seat?.provider || 'seat').toLowerCase();
@@ -6653,9 +6921,12 @@ function formatChairLabels(seat) {
   const provMap = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', cursor: 'Cursor', openrouter: 'OpenRouter', custom: say('Custom'), ollama: 'Local' };
   const providerLabel = provMap[id] || (id ? id[0].toUpperCase() + id.slice(1) : 'Seat');
   const catalogMatch = (state.catalog || []).find((c) => c.value === rawModel);
+  const told = (state.providers?.[id]?.planModels || []).find((m) => [id + '-cli:' + m.id, id + '-cli:' + m.also, m.id].includes(rawModel));
 
   let modelLabel = '';
-  if (catalogMatch) {
+  if (told) {
+    modelLabel = told.name;
+  } else if (catalogMatch) {
     const lbl = String(catalogMatch.label || '');
     const parts = lbl.split('·').map((p) => p.trim()).filter(Boolean);
     if (parts.length >= 2 && /Plan$/i.test(parts[0])) {
@@ -6884,7 +7155,9 @@ function renderCouncilTable() {
       const strongConsensus = state.review?.decisionBrief?.certainty?.band === 'high';
       const vibe = state.userVibe || '';
       const isPlanSeat = onPlan(seat);
-      const needsSignIn = isPlanSeat && info.cliAvailable && info.cliSignedIn === false;
+      const onCredits = paidBy(seat) === 'credits';
+      const money = creditLeft(seat);
+      const needsSignIn = (isPlanSeat || onCredits) && info.cliAvailable && info.cliSignedIn === false;
       const seatMood = inCooldown || liveMatch?.status === 'failed' || hasDrift || vibe === 'frustrated' || needsSignIn
         ? 'irritated'
         : isSpeaking || vibe === 'confused'
@@ -6955,18 +7228,21 @@ function renderCouncilTable() {
       nameEl.firstChild.textContent = chairLabels.providerLabel;
       const paidByPlan = isPlanSeat || id === 'cursor';
       nameEl.lastChild.classList.add(paidByPlan ? 'plan' : 'api');
-      nameEl.lastChild.textContent = paidByPlan ? 'Plan' : 'API';
-      nameEl.lastChild.title = paidByPlan ? say('Included in your subscription plan ($0 extra API cost)', 'Covered by the plan you already pay for') : say('Pay-per-question API key', 'You pay a little for each question');
+      if (onCredits) nameEl.lastChild.classList.add('credits');
+      if (chairLabels.providerLabel.length > 8) nameEl.className += ' long';
+      nameEl.lastChild.textContent = paidByPlan ? 'Plan' : onCredits ? 'Credits' : 'API';
+      nameEl.lastChild.title = onCredits ? 'Your plan does not cover this model. Claude charges paid usage credits for it' : paidByPlan ? say('Included in your subscription plan ($0 extra API cost)', 'Covered by the plan you already pay for') : say('Pay-per-question API key', 'You pay a little for each question');
       nameEl.title = chairLabels.fullLabel + (seat.model ? say(' (' + seat.model + ')', '') : '');
 
       const modelEl = document.createElement('span');
       modelEl.className = 'chair-model';
       modelEl.textContent = chairLabels.modelLabel;
+      if (chairLabels.modelLabel.length > 16) modelEl.className += ' long';
       modelEl.title = say(seat.model || chairLabels.modelLabel, chairLabels.modelLabel);
 
       const stEl = document.createElement('span');
       stEl.className = 'chair-status';
-      const hasUsageWarn = Boolean(info.sessionWarning || pq?.lowWarning);
+      const hasUsageWarn = Boolean(info.sessionWarning || pq?.lowWarning || money?.low);
       stEl.textContent = needsSignIn
         ? 'Not signed in'
         : inCooldown
@@ -6976,7 +7252,7 @@ function renderCouncilTable() {
             : isSpeaking
               ? say('Speaking…')
               : hasUsageWarn
-                ? (pq?.lowWarning ? '⚠ ' + pq.minPct + '% left' : say('⚠ Usage warning'))
+                ? money?.low ? '⚠ $' + money.left.toFixed(2) + ' left' : (pq?.lowWarning ? '⚠ ' + pq.minPct + '% left' : say('⚠ Usage warning'))
                 : effort === 'high'
                   ? say('Seat ' + number + ' · Deep', 'Thinks hard')
                   : effort === 'low'
@@ -6986,7 +7262,7 @@ function renderCouncilTable() {
       // The tag by the name says who pays. This line only adds what to do about it, or what API means.
       const billEl = document.createElement('span');
       billEl.className = 'chair-billing ' + (needsSignIn ? 'signin' : 'api');
-      billEl.textContent = needsSignIn ? say('Sign in needed ↗') : paidByPlan ? '' : say('', 'Pay per question');
+      billEl.textContent = needsSignIn ? say('Sign in needed ↗') : paidByPlan ? '' : say('', onCredits ? 'Uses paid credits' : 'Pay per question');
       if (needsSignIn) billEl.title = say('Click this chair to sign into your plan before asking');
 
       const bubbleEl = document.createElement('span');
@@ -7031,7 +7307,9 @@ function renderCouncilTable() {
             : say('Session: Ready'));
       } else if (!needsSignIn) {
         if (rl) limitRow(say('Quota', 'Now'), rl.pctRemaining);
-        fuelNote('Today: $' + Number(uToday.costUsd || 0).toFixed(2));
+        const spent = 'Today: $' + Number(uToday.costUsd || 0).toFixed(2);
+        fuelNote(money ? '$' + money.left.toFixed(2) + ' left' : spent, money?.low > 1 ? 'low' : money?.low ? 'warn' : '');
+        if (money) fuelWrap.title = '$' + money.left.toFixed(2) + ' left on OpenRouter' + (money.seenLabel ? ' (as of ' + money.seenLabel + ')' : '') + '. ' + spent;
       }
 
       btn.append(bubbleEl, mascotWrap, nameEl, modelEl, stEl, ...(billEl.textContent ? [billEl] : []), ...(fuelWrap.childElementCount ? [fuelWrap] : []));
@@ -7478,6 +7756,7 @@ function renderMemberPulseGrid() {
     const rl = u.rateLimit && typeof u.rateLimit.pctRemaining === 'number' ? u.rateLimit : null;
     const isPlanSeat = onPlan(seat);
     const isApi = !isPlanSeat && (['claude', 'codex', 'gemini'].includes(id) || u.billing !== 'subscription');
+    const money = creditLeft(seat);
     const spendPct = isApi && softCapUsd > 0 ? Math.min(100, Math.round(((u.costUsd || 0) / softCapUsd) * 100)) : null;
 
     let cardClass = 'pulse-card';
@@ -7492,6 +7771,9 @@ function renderMemberPulseGrid() {
     } else if (pq && pq.lowWarning) {
       cardClass += ' warn';
       stateLabel = pq.minPct + '% left';
+    } else if (money?.low) {
+      cardClass += money.low === 3 ? ' cooldown' : ' warn';
+      stateLabel = money.left ? '$' + money.left.toFixed(2) + ' left' : 'Nothing left';
     } else if (rl && rl.pctRemaining <= 25) {
       cardClass += ' warn';
       stateLabel = rl.pctRemaining + '% left';
@@ -7590,15 +7872,29 @@ function renderMemberPulseGrid() {
       fill.className = 'pulse-fill';
       fill.style.width = Math.max(u.costUsd > 0 ? 4 : 0, spendPct || 0) + '%';
       track.appendChild(fill);
-      card.appendChild(track);
-      metric.textContent = say('$' + Number(u.costUsd || 0).toFixed(2) + ' / $' + softCapUsd.toFixed(2) + ' soft cap', '$' + Number(u.costUsd || 0).toFixed(2) + ' spent today');
-      sub.textContent = say((u.calls || 0) + ' calls · ' + tokLabel + ' · Provider does not report % quota', usedToday);
+      if (!money) card.appendChild(track);
+      if (money) {
+        metric.textContent = '$' + money.left.toFixed(2) + ' left on OpenRouter' + (money.seenLabel ? ' (as of ' + money.seenLabel + ')' : '');
+        sub.textContent = '$' + Number(u.costUsd || 0).toFixed(2) + ' spent today';
+      } else metric.textContent = say('$' + Number(u.costUsd || 0).toFixed(2) + ' / $' + softCapUsd.toFixed(2) + ' soft cap', '$' + Number(u.costUsd || 0).toFixed(2) + ' spent today');
+      if (!money) sub.textContent = say((u.calls || 0) + ' calls · ' + tokLabel + ' · Provider does not report % quota', usedToday);
     } else {
       metric.textContent = say((u.calls || 0) + ' calls today · ' + tokLabel, usedToday);
       sub.textContent = say('Subscription plan · Provider does not report % quota');
     }
 
     card.append(metric, sub);
+    if (money?.low) {
+      const add = document.createElement('button');
+      add.type = 'button';
+      add.className = 'pulse-swap-btn';
+      add.textContent = 'Add credits ↗';
+      add.onclick = (e) => {
+        e.stopPropagation();
+        window.open('https://openrouter.ai/settings/credits', '_blank', 'noopener');
+      };
+      card.appendChild(add);
+    }
     if (isUnavailable) {
       const swapBtn = document.createElement('button');
       swapBtn.type = 'button';
@@ -8303,25 +8599,29 @@ function getIdeas(more = false) {
   state.view = 'start';
   return doJob(job, 'council_ideas', { op: 'ask', want, more, seats: state.seats, ...ideaFolder() });
 }
+function seeIdeas() {
+  state.view = 'ideas';
+  renderAll();
+}
 function showIdeas(res, { more, cameFrom, folder }, here) {
   const out = res.result?.structuredContent || {};
   if (!here) {
     const there = folderViews.get(folder);
     if (there && out.inbox) there.ideaBoard = out.inbox.board;
-    if (out.inbox) setToast('Your ideas are ready. They are in the Ideas tab of the project you asked from.');
+    if (out.inbox) setToast('Your ideas are ready. They are in the Ideas tab of the project you asked from.', ['See ideas', async () => { await selectFolder(folder); seeIdeas(); }]);
     return;
   }
   if (out.inbox) {
     state.ideaBoard = out.inbox.board;
     state.ideasList = out.inbox.ideas;
     if (state.view === 'start') state.view = 'ideas';
-    else setToast('Your ideas are ready. Open the Ideas tab.');
+    else setToast('Your ideas are ready. Open the Ideas tab.', ['See ideas', seeIdeas]);
   } else {
     if (out.providers) state.providers = out.providers;
     state.ideaProblem = out.missed?.length
       ? out.missed.map((m) => m.name + ' did not answer: ' + MISSED_BECAUSE[m.fix]).join(' ') + ' Try again, or choose someone else.'
       : res.error || 'That did not work. Try again.';
-    if (more && state.view === 'start') { state.view = cameFrom; setToast(state.ideaProblem); }
+    if (more && state.view === 'start') { state.view = cameFrom; setToast(state.ideaProblem, ['See members', openHealth]); }
   }
 }
 
@@ -8972,10 +9272,9 @@ function renderLateReviewNotice() {
   }
 }
 
-document.getElementById('openLateReviewBtn')?.addEventListener('click', () => {
-  const late = state.lateReview;
-  if (!late) return;
-  state.lateReview = null;
+document.getElementById('openLateReviewBtn')?.addEventListener('click', () => state.lateReview && openLate(state.lateReview));
+function openLate(late) {
+  if (state.lateReview?.runId === late.runId) state.lateReview = null;
   if (standaloneCfg && late.folder && late.folder !== currentFolder()) {
     selectFolder(late.repoPath || late.folder, late.runId);
     return;
@@ -8990,7 +9289,7 @@ document.getElementById('openLateReviewBtn')?.addEventListener('click', () => {
   } else if (late.runId) {
     openHistoricalRun(late.runId);
   }
-});
+}
 
 document.getElementById('dismissLateReviewBtn')?.addEventListener('click', () => {
   state.lateReview = null;
@@ -9290,12 +9589,13 @@ async function refreshPlans(afterAnswer = false) {
   if (!providers || asked !== plansAsked || JSON.stringify(providers) === JSON.stringify(state.providers)) return;
   // Redrawing would drop a card that is being moved or a list that is open; the next minute brings it
   if (draggedChairIndex !== null || document.querySelector('dialog[open]') || document.activeElement?.tagName === 'SELECT') return;
-  const step = (left) => (left <= 0 ? 3 : left <= 5 ? 2 : 1);
-  const before = Object.fromEntries(runningLow().map((m) => [m.id, step(m.left)]));
-  const knewBefore = Object.fromEntries((state.seats || []).map((s) => [String(s.provider || '').toLowerCase(), Boolean(planLeft(s))]));
+  const before = Object.fromEntries(runningLow().map((m) => [m.id, m.step]));
+  const knewBefore = Object.fromEntries((state.seats || []).flatMap((s) => [[String(s.provider || '').toLowerCase(), Boolean(planLeft(s))], ...(creditLeft(s) ? [['money', true]] : [])]));
   state.providers = providers;
-  const now = runningLow().filter((m) => knewBefore[m.id] && step(m.left) > (before[m.id] || 0));
-  if (now.length) setToast(now.map((m) => m.words).join(' · '));
+  const now = runningLow().filter((m) => knewBefore[m.id] && m.step > (before[m.id] || 0));
+  if (now.length) setToast(now.map((m) => m.words + (m.id === 'money' ? '. Add credits, or use your plan instead' : '')).join(' · '), now[0].id === 'money'
+    ? (planReady() ? ['Use my plan instead', useMyPlan] : ['Choose another AI', () => chooseChair(state.seats.findIndex(creditLeft))])
+    : ['Choose another AI', () => chooseChair(Math.max(0, state.seats.findIndex((s) => String(s.provider).toLowerCase() === now[0].id)))]);
   renderAll();
 }
 if (standaloneCfg) {
@@ -9854,7 +10154,7 @@ function watchWork(runId) {
     const w = res.ok && res.result?.structuredContent?.work;
     if (!w || w.status === 'working') return setTimeout(check, 3000);
     watchedWork.delete(runId);
-    setToast(w.status === 'done' ? 'The work you approved is ready to look at.' : "The work you approved didn't finish.");
+    setToast(w.status === 'done' ? 'The work you approved is ready to look at.' : "The work you approved didn't finish.", ['See the work', () => openHistoricalRun(runId)]);
     if (state.review?.runId === runId) {
       state.review.work = w;
       renderAll();
@@ -9904,7 +10204,7 @@ async function approveWork(r, action) {
     if (data.nextAction && r.decisionBrief) r.decisionBrief.nextAction = data.nextAction;
     if (data.nextWorker && r.work) r.work.nextWorker = data.nextWorker;
     r.workProblem = data.blocker || res.error || "The work couldn't be started.";
-    setToast(r.workProblem);
+    setToast(r.workProblem, ['Open review', () => openHistoricalRun(r.runId)]);
   }
 }
 
@@ -10067,17 +10367,17 @@ function showAskedAgain(res, { runId, seatKey, name }) {
     setToast(res.error || 'That did not work. Your review has not changed.');
   } else if (out.changed) {
     missesSince.set(key, { fix: 'whole' });
-    setToast('The project has changed since this review, so everyone needs to see it again.');
+    setToast('The project has changed since this review, so everyone needs to see it again.', ['Open review', () => openHistoricalRun(runId)]);
   } else if (out.miss) {
     missesSince.set(key, out.miss);
-    setToast(name + ' still could not answer.');
+    setToast(name + ' still could not answer.', ['See members', openHealth]);
   } else if (out.notCompared) {
     state.recentRuns = out.recentRuns;
-    setToast(name + ' answered, but the answers could not be compared. This review is unchanged; the new one is in your list.');
+    setToast(name + ' answered, but the answers could not be compared. This review is unchanged; the new one is in your list.', ['Open review', () => openHistoricalRun(runId)]);
   } else {
     const here = state.view === 'review' && state.review?.runId === runId;
     if (here) applyStructuredPayload(out);
-    setToast(name + ' has answered' + (here ? ', and the answers have been compared again.' : '. The updated review is in your list.'));
+    setToast(name + ' has answered' + (here ? ', and the answers have been compared again.' : '. The updated review is in your list.'), !here || document.hidden);
   }
 }
 

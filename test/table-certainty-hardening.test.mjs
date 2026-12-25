@@ -93,10 +93,10 @@ test('UI renders 7-chair Council Table, consensus-first hero, clickable Send, an
     assert.ok(html.includes('id="planBurnNotice"'));
   }
   assert.ok(MODEL_CATALOG.some((m) => m.value === 'claude-cli'));
-  assert.ok(MODEL_CATALOG.some((m) => m.value === 'claude-cli:opus'));
+  assert.ok(MODEL_CATALOG.some((m) => m.value === 'claude-cli:claude-opus-5-6'));
   assert.ok(MODEL_CATALOG.some((m) => m.value === 'gemini-cli'));
   assert.ok(MODEL_CATALOG.some((m) => m.value === 'gemini-cli:gemini-4-neon'));
-  assert.ok(MODEL_CATALOG.some((m) => m.value === 'codex-cli:o4-mini'));
+  assert.ok(MODEL_CATALOG.some((m) => m.value === 'codex-cli:gpt-6-luna'));
   const status = checkProviderStatus();
   for (const key of ['claude', 'codex', 'gemini']) {
     assert.ok(['plan', 'api', 'none'].includes(status[key].billingType));

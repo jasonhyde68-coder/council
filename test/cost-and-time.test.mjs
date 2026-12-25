@@ -85,7 +85,7 @@ function page({ providers, detailLevel, ...more }) {
     previousRecommendation: () => '',
     state: { scope: 'repo', objective: '', seats: table, catalog: [], providers, detailLevel, pricing: currentPricing(), compareModels: defaultModels(providers), ...more },
   });
-  runInContext([part('const PLAIN_WORDS =', '/** Model names carry notes'), part('function computeEnsembleDepth(', 'function pickModelsForConnectedProviders(')].join('\n'), ctx);
+  runInContext([part('const PLAIN_WORDS =', '// The words that are part of the page itself'), part('function computeEnsembleDepth(', 'function pickModelsForConnectedProviders(')].join('\n'), ctx);
   runInContext('renderDepthTimes(); renderAskCost();', ctx);
   return { times: ['light', 'balanced', 'heavy'].map((t) => els[t].textContent), cost: els.estMeta.textContent };
 }

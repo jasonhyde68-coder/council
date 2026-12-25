@@ -19,7 +19,7 @@ test('Guided words have no technical terms in them', () => {
 
 test('Developer keeps its own words, and Guided gets the plain ones', () => {
   const state = { detailLevel: 'technical' };
-  const { say } = runInNewContext(`${between('const isGuided =', '/** Model names carry notes')}; ({ say })`, { state, PLAIN_WORDS, Object });
+  const { say } = runInNewContext(`${between('const isGuided =', '// The words that are part of the page itself')}; ({ say })`, { state, PLAIN_WORDS, Object });
   for (const words of Object.keys(PLAIN_WORDS)) assert.equal(say(words), words);
   assert.equal(say('3/7 seated', '3 of 7 places filled'), '3/7 seated');
   state.detailLevel = 'plain';

@@ -24,7 +24,7 @@ export function formatResetTime(when, now = new Date()) {
 }
 
 /** When a number was seen: "2:10 PM" today, otherwise the day. */
-function formatSeen(at, now) {
+export function formatSeen(at, now) {
   const d = new Date(at);
   return d.toDateString() === now.toDateString()
     ? d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
@@ -133,6 +133,14 @@ export function describePlan(saved, now = new Date()) {
   };
 }
 
+/** Whether an app has said, after a given moment, that its plan can answer again. Then an older "limit reached" is over. */
+export function planIsOpenSince(id, since) {
+  const plan = readSaved()[id];
+  if (!plan || plan.blocked || !(Date.parse(plan.at || '') > Date.parse(since || ''))) return false;
+  const limits = [plan.session, plan.week].filter(Boolean);
+  return limits.length > 0 && limits.every((w) => w.left > 0);
+}
+
 /** What is known right now for each plan. Asks nobody. */
 export function getPlanUsage(now = new Date()) {
   const saved = readSaved();
@@ -146,12 +154,12 @@ export function getUsualModels() {
 }
 
 /** Lets a one-off command end without waiting for this program. */
-function letGo(child) {
+export function letGo(child) {
   child.unref();
   for (const pipe of [child.stdin, child.stdout, child.stderr]) pipe?.unref?.();
 }
 /** How to start an app: on Windows some are small scripts that need a command window. */
-function starting(exe) {
+export function starting(exe) {
   const shell = process.platform === 'win32' && /\.(cmd|bat)$/i.test(exe);
   return { program: shell ? `"${exe}"` : exe, options: { windowsHide: true, env: { ...process.env, COUNCIL_ACTIVE: '1' }, shell } };
 }

@@ -18,7 +18,7 @@ export const IDEA_ANGLES = {
  */
 export function ideaCast({ want = '', seats = [], providers = {}, catalog = [], pricing = {}, justAsked = [] } = {}) {
   const LIGHT = {
-    claude: { plan: 'claude-cli:sonnet', api: 'anthropic/claude-sonnet-5.6' },
+    claude: { plan: 'claude-cli:claude-sonnet-5-6', api: 'anthropic/claude-sonnet-5.6' },
     codex: { plan: 'codex-cli', api: 'gpt-4o-mini' },
     gemini: { plan: 'gemini-cli', api: 'gemini-3.8-flash' },
   };
@@ -31,12 +31,14 @@ export function ideaCast({ want = '', seats = [], providers = {}, catalog = [], 
     const signedOut = onPlan && info.cliAvailable && info.cliSignedIn === false;
     if (!provider || info.ready === false || info.cooldownUntil || info.limitNote || signedOut) return;
     if (members.some((m) => m.provider === provider)) return;
-    const light = LIGHT[provider]?.[onPlan ? 'plan' : 'api'];
-    const weight = catalog.find((c) => c.value === seat.model)?.weight ?? 3;
+    const light = LIGHT[provider]?.[onPlan || /-cli(:|$)/.test(seat.model || '') ? 'plan' : 'api'];
+    const known = catalog.find((c) => c.value === seat.model)?.weight; // the apps also offer models that are not on Council's own list
+    const weight = known ?? (/haiku|luna|flash|-mini|lite/i.test(seat.model || '') ? 1 : /sonnet|-sol|terra/i.test(seat.model || '') ? 2 : 3);
     const model = light && weight > 2 ? light : seat.model;
-    const price = onPlan ? 0 : pricing[model]?.output ?? 99;
+    const free = planPays(model, provider, info); // the lighter one can be covered where the picked one is not
+    const price = free ? 0 : pricing[model]?.output ?? 99;
     const name = NAMES[provider] || provider[0].toUpperCase() + provider.slice(1) + (/sonnet/.test(model) ? ' Sonnet' : '');
-    members.push({ provider, model, name, chair, onPlan, price });
+    members.push({ provider, model, name, chair, onPlan: free, price });
   });
   members.sort((a, b) => b.onPlan - a.onPlan || justAsked.includes(a.provider) - justAsked.includes(b.provider) || a.price - b.price);
 

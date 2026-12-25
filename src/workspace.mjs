@@ -596,7 +596,7 @@ export const DEFAULT_PRESETS = {
     models: ['claude', 'codex', 'gemini'],
     mode: 'quick',
     seats: [
-      { id: 'claude', provider: 'claude', model: 'anthropic/claude-haiku-4.5', reasoningEffort: 'low' },
+      { id: 'claude', provider: 'claude', model: 'anthropic/claude-haiku-5.5', reasoningEffort: 'low' },
       { id: 'codex', provider: 'codex', model: 'gpt-4o-mini', reasoningEffort: 'low' },
       { id: 'gemini', provider: 'gemini', model: 'gemini-3.5-flash-lite', reasoningEffort: 'low' },
     ],
@@ -606,7 +606,7 @@ export const DEFAULT_PRESETS = {
     models: ['claude', 'codex', 'gemini'],
     mode: 'quick',
     seats: [
-      { id: 'claude', provider: 'claude', model: 'anthropic/claude-haiku-4.5', reasoningEffort: 'low' },
+      { id: 'claude', provider: 'claude', model: 'anthropic/claude-haiku-5.5', reasoningEffort: 'low' },
       { id: 'codex', provider: 'codex', model: 'gpt-4o-mini', reasoningEffort: 'low' },
       { id: 'gemini', provider: 'gemini', model: 'gemini-3.5-flash-lite', reasoningEffort: 'low' },
     ],
@@ -700,7 +700,7 @@ const SINGLE_ACCOUNT_SEATS = {
   claude: [
     { id: 'claude-architect', provider: 'claude', model: 'anthropic/claude-opus-5.6', reasoningEffort: 'high', roleLens: 'architect' },
     { id: 'claude-redteam', provider: 'claude', model: 'anthropic/claude-sonnet-5.6', reasoningEffort: 'medium', roleLens: 'red_team' },
-    { id: 'claude-minimalist', provider: 'claude', model: 'anthropic/claude-haiku-4.5', reasoningEffort: 'low', roleLens: 'minimalist' },
+    { id: 'claude-minimalist', provider: 'claude', model: 'anthropic/claude-haiku-5.5', reasoningEffort: 'low', roleLens: 'minimalist' },
   ],
   codex: [
     { id: 'codex-architect', provider: 'codex', model: 'codex-cli', reasoningEffort: 'high', roleLens: 'architect' },

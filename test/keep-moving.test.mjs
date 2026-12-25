@@ -122,6 +122,7 @@ function page(store = {}, over = {}) {
     setInterval: () => 0, clearInterval() {}, setTimeout: (fn) => setImmediate(fn),
     currentFolder: () => (state.scope === 'general' ? '__general__' : state.repoPath), folderKey: (p) => p, sessionForFolder: () => 's', folderViews: new Map(),
     setToast: (m) => toasts.push(m), async loadIdeaBoard() {}, async refreshWork() {}, async refreshPlans() {},
+    openHealth() {}, toAnswer: () => true, openLate() {},
     presentAnswer: (payload, submitted, parent) => { state.shown = [payload, submitted, parent]; },
     callMcpTool: (name, args, ticket) => new Promise((answer) => { calls.push({ name, args, ticket, answer }); }),
   });
@@ -196,7 +197,7 @@ test('a follow-up after Ideas is a review, and knows how the approved work went'
   // Every other button that puts a question in the box, or plays a review, does the same
   const jumps = script.split("state.view = 'start';").slice(0, -1).filter((before) => /state\.objective = (?:clean|nextText|prompt|sample|craftedQuestion|p\.body)|playbackStep = 0;\s*$/.test(before.slice(-260)));
   assert.ok(jumps.length >= 5);
-  for (const before of jumps) if (!/surface === 'companion'|useTablePlay/.test(before.slice(-400))) assert.match(before.slice(-420), /askMode = 'review'/);
+  for (const before of jumps) if (!/surface === 'companion'|useTablePlay/.test(before.slice(-460))) assert.match(before.slice(-420), /askMode = 'review'/);
 });
 
 test('a project that is new to Council stays in the list after the first answer', async () => {

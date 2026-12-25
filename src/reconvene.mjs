@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { estimateRunCost } from './usage.mjs';
-import { fanOutBlind } from './providers.mjs';
+import { buildSeatSystemPrompt, fanOutBlind } from './providers.mjs';
 import { isExcludedPath, loadCouncilIgnore, scanSecrets } from './context.mjs';
 import { writeJsonAtomic } from './workspace.mjs';
-import { loadSavedRun, synthesizeAndSave } from './synthesizer.mjs';
+import { loadSavedRun, restoreLabels, synthesizeAndSave } from './synthesizer.mjs';
 
 const ANON_LABELS = ['Reviewer A', 'Reviewer B', 'Reviewer C', 'Reviewer D', 'Reviewer E', 'Reviewer F', 'Reviewer G'];
 
@@ -170,6 +170,54 @@ export function buildTableBlackboard(run, nameToAnon, anonymize) {
   };
 }
 
+/** What a reviewer mainly said, whichever field it used. */
+const mainPoint = (parsed) => String(
+  parsed?.conclusion || parsed?.summary || parsed?.verdict || (Array.isArray(parsed?.key_points) ? parsed.key_points[0] : '') || ''
+);
+
+/** One short line that is safe to send or show: no secrets, no markdown, cut at a word. */
+function shortLine(text, max) {
+  const s = scanSecrets(String(text || '').replace(/[`*]+/g, '').replace(/\s+/g, ' ').trim(), true).text;
+  return s.length <= max ? s : `${s.slice(0, max).replace(/\s+\S*$/, '')}…`;
+}
+
+/** The name people see for each answer. Two answers never share one. */
+function seatNames(results) {
+  const base = results.map((r) => String(r.seatLabel || r.provider || r.id || 'Reviewer'));
+  return base.map((name, idx) => {
+    const same = base.filter((b) => b === name).length;
+    return same > 1 ? `${name} #${base.slice(0, idx + 1).filter((b) => b === name).length}` : name;
+  });
+}
+
+/**
+ * The second round for someone who is not an engineer: who changed their mind and why, what is agreed, what is still open.
+ * Whether a reviewer changed comes from its own reply, never from the write-up.
+ */
+export function plainSecondRound({ blackboard, synthesis, compared, missed = [] }) {
+  const reasons = new Map((synthesis?.changed_minds || []).map((m) => [m.reviewer, m.why]));
+  const deltas = blackboard.deltas || [];
+  const minds = deltas.map((d) => ({
+    reviewer: d.reviewer,
+    change: { REVISED: 'changed', KEPT: 'kept' }[d.stance] || 'unclear',
+    why: shortLine(reasons.get(d.reviewer) || String(d.summary || '').replace(/^\W*(?:keep|kept|revised?)\b\W*/i, ''), 260),
+  }));
+  const order = ['changed', 'kept', 'unclear'];
+  const agreed = compared
+    ? (synthesis.agree || []).map((a) => {
+        const some = a.reviewers?.length > 1 && a.reviewers.length < deltas.length;
+        return shortLine(a.point, 220) + (some ? ` (${a.reviewers.join(' and ')})` : '');
+      })
+    : blackboard.settled || [];
+  return {
+    minds: minds.sort((a, b) => order.indexOf(a.change) - order.indexOf(b.change)),
+    agreed: agreed.filter(Boolean),
+    open: (compared ? synthesis.conflicts || [] : blackboard.clashes || []).map((c) => shortLine(c.topic, 220)).filter(Boolean),
+    compared,
+    missed,
+  };
+}
+
 /**
  * Prepares an anonymized, bounded Round-2 Reconvene preview using a compact Shared Table Blackboard.
  * Never counts Round 2 as independent consensus and never expands Round 1's allowedProviders ceiling.
@@ -253,8 +301,12 @@ export function prepareReconvenePreview({ runId, runsDir = undefined }) {
   const allowedProviders = Array.isArray(run.allowedProviders) && run.allowedProviders.length > 0
     ? [...run.allowedProviders]
     : [...new Set(results.map((r) => String(r.id || r.provider || '').toLowerCase()).filter(Boolean))];
+  const names = seatNames(results);
+  const keys = results.map((r, idx) => r.seatKey || `${r.id || 'seat'}-${idx + 1}`);
   const seats = results.map((r, idx) => ({
     id: r.seatKey || r.id || `seat-${idx + 1}`,
+    seatId: keys.indexOf(keys[idx]) === idx ? keys[idx] : `${keys[idx]}-${idx + 1}`,
+    label: names[idx],
     provider: String(r.id || r.provider || '').toLowerCase(),
     model: r.model || '',
     roleLens: r.roleLens || 'neutral',
@@ -273,6 +325,13 @@ export function prepareReconvenePreview({ runId, runsDir = undefined }) {
     estimatedCostLabel: est.label,
     estimatedUsd: est.estimatedUsd,
     anonymizedBrief: brief,
+    // Sent only to the reviewer it belongs to: without it, nobody could tell which position is theirs to keep or change
+    reminders: seats.map((s, idx) => ({
+      seatId: s.seatId,
+      name: names[idx],
+      label: ANON_LABELS[idx] || `Reviewer ${idx + 1}`,
+      said: shortLine(anonymize(mainPoint(results[idx].parsed)), 400),
+    })),
     blackboard,
     conflictCount: conflicts.length,
     uniqueCatchCount: onlyOne.length,
@@ -289,6 +348,7 @@ export async function executeReconvene({
   approved = false,
   runsDir = undefined,
   customCallers = null,
+  detailLevel = 'technical',
 }) {
   if (!approved) {
     throw new Error('Reconvene requires explicit user approval after reviewing recipients and estimated cost.');
@@ -298,37 +358,50 @@ export async function executeReconvene({
     throw new Error(preview.reason || 'Run is not eligible for Reconvene.');
   }
   const parent = loadSavedRun(runId, runsDir ? { runsDir } : {});
+  const own = new Map(preview.reminders.map((r) => [r.seatId, r]));
   const fan = await fanOutBlind(
     preview.anonymizedBrief,
     preview.allowedProviders,
     'quick',
     customCallers,
     preview.seats,
-    Math.min(2, preview.seats.length)
+    Math.min(2, preview.seats.length),
+    null,
+    [],
+    (seat) => {
+      const me = own.get(seat.seatKey);
+      return `${buildSeatSystemPrompt(undefined, seat.roleLens)}
+
+SECOND ROUND: you now see the other reviewers' points, without their names. In Round 1 you were ${me.label}${me.said ? ` and your position was: "${me.said}"` : ''}.
+Change your position only if another point is better supported, never just to agree.`;
+    }
   );
   if (fan.results.length === 0) {
     throw new Error(`Reconvene failed: ${fan.failures.map((f) => `${f.id}: ${f.error}`).join('; ')}`);
   }
 
+  // Models only ever see "Reviewer A". People see who that was.
+  const names = Object.fromEntries(preview.reminders.map((r) => [r.label, r.name]));
+  const { settled, clashes, uniqueCatches } = preview.blackboard;
   const blackboard = {
     ...preview.blackboard,
+    ...restoreLabels({ settled, clashes, uniqueCatches }, names),
     deltas: fan.results.map((r) => ({
       reviewer: r.seatLabel || r.provider || r.id || 'Reviewer',
       model: r.model || '',
       stance: classifyDeltaStance(r.parsed),
-      summary: String(
-        r.parsed?.conclusion ||
-        r.parsed?.summary ||
-        r.parsed?.verdict ||
-        (Array.isArray(r.parsed?.key_points) ? r.parsed.key_points[0] : '') ||
-        'Submitted Round-2 assessment.'
-      ).slice(0, 280),
+      summary: shortLine(restoreLabels(mainPoint(r.parsed) || 'Submitted Round-2 assessment.', names), 900),
       durationMs: r.durationMs || 0,
     })),
   };
+  const before = [
+    ...settled.map((s) => `- Agreed: ${s}`),
+    ...clashes.map((c) => `- Disputed: ${c.topic}${c.positions.length ? ` (${c.positions.map((p) => `${p.reviewer}: ${p.stance}`).join(' vs ')})` : ''}`),
+    ...uniqueCatches.map((o) => `- Raised by ${o.reviewer} alone: ${o.point}`),
+  ].join('\n');
 
   const saved = await synthesizeAndSave({
-    safeQuestion: `Reconvene (Round 2) on: ${parent.question || runId}`,
+    safeQuestion: `Second round: ${parent.question || runId}`,
     manifest: {
       includedFiles: [],
       diffHunks: 0,
@@ -347,22 +420,26 @@ export async function executeReconvene({
     workstreamId: parent.workstreamId || parent.taskId || '',
     sessionId: parent.sessionId || '',
     parentRunId: parent.runId,
+    detailLevel,
+    secondRound: { before: scanSecrets(before, true).text, labelOf: (r) => own.get(r.seatKey).label, names },
     runsDir,
     customCallers,
   });
+  blackboard.plain = plainSecondRound({
+    blackboard,
+    synthesis: saved.synthesis,
+    compared: saved.decisionBrief.comparison === 'compared',
+    missed: fan.failures.map((f) => f.label || f.id),
+  });
 
   // Stamp influencedRound + blackboard atomically onto saved run.json and blackboard.json
-  const targetDir = runsDir || path.dirname(path.dirname(saved.runFile || ''));
-  const runDir = targetDir ? path.join(targetDir, saved.runId) : '';
-  const runJsonPath = saved.runFile || (runDir ? path.join(runDir, 'run.json') : '');
-  if (runDir && fs.existsSync(runDir)) {
-    try {
-      writeJsonAtomic(path.join(runDir, 'blackboard.json'), blackboard);
-    } catch {
-      // non-fatal
-    }
+  const runJsonPath = path.join(saved.runDir, 'run.json');
+  try {
+    writeJsonAtomic(path.join(saved.runDir, 'blackboard.json'), blackboard);
+  } catch {
+    // non-fatal
   }
-  if (runJsonPath && fs.existsSync(runJsonPath)) {
+  if (fs.existsSync(runJsonPath)) {
     try {
       const rec = JSON.parse(fs.readFileSync(runJsonPath, 'utf8'));
       rec.influencedRound = 2;
@@ -385,7 +462,7 @@ export async function executeReconvene({
     independentConsensus: false,
     blindOriginalsRunId: parent.runId,
     blackboard,
-    results: fan.results,
+    results: fan.results.map((r) => ({ ...r, parsed: restoreLabels(r.parsed, names) })),
     failures: fan.failures,
   };
 }

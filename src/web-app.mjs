@@ -443,6 +443,8 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         failures: run.failures || [],
         evidenceProvenance: run.evidenceProvenance || null,
         decisionBrief: renderDecisionBrief(run, 'founder'),
+        blackboard: run.blackboard || null,
+        influencedRound: run.influencedRound || null,
         integrityNotes: run.integrityNotes || [],
         doFirst: run.synthesis?.do_first || '',
         deliverable: run.synthesis?.deliverable || '',
@@ -1272,19 +1274,24 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         return { structuredContent: prepareReconvenePreview({ runId: args.run_id }) };
       }
       if (op === 'run') {
-        const out = await executeReconvene({ runId: args.run_id, approved: args.approved === true });
+        const out = await executeReconvene({
+          runId: args.run_id,
+          approved: args.approved === true,
+          detailLevel: loadDeveloperMemory(councilHome).detailLevel || 'plain',
+        });
         const totalSeats = (out.results?.length || 0) + (out.failures?.length || 0);
         const reviewPayload = {
           runId: out.runId,
           parentRunId: out.blindOriginalsRunId || args.run_id,
           influencedRound: 2,
           independentConsensus: false,
-          question: `Reconvene (Round 2) on: ${args.run_id}`,
+          question: loadSavedRun(out.runId).question,
           respondedCount: out.results?.length || 0,
           totalSeats,
           failures: out.failures || [],
           evidenceProvenance: out.evidenceProvenance,
           decisionBrief: out.decisionBrief,
+          blackboard: out.blackboard || null,
           integrityNotes: [
             ...(out.integrityNotes || []),
             'Round-2 Reconvene (influenced deliberation — not independent blind consensus).',

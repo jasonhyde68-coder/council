@@ -57,6 +57,7 @@ const SynthesisSchema = z.object({
     )
     .default([]),
   missing_context: z.array(z.string()).default([]),
+  changed_minds: z.array(z.object({ reviewer: z.string(), why: z.string() })).optional().catch(undefined),
 });
 
 const DirectiveSchema = z.object({
@@ -122,6 +123,15 @@ Write for a smart builder who wants clear, fast decisions WITHOUT engineering ja
 - Explain WHAT it does for the user and WHY it matters so they can decide in 5 seconds whether to keep or skip it.
 - Translate jargon into plain everyday impact (never use phrases like "typed adapter", "optimistic UI state", "abstraction boundary", or "partial-quorum harness" — say what the user actually sees or avoids).
 - Keep "only_one" and "agree" to the top 4-5 highest-impact items so the user is never overwhelmed.`;
+
+const SECOND_ROUND_SYNTH_ADDON = `
+
+SECOND ROUND: these reviewers have now seen each other's points, without names, and kept or changed their own position.
+"BEFORE THIS ROUND" lists what was agreed and disputed then. "Reviewer A" is the same reviewer there and in the reviews.
+Put in "conflicts" only what is still disputed after these answers.
+Also add this to the JSON, with one entry for each reviewer:
+  "changed_minds": [{ "reviewer": "Reviewer A", "why": "one full sentence, max 25 words: what this reviewer thinks now, and its reason" }]
+Write "why" for someone who is not an engineer: everyday words, no code and no file names. Do not say in it whether the reviewer changed its mind.`;
 
 const SYNTHESIZER_SYSTEM_PROMPT = `You are an anonymous, neutral technical synthesizer.
 You receive blind structured JSON reviews labeled Reviewer A, Reviewer B, Reviewer C.
@@ -862,16 +872,16 @@ export function prepareNextAction(run, context = {}) {
       scope: 'read-only',
       modifiesCode: false,
       headline: doFirst || `Resolve disagreement on: ${disagreements[0].topic}`,
-      why: `Reviewers disagreed on ${disagreements.length === 1 ? `"${disagreements[0].topic}"` : `${disagreements.length} points`}. A bounded Round-2 reconvene tests whether positions hold under cross-examination.`,
+      why: `Members disagree on ${disagreements.length === 1 ? `"${disagreements[0].topic}"` : `${disagreements.length} points`}. A second round lets them see each other's points and answer again.`,
       blocker: null,
       shortestPath: '',
       steps: [
-        'Share anonymized Round-1 disagreements with the seated reviewers.',
-        'Ask each reviewer to defend or revise their position with evidence.',
-        'Synthesize the updated decision and any remaining dissent.',
+        'Each member sees the points they disagree on, without names.',
+        'Each one keeps its answer or changes it, and says why.',
+        'You get one updated answer, and who changed their mind.',
       ],
       safetyNote: 'No source code will be modified.',
-      buttonLabel: 'Authorize & reconvene →',
+      buttonLabel: 'Approve & ask them again →',
       payload: {
         runId: run?.runId || '',
         originalQuestion: question,
@@ -1108,7 +1118,7 @@ export function enforceDirectiveIntegrity(
   };
 }
 
-export function shuffleWithLabels(results) {
+export function shuffleWithLabels(results, labelOf = null) {
   const copy = [...results];
   for (let i = copy.length - 1; i > 0; i--) {
     const j = crypto.randomInt(i + 1);
@@ -1119,7 +1129,7 @@ export function shuffleWithLabels(results) {
   const refs = {};
   const usedNames = new Map();
   const labeled = copy.map((r, idx) => {
-    const label = labels[idx] || `Reviewer ${idx + 1}`;
+    const label = labelOf?.(r) || labels[idx] || `Reviewer ${idx + 1}`;
     let display = r.seatLabel || r.provider || `Seat ${idx + 1}`;
     const prevCount = usedNames.get(display) || 0;
     usedNames.set(display, prevCount + 1);
@@ -1354,6 +1364,7 @@ export async function synthesizeAndSave({
   sentCode = [],
   asked = null,
   replaces = '',
+  secondRound = null, // { before, labelOf, names }: every reviewer keeps the label the others know it by
 }) {
   const runId = `${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}-${crypto.randomBytes(2).toString('hex')}`;
   const highFindings = extractTraceableHighFindings(results);
@@ -1364,15 +1375,15 @@ export async function synthesizeAndSave({
   let refs = {};
 
   if (results.length >= 2) {
-    const shuffled = shuffleWithLabels(results);
+    const shuffled = shuffleWithLabels(results, secondRound?.labelOf);
     const { labeled, labelToProvider } = shuffled;
     refs = shuffled.refs;
-    const payload = `# ORIGINAL QUESTION\n${safeQuestion}\n\n# ANONYMOUS REVIEWS\n${JSON.stringify(labeled, null, 2)}`;
+    const payload = `# ORIGINAL QUESTION\n${safeQuestion}\n\n${secondRound ? `# BEFORE THIS ROUND\n${secondRound.before}\n\n` : ''}# ANONYMOUS REVIEWS\n${JSON.stringify(labeled, null, 2)}`;
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), COMPARE_TIME_MS);
-    const synthPrompt = detailLevel === 'plain'
-      ? `${SYNTHESIZER_SYSTEM_PROMPT}${PLAIN_ENGLISH_SYNTH_ADDON}`
-      : SYNTHESIZER_SYSTEM_PROMPT;
+    const synthPrompt = SYNTHESIZER_SYSTEM_PROMPT
+      + (detailLevel === 'plain' ? PLAIN_ENGLISH_SYNTH_ADDON : '')
+      + (secondRound ? SECOND_ROUND_SYNTH_ADDON : '');
     try {
       const judged = await callAuthorizedSynthesizer(
         payload,
@@ -1407,6 +1418,11 @@ export async function synthesizeAndSave({
     manifest,
   });
   synthesis = attachCodeChecks(verified.synthesis, { refs, results, sources: sentCode });
+  if (secondRound) {
+    // Reviewers wrote "Reviewer B" in their own answers too
+    synthesis = restoreLabels(synthesis, secondRound.names);
+    results = results.map((r) => ({ ...r, parsed: restoreLabels(r.parsed, secondRound.names) }));
+  }
   const cost = actualRunCost([...results, ...failures.filter((f) => f.usage || f.timedOut)], judgeUse);
 
   const card = renderCompactCard({
@@ -1420,7 +1436,7 @@ export async function synthesizeAndSave({
     cost,
   });
 
-  const normalizedWorkspace = workspacePath
+  const normalizedWorkspace = workspacePath === '__general__' ? workspacePath : workspacePath // General is not a folder
     ? fs.existsSync(workspacePath)
       ? fs.realpathSync(path.resolve(workspacePath))
       : path.resolve(workspacePath)
@@ -1435,6 +1451,7 @@ export async function synthesizeAndSave({
     sessionId: sessionId || undefined,
     parentRunId: parentRunId || undefined,
     replaces: replaces || undefined,
+    influencedRound: secondRound ? 2 : undefined,
     asked: asked || undefined,
     question: safeQuestion,
     allowedProviders,

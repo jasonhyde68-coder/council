@@ -1628,6 +1628,25 @@ body[data-surface="companion"].dev-inspector-open main.workspace{margin-right:0}
 body.rail-closed main.workspace{margin-left:0}
 @media (min-width:900px){body.rail-closed aside.rail{display:none}body.rail-closed:not([data-surface="companion"]) .top-left{padding-left:38px}}
 @media (max-width:899px){body:not([data-surface="companion"]) .top-left{padding-left:44px}}
+.bb-section{padding:10px 12px;margin-bottom:10px;border-radius:10px;border:1px solid var(--line);background:var(--side);-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.bb-section>*+*{margin-top:6px}
+.bb-section>:not(pre){break-inside:avoid}
+.bb-section h4{break-after:avoid;margin:0;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.bb-delta{padding:9px 11px;border-radius:9px;border:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;gap:4px}
+.bb-delta-head{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.bb-stance{padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700;letter-spacing:.03em;text-transform:uppercase}
+.bb-stance.revised{background:rgba(34,197,94,.16);color:#4ade80;border:1px solid rgba(34,197,94,.35)}
+.bb-stance.kept{background:rgba(245,158,11,.16);color:#fbbf24;border:1px solid rgba(245,158,11,.35)}
+.bb-stance.other{background:rgba(148,163,184,.16);color:var(--ink);border:1px solid var(--line)}
+body:not(.dark) .bb-stance.revised{color:#15803d}
+body:not(.dark) .bb-stance.kept{color:#b45309}
+.bb-plain{font-size:14px}
+.bb-plain h3{margin:0 0 10px;font-size:17px}
+.bb-plain h4{margin:14px 0 4px;font-size:14px}
+.bb-plain ul{margin:0;padding-left:20px}
+.bb-plain li{margin-bottom:4px}
+.bb-mind{margin-bottom:8px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--side);break-inside:avoid}
+.bb-mind.changed{border-left:3px solid #22c55e}
 /* ONE SCREEN: the app window never scrolls. Each view fills the space between header and footer, and whatever is longer
    than its space becomes pages to turn (see pageArea). The card inside chat apps keeps its own height. */
 .review-pages{display:none}
@@ -2266,6 +2285,7 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
           <div id="certaintyHero" class="certainty-hero">
             <div class="certainty-top">
               <span id="certaintyPill" class="certainty-pill high">Consensus</span>
+              <button id="watchBlackboardBtn" type="button" class="btn hidden" style="margin-right:auto;padding:3px 11px;font-size:12.5px;">Who changed their mind?</button>
               <span id="reviewRunMeta" style="font-size:12px;font-weight:500;color:var(--muted);"></span>
             </div>
             <div id="certaintyReason" class="certainty-reason"></div>
@@ -2321,7 +2341,7 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
             <button id="toggleDetailsBtn" class="btn ghost" style="padding:4px 8px;font-size:12px;">Show full details (all models &amp; findings)</button>
             <div id="reviewTools" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
               <button id="starReviewBtn" class="btn ghost" style="padding:4px 8px;font-size:13px;" title="Star this review in your Journal">☆</button>
-              <button id="reconveneBtn" class="btn ghost hidden" style="padding:4px 9px;font-size:12px;" title="Optional bounded Round-2 deliberation on disagreements or unique catches (preview cost first)">Reconvene</button>
+              <button id="reconveneBtn" class="btn ghost hidden" style="padding:4px 9px;font-size:12px;" title="Members see each other's points, without names, and answer again. You see the cost first.">Second round</button>
               <button id="exportReviewBtn" class="btn ghost" style="padding:4px 9px;font-size:12px;" title="Export this review to Markdown, HTML, JSON, or printable PDF">Export</button>
               <button id="saveReviewPromptBtn" class="btn ghost" style="padding:4px 9px;font-size:12px;" title="Save this prompt or recommendation to your Personal Prompt Library">Save to Library</button>
             </div>
@@ -2510,12 +2530,14 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
     <div class="dev-insp-tabs" role="tablist" aria-label="Developer Inspector tabs">
       <button type="button" class="dev-insp-tab active" data-insp-tab="seats" role="tab" aria-selected="true">Seats</button>
       <button type="button" class="dev-insp-tab" data-insp-tab="files" role="tab" aria-selected="false">Files &amp; Diff</button>
+      <button type="button" class="dev-insp-tab" data-insp-tab="blackboard" role="tab" aria-selected="false">Blackboard</button>
       <button type="button" class="dev-insp-tab" data-insp-tab="directive" role="tab" aria-selected="false">Directive</button>
       <button type="button" class="dev-insp-tab" data-insp-tab="chronicle" role="tab" aria-selected="false">Chronicle</button>
     </div>
     <div class="dev-insp-body">
       <div id="devInspSeatsPane" class="dev-insp-pane" data-insp-pane="seats"></div>
       <div id="devInspFilesPane" class="dev-insp-pane hidden" data-insp-pane="files"></div>
+      <div id="devInspBlackboardPane" class="dev-insp-pane hidden" data-insp-pane="blackboard"></div>
       <div id="devInspDirectivePane" class="dev-insp-pane hidden" data-insp-pane="directive"></div>
       <div id="devInspChroniclePane" class="dev-insp-pane hidden" data-insp-pane="chronicle"></div>
     </div>
@@ -2539,6 +2561,21 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
     </div>
   </div>
 </div>
+
+<dialog id="blackboardDialog" class="guide-dialog" aria-labelledby="blackboardDialogTitle">
+  <div class="guide-head">
+    <div>
+      <h2 id="blackboardDialogTitle">Who changed their mind?</h2>
+      <p id="blackboardDialogSub">Members saw each other's points, without names, and answered again.</p>
+    </div>
+    <button id="closeBlackboardBtn" type="button" class="btn ghost" style="padding:4px 8px;font-size:15px;" aria-label="Close">×</button>
+  </div>
+  <div id="blackboardDialogBody" class="guide-body"></div>
+  <div class="guide-foot">
+    <span class="sub" style="font-size:11.5px;">They had seen each other's points, so agreeing now counts for less than it did the first time.</span>
+    <button id="doneBlackboardBtn" type="button" class="btn primary" style="font-size:12px;">Close</button>
+  </div>
+</dialog>
 
 <dialog id="sessionBriefCard" class="guide-dialog" aria-labelledby="sessionBriefTitle">
   <div class="guide-head">
@@ -3891,14 +3928,15 @@ function renderReviewView() {
   }
   questionBox.hidden = !question;
   document.getElementById('questionTitle').textContent =
-    (r.parentRunId ? 'Your follow-up · ' : 'Your question · ') + (typeof truncateWordsUi === 'function' ? truncateWordsUi(question, 110) : question);
+    r.influencedRound ? 'Second round · ' + truncateWordsUi(question.replace(/^Second round: /, ''), 85)
+      : (r.parentRunId ? 'Your follow-up · ' : 'Your question · ') + (typeof truncateWordsUi === 'function' ? truncateWordsUi(question, 110) : question);
   document.getElementById('questionBody').textContent = question;
   const needsCode = standaloneCfg && state.scope === 'repo' &&
     Boolean(r.evidenceProvenance?.summaryOnly || r.decisionBrief?.summaryOnly);
   document.getElementById('reviewCodeBtn').classList.toggle('hidden', !needsCode);
   document.getElementById('followUpFromReviewBtn').classList.toggle('primary', !needsCode);
   document.getElementById('reviewRunMeta').textContent = isDev
-    ? (r.respondedCount || 0) + '/' + (r.totalSeats || 0) + ' blind · ' + (r.runId || '')
+    ? (r.respondedCount || 0) + '/' + (r.totalSeats || 0) + (r.influencedRound ? ' in round 2 · ' : ' blind · ') + (r.runId || '')
     : (r.respondedCount || 0) + ' of ' + (r.totalSeats || 0) + ' participated' + (r.decisionBrief?.cost ? ' · cost ' + r.decisionBrief.cost.label : '');
   document.getElementById('reviewDoFirst').textContent = r.work?.step || r.doFirst || 'Review findings below.';
 
@@ -5674,16 +5712,16 @@ const JOBS = {
   },
   round2: {
     word: 'Reviewing',
-    begin() { Object.assign(state, { askMode: 'review', activityMessage: 'Reconvene Round 2 in progress...' }); },
+    begin() { Object.assign(state, { askMode: 'review', activityMessage: "Members are looking at each other's points..." }); },
     done(res, job, here) {
       const payload = res.ok && res.result?.structuredContent;
-      if (!payload) return setToast(res.error || 'Reconvene failed.');
+      if (!payload) return setToast(res.error || 'The second round did not work.');
       if (!here) return arrivedLate(payload, job);
       state.vibeSteering = '';
       state.attachedImages = [];
       if (typeof renderContextAttachments === 'function') renderContextAttachments();
       applyStructuredPayload(payload, { autoSwitchView: true });
-      setToast('Round-2 Reconvene complete (blind Round 1 preserved).');
+      setToast('Second round done. The first answers are kept.');
     },
   },
   again: {
@@ -6681,7 +6719,7 @@ function tickTableBanter() {
   }
   if (Array.isArray(state.review?.conflicts) && state.review.conflicts.length > 0) {
     const topic = String(state.review.conflicts[0]?.topic || 'an open point').slice(0, 36);
-    clues.push('We still disagree on "' + topic + '" — want to Reconvene?');
+    clues.push('We still disagree on "' + topic + '" — want a second round?');
   }
   if (Array.isArray(state.driftAlerts) && state.driftAlerts.length > 0) {
     clues.push('Notice: scope or branch drifted in ' + repo + ' — worth checking first.');
@@ -8153,28 +8191,28 @@ document.getElementById('reconveneBtn')?.addEventListener('click', async () => {
   if (!state.review?.runId || !mcpHostReady) return;
   const prevRes = await callMcpTool('council_reconvene', { op: 'preview', run_id: state.review.runId });
   if (!prevRes.ok || !prevRes.result?.structuredContent) {
-    setToast(prevRes.error || 'Could not prepare Reconvene preview.');
+    setToast(prevRes.error || 'Could not prepare the second round.');
     return;
   }
   const p = prevRes.result.structuredContent;
   if (!p.eligible) {
-    setToast(p.reason || 'Not eligible for Reconvene.');
+    setToast(p.reason || 'A second round is not possible here.');
     return;
   }
   const dialog = document.createElement('dialog');
   dialog.className = 'context-check';
   const h = document.createElement('h3');
   h.style.margin = '0 0 8px';
-  h.textContent = 'Reconvene — Optional Round 2';
+  h.textContent = 'Ask for a second round?';
   const meta = document.createElement('p');
   meta.className = 'sub';
-  meta.textContent = 'Recipients: ' + (p.recipients || []).map((x) => x.provider + (x.model ? ' (' + x.model + ')' : '')).join(', ') + ' · Estimated cost: ' + (p.estimatedCostLabel || '~$0.02');
+  meta.textContent = 'Sent to: ' + (p.recipients || []).map((x) => x.provider + (x.model ? ' (' + x.model + ')' : '')).join(', ') + ' · Estimated cost: ' + (p.estimatedCostLabel || '~$0.02');
   const disc = document.createElement('p');
   disc.style.cssText = 'font-size:12px;padding:8px 10px;border-radius:8px;background:var(--side);border:1px solid var(--line);';
-  disc.textContent = p.disclosure || 'Round 2 is influenced deliberation — never counted as independent consensus.';
+  disc.textContent = "Members see each other's points, without names, and keep or change their answer. Agreeing now counts for less than it did the first time, because they have seen each other's points. The exact text they get is below.";
   const pre = document.createElement('pre');
   pre.style.cssText = 'margin:0 0 12px;padding:10px;border-radius:8px;background:var(--side);border:1px solid var(--line);font-size:11.5px;white-space:pre-wrap;max-height:180px;overflow:auto;';
-  pre.textContent = p.anonymizedBrief || '';
+  pre.textContent = [p.anonymizedBrief, 'EACH MEMBER IS ALSO TOLD WHICH POSITION WAS ITS OWN:', ...(p.reminders || []).map((r) => '- ' + r.name + ' was ' + r.label + (r.said ? ': "' + r.said + '"' : ''))].filter(Boolean).join('\\n');
   const footer = document.createElement('footer');
   const cancelBtn = document.createElement('button');
   cancelBtn.className = 'btn ghost';
@@ -8182,7 +8220,7 @@ document.getElementById('reconveneBtn')?.addEventListener('click', async () => {
   cancelBtn.onclick = () => dialog.close();
   const runBtn = document.createElement('button');
   runBtn.className = 'btn primary';
-  runBtn.textContent = 'Approve & Reconvene';
+  runBtn.textContent = 'Approve & ask them again';
   runBtn.onclick = () => {
     dialog.close();
     return doJob({ kind: 'round2' }, 'council_reconvene', { op: 'run', run_id: state.review.runId, approved: true });
@@ -9043,6 +9081,7 @@ function renderGuidedGovernance(r, isDev, cert) {
   if (!viewEl || !planBox || !authRow || !authBtn) return;
 
   viewEl.classList.toggle('guided-governance', !isDev);
+  document.getElementById('watchBlackboardBtn')?.classList.toggle('hidden', isDev || !r?.blackboard?.plain);
   if (isDev) {
     planBox.classList.add('hidden');
     authRow.classList.add('hidden');
@@ -9688,7 +9727,7 @@ if (standaloneCfg) {
   pageArea(document.querySelector('#viewReview > .stage'), () => [state.review?.runId, reviewPage, state.activeRawSeatIdx].join());
   pageArea(byId('railHistory'), () => state.searchQuery || '');
   pageArea(byId('activityLogList'));
-  document.querySelectorAll('.guide-body').forEach((el) => pageArea(el, () => document.querySelector('.guide-tab.active')?.dataset.guideTab));
+  document.querySelectorAll('.guide-body').forEach((el) => pageArea(el, () => [document.querySelector('.guide-tab.active')?.dataset.guideTab, state.review?.runId].join()));
   pageArea(document.querySelector('.dev-insp-body'), () => devInspectorTab + (state.review?.runId || ''));
   pageArea(byId('ideaPages'), () => state.ideaBoard?.rounds[0].at);
   ['modelsPages', 'proseBody', 'directConstraints', 'shipReqs', 'promptLibraryList', 'whereWereWeCard', 'shiplistContent'].forEach((id) => pageArea(byId(id)));
@@ -9843,6 +9882,10 @@ function renderDevInspector() {
     }
   }
 
+  // 2b. Blackboard pane
+  const bbEl = document.getElementById('devInspBlackboardPane');
+  if (bbEl && typeof renderBlackboardInto === 'function') renderBlackboardInto(bbEl, r?.blackboard || null);
+
   // 3. Directive pane
   const dirEl = document.getElementById('devInspDirectivePane');
   if (dirEl) {
@@ -9941,6 +9984,183 @@ document.getElementById('closeDevInspectorBtn')?.addEventListener('click', () =>
 });
 document.querySelectorAll('#devInspectorPane [data-insp-tab]').forEach((btn) => {
   btn.addEventListener('click', () => selectDevInspectorTab(btn.dataset.inspTab));
+});
+
+function renderBlackboardInto(container, bb) {
+  if (!container) return;
+  container.innerHTML = '';
+  if (!bb) {
+    const empty = document.createElement('div');
+    empty.className = 'dev-insp-card sub';
+    empty.textContent = 'No Table Blackboard for this run yet. Ask for a second round to see reviewers keep or revise their positions on a compact shared blackboard.';
+    container.appendChild(empty);
+    return;
+  }
+
+  if (bb.tokenStats && bb.tokenStats.blackboardTokens > 0) {
+    const statBar = document.createElement('div');
+    statBar.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px;';
+    const t1 = document.createElement('span');
+    t1.className = 'telemetry-pill';
+    t1.textContent = 'Blackboard: ~' + bb.tokenStats.blackboardTokens + ' tok';
+    statBar.appendChild(t1);
+    if (bb.tokenStats.savedPct > 0) {
+      const t2 = document.createElement('span');
+      t2.className = 'telemetry-pill savings';
+      t2.textContent = '⚡ ' + bb.tokenStats.savedPct + '% smaller than full re-send';
+      statBar.appendChild(t2);
+    }
+    container.appendChild(statBar);
+  }
+
+  if (Array.isArray(bb.settled) && bb.settled.length) {
+    const sec = document.createElement('div');
+    sec.className = 'bb-section';
+    const h = document.createElement('h4');
+    h.textContent = '✓ Locked / Settled Facts';
+    sec.appendChild(h);
+    bb.settled.forEach((s) => {
+      const d = document.createElement('div');
+      d.textContent = '• ' + s;
+      sec.appendChild(d);
+    });
+    container.appendChild(sec);
+  }
+
+  if (Array.isArray(bb.clashes) && bb.clashes.length) {
+    const sec = document.createElement('div');
+    sec.className = 'bb-section';
+    const h = document.createElement('h4');
+    h.textContent = '⚡ Open Clashes';
+    sec.appendChild(h);
+    bb.clashes.forEach((c) => {
+      const item = document.createElement('div');
+      const strong = document.createElement('strong');
+      strong.textContent = c.topic || 'Disagreement';
+      item.appendChild(strong);
+      if (Array.isArray(c.positions) && c.positions.length) {
+        c.positions.forEach((p) => {
+          const pl = document.createElement('div');
+          pl.className = 'sub';
+          pl.textContent = (p.reviewer || 'Reviewer') + ': ' + (p.stance || '');
+          item.appendChild(pl);
+        });
+      }
+      sec.appendChild(item);
+    });
+    container.appendChild(sec);
+  }
+
+  if (Array.isArray(bb.evidenceSlices) && bb.evidenceSlices.length) {
+    const sec = document.createElement('div');
+    sec.className = 'bb-section';
+    const h = document.createElement('h4');
+    h.textContent = 'Disputed Code Slices';
+    sec.appendChild(h);
+    bb.evidenceSlices.forEach((s) => {
+      const lbl = document.createElement('div');
+      lbl.className = 'sub';
+      lbl.style.fontFamily = 'ui-monospace,monospace';
+      lbl.textContent = s.file + ':' + s.startLine + '-' + s.endLine;
+      const pre = document.createElement('pre');
+      pre.className = 'dev-insp-pre';
+      pre.textContent = s.snippet || '';
+      sec.append(lbl, pre);
+    });
+    container.appendChild(sec);
+  }
+
+  if (Array.isArray(bb.deltas) && bb.deltas.length) {
+    const sec = document.createElement('div');
+    sec.className = 'bb-section';
+    const h = document.createElement('h4');
+    h.textContent = 'Table Deltas (Round 2)';
+    sec.appendChild(h);
+    bb.deltas.forEach((d) => {
+      const card = document.createElement('div');
+      card.className = 'bb-delta';
+      const head = document.createElement('div');
+      head.className = 'bb-delta-head';
+      const who = document.createElement('strong');
+      who.textContent = d.reviewer || 'Reviewer';
+      const stance = document.createElement('span');
+      const st = String(d.stance || 'WEIGHED IN').toUpperCase();
+      stance.className = 'bb-stance ' + (st === 'REVISED' ? 'revised' : st === 'KEPT' ? 'kept' : 'other');
+      stance.textContent = st;
+      head.append(who, stance);
+      const body = document.createElement('div');
+      body.className = 'sub';
+      body.textContent = d.summary || '';
+      card.append(head, body);
+      sec.appendChild(card);
+    });
+    container.appendChild(sec);
+  }
+}
+
+/** The second round in plain words, for the Guided view. Developer has everything in the Inspector's Blackboard tab. */
+function renderPlainBlackboardInto(container, plain) {
+  container.innerHTML = '';
+  const root = document.createElement('div');
+  root.className = 'bb-plain';
+  const add = (parent, tag, text, className = '') => {
+    const el = document.createElement(tag);
+    el.className = className;
+    el.textContent = text;
+    parent.appendChild(el);
+    return el;
+  };
+  const { minds, agreed, open, compared, missed } = plain;
+  const count = minds.filter((m) => m.change === 'changed').length;
+  const unclear = minds.some((m) => m.change === 'unclear');
+  add(root, 'h3', count ? count + ' of ' + minds.length + ' changed their mind'
+    : unclear ? 'Not everyone said if they changed their mind' : 'Nobody changed their mind');
+  const said = { changed: ' changed its mind.', kept: ' kept its answer.', unclear: ' answered again.' };
+  minds.forEach((m) => {
+    const card = add(root, 'div', '', 'bb-mind ' + m.change);
+    add(card, 'strong', m.reviewer + said[m.change]);
+    card.append(' ' + m.why);
+  });
+  if (missed.length) add(root, 'p', missed.join(' and ') + ' did not answer this time.', 'sub');
+  const list = (title, items, none) => {
+    if (!items.length && !none) return;
+    add(root, 'h4', title);
+    if (!items.length) return add(root, 'div', none);
+    const ul = add(root, 'ul', '');
+    items.forEach((item) => add(ul, 'li', item));
+  };
+  if (!compared) add(root, 'p', 'Council could not compare the new answers, so the lists below are from the first round.', 'sub');
+  list('What they agree on', agreed);
+  list('Still open', open, compared ? 'Nothing that needs settling.' : '');
+  container.appendChild(root);
+}
+
+function openBlackboardDialog() {
+  const dlg = document.getElementById('blackboardDialog');
+  const body = document.getElementById('blackboardDialogBody');
+  const bb = state.review?.blackboard;
+  if (!bb?.plain) return;
+  renderPlainBlackboardInto(body, bb.plain);
+  if (!dlg) return;
+  if (typeof dlg.showModal === 'function') {
+    if (!dlg.open) dlg.showModal();
+  } else {
+    dlg.setAttribute('open', '');
+  }
+}
+
+function closeBlackboardDialog() {
+  const dlg = document.getElementById('blackboardDialog');
+  if (!dlg) return;
+  if (typeof dlg.close === 'function' && dlg.open) dlg.close();
+  else dlg.removeAttribute('open');
+}
+
+document.getElementById('watchBlackboardBtn')?.addEventListener('click', openBlackboardDialog);
+document.getElementById('closeBlackboardBtn')?.addEventListener('click', closeBlackboardDialog);
+document.getElementById('doneBlackboardBtn')?.addEventListener('click', closeBlackboardDialog);
+document.getElementById('blackboardDialog')?.addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) closeBlackboardDialog();
 });
 
 renderAll();

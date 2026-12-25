@@ -84,7 +84,12 @@ async function checkReviewContext(q) {
   const repo = state.repoPath;
   const target = reviewTarget(q, state.knownWorkspaces || [], repo);
   const codeQuestion = Boolean(state.parentRunId) || /\b(?:repo(?:sitory)?|codebase|source files?|diff|regression|implementation|git|unit tests?|offline tests?|worktree|debug|refactor|code review|review (?:my |the )?(?:code|changes)|fix (?:this|the|a) bug)\b|\.(?:[cm]?[jt]sx?|py|go|rs)\b/i.test(q);
-  if (!target && !state.attachDiff && !codeQuestion) return {};
+  const preview = (more) => callMcpTool('council_preview', {repo_path:repo, question:q, context_summary:[previousRecommendation(), state.vibeSteering || ''].filter(Boolean).join('\n\n'), check_context:true, ...more});
+  let diff = Boolean(state.attachDiff);
+  // Council looks for the files the question is about, on this computer. Nothing is sent until the names have been seen.
+  let first = await preview({suggest:true, diff_mode:diff ? 'head' : 'none'});
+  const found = first.result?.structuredContent || {};
+  if (!target && !diff && !codeQuestion && !state.pickFiles && !found.suggested?.length) return {};
   const dialog = document.createElement('dialog');
   dialog.className = 'context-check';
   dialog.setAttribute('aria-labelledby', 'checkHeading');
@@ -101,7 +106,7 @@ async function checkReviewContext(q) {
     b.onclick = fn;
     return b;
   }
-  const heading = add('h2', 'Check review context');
+  const heading = add('h2', 'What members will see');
   heading.id = 'checkHeading';
   const name = state.repoName || repo || 'Selected workspace';
   let result = null;
@@ -121,7 +126,8 @@ async function checkReviewContext(q) {
   if (typeof pageArea === 'function') [options, manifest].forEach((el) => pageArea(el));
   const footer = add('footer','');
   action('Back to draft', () => dialog.close(), false, footer);
-  let key, diff = Boolean(state.attachDiff), selected = new Set(), version = 0;
+  let key, version = 0;
+  const selected = new Set(found.suggested);
   const send = action('Checking…', () => {
     if (!key || send.disabled) return;
     result = { diff_mode: diff ? 'head' : 'none', files: [...selected], preview_key: key };
@@ -135,14 +141,35 @@ async function checkReviewContext(q) {
     box.checked = checked;
     label.append(document.createTextNode(text));
     box.onchange = () => { change(box.checked); refresh(); };
+    return label;
+  }
+  const fileChoice = (file,checked) => choice(file,checked,v => v ? selected.add(file) : selected.delete(file));
+  function filePicker(files) {
+    const list = add('datalist','',options);
+    list.id = 'projectFileNames';
+    list.append(...files.map(value => Object.assign(document.createElement('option'),{value})));
+    const pick = add('input','',options);
+    pick.type = 'text';
+    pick.setAttribute('list',list.id);
+    pick.placeholder = selected.size ? 'Add another file…' : 'Add a file…';
+    pick.setAttribute('aria-label',pick.placeholder);
+    pick.onchange = pick.oninput = () => {
+      const file = pick.value.trim();
+      if (!files.includes(file)) return;
+      pick.value = '';
+      if ([...options.querySelectorAll('label')].some(l => l.textContent === file)) return;
+      selected.add(file);
+      pick.before(fileChoice(file,true));
+      refresh();
+    };
   }
   async function refresh() {
     const seq = ++version;
     send.disabled = true;
     key = null;
     manifest.textContent = 'Checking locally…';
-    const res = await callMcpTool('council_preview', {repo_path:repo, question:q, context_summary:[previousRecommendation(), state.vibeSteering || ''].filter(Boolean).join('\\n\\n'), check_context:true,
-      diff_mode:diff ? 'head' : 'none', files:[...selected]});
+    const res = first || await preview({diff_mode:diff ? 'head' : 'none', files:[...selected]});
+    first = null;
     if (seq !== version || !dialog.open) return;
     const m = res.result?.structuredContent;
     manifest.replaceChildren();
@@ -151,17 +178,21 @@ async function checkReviewContext(q) {
       return;
     }
     if (!options.children.length) {
-      add('strong',name,options);
-      if (m.untracked !== null || diff) choice('Include tracked changes since the last commit',diff,v => diff=v);
-      else add('p','Git changes unavailable here. Choose a repository or send the question alone.',options);
-      if (m.untracked?.length) {
+      add('p',selected.size ? 'Files from ' + name + ' that fit your question. Untick any to keep back.'
+        : 'Members cannot open ' + name + ' themselves. If this is about your code, add the file.',options);
+      for (const file of selected) fileChoice(file,true);
+      if (m.untracked === null) add('p','Git changes unavailable here. Choose a repository or send the question alone.',options);
+      if (m.projectFiles?.length) filePicker(m.projectFiles);
+      if (m.hasChanges || diff) choice('Your changes since the last commit',diff,v => diff=v);
+      const fresh = codeQuestion || diff ? (m.untracked || []).filter(f => !selected.has(f)) : [];
+      if (fresh.length) {
         add('p','New files are separate. Select any to include.',options);
-        for (const file of m.untracked) choice(file,false,v => v ? selected.add(file) : selected.delete(file));
+        for (const file of fresh) fileChoice(file,false);
       }
     }
     const hasCode = m.diffFiles.length || m.includedFiles.length;
     const blocked = m.secretCount || (diff && !m.diffFiles.length) || m.droppedFiles.length || selected.size !== m.includedFiles.length;
-    add('strong',hasCode ? 'Included in this review' : 'Question only · No code attached',manifest);
+    add('strong',hasCode ? 'Members will read' : 'Only your question. No code is sent.',manifest);
     if (hasCode) add('p',m.diffFiles.concat(m.includedFiles).join(' · '),manifest);
     if (diff && !m.diffFiles.length) add('p','No tracked changes available. Uncheck changes to continue.',manifest);
     if (m.truncated) add('p','Only part of the code fits. Narrow the selection for full coverage.',manifest);
@@ -983,6 +1014,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .context-check h2 { margin:0 0 16px; font-size:21px; }
   .context-check p { margin:10px 0; line-height:1.45; }
   .context-check label { display:flex; gap:10px; align-items:center; padding:7px 0; cursor:pointer; }
+  .context-check input[type=text] { width:100%; box-sizing:border-box; margin:6px 0; padding:8px 11px; border:1px solid var(--line); border-radius:9px; background:var(--side); color:var(--ink); font:inherit; }
   .context-check input[type=checkbox] { width:16px; height:16px; accent-color:var(--accent); flex:none; }
   .context-check > div { margin:16px 0; }
   .context-check > div:first-of-type { overflow:auto; max-height:32vh; }
@@ -2090,6 +2122,10 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
                       <span>Current code changes</span>
                       <small>Uncommitted changes since the last commit (preview before sending)</small>
                     </button>
+                    <button id="ctxFilesBtn" class="ctx-item hidden" role="menuitem">
+                      <span>Files from this project</span>
+                      <small>Council picks the ones your question is about, and you can change them</small>
+                    </button>
                     <button id="ctxAddScreenshotBtn" class="ctx-item" role="menuitem">
                       <span>Add screenshot</span>
                       <small>Choose PNG, JPEG, WebP, or GIF (or paste / drag-and-drop)</small>
@@ -2708,7 +2744,7 @@ function postToHost(payload) {
   return false;
 }
 
-function callMcpTool(name, args) {
+function callMcpTool(name, args, ticket) {
   if (standaloneCfg) {
     return fetch('/api/tool', {
       method: 'POST',
@@ -2716,7 +2752,7 @@ function callMcpTool(name, args) {
         'content-type': 'application/json',
         'x-council-token': standaloneCfg.token,
       },
-      body: JSON.stringify({ name, arguments: args }),
+      body: JSON.stringify({ name, arguments: args, ticket }),
     })
       .then(async (r) => {
         const data = await r.json().catch(() => ({ ok: false, error: 'HTTP ' + r.status }));
@@ -2732,7 +2768,7 @@ function callMcpTool(name, args) {
         }
         return data;
       })
-      .catch((err) => ({ ok: false, error: String(err) }));
+      .catch((err) => ({ ok: false, lost: true, error: String(err) }));
   }
   if (!mcpHostReady) return Promise.resolve({ ok: false, standalone: true });
   return new Promise((resolve) => {
@@ -3135,7 +3171,7 @@ async function selectFolder(path, runId='', transferDraft=false) {
   const empty = { parkedDraft:'', objective:'', view:'start', review:null, directive:null, verification:null,
     parentRunId:'', parentRunTitle:'', proseMarkdown:'', proseMode:false, chamberReady:false,
     unreadReview:false, unreadDirect:false, unreadShip:false, activeRawSeatIdx:0, showFullDetails:false,
-    diffManifest:null, attachDiff:false, dismissedResume:false, scroll:0, ideaBoard:null, ideaProblem:'' };
+    diffManifest:null, attachDiff:false, pickFiles:false, dismissedResume:false, scroll:0, ideaBoard:null, ideaProblem:'' };
   if (!folderLoading && currentFolder()) {
     const saved = {};
     for (const k of Object.keys(empty)) saved[k] = state[k];
@@ -3182,6 +3218,7 @@ async function selectFolder(path, runId='', transferDraft=false) {
   if (state.askMode === 'ideas' && !state.ideaBoard) loadIdeaBoard();
   if (typeof persistTabState === 'function') persistTabState();
   renderAll();
+  if (typeof waiting !== 'undefined') for (const job of waiting.values()) showJob(job);
 }
 
 function appendHighlightedText(parent, text, query) {
@@ -3843,7 +3880,7 @@ function renderReviewView() {
   document.getElementById('reviewRunMeta').textContent = isDev
     ? (r.respondedCount || 0) + '/' + (r.totalSeats || 0) + ' blind · ' + (r.runId || '')
     : (r.respondedCount || 0) + ' of ' + (r.totalSeats || 0) + ' participated' + (r.decisionBrief?.cost ? ' · cost ' + r.decisionBrief.cost.label : '');
-  document.getElementById('reviewDoFirst').textContent = r.doFirst || 'Review findings below.';
+  document.getElementById('reviewDoFirst').textContent = r.work?.step || r.doFirst || 'Review findings below.';
 
   const delivText = extractReviewDeliverable(r);
   const delivBox = document.getElementById('deliverableBox');
@@ -3979,6 +4016,7 @@ function renderReviewView() {
           swapBtn.style.cssText = 'padding:3px 8px;font-size:11.5px;';
           swapBtn.textContent = 'Swap chair';
           swapBtn.onclick = () => {
+            state.askMode = 'review';
             state.view = 'start';
             if (typeof renderAll === 'function') renderAll();
             if (typeof openModelsConfigurator === 'function') openModelsConfigurator(m.provider || '');
@@ -4205,6 +4243,7 @@ function renderReviewView() {
       state.parentRunId = r.runId || '';
       state.parentRunTitle = String(c.point || r.runId || '').slice(0, 48);
       state.objective = 'Investigate this finding and propose the smallest verified check: ' + (c.point || '');
+      state.askMode = 'review';
       state.view = 'start';
       const f = document.getElementById('northStar');
       if (f) { f.value = state.objective; f.focus(); }
@@ -4358,9 +4397,10 @@ function renderRepoSelector() {
   document.getElementById('generalPill').style.display = state.scope === 'general' ? 'inline' : 'none';
   const diffBtn = document.getElementById('attachDiffBtn');
   diffBtn.classList.remove('hidden');
-  const hasCtx = Boolean((state.scope === 'repo' && state.attachDiff) || (state.attachedImages && state.attachedImages.length > 0));
+  const hasCtx = Boolean((state.scope === 'repo' && (state.attachDiff || state.pickFiles)) || (state.attachedImages && state.attachedImages.length > 0));
   diffBtn.classList.toggle('attached', hasCtx);
   document.getElementById('ctxCodeChangesBtn')?.classList.toggle('hidden', state.scope !== 'repo');
+  document.getElementById('ctxFilesBtn')?.classList.toggle('hidden', !standaloneCfg || state.scope !== 'repo' || state.askMode === 'ideas');
   document.getElementById('attachDiffLabel').textContent = hasCtx ? 'Context added' : 'Add context';
   document.getElementById('trackSessionBtn')?.classList.toggle('hidden', state.scope !== 'repo');
   if (typeof renderContextAttachments === 'function') renderContextAttachments();
@@ -4994,7 +5034,9 @@ document.getElementById('toggleDetailsBtn').onclick = () => {
 };
 function previousRecommendation() {
   if (!standaloneCfg || !state.parentRunId || state.parentRunId !== state.review?.runId) return '';
-  return String(state.review.doFirst || '').slice(0, 1600);
+  const did = state.review.work?.summary;
+  const outcome = did ? '\\n\\nWhat happened when it was done: ' + [did.changed, did.proof, did.decide].join(' ') : '';
+  return String(state.review.doFirst || '').slice(0, 1600) + outcome;
 }
 function beginFollowUp(withCode=false) {
   if (!state.review?.runId) return;
@@ -5008,6 +5050,7 @@ function beginFollowUp(withCode=false) {
   state.parentRunId = state.review.runId;
   state.parentRunTitle = String(state.review.question || state.review.doFirst || state.review.runId).slice(0, 48);
   state.chamberReady = false;
+  state.askMode = 'review';
   state.view = 'start';
   if (withCode && !state.objective) state.objective = 'Check the previous recommendation against the selected code. What should I do next?';
   field.value = state.objective;
@@ -5144,6 +5187,14 @@ async function toggleCodeChangesContext() {
   }
 }
 document.getElementById('ctxCodeChangesBtn')?.addEventListener('click', toggleCodeChangesContext);
+document.getElementById('ctxFilesBtn')?.addEventListener('click', () => {
+  document.getElementById('contextMenu')?.classList.add('hidden');
+  state.pickFiles = true;
+  renderAll();
+  if (state.objective.trim().length >= 3) return document.getElementById('copyPrompt').click();
+  setToast('Type your question and press Ask Council. You see the files before anything is sent.');
+  document.getElementById('northStar').focus();
+});
 document.getElementById('ctxAddScreenshotBtn')?.addEventListener('click', () => {
   document.getElementById('contextMenu')?.classList.add('hidden');
   document.getElementById('imageFileInput')?.click();
@@ -5549,6 +5600,121 @@ function presentAnswer(payload, submitted, parent) {
     setToast('Answer ready. Click Open review to read it.');
   }
 }
+/** A review that came in while another project was open. It waits there, with a notice here. */
+function arrivedLate(payload, job) {
+  const target = job.folder === currentFolder() ? state : folderViews.get(job.folder);
+  if (target && target.view === 'start' && target.parentRunId === job.parent && target.objective === job.submitted) {
+    Object.assign(target, {review:payload.review,unreadReview:true,activity:'idle',chamberReady:true});
+  }
+  if (payload.review) {
+    const originWs = (state.knownWorkspaces || []).find((w) => folderKey(w.path) === job.folder);
+    state.lateReview = {
+      runId: payload.review.runId || '',
+      folder: job.folder,
+      repoPath: job.folder === '__general__' ? '__general__' : (originWs?.path || job.folder),
+      repoName: job.folder === '__general__' ? 'General' : (originWs?.name || job.folder),
+      review: payload.review,
+    };
+  }
+  if (payload.recentRuns) state.recentRuns = payload.recentRuns;
+  renderAll();
+}
+
+/**
+ * Every long request goes through here. It gets a ticket that outlives the page, so after a reload the page shows the
+ * work again and collects the same answer, instead of looking idle and being asked (and paid for) twice.
+ */
+const JOBS = {
+  review: {
+    word: 'Reviewing',
+    begin() { Object.assign(state, { askMode: 'review', activityMessage: 'Council is reviewing...' }); },
+    done(res, job, here) {
+      const payload = res.ok && res.result?.structuredContent;
+      if (!payload) return setToast(res.error || 'Review failed or timed out — check provider status.');
+      if (!here) return arrivedLate(payload, job);
+      state.vibeSteering = '';
+      state.attachedImages = [];
+      if (typeof renderContextAttachments === 'function') renderContextAttachments();
+      presentAnswer(payload, job.submitted, job.parent);
+    },
+  },
+  ideas: {
+    word: 'Thinking',
+    begin(job) {
+      Object.assign(state, { askMode: 'ideas', activityMessage: 'Coming up with ideas…', ideaChairs: job.chairs, ideaProblem: '', chamberReady: false, tablePlayback: false });
+    },
+    done: (res, job, here) => showIdeas(res, job, here),
+  },
+  step: {
+    word: 'Reviewing',
+    begin(job) { Object.assign(state, { askMode: 'review', activityMessage: job.message, chamberReady: false }); },
+    done: (res, job, here) => showStep(res, job, here),
+  },
+  round2: {
+    word: 'Reviewing',
+    begin() { Object.assign(state, { askMode: 'review', activityMessage: 'Reconvene Round 2 in progress...' }); },
+    done(res, job, here) {
+      const payload = res.ok && res.result?.structuredContent;
+      if (!payload) return setToast(res.error || 'Reconvene failed.');
+      if (!here) return arrivedLate(payload, job);
+      state.vibeSteering = '';
+      state.attachedImages = [];
+      if (typeof renderContextAttachments === 'function') renderContextAttachments();
+      applyStructuredPayload(payload, { autoSwitchView: true });
+      setToast('Round-2 Reconvene complete (blind Round 1 preserved).');
+    },
+  },
+  again: {
+    begin(job) { askingSeat = job.runId + '|' + job.seatKey; },
+    done: (res, job) => showAskedAgain(res, job),
+  },
+};
+const waiting = new Map(); // ticket → job
+const jobIsHere = (job) => !folderLoading && job.folder === currentFolder();
+
+function showJob(job) {
+  const kind = JOBS[job.kind];
+  if (!kind || !jobIsHere(job)) return;
+  // Until the first progress comes in, show who was asked. Rev 0 asks for the progress so far, not only what changes next.
+  if (kind.word) Object.assign(state, { activity: 'reviewing', liveProgress: job.asked ? { phase: 'reviewing', seats: job.asked } : null, ...(standaloneCfg ? { liveRev: 0 } : {}) });
+  kind.begin(job);
+  renderAll();
+  countUp(job);
+}
+function countUp(job) {
+  const word = JOBS[job.kind]?.word;
+  if (!word || !jobIsHere(job)) return;
+  const secs = Math.max(0, Math.round((Date.now() - job.since) / 1000));
+  document.getElementById('askBtnText').textContent = word + ' · ' + secs + 's';
+  const el = document.getElementById('chamberElapsed');
+  if (el) el.textContent = secs + (secs === 1 ? ' second elapsed' : ' seconds elapsed');
+}
+function doJob(job, name, args) {
+  const ticket = Date.now().toString(36) + Math.random().toString(36).slice(2);
+  Object.assign(job, { folder: currentFolder(), since: Date.now() });
+  if (args.seats && job.kind !== 'ideas') job.asked = args.seats.map((s, i) => ({ seatKey: s.id || 's' + i, provider: s.provider,
+    label: s.label || s.provider[0].toUpperCase() + s.provider.slice(1), status: 'reviewing', durationMs: 0 }));
+  waiting.set(ticket, job);
+  return followJob(ticket, job, callMcpTool(name, args, ticket));
+}
+async function followJob(ticket, job, answer) {
+  showJob(job);
+  persistTabState();
+  const tick = setInterval(() => countUp(job), 1000);
+  let res = await answer;
+  // The line dropped (a laptop went to sleep, say) while Council may still be working on it
+  for (let i = 0; standaloneCfg && res.lost && i < 5; i++) {
+    await new Promise((next) => setTimeout(next, 1500));
+    res = await callMcpTool('council_collect', {}, ticket);
+  }
+  clearInterval(tick);
+  waiting.delete(ticket);
+  const here = jobIsHere(job);
+  if (here && JOBS[job.kind].word) Object.assign(state, { activity: 'idle', activityMessage: '', liveProgress: null });
+  JOBS[job.kind].done(res, job, here);
+  renderAll();
+}
+
 let checkingContext = false;
 document.getElementById('copyPrompt').onclick = async () => {
   const askBtn = document.getElementById('copyPrompt');
@@ -5566,82 +5732,29 @@ document.getElementById('copyPrompt').onclick = async () => {
       const before = () => JSON.stringify([folderRevision, state.scope, state.repoPath, state.objective, state.parentRunId, state.seats, state.attachDiff]);
       const original = before();
       checkingContext = true;
+      document.getElementById('askBtnText').textContent = 'Checking…';
       try {
         context = await checkReviewContext(q);
       } finally {
         checkingContext = false;
       }
-      if (!context || state.paused) return;
+      state.pickFiles = false;
+      if (!context || state.paused) return renderAll();
       if (before() !== original) return setToast('Context changed. Check your draft and try again.');
     }
-    const revision = folderRevision;
-    const origin = currentFolder();
-    const submitted = state.objective;
-    const parent = state.parentRunId;
-    let elapsed = 0;
-    state.activity = 'reviewing';
-    state.activityMessage = 'Council is reviewing...';
-    askBtn.disabled = true;
-    document.getElementById('askBtnText').textContent = 'Reviewing · 0s';
-    const elapsedEl = document.getElementById('chamberElapsed');
-    if (elapsedEl) elapsedEl.textContent = '0 seconds elapsed';
-    renderViewSwitch();
-    const tick = setInterval(() => {
-      if (revision !== folderRevision) return;
-      elapsed += 1;
-      document.getElementById('askBtnText').textContent = 'Reviewing · ' + elapsed + 's';
-      if (elapsedEl) elapsedEl.textContent = elapsed + (elapsed === 1 ? ' second elapsed' : ' seconds elapsed');
-    }, 1000);
-    try {
-      const res = await callMcpTool('council_ask', {
-        question: q,
-        repo_path: state.scope === 'general' ? undefined : state.repoPath || undefined,
-        session_id: sessionForFolder(),
-        parent_run_id: state.parentRunId || undefined,
-        ...(standaloneCfg ? {context_summary:[previousRecommendation(), state.vibeSteering || ''].filter(Boolean).join('\\n\\n')} : {}),
-        diff_mode: state.scope === 'repo' && state.attachDiff ? 'head' : 'none',
-        images: Array.isArray(state.attachedImages) && state.attachedImages.length > 0 ? state.attachedImages : undefined,
-        ...(standaloneCfg ? { scope: state.scope, ...context } : {}),
-        seats: state.seats,
-        temperature: state.temperature,
-        quorum: state.quorum,
-      });
-      if (res.ok && res.result?.structuredContent) {
-        state.vibeSteering = '';
-        state.attachedImages = [];
-        if (typeof renderContextAttachments === 'function') renderContextAttachments();
-        if (revision !== folderRevision) {
-          const payload = res.result.structuredContent;
-          const target = origin === currentFolder() ? state : folderViews.get(origin);
-          if (target && target.view === 'start' && target.parentRunId === parent && target.objective === submitted) {
-            Object.assign(target, {review:payload.review,unreadReview:true,activity:'idle',chamberReady:true});
-          }
-          if (payload.review) {
-            const originWs = (state.knownWorkspaces || []).find((w) => folderKey(w.path) === origin);
-            state.lateReview = {
-              runId: payload.review.runId || '',
-              folder: origin,
-              repoPath: origin === '__general__' ? '__general__' : (originWs?.path || origin),
-              repoName: origin === '__general__' ? 'General' : (originWs?.name || origin),
-              review: payload.review,
-            };
-          }
-          if (payload.recentRuns) state.recentRuns = payload.recentRuns;
-          renderAll();
-          return;
-        }
-        presentAnswer(res.result.structuredContent, submitted, parent);
-        return;
-      }
-      setToast(res.error || 'Review failed or timed out — check provider status.');
-    } finally {
-      clearInterval(tick);
-      if (revision === folderRevision) {
-        state.activity = 'idle';
-        state.activityMessage = '';
-        renderAll();
-      }
-    }
+    await doJob({ kind: 'review', submitted: state.objective, parent: state.parentRunId }, 'council_ask', {
+      question: q,
+      repo_path: state.scope === 'general' ? undefined : state.repoPath || undefined,
+      session_id: sessionForFolder(),
+      parent_run_id: state.parentRunId || undefined,
+      ...(standaloneCfg ? {context_summary:[previousRecommendation(), state.vibeSteering || ''].filter(Boolean).join('\\n\\n')} : {}),
+      diff_mode: state.scope === 'repo' && state.attachDiff ? 'head' : 'none',
+      images: Array.isArray(state.attachedImages) && state.attachedImages.length > 0 ? state.attachedImages : undefined,
+      ...(standaloneCfg ? { scope: state.scope, ...context } : {}),
+      seats: state.seats,
+      temperature: state.temperature,
+      quorum: state.quorum,
+    });
     return;
   }
   if (mcpHostReady && hostCapabilities && hostCapabilities.message) {
@@ -6744,6 +6857,7 @@ if (typeof window !== 'undefined' && !window.__COUNCIL_BANTER_STARTED__) {
     if (!state.review) return;
     state.tablePlayback = true;
     state.playbackStep = 0;
+    state.askMode = 'review';
     state.view = 'start';
     renderAll();
     window.scrollTo?.({ top: 0, behavior: 'smooth' });
@@ -6782,6 +6896,7 @@ if (typeof window !== 'undefined' && !window.__COUNCIL_BANTER_STARTED__) {
     state.parentRunId = state.review?.runId || '';
     state.parentRunTitle = title || state.review?.title || 'Next step';
     state.objective = clean;
+    state.askMode = 'review';
     state.view = 'start';
     renderAll();
     const f = document.getElementById('northStar');
@@ -6820,6 +6935,7 @@ if (typeof window !== 'undefined' && !window.__COUNCIL_BANTER_STARTED__) {
     state.parentRunId = state.review?.runId || '';
     state.parentRunTitle = who + ' follow-up';
     state.objective = '@' + who + ': Explain your point more clearly and show the exact next step — "' + prevLine.slice(0, 80) + '"';
+    state.askMode = 'review';
     state.view = 'start';
     renderAll();
     const f = document.getElementById('northStar');
@@ -7323,6 +7439,7 @@ if (sendNextActionBtn) {
       state.parentRunId = r.runId || '';
       state.parentRunTitle = deliv ? 'Consensus prompt' : 'Next step';
       state.objective = nextText;
+      state.askMode = 'review';
       state.view = 'start';
       renderAll();
       const f = document.getElementById('northStar');
@@ -7473,6 +7590,7 @@ function renderPromptLibrary() {
     useBtn.textContent = 'Use in composer';
     useBtn.onclick = async () => {
       state.objective = p.body || '';
+      state.askMode = 'review';
       state.proseMode = false;
       state.view = 'start';
       const field = document.getElementById('northStar');
@@ -7581,6 +7699,7 @@ function openCraftPromptDialog() {
       state.seats = (state.seats || []).map((s) => ({ ...s, temperature: 0.9 }));
     }
     state.objective = craftedQuestion;
+    state.askMode = 'review';
     state.proseMode = false;
     state.view = 'start';
     const field = document.getElementById('northStar');
@@ -7706,37 +7825,22 @@ async function loadIdeaBoard() {
   if (!tabRestoring) renderAll();
 }
 
-async function getIdeas(more = false) {
+function getIdeas(more = false) {
   if (state.paused || folderLoading || (state.activity && state.activity !== 'idle')) return;
   const want = more ? state.ideaBoard.want : state.objective.trim();
   const { cast } = castForIdeas(want, more);
-  const revision = folderRevision;
-  const origin = currentFolder();
-  const cameFrom = state.view;
-  const btnText = document.getElementById('askBtnText');
-  const elapsedEl = document.getElementById('chamberElapsed');
-  let elapsed = 0;
-  Object.assign(state, {
-    askMode: 'ideas', view: 'start', activity: 'reviewing', activityMessage: 'Coming up with ideas…', liveProgress: null,
-    ideaChairs: cast.map((m) => m.chair), ideaProblem: '', chamberReady: false, tablePlayback: false,
-  });
-  renderAll();
-  const show = () => {
-    btnText.textContent = 'Thinking · ' + elapsed + 's';
-    elapsedEl.textContent = elapsed + (elapsed === 1 ? ' second elapsed' : ' seconds elapsed');
-  };
-  show();
-  const tick = setInterval(() => { elapsed += 1; if (revision === folderRevision) show(); }, 1000);
-  const res = await callMcpTool('council_ideas', { op: 'ask', want, more, seats: state.seats, ...ideaFolder() });
-  clearInterval(tick);
+  const job = { kind: 'ideas', more, chairs: cast.map((m) => m.chair), cameFrom: state.view };
+  state.view = 'start';
+  return doJob(job, 'council_ideas', { op: 'ask', want, more, seats: state.seats, ...ideaFolder() });
+}
+function showIdeas(res, { more, cameFrom, folder }, here) {
   const out = res.result?.structuredContent || {};
-  if (revision !== folderRevision) {
-    const there = folderViews.get(origin);
-    if (there) Object.assign(there, { activity: 'idle', ...(out.inbox ? { ideaBoard: out.inbox.board } : {}) });
+  if (!here) {
+    const there = folderViews.get(folder);
+    if (there && out.inbox) there.ideaBoard = out.inbox.board;
     if (out.inbox) setToast('Your ideas are ready. They are in the Ideas tab of the project you asked from.');
     return;
   }
-  Object.assign(state, { activity: 'idle', activityMessage: '', liveProgress: null });
   if (out.inbox) {
     state.ideaBoard = out.inbox.board;
     state.ideasList = out.inbox.ideas;
@@ -7749,7 +7853,6 @@ async function getIdeas(more = false) {
       : res.error || 'That did not work. Try again.';
     if (more && state.view === 'start') { state.view = cameFrom; setToast(state.ideaProblem); }
   }
-  renderAll();
 }
 
 async function saveIdea(idea) {
@@ -8058,27 +8161,9 @@ document.getElementById('reconveneBtn')?.addEventListener('click', async () => {
   const runBtn = document.createElement('button');
   runBtn.className = 'btn primary';
   runBtn.textContent = 'Approve & Reconvene';
-  runBtn.onclick = async () => {
+  runBtn.onclick = () => {
     dialog.close();
-    state.activity = 'reviewing';
-    state.activityMessage = 'Reconvene Round 2 in progress...';
-    renderViewSwitch();
-    try {
-      const res = await callMcpTool('council_reconvene', { op: 'run', run_id: state.review.runId, approved: true });
-      if (res.ok && res.result?.structuredContent) {
-        state.vibeSteering = '';
-        state.attachedImages = [];
-        if (typeof renderContextAttachments === 'function') renderContextAttachments();
-        applyStructuredPayload(res.result.structuredContent, { autoSwitchView: true });
-        setToast('Round-2 Reconvene complete (blind Round 1 preserved).');
-      } else {
-        setToast(res.error || 'Reconvene failed.');
-      }
-    } finally {
-      state.activity = 'idle';
-      state.activityMessage = '';
-      renderAll();
-    }
+    return doJob({ kind: 'round2' }, 'council_reconvene', { op: 'run', run_id: state.review.runId, approved: true });
   };
   footer.append(cancelBtn, runBtn);
   dialog.append(h, meta, disc, pre, footer);
@@ -8216,6 +8301,7 @@ document.addEventListener('keydown', (e) => {
   }
   if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'n') {
     e.preventDefault();
+    state.askMode = 'review';
     state.proseMode = false;
     state.parentRunId = '';
     state.parentRunTitle = '';
@@ -8408,8 +8494,12 @@ document.getElementById('dismissLateReviewBtn')?.addEventListener('click', () =>
 });
 
 let tabRestoring = Boolean(standaloneCfg);
+// A page on its way out drops its open requests. That must not look like an answer.
+let leavingPage = false;
+window.addEventListener('pagehide', () => { persistTabState(); leavingPage = true; });
+window.addEventListener('pageshow', () => { leavingPage = false; });
 function persistTabState() {
-  if (!standaloneCfg || folderLoading || tabRestoring) return;
+  if (!standaloneCfg || folderLoading || tabRestoring || leavingPage) return;
   const persistableViews = ['start', 'review', 'ideas', 'direct', 'ship', 'prompts', 'shiplist'];
   try {
     sessionStorage.setItem('council-tab-state', JSON.stringify({
@@ -8423,6 +8513,7 @@ function persistTabState() {
       parentRunId: state.parentRunId || '',
       parentRunTitle: state.parentRunTitle || '',
       askMode: state.askMode,
+      waiting: [...waiting],
     }));
   } catch {}
 }
@@ -8436,10 +8527,21 @@ async function restoreTabState() {
       if (raw) saved = JSON.parse(raw);
     } catch {}
     if (!saved || typeof saved !== 'object') return;
+    for (const [ticket, job] of Array.isArray(saved.waiting) ? saved.waiting : []) if (JOBS[job?.kind]) waiting.set(ticket, job);
     const targetScope = saved.scope === 'general' ? 'general' : 'repo';
     const targetRepo = targetScope === 'general' ? '__general__' : (saved.repoPath || '');
     if (!targetRepo) return;
     const targetFolder = folderKey(targetRepo);
+    // What you were doing shows at once. The rest follows when Council has looked at the project.
+    const mine = { objective: String(saved.objective || ''), askMode: saved.askMode === 'ideas' ? 'ideas' : 'review' };
+    const already = targetFolder === currentFolder();
+    if (already) {
+      Object.assign(state, mine);
+      const box = document.getElementById('northStar');
+      if (box) box.value = state.objective;
+      renderAll();
+      for (const job of waiting.values()) showJob(job);
+    }
     const res = await callMcpTool('council_workspace_view', {
       scope: targetScope,
       repo_path: targetScope === 'general' ? undefined : targetRepo,
@@ -8448,11 +8550,10 @@ async function restoreTabState() {
     });
     if (!res.ok || !res.result?.structuredContent) return;
     const data = res.result.structuredContent;
-    Object.assign(state, data);
-    state.objective = typeof saved.objective === 'string' ? saved.objective : '';
+    if (already) Object.assign(mine, { objective: state.objective, askMode: state.askMode }); // typed or chosen since
+    Object.assign(state, data, mine);
     state.parentRunId = saved.parentRunId || '';
     state.parentRunTitle = saved.parentRunTitle || '';
-    state.askMode = saved.askMode === 'ideas' ? 'ideas' : 'review';
     if (state.askMode === 'ideas' || saved.view === 'ideas') await loadIdeaBoard();
     if (saved.view === 'direct' && (data.directive || saved.directive)) {
       state.directive = data.directive || saved.directive;
@@ -8471,6 +8572,7 @@ async function restoreTabState() {
   } finally {
     tabRestoring = false;
     renderAll();
+    for (const [ticket, job] of [...waiting]) followJob(ticket, job, callMcpTool('council_collect', {}, ticket));
   }
 }
 
@@ -8590,6 +8692,7 @@ document.getElementById('sessionAuditBtn')?.addEventListener('click', () => {
   const chrono = [...runs].reverse().map((r, i) => (i + 1) + '. ' + String(r.doFirst || r.question || r.runId).slice(0, 160)).join('\\n');
   const prompt = 'Review our session chronology below as an independent Chief of Staff. Summarize what is actually completed, flag any loose ends or drift, and recommend the single highest-value next move:\\n\\n' + chrono;
   state.tablePlayback = false;
+  state.askMode = 'review';
   state.view = 'start';
   state.objective = prompt;
   const ns = document.getElementById('northStar');
@@ -8605,6 +8708,7 @@ document.getElementById('sessionWrapUpBtn')?.addEventListener('click', () => {
   state.parentRunTitle = '';
   state.objective = '';
   state.tablePlayback = false;
+  state.askMode = 'review';
   state.view = 'start';
   const ns = document.getElementById('northStar');
   if (ns) { ns.value = ''; ns.focus(); }
@@ -8666,6 +8770,7 @@ function tryGuideExample() {
   closeGuideDialog();
   const sample = 'What are the 3 biggest risks of launching a local-first developer tool without automated state backups, and what is the simplest safeguard to ship first?';
   state.tablePlayback = false;
+  state.askMode = 'review';
   state.view = 'start';
   state.objective = sample;
   const ns = document.getElementById('northStar');
@@ -8938,7 +9043,7 @@ function renderGuidedGovernance(r, isDev, cert) {
 
   planBox.innerHTML = '';
   planBox.classList.toggle('hidden', Boolean(r.work));
-  if (r.work && !r.work.canRetry) {
+  if (r.work && (!r.work.canRetry || r.work.next)) {
     authBtn.classList.add('hidden');
   } else if (!action.executable) {
     planBox.classList.remove('hidden');
@@ -9030,8 +9135,11 @@ function renderWork(r) {
     line('What changed for you', w.summary.changed);
     line('How we know it works', w.summary.proof);
     line('What you need to decide', w.summary.decide);
+    if (w.next && w.nextWorker) line('Who will do it', w.nextWorker.name + '. ' + w.nextWorker.reason);
   }
-  if (standaloneCfg && !w.kept && (w.copies || []).length) {
+  const copies = (w.copies || []).length;
+  const deadEnd = w.status === 'done' && !w.canRetry && !w.next && !copies;
+  if (standaloneCfg && !w.kept && (copies || w.next || deadEnd)) {
     const row = add(box, 'div', '', 'guided-auth-row');
     const button = (text, cls, onClick) => {
       const b = add(row, 'button', text, 'btn ' + cls);
@@ -9041,8 +9149,10 @@ function renderWork(r) {
     };
     const choices = () => {
       row.innerHTML = '';
-      if (w.status === 'done' && !w.canRetry) button('Keep it', 'primary', () => finishWork(r, 'keep', row));
-      return button('Discard', 'ghost', () => {
+      if (w.next) button('Go ahead →', 'primary', () => goAhead(r, row));
+      else if (deadEnd) button('Ask a follow-up', 'primary', () => beginFollowUp());
+      else if (w.status === 'done' && !w.canRetry) button('Keep it', 'primary', () => finishWork(r, 'keep', row));
+      return copies && button('Discard', 'ghost', () => {
         row.innerHTML = '';
         add(row, 'span', "Remove this work for good? Your project stays as it is.", 'work-line');
         button('Yes, discard it', 'primary', () => finishWork(r, 'discard', row));
@@ -9066,6 +9176,13 @@ function renderWork(r) {
   add(more, 'summary', 'Details');
   facts.forEach((f) => add(more, 'div', f));
   if (d.testOutput) add(more, 'pre', d.testOutput);
+}
+
+/** The approved step was a check, and it found something to fix. One click starts the fix. */
+async function goAhead(r, row) {
+  row.textContent = 'Starting…';
+  await approveWork(r, resolveGuidedNextAction(r));
+  renderAll();
 }
 
 /** Keep it or Discard. If it can't be done, the reason stays on the card next to the buttons. */
@@ -9130,7 +9247,8 @@ async function approveWork(r, action) {
   const res = await callMcpTool('council_authorize_next_action', {
     run_id: r.runId,
     action_type: action.type,
-    worker_id: action.worker?.id,
+    worker_id: (r.work?.next ? r.work.nextWorker : action.worker)?.id,
+    go_on: Boolean(r.work?.next),
     scope: state.scope,
     repo_path: state.repoPath || undefined,
     session_id: sessionForFolder(currentFolder()),
@@ -9141,7 +9259,9 @@ async function approveWork(r, action) {
     r.workProblem = '';
   } else {
     if (data.nextAction && r.decisionBrief) r.decisionBrief.nextAction = data.nextAction;
-    setToast(data.blocker || res.error || "The work couldn't be started.");
+    if (data.nextWorker && r.work) r.work.nextWorker = data.nextWorker;
+    r.workProblem = data.blocker || res.error || "The work couldn't be started.";
+    setToast(r.workProblem);
   }
 }
 
@@ -9159,105 +9279,22 @@ document.getElementById('authorizeProceedBtn')?.addEventListener('click', async 
     await approveWork(r, action);
     return renderAll();
   }
-  const isLong = action.type === 'collect_and_reconvene' || action.type === 'reconvene';
-  const expectedFolder = currentFolder();
-  const revAtStart = folderRevision;
-
-  const beginLiveProgress = (msg) => {
-    state.activity = 'reviewing';
-    state.activityMessage = msg;
-    state.chamberReady = false;
-    state.liveProgress = {
-      phase: 'reviewing',
-      seats: (state.seats || []).map((s) => ({
-        provider: s.provider,
-        model: s.model,
-        status: 'pending',
-      })),
-    };
-    if (isLong) {
-      state.tablePlayback = false;
-      state.view = 'start';
-    }
-    renderAll();
-  };
-
-  const endLiveProgress = () => {
-    state.activity = 'idle';
-    state.activityMessage = '';
-    state.liveProgress = null;
-  };
-
-  const invoke = async (allowRedact = false) => callMcpTool('council_authorize_next_action', {
-    run_id: r.runId,
-    action_type: action.type,
-    scope: state.scope,
-    repo_path: state.scope === 'general' ? undefined : (state.repoPath || undefined),
-    session_id: sessionForFolder(expectedFolder),
-    seats: state.seats,
-    quorum: state.quorum,
-    allow_redact: allowRedact,
-  });
-
   try {
-    beginLiveProgress(
-      action.type === 'collect_and_reconvene'
-        ? 'Collecting source files & diff, scanning secrets, and reconvening reviewers…'
-        : action.type === 'reconvene'
-          ? 'Reconvening reviewers on Round-1 disagreements…'
-          : 'Preparing authorized directive…'
-    );
-
-    let res = await invoke(false);
-    if (!res.ok && /BLOCKED BY SECRET GATE/i.test(String(res.error || ''))) {
-      endLiveProgress();
-      state.view = 'review';
-      renderAll();
-      const okRedact = window.confirm
-        ? window.confirm(res.error + '\\n\\nRedact detected secrets and proceed with the authorized review?')
-        : false;
-      if (!okRedact) {
-        setToast('Cancelled — secrets were not sent.');
-        return;
-      }
-      beginLiveProgress('Redacting detected secrets & reconvening reviewers…');
-      res = await invoke(true);
-    }
-
-    endLiveProgress();
-    if (!res.ok) {
-      state.view = 'review';
-      setToast(res.error || 'Could not execute authorized action.');
-      renderAll();
-      return;
-    }
-    const data = res.result?.structuredContent || {};
-    if (data.blocked) {
-      state.view = 'review';
-      setToast(data.blocker || 'Prerequisite required.');
-      renderAll();
-      return;
-    }
-    if (revAtStart !== folderRevision) return;
-    const prevSeats = Array.isArray(state.seats) ? state.seats : [];
-    Object.assign(state, data);
-    if (!Array.isArray(state.seats) || state.seats.length === 0) {
-      state.seats = prevSeats;
-    }
-    if (data.directive && action.type === 'create_directive') {
-      state.view = 'direct';
-    } else if (data.review) {
-      state.view = 'review';
-      state.tablePlayback = false;
-    }
-    setToast(action.type === 'collect_and_reconvene'
-      ? 'Evidence collected and review completed.'
-      : action.type === 'create_directive'
-        ? 'Directive prepared for your approval.'
-        : 'Authorized action completed.');
-    renderAll();
+    await takeStep({
+      run_id: r.runId,
+      action_type: action.type,
+      scope: state.scope,
+      repo_path: state.scope === 'general' ? undefined : (state.repoPath || undefined),
+      session_id: sessionForFolder(currentFolder()),
+      seats: state.seats,
+      quorum: state.quorum,
+      shown: r.decisionBrief?.nextAction?.steps?.[0],
+    }, action.type === 'collect_and_reconvene'
+      ? 'Showing the members the files they asked for…'
+      : action.type === 'reconvene'
+        ? 'Reconvening reviewers on Round-1 disagreements…'
+        : 'Preparing authorized directive…');
   } catch (err) {
-    endLiveProgress();
     state.view = 'review';
     setToast('Action failed: ' + (err?.message || 'unexpected error'));
     renderAll();
@@ -9265,6 +9302,49 @@ document.getElementById('authorizeProceedBtn')?.addEventListener('click', async 
     if (btn) { btn.disabled = false; btn.textContent = action.buttonLabel || 'Authorize & proceed →'; }
   }
 });
+function takeStep(args, message) {
+  if (args.action_type === 'collect_and_reconvene' || args.action_type === 'reconvene') {
+    state.tablePlayback = false;
+    state.view = 'start';
+  }
+  return doJob({ kind: 'step', message, args }, 'council_authorize_next_action', args);
+}
+function showStep(res, { message, args, folder }, here) {
+  const data = res.result?.structuredContent || {};
+  if (!here) {
+    if (res.ok && !data.blocked) return arrivedLate(data, { folder });
+    return setToast(res.error || data.blocker || 'Could not execute authorized action.');
+  }
+  if (!res.ok || data.blocked) {
+    state.view = 'review';
+    if (data.nextAction && state.review?.runId === args.run_id && state.review.decisionBrief) state.review.decisionBrief.nextAction = data.nextAction;
+    renderAll();
+    if (!args.allow_redact && /BLOCKED BY SECRET GATE/i.test(String(res.error || ''))) {
+      const okRedact = window.confirm
+        ? window.confirm(res.error + '\\n\\nRedact detected secrets and proceed with the authorized review?')
+        : false;
+      if (okRedact) { takeStep({ ...args, allow_redact: true }, message); return; }
+      return setToast('Cancelled — secrets were not sent.');
+    }
+    return setToast(res.error || data.blocker || 'Could not execute authorized action.');
+  }
+  const prevSeats = Array.isArray(state.seats) ? state.seats : [];
+  Object.assign(state, data);
+  if (!Array.isArray(state.seats) || state.seats.length === 0) {
+    state.seats = prevSeats;
+  }
+  if (data.directive && args.action_type === 'create_directive') {
+    state.view = 'direct';
+  } else if (data.review) {
+    state.view = 'review';
+    state.tablePlayback = false;
+  }
+  setToast(args.action_type === 'collect_and_reconvene'
+    ? 'The members have read your files and answered again.'
+    : args.action_type === 'create_directive'
+      ? 'Directive prepared for your approval.'
+      : 'Authorized action completed.');
+}
 
 /** What stands between a member and an answer. Each has one fix, on a button beside it. */
 const MISSED_BECAUSE = {
@@ -9324,6 +9404,7 @@ async function fixMiss(r, m, other) {
   }
   if (m.fix === 'whole') {
     const box = document.getElementById('northStar');
+    state.askMode = 'review';
     state.view = 'start';
     box.value = r.question || '';
     box.dispatchEvent(new Event('input', { bubbles: true }));
@@ -9331,31 +9412,30 @@ async function fixMiss(r, m, other) {
   }
   if (m.fix === 'swap' && !other) return openModelsConfigurator(m.provider, { forceOpen: true });
 
-  askingSeat = missKey(r, m);
-  renderReviewView();
-  const res = await callMcpTool('council_ask_again', {
+  return doJob({ kind: 'again', runId: r.runId, seatKey: m.seatKey, name: other ? other[1] : memberName(m) }, 'council_ask_again', {
     run_id: r.runId, seat_key: m.seatKey, use_instead: other ? other[0] : m.useInstead || '', session_id: sessionForFolder(currentFolder()),
   });
+}
+function showAskedAgain(res, { runId, seatKey, name }) {
   askingSeat = '';
   const out = res.result?.structuredContent || {};
-  const name = other ? other[1] : memberName(m);
+  const key = runId + '|' + seatKey;
   if (!res.ok) {
     setToast(res.error || 'That did not work. Your review has not changed.');
   } else if (out.changed) {
-    missesSince.set(missKey(r, m), { fix: 'whole' });
+    missesSince.set(key, { fix: 'whole' });
     setToast('The project has changed since this review, so everyone needs to see it again.');
   } else if (out.miss) {
-    missesSince.set(missKey(r, m), out.miss);
+    missesSince.set(key, out.miss);
     setToast(name + ' still could not answer.');
   } else if (out.notCompared) {
     state.recentRuns = out.recentRuns;
     setToast(name + ' answered, but the answers could not be compared. This review is unchanged; the new one is in your list.');
   } else {
-    const here = state.view === 'review' && state.review?.runId === r.runId;
+    const here = state.view === 'review' && state.review?.runId === runId;
     if (here) applyStructuredPayload(out);
     setToast(name + ' has answered' + (here ? ', and the answers have been compared again.' : '. The updated review is in your list.'));
   }
-  renderAll();
 }
 
 /** The parts of a review, each on its own screen. A part with nothing in it gets no tab. */

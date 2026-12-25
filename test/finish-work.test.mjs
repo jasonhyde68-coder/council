@@ -31,6 +31,28 @@ test('Keep it adds the work to the project, leaves unsaved files alone and clear
   assert.equal(git(repo, 'rev-parse', 'HEAD'), at);
 });
 
+test('finished work can be saved and kept on a computer where Git has no name yet', async (t) => {
+  const { repo, start, choice, runsDir } = project(t, { files: UNTESTED });
+  git(repo, 'config', '--unset', 'user.name');
+  git(repo, 'config', '--unset', 'user.email');
+  const nameless = path.join(runsDir, '..', 'gitconfig');
+  fs.writeFileSync(nameless, '[user]\n\tuseConfigOnly = true\n');
+  const before = {};
+  for (const [k, v] of Object.entries({ GIT_CONFIG_GLOBAL: nameless, GIT_CONFIG_NOSYSTEM: '1' })) { before[k] = process.env[k]; process.env[k] = v; }
+  t.after(() => { for (const [k, v] of Object.entries(before)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } });
+  assert.throws(() => git(repo, 'var', 'GIT_AUTHOR_IDENT'), 'this really is a computer without a name');
+
+  const work = await start(addLabel).done;
+  assert.deepEqual([work.status, work.canRetry], ['done', false]);
+  // A second commit in the project makes Git join the two, which needs a name as well
+  git(repo, '-c', 'user.name=Me', '-c', 'user.email=me@here', 'commit', '-q', '--allow-empty', '-m', 'mine');
+  await keepWork(choice);
+  assert.equal(fs.readFileSync(path.join(repo, 'label.txt'), 'utf8'), 'EUR');
+  assert.equal(git(repo, 'log', '-1', '--format=%an'), 'Council');
+  assert.throws(() => git(repo, 'config', 'user.name'), 'Council never sets a name for you');
+  assert.equal(fs.readFileSync(nameless, 'utf8'), '[user]\n\tuseConfigOnly = true\n');
+});
+
 test('when the project moved on, Keep it says the tests have not seen the mix', async (t) => {
   const { repo, start, choice } = project(t);
   await start((cwd) => { addLabel(cwd); return { changed: 'Euros.', decide: 'Ask the bank about fees.' }; }).done;

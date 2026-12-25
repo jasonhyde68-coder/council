@@ -1137,6 +1137,12 @@ function createTaskBranch(repoPath, objective, taskId) {
   return { created: true, verified: true, worktreeCreated: false, worktreePath: '', baseBranch, taskBranch: branchName, reason: '' };
 }
 
+/** Git saves nothing until it knows a name. Someone new hasn't set one, so Council signs its own work. */
+export function gitSigner(repoPath) {
+  const known = ['GIT_AUTHOR_IDENT', 'GIT_COMMITTER_IDENT'].every((who) => gitSafe(repoPath, ['var', who]));
+  return known ? [] : ['-c', 'user.name=Council', '-c', 'user.email=council@localhost'];
+}
+
 export function createTaskWorktree(repoPath, objective, taskId) {
   const resolved = canonicalPath(repoPath);
   const baseBranch = gitSafe(resolved, ['rev-parse', '--abbrev-ref', 'HEAD']);
@@ -1918,7 +1924,7 @@ export function mergeVerifiedTask({
   try {
     execFileSync(
       'git',
-      ['merge', '--no-ff', task.taskBranch, '-m', `council: merge ${task.taskBranch} (verified)`],
+      [...gitSigner(resolved), 'merge', '--no-ff', task.taskBranch, '-m', `council: merge ${task.taskBranch} (verified)`],
       {
         cwd: resolved,
         encoding: 'utf8',

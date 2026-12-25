@@ -87,3 +87,11 @@ test('new people start on Dark, and the card inside a chat keeps its own colors'
   for (const rule of styleCss().split('\n')) assert.match(rule, /^\.one-screen\[data-style=/);
   assert.match(page, /\.style-row \{ display: none; \}/);
 });
+
+test('drop-down lists use the picked colors where the browser allows it, in the app only', () => {
+  const block = page.split('@supports (appearance:base-select){')[1].split('\n}\n')[0];
+  assert.match(block, /option:is\(:hover,:focus\)\{outline:none;background:var\(--blaze\);color:var\(--on-blaze\)\}/);
+  assert.match(block, /::picker\(select\)\{[^}]*background:var\(--card\);color:var\(--ink\)/);
+  for (const line of block.trim().split('\n')) assert.match(line, /^\.one-screen/);
+  assert.doesNotMatch(block, /#[0-9a-f]{3,8}\b/i, 'no fixed colors');
+});

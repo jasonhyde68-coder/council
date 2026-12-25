@@ -1875,6 +1875,21 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
   .one-screen .prefs-wrap{position:static}
   .one-screen .prefs-menu{left:10px;right:10px;width:auto}
 }
+/* Drop-down lists in the picked colors, where the browser allows it. Elsewhere the browser draws its own list. */
+@supports (appearance:base-select){
+.one-screen select,.one-screen select::picker(select){appearance:base-select}
+.one-screen select{display:inline-block;position:relative;min-height:0;min-width:0;padding-right:25px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+.one-screen select::picker-icon{position:absolute;inset:0 0 0 auto;width:27px;content:'';background:linear-gradient(45deg,transparent calc(50% - .8px),var(--muted) 0 calc(50% + .8px),transparent 0) 10px 50%/5px 5px no-repeat,linear-gradient(-45deg,transparent calc(50% - .8px),var(--muted) 0 calc(50% + .8px),transparent 0) 15px 50%/5px 5px no-repeat,linear-gradient(to right,transparent,var(--list-back,var(--card)) 7px)}
+.one-screen #depthSelect{--list-back:transparent}
+.one-screen select:open::picker-icon{transform:scaleY(-1)}
+.one-screen select::picker(select){margin-block:5px;padding:5px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);box-shadow:var(--shadow)}
+.one-screen option{min-height:0;gap:8px;padding:7px 12px 7px 8px;border-radius:8px;font-size:13px;font-weight:500;color:var(--ink)}
+.one-screen option:is(:hover,:focus){outline:none;background:var(--blaze);color:var(--on-blaze)}
+.one-screen select:has(option:hover) option:focus:not(:hover){background:none;color:var(--ink)}
+.one-screen option:checked{font-weight:700}
+.one-screen:has(select:open) .chair-bubble{visibility:hidden}
+.one-screen option:disabled{background:none;color:var(--muted)}
+}
 /* The styles in Settings: each shows its own colors */
 .one-screen .appearance-row{display:none}
 @media (min-width:501px){.one-screen .prefs-menu{width:324px}}

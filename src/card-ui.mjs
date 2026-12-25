@@ -2077,17 +2077,19 @@ body.is-thinking #viewReview .verdict-card::after{
 
     <!-- VIEW 3: EDITABLE DIRECTIVE -->
     <div id="viewDirect" class="stage hidden">
-      <div class="group-head">
-        <span id="directTypeBadge" style="color:var(--accent);">Directive</span>
+      <div class="group-head" style="margin-bottom:4px;">
+        <span id="directTypeBadge" style="color:var(--accent);">Ready-to-Execute Directive</span>
         <span id="directExecutor" style="text-transform:none;font-weight:400;"></span>
       </div>
+      <p class="sub" style="margin:0 0 12px;font-size:12.5px;line-height:1.45;">Council turned the review into one prompt for your coding agent. Review or edit below, click <strong>Copy Prompt for Coding Agent</strong>, and paste it into Antigravity, Claude Code, or Codex.</p>
       <div id="directWithheld" class="drift hidden"></div>
       <div id="directExecRec" class="exec-rec-strip hidden" role="status" aria-label="Recommended execution model"></div>
-      <textarea id="directBody" rows="8" style="width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;" placeholder="Editable directive..."></textarea>
+      <textarea id="directBody" rows="10" style="width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:13px;line-height:1.5;" placeholder="Editable directive prompt..."></textarea>
       <div id="directConstraints" class="chips" style="margin-top:8px;"></div>
-      <div style="display:flex;gap:8px;margin-top:12px;">
-        <button id="directBackBtn" class="btn">Back</button>
-        <button id="copyDirectBtn" class="btn primary">Copy Directive</button>
+      <div style="display:flex;gap:8px;margin-top:12px;align-items:center;flex-wrap:wrap;">
+        <button id="directBackBtn" class="btn">Back to Review</button>
+        <button id="copyDirectBtn" class="btn primary">Copy Prompt for Coding Agent</button>
+        <span id="directCopyStatus" class="sub" style="color:var(--green);font-size:12px;"></span>
       </div>
     </div>
 
@@ -3215,8 +3217,14 @@ function renderViewSwitch() {
 function renderDirectView() {
   const d = state.directive;
   if (!d) return;
-  document.getElementById('directTypeBadge').textContent = String(d.directive_type || 'directive').toUpperCase();
-  document.getElementById('directExecutor').textContent = d.recommended_executor || '';
+  const rawType = String(d.directive_type || 'implementation').toLowerCase();
+  const typeLabels = {
+    implementation: 'Ready-to-Execute Fix Prompt',
+    investigation: 'Ready-to-Execute Investigation Prompt',
+    decision_request: 'Decision Required Before Editing',
+  };
+  document.getElementById('directTypeBadge').textContent = typeLabels[rawType] || ('Ready-to-Execute ' + rawType.toUpperCase() + ' Prompt');
+  document.getElementById('directExecutor').textContent = d.recommended_executor ? 'Target: ' + d.recommended_executor : '';
   const withheldEl = document.getElementById('directWithheld');
   if (d.authorization_withheld) {
     withheldEl.classList.remove('hidden');
@@ -3234,7 +3242,7 @@ function renderDirectView() {
       topRow.className = 'exec-rec-top';
       const badge = document.createElement('span');
       badge.className = 'exec-rec-badge ' + (rec.tier === 'fast' || rec.tier === 'balanced' || rec.tier === 'flagship' ? rec.tier : 'balanced');
-      badge.textContent = 'Executor: ' + rec.label;
+      badge.textContent = 'Model to run this fix: ' + rec.label;
       topRow.appendChild(badge);
 
       const modelsSpan = document.createElement('span');
@@ -3275,7 +3283,17 @@ function renderDirectView() {
       execRecEl.classList.add('hidden');
     }
   }
-  document.getElementById('directBody').value = d.directive_body || '';
+  const promptParts = [d.directive_body || ''];
+  if (Array.isArray(d.verified_findings) && d.verified_findings.length) {
+    promptParts.push('', 'Key findings to address:', ...d.verified_findings.map((f) => '- ' + f));
+  }
+  if (Array.isArray(d.acceptance_criteria) && d.acceptance_criteria.length) {
+    promptParts.push('', 'Acceptance criteria:', ...d.acceptance_criteria.map((c) => '- ' + c));
+  }
+  if (Array.isArray(d.preserved_constraints) && d.preserved_constraints.length) {
+    promptParts.push('', 'Constraints (must preserve):', ...d.preserved_constraints.map((c) => '- ' + c));
+  }
+  document.getElementById('directBody').value = promptParts.join('\\n').trim();
   const chips = document.getElementById('directConstraints');
   chips.innerHTML = '';
   (d.preserved_constraints || []).forEach((c) => {

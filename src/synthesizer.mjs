@@ -1721,7 +1721,6 @@ export function recommendExecutionModel(directive = {}, context = {}) {
   });
   const preset = EXECUTION_TIERS[tier];
   const models = picked.models.length > 0 ? picked.models : [...preset.models];
-  const topicNote = topic.id !== 'general' ? ` (${topic.label}: ${topic.note})` : '';
   const calNote = picked.calibratedNote ? ` · Calibrated: ${picked.calibratedNote}` : '';
 
   return {
@@ -1731,7 +1730,7 @@ export function recommendExecutionModel(directive = {}, context = {}) {
     topic: { id: topic.id, label: topic.label, note: topic.note },
     filteredToConnected: picked.filteredToConnected,
     calibratedNote: picked.calibratedNote || '',
-    reason: `${reason}${topicNote}${calNote}`,
+    reason: `${reason}${calNote}`,
     supervision: 'Council will check the diff with Drift Detection + Verify before merge.',
     bumpedFromFailure,
     signals: { fileCount, highRiskReasons, unresolvedCount, failedVerifyCount, topicId: topic.id },

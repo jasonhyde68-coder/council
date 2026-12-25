@@ -29,7 +29,8 @@ import {
   synthesizeAndSave,
 } from './synthesizer.mjs';
 import { computeNextAction } from './orchestrator.mjs';
-import { attachWork, readWork, startApprovedWork, workerReady } from './do-work.mjs';
+import { askAgain, isGeneral as isGeneralRun, rememberAsk } from './ask-again.mjs';
+import { attachWork, discardWork, keepWork, readWork, startApprovedWork, workerReady } from './do-work.mjs';
 import {
   exportRunJournal,
   loadJournalMeta,
@@ -757,6 +758,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           workstreamId: args.workstream_id || state.task?.taskId || '',
           sessionId: args.session_id || '',
           parentRunId: args.parent_run_id || '',
+          asked: rememberAsk(packet, { contextSummary: args.context_summary, diffMode: isGeneral ? 'none' : args.diff_mode, files: isGeneral ? [] : args.files, mode: args.mode }),
           detailLevel: loadDeveloperMemory(councilHome).detailLevel || 'plain',
         });
       } catch (err) {
@@ -848,6 +850,76 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       const run = loadSavedRun(args.run_id);
       if (run.workspacePath && run.workspacePath !== '__general__') resolveRepo(run.workspacePath);
       return { structuredContent: { work: readWork(run.runId) } };
+    }
+
+    if (name === 'council_ask_again') {
+      const run = loadSavedRun(args.run_id);
+      const general = isGeneralRun(run);
+      const repo = general ? '__general__' : resolveRepo(run.workspacePath);
+      const state = resumeWorkspaceTask({
+        repoPath: repo,
+        scope: general ? 'general' : 'repo',
+        sessionId: args.session_id || '',
+        workstreamId: args.workstream_id || '',
+        readOnly: true,
+        councilHome,
+      });
+      const missed = (run.failures || []).find((f) => (f.seatKey || f.id) === args.seat_key);
+      if (!missed) throw new Error('That member has already answered.');
+      const provider = String(args.use_instead || missed.id);
+      const preflight = resolveAskPreflight({ state, requestedSeats: [{ provider }], providers: checkProviderStatus() });
+      if (preflight.blocked) throw new Error(preflight.reason);
+      const live = { owner: args.session_id || null, workspacePath: repo };
+      publishLive({ ...live, activity: 'reviewing', activityMessage: `Asking ${provider[0].toUpperCase()}${provider.slice(1)}...` });
+      let out;
+      try {
+        out = await askAgain({
+          run,
+          seatKey: args.seat_key,
+          useInstead: args.use_instead || '',
+          repoPath: general ? process.cwd() : repo,
+          detailLevel: loadDeveloperMemory(councilHome).detailLevel || 'plain',
+        });
+      } finally {
+        publishLive({ ...live, activity: 'idle', activityMessage: '', liveProgress: null });
+      }
+      if (!out.saved) return { structuredContent: out };
+      if (out.notCompared) {
+        const { recentRuns } = buildStructured(state, checkProviderStatus(), { sessionId: args.session_id || '' });
+        return { structuredContent: { notCompared: true, recentRuns } };
+      }
+      const opened = await dispatchTool('council_open_run', { run_id: out.saved.runId, session_id: args.session_id || '' });
+      return {
+        structuredContent: buildStructured(state, checkProviderStatus(), {
+          sessionId: args.session_id || '',
+          view: 'review',
+          review: opened.structuredContent.review,
+          proseMarkdown: out.saved.card,
+        }),
+      };
+    }
+
+    if (name === 'council_finish_work') {
+      const finish = { keep: keepWork, discard: discardWork }[args.choice];
+      if (!finish) throw new Error('Choose keep or discard.');
+      const run = loadSavedRun(args.run_id);
+      const repo = resolveRepo(run.workspacePath);
+      const state = resumeWorkspaceTask({
+        repoPath: repo,
+        sessionId: args.session_id || '',
+        workstreamId: args.workstream_id || '',
+        readOnly: true,
+        councilHome,
+      });
+      const work = await finish({ runId: run.runId, repoPath: repo, constraints: state.effectiveConstraints || [] });
+      if (state.task?.taskId) {
+        appendTaskDecision(repo, state.task.taskId, {
+          type: 'work',
+          runId: run.runId,
+          summary: work ? `Kept: ${work.summary.changed}` : 'Discarded the approved work.',
+        }, councilHome);
+      }
+      return { structuredContent: { work } };
     }
 
     if (name === 'council_authorize_next_action') {

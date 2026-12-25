@@ -9,9 +9,10 @@ import { createTaskWorktree, matchesPathRule, writeJsonAtomic } from './workspac
 
 const WORK_TIME_MS = 15 * 60_000;
 const TEST_TIME_MS = 10 * 60_000;
+const BUSY = 'Council is still busy with this work. Give it a moment, then try again.';
 const TEST_FILE_RE = /(?:^|\/)(?:tests?|__tests__|spec)\/|\.(?:test|spec)\.[a-z]+$/i;
 
-/** Work running in this process. A record that says "working" but isn't here was cut off when Council closed. */
+/** Work being done, kept or discarded in this process. A "working" record that isn't here was cut off when Council closed. */
 const active = new Set();
 
 const workFile = (runId, runsDir) => path.join(runsDir, runId, 'work.json');
@@ -124,7 +125,7 @@ async function runTests(dir, baseManifest) {
 }
 
 /** The three lines. Only the first comes from the worker; the proof is always what Council saw itself. */
-export function summarizeWork({ changedFiles, reply, tests, editedTests, brokeRule }) {
+export function summarizeWork({ changedFiles, reply, tests, editedTests, brokeRule, saved }) {
   if (changedFiles.length === 0) {
     return {
       changed: 'Nothing. No files were changed.',
@@ -142,13 +143,12 @@ export function summarizeWork({ changedFiles, reply, tests, editedTests, brokeRu
     rewired: "Not proven. This change altered how your project's tests run.",
     none: 'Not proven. Council found no tests it can run in this project.',
   }[tests.state];
-  const decide = brokeRule
-    ? "Don't keep this. It changed something you asked to protect."
-    : tests.state === 'failed'
-      ? "Don't keep this yet. You can try again or leave it."
-      : plainLine(reply.decide) || (tests.state === 'passed'
-        ? "Whether to keep it. Your own files haven't been touched."
-        : 'Whether to check it yourself before keeping it.');
+  let decide = plainLine(reply.decide) || (tests.state === 'passed'
+    ? "Whether to keep it. Your own files haven't been touched."
+    : 'Whether to check it yourself before keeping it.');
+  if (!saved) decide = "You can't keep this yet. Council couldn't save the finished work, and Details says why.";
+  if (tests.state === 'failed') decide = "Don't keep this. You can try again or discard it.";
+  if (brokeRule) decide = "Don't keep this. It changed something you asked to protect.";
   const files = `${changedFiles.length} ${changedFiles.length === 1 ? 'file' : 'files'}`;
   return { changed: plainLine(reply.changed) || `The approved step was done (${files} changed).`, proof, decide };
 }
@@ -159,6 +159,7 @@ export function readWork(runId, { runsDir = getDefaultRunsDir() } = {}) {
   if (!fs.existsSync(file)) return null;
   try {
     const work = JSON.parse(fs.readFileSync(file, 'utf8'));
+    work.copies ??= work.details?.branch ? [{ folder: work.details.folder, branch: work.details.branch }] : [];
     return work.status === 'working' && !active.has(file)
       ? { ...work, status: 'failed', canRetry: true, problem: 'Council was closed before the work finished. Your own files were not changed.' }
       : work;
@@ -195,8 +196,9 @@ export function startApprovedWork({
   const file = workFile(run.runId, runsDir);
   const earlier = readWork(run.runId, { runsDir });
   if (earlier && !earlier.canRetry) return { work: earlier, done: Promise.resolve(earlier) };
+  if (active.has(file)) throw new Error(BUSY);
 
-  const work = { version: 1, runId: run.runId, status: 'working', worker: worker.name, startedAt: new Date().toISOString() };
+  const work = { version: 1, runId: run.runId, status: 'working', worker: worker.name, copies: earlier?.copies || [], startedAt: new Date().toISOString() };
   const save = (patch) => { Object.assign(work, patch); writeJsonAtomic(file, work); return work; };
   active.add(file);
   save({});
@@ -208,6 +210,8 @@ export function startApprovedWork({
       copy = createTaskWorktree(repoPath, step, `${run.runId}-${crypto.randomBytes(2).toString('hex')}`);
       if (!copy.created) throw new Error("Council couldn't make a separate copy of this project to work in.", { cause: copy.reason });
       const top = copy.worktreePath;
+      const mine = { folder: top, branch: copy.taskBranch, baseBranch: copy.baseBranch };
+      save({ copies: [...work.copies, mine] });
       const base = git(top, 'rev-parse', 'HEAD').trim();
       const dir = path.join(top, git(repoPath, 'rev-parse', '--show-prefix').trim());
       const leftOut = Boolean(git(repoPath, 'status', '--porcelain').trim());
@@ -225,14 +229,17 @@ export function startApprovedWork({
       let tests = { state: 'none' };
       let branch = '';
       let reason = '';
+      let saved = true;
       if (changedFiles.length > 0) {
         const commit = await runProgram('git', ['commit', '-q', '-m', `council: ${plainLine(step, 60)}`], { cwd: top, timeoutMs: TEST_TIME_MS });
         branch = copy.taskBranch;
-        if (commit.code !== 0) reason = `The work is in the folder but could not be saved on the branch: ${scanSecrets(commit.err || commit.out, true).text.trim().slice(-400)}`;
+        saved = commit.code === 0;
+        mine.commit = git(top, 'rev-parse', 'HEAD').trim();
+        if (!saved) reason = `The work is in the folder but could not be saved on the branch: ${scanSecrets(commit.err || commit.out, true).text.trim().slice(-400)}`;
         let baseManifest = null;
         try { baseManifest = git(dir, 'show', `${base}:./package.json`); } catch { /* the project had none */ }
         tests = await runTests(dir, baseManifest);
-        if (tests.state === 'failed' && commit.code === 0) {
+        if (tests.state === 'failed' && saved) {
           // Only blame the change if the same tests passed without it
           git(top, 'checkout', '-q', '--force', '--detach', base);
           const before = await runTests(dir, null);
@@ -243,9 +250,10 @@ export function startApprovedWork({
       const brokeRule = changedFiles.some((f) => protectedPaths.some((rule) => matchesPathRule(f, rule)));
       save({
         status: 'done',
-        canRetry: tests.state === 'failed' || brokeRule,
+        canRetry: tests.state === 'failed' || brokeRule || !saved,
         finishedAt: new Date().toISOString(),
-        summary: summarizeWork({ changedFiles, reply, tests, brokeRule, editedTests: changes.some((c) => c.removed !== '0' && TEST_FILE_RE.test(c.file)) }),
+        note: plainLine(reply.decide),
+        summary: summarizeWork({ changedFiles, reply, tests, brokeRule, saved, editedTests: changes.some((c) => c.removed !== '0' && TEST_FILE_RE.test(c.file)) }),
         details: {
           changedFiles,
           branch,
@@ -256,12 +264,13 @@ export function startApprovedWork({
           reason,
         },
       });
-      if (changedFiles.length === 0) removeCopy(repoPath, copy);
+      if (changedFiles.length === 0 && removeUnused(repoPath, copy)) save({ copies: work.copies.filter((c) => c !== mine) });
     } catch (err) {
-      const kept = removeCopy(repoPath, copy) ? '' : copy?.worktreePath || '';
+      const kept = removeUnused(repoPath, copy) ? '' : copy?.worktreePath || '';
       save({
         status: 'failed',
         canRetry: true,
+        copies: work.copies.filter((c) => kept || c.folder !== copy?.worktreePath),
         finishedAt: new Date().toISOString(),
         problem: `${err.message} Your own files were not changed.`,
         details: { folder: kept, reason: scanSecrets(String(err.cause || ''), true).text.trim().slice(-600) },
@@ -275,8 +284,8 @@ export function startApprovedWork({
   return { work: { ...work }, done };
 }
 
-/** Removes a copy that holds no changes. One with changes is always kept. */
-function removeCopy(repoPath, copy) {
+/** Removes a copy that holds no changes. One with changes stays until the owner decides. */
+function removeUnused(repoPath, copy) {
   if (!copy?.created) return true;
   try {
     if (git(copy.worktreePath, 'status', '--porcelain').trim()) return false;
@@ -287,4 +296,119 @@ function removeCopy(repoPath, copy) {
   } catch {
     return false;
   }
+}
+
+const samePath = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+
+/**
+ * Removes one copy and its branch. Only ever a copy Council made for this project: git has to list the folder as one of
+ * its copies, inside Council's own folder. Unless `force` is set, a copy with unsaved changes stays.
+ */
+async function removeCopy(repoPath, { folder, branch }, { force }) {
+  const listed = git(repoPath, 'worktree', 'list', '--porcelain').split('\n')
+    .some((line) => line.startsWith('worktree ') && samePath(line.slice(9).trim(), folder));
+  if (listed) {
+    if (path.basename(path.dirname(folder)) !== '.council-worktrees') return false;
+    const removed = await runProgram('git', ['-c', 'core.longpaths=true', 'worktree', 'remove', ...(force ? ['--force'] : []), folder],
+      { cwd: repoPath, timeoutMs: TEST_TIME_MS });
+    if (removed.code !== 0) {
+      if (!force) return false;
+      // Git gives up halfway when a program still has a file open, and then no longer knows the folder
+      try { await fs.promises.rm(folder, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }); } catch { return false; }
+      git(repoPath, 'worktree', 'prune');
+    }
+  } else if (fs.existsSync(folder)) {
+    return false;
+  }
+  if (branch.startsWith('council/') && git(repoPath, 'branch', '--list', branch).trim()) {
+    try { git(repoPath, 'branch', '-D', branch); } catch { return false; }
+  }
+  return true;
+}
+
+/** Runs one decision about finished work at a time. */
+async function settle(runId, runsDir, act) {
+  const file = workFile(runId, runsDir);
+  const work = readWork(runId, { runsDir });
+  if (active.has(file) || work?.status === 'working') throw new Error(BUSY);
+  active.add(file);
+  try { return await act(work, file); } finally { active.delete(file); }
+}
+
+/**
+ * Brings the finished work into the owner's project, on the branch it was made from. Anything that wouldn't fit cleanly
+ * is refused before a single file is touched, and changes the owner hasn't committed are never moved or overwritten.
+ */
+export function keepWork({ runId, repoPath, constraints = [], runsDir = getDefaultRunsDir() }) {
+  return settle(runId, runsDir, async (work, file) => {
+    if (work?.kept) return work;
+    const copy = work?.copies.at(-1);
+    if (!copy || work.status !== 'done' || work.canRetry) throw new Error('There is no finished work to keep here.');
+    if (!deriveAuthorizationPolicy(constraints).allowCodeEdits) {
+      throw new Error('This project is marked read-only, so nothing was added. Remove that rule first.');
+    }
+    const exitCode = (...args) => { try { git(repoPath, ...args); return 0; } catch (err) { return err.status ?? -1; } };
+    const has = (...args) => exitCode(...args) === 0;
+    if (!has('rev-parse', '--verify', '-q', `refs/heads/${copy.branch}`)) {
+      throw new Error('The finished work is no longer on this computer. Discard it and approve the step again.');
+    }
+    if (copy.baseBranch && git(repoPath, 'branch', '--show-current').trim() !== copy.baseBranch) {
+      throw new Error(`Your project is on a different branch now. Switch back to "${copy.baseBranch}", then press Keep it again.`);
+    }
+    if (has('rev-parse', '--verify', '-q', 'MERGE_HEAD')) {
+      throw new Error('Your project is in the middle of another merge. Finish that first, then press Keep it again.');
+    }
+    const fits = exitCode('merge-tree', '--write-tree', 'HEAD', copy.branch);
+    if (fits === 1) {
+      throw new Error("Your project has changed in the same places since, so this no longer fits. Discard it and approve the step again.");
+    }
+    if (fits !== 0) throw new Error('Council needs a newer version of Git to add this safely. Update Git, then press Keep it again.');
+    // The tests ran on exactly this version only if neither side has moved since
+    const tested = has('merge-base', '--is-ancestor', 'HEAD', copy.branch)
+      && (!copy.commit || git(repoPath, 'rev-parse', copy.branch).trim() === copy.commit);
+    const merge = await runProgram('git', ['merge', '--ff', '--no-autostash', '--no-edit', '-q', copy.branch], { cwd: repoPath, timeoutMs: TEST_TIME_MS });
+    if (merge.code !== 0) {
+      if (has('rev-parse', '--verify', '-q', 'MERGE_HEAD')) git(repoPath, 'merge', '--abort');
+      work.details.reason = scanSecrets(merge.err || merge.out, true).text.trim().slice(-600);
+      writeJsonAtomic(file, work);
+      throw new Error(git(repoPath, 'status', '--porcelain').trim()
+        ? "You have changes you haven't committed yet, and they're in the way. Commit or undo them, then press Keep it again."
+        : "Council couldn't add this to your project. Nothing was changed, and Details says why.");
+    }
+
+    work.kept = true;
+    work.keptAt = new Date().toISOString();
+    work.summary.decide = work.note ? `It's in your project now. Still open: ${work.note}` : "Nothing. It's in your project now.";
+    if (!tested && work.details.tests === 'passed') work.summary.proof += ' Your project has changed since then, so run them once more.';
+    writeJsonAtomic(file, work);
+
+    const left = [];
+    for (const c of work.copies) if (!(await removeCopy(repoPath, c, { force: false }))) left.push(c);
+    work.copies = left;
+    Object.assign(work.details, {
+      commit: git(repoPath, 'rev-parse', '--short', 'HEAD').trim(),
+      branch: copy.baseBranch || '',
+      folder: left[0]?.folder || '',
+      reason: left.length > 0 ? 'The copy is still there because it holds changes that are not in your project.' : '',
+    });
+    writeJsonAtomic(file, work);
+    return work;
+  });
+}
+
+/** Removes the work and every copy made for it. The review then offers its step again, as if it was never approved. */
+export function discardWork({ runId, repoPath, runsDir = getDefaultRunsDir() }) {
+  return settle(runId, runsDir, async (work, file) => {
+    if (!work) return null;
+    if (work.kept) throw new Error('This work is already in your project, so there is nothing to discard.');
+    for (const copy of [...work.copies]) {
+      if (!(await removeCopy(repoPath, copy, { force: true }))) {
+        throw new Error("The copy couldn't be removed. Close any program that has it open, then press Discard again.");
+      }
+      work.copies = work.copies.filter((c) => c !== copy);
+      writeJsonAtomic(file, work);
+    }
+    fs.rmSync(file, { force: true });
+    return null;
+  });
 }

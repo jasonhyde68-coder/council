@@ -1533,6 +1533,9 @@ export function buildVarianceSeats({
  * with automatic quota-cooldown skipping. Every seat gets the full time: quorum only says whether
  * enough of them answered, and never cuts off a slower one.
  */
+/** Kept with a failure, so the same member can be asked again exactly as before. */
+const sameSeat = (s) => ({ label: s.seatLabel, model: s.model, roleLens: s.roleLens, reasoningEffort: s.reasoningEffort, temperature: s.temperature });
+
 export async function fanOutBlind(
   packetText,
   selectedModels = ['claude', 'codex', 'gemini'],
@@ -1541,7 +1544,8 @@ export async function fanOutBlind(
   seatConfigs = null,
   quorum = null,
   onProgress = null,
-  images = []
+  images = [],
+  promptFor = null // other work than a review: gives each seat its own instructions
 ) {
   const validImages = validateImages(images);
   if (process.env.COUNCIL_ACTIVE === '1') {
@@ -1662,6 +1666,7 @@ export async function fanOutBlind(
         failures.push({
           id: seat.providerKey,
           seatKey: seat.seatKey,
+          ...sameSeat(seat),
           error: `on cooldown until ${activeCooldown.resetLabel}`,
           isQuota: true,
           resetAtIso: activeCooldown.resetAtIso,
@@ -1675,7 +1680,7 @@ export async function fanOutBlind(
       const ctrl = new AbortController();
       const hardTimer = setTimeout(() => ctrl.abort(), REVIEW_TIME_MS);
       const t0 = Date.now();
-      const systemPrompt = buildSeatSystemPrompt(REVIEWER_SYSTEM_PROMPT, seat.roleLens);
+      const systemPrompt = promptFor ? promptFor(seat) : buildSeatSystemPrompt(REVIEWER_SYSTEM_PROMPT, seat.roleLens);
       try {
         const res = await baseCallers[seat.providerKey](packetText, {
           signal: ctrl.signal,
@@ -1730,6 +1735,7 @@ export async function fanOutBlind(
           failures.push({
             id: seat.providerKey,
             seatKey: seat.seatKey,
+            ...sameSeat(seat),
             error: `usage limit reached (cooldown until ${quota.resetLabel})`,
             isQuota: true,
             resetAtIso: quota.resetAtIso,
@@ -1740,7 +1746,7 @@ export async function fanOutBlind(
         } else {
           const model = err?.model || seat.model;
           const used = normalizeUsage(err?.usage);
-          failures.push({ id: seat.providerKey, seatKey: seat.seatKey, label: seat.seatLabel, error: msg, model, usage: err?.usage ?? null, timedOut, durationMs: Date.now() - t0 });
+          failures.push({ id: seat.providerKey, seatKey: seat.seatKey, ...sameSeat(seat), error: msg, model, usage: err?.usage ?? null, timedOut, durationMs: Date.now() - t0 });
           if (used && !customCallers) {
             try {
               recordProviderUsage({ provider: seat.providerKey, model, ...used, durationMs: Date.now() - t0 });

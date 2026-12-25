@@ -4,7 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import http from 'node:http';
 import { execFile, execFileSync, spawn } from 'node:child_process';
-import { renderInteractiveFlightCard } from './card-ui.mjs';
+import { MODEL_CATALOG, renderInteractiveFlightCard } from './card-ui.mjs';
 import { buildContextPacket, filterGitDiff, isExcludedPath, loadCouncilIgnore } from './context.mjs';
 import {
   buildVarianceSeats,
@@ -29,7 +29,9 @@ import {
   synthesizeAndSave,
 } from './synthesizer.mjs';
 import { computeNextAction } from './orchestrator.mjs';
-import { attachWork, readWork, startApprovedWork, workerReady } from './do-work.mjs';
+import { askAgain, isGeneral as isGeneralRun, rememberAsk } from './ask-again.mjs';
+import { askForIdeas, ideaCast } from './ideas.mjs';
+import { attachWork, discardWork, keepWork, readWork, startApprovedWork, workerReady } from './do-work.mjs';
 import {
   exportRunJournal,
   loadJournalMeta,
@@ -57,12 +59,13 @@ import {
   captureIdea,
   loadIdeasInbox,
   loadShiplist,
+  saveIdeaRound,
   searchWorkspaceMemory,
   updateIdeaStatus,
   upsertShiplistItem,
   whereWereWe,
 } from './shiplist.mjs';
-import { formatUsageOneLiner, getUsageSummary } from './usage.mjs';
+import { currentPricing, formatUsageOneLiner, getUsageSummary } from './usage.mjs';
 import {
   appendTaskDecision,
   captureRepoSnapshot,
@@ -757,6 +760,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           workstreamId: args.workstream_id || state.task?.taskId || '',
           sessionId: args.session_id || '',
           parentRunId: args.parent_run_id || '',
+          asked: rememberAsk(packet, { contextSummary: args.context_summary, diffMode: isGeneral ? 'none' : args.diff_mode, files: isGeneral ? [] : args.files, mode: args.mode }),
           detailLevel: loadDeveloperMemory(councilHome).detailLevel || 'plain',
         });
       } catch (err) {
@@ -848,6 +852,76 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       const run = loadSavedRun(args.run_id);
       if (run.workspacePath && run.workspacePath !== '__general__') resolveRepo(run.workspacePath);
       return { structuredContent: { work: readWork(run.runId) } };
+    }
+
+    if (name === 'council_ask_again') {
+      const run = loadSavedRun(args.run_id);
+      const general = isGeneralRun(run);
+      const repo = general ? '__general__' : resolveRepo(run.workspacePath);
+      const state = resumeWorkspaceTask({
+        repoPath: repo,
+        scope: general ? 'general' : 'repo',
+        sessionId: args.session_id || '',
+        workstreamId: args.workstream_id || '',
+        readOnly: true,
+        councilHome,
+      });
+      const missed = (run.failures || []).find((f) => (f.seatKey || f.id) === args.seat_key);
+      if (!missed) throw new Error('That member has already answered.');
+      const provider = String(args.use_instead || missed.id);
+      const preflight = resolveAskPreflight({ state, requestedSeats: [{ provider }], providers: checkProviderStatus() });
+      if (preflight.blocked) throw new Error(preflight.reason);
+      const live = { owner: args.session_id || null, workspacePath: repo };
+      publishLive({ ...live, activity: 'reviewing', activityMessage: `Asking ${provider[0].toUpperCase()}${provider.slice(1)}...` });
+      let out;
+      try {
+        out = await askAgain({
+          run,
+          seatKey: args.seat_key,
+          useInstead: args.use_instead || '',
+          repoPath: general ? process.cwd() : repo,
+          detailLevel: loadDeveloperMemory(councilHome).detailLevel || 'plain',
+        });
+      } finally {
+        publishLive({ ...live, activity: 'idle', activityMessage: '', liveProgress: null });
+      }
+      if (!out.saved) return { structuredContent: out };
+      if (out.notCompared) {
+        const { recentRuns } = buildStructured(state, checkProviderStatus(), { sessionId: args.session_id || '' });
+        return { structuredContent: { notCompared: true, recentRuns } };
+      }
+      const opened = await dispatchTool('council_open_run', { run_id: out.saved.runId, session_id: args.session_id || '' });
+      return {
+        structuredContent: buildStructured(state, checkProviderStatus(), {
+          sessionId: args.session_id || '',
+          view: 'review',
+          review: opened.structuredContent.review,
+          proseMarkdown: out.saved.card,
+        }),
+      };
+    }
+
+    if (name === 'council_finish_work') {
+      const finish = { keep: keepWork, discard: discardWork }[args.choice];
+      if (!finish) throw new Error('Choose keep or discard.');
+      const run = loadSavedRun(args.run_id);
+      const repo = resolveRepo(run.workspacePath);
+      const state = resumeWorkspaceTask({
+        repoPath: repo,
+        sessionId: args.session_id || '',
+        workstreamId: args.workstream_id || '',
+        readOnly: true,
+        councilHome,
+      });
+      const work = await finish({ runId: run.runId, repoPath: repo, constraints: state.effectiveConstraints || [] });
+      if (state.task?.taskId) {
+        appendTaskDecision(repo, state.task.taskId, {
+          type: 'work',
+          runId: run.runId,
+          summary: work ? `Kept: ${work.summary.changed}` : 'Discarded the approved work.',
+        }, councilHome);
+      }
+      return { structuredContent: { work } };
     }
 
     if (name === 'council_authorize_next_action') {
@@ -1297,6 +1371,31 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       if (args.op === 'update') {
         const idea = updateIdeaStatus({ ...args, repoPath: repo, scope, councilHome });
         return { structuredContent: { idea, inbox: loadIdeasInbox(repo, councilHome, scope) } };
+      }
+      if (args.op === 'ask') {
+        const state = resumeWorkspaceTask({ repoPath: repo, scope, sessionId: args.session_id || '', readOnly: true, councilHome });
+        const providers = checkProviderStatus();
+        const preflight = resolveAskPreflight({ state, requestedSeats: args.seats, providers });
+        if (preflight.blocked) throw new Error(preflight.reason);
+        const board = loadIdeasInbox(repo, councilHome, scope).board;
+        const more = Boolean(args.more) && board?.want === args.want;
+        const { cast, why } = ideaCast({
+          want: args.want, providers, catalog: MODEL_CATALOG, pricing: currentPricing(), justAsked: more ? board.rounds[0].asked : [],
+          seats: preflight.activeSeats || preflight.selectedModels.map((provider) => ({ provider })),
+        });
+        if (!cast.length) throw new Error(why);
+        const live = (patch) => publishLive({ owner: args.session_id || null, workspacePath: repo, ...patch });
+        live({ activity: 'reviewing', activityMessage: 'Coming up with ideas...' });
+        try {
+          const { want, round } = await askForIdeas({
+            want: args.want, cast, seen: more ? board.rounds.flatMap((r) => r.ideas.map((i) => i.title)) : [],
+            onProgress: (liveProgress) => live({ activity: 'reviewing', liveProgress }),
+          });
+          if (!round.ideas.length) return { structuredContent: { missed: round.missed, providers: checkProviderStatus() } };
+          return { structuredContent: { inbox: saveIdeaRound({ repoPath: repo, scope, want, round, councilHome }) } };
+        } finally {
+          live({ activity: 'idle', activityMessage: '', liveProgress: null });
+        }
       }
       return { structuredContent: { inbox: loadIdeasInbox(repo, councilHome, scope) } };
     }

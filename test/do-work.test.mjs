@@ -4,54 +4,17 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { runInNewContext } from 'node:vm';
-import { execFileSync } from 'node:child_process';
 import { renderInteractiveFlightCard } from '../src/card-ui.mjs';
 import { attachWork, buildWorkPrompt, readWork, startApprovedWork } from '../src/do-work.mjs';
 import { prepareNextAction, recommendWorker } from '../src/synthesizer.mjs';
 import { startStandaloneWebApp } from '../src/web-app.mjs';
+import { SONNET, addLabel, git, project, review, write } from './helpers/work-project.mjs';
 
 // Own folders, so nothing here touches the real Council on this computer
 const own = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'council-work-home-')));
 process.env.COUNCIL_HOME = path.join(own, 'home');
 process.env.COUNCIL_RUNS_DIR = path.join(own, 'runs');
 after(() => fs.rmSync(own, { recursive: true, force: true }));
-
-const SONNET = { id: 'sonnet', provider: 'claude', model: 'sonnet', name: 'Sonnet' };
-const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-const review = (do_first, extra = {}) => ({
-  runId: '202612251200-abcd', question: 'Is it safe?', allowedProviders: ['claude', 'codex', 'gemini'], manifest: {}, failures: [],
-  results: [{ provider: 'Claude', parsed: {} }, { provider: 'Gemini', parsed: {} }],
-  ...extra, synthesis: { do_first, agree: [], only_one: [], conflicts: [], missing_context: [], ...extra.synthesis },
-});
-
-/** A small real project whose test passes when price.txt says 5. */
-function project(t, { files = {} } = {}) {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'council-work-')));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const repo = path.join(dir, 'shop');
-  const runsDir = path.join(dir, 'runs');
-  fs.mkdirSync(repo);
-  const all = {
-    'package.json': JSON.stringify({ scripts: { test: 'node check.test.js' } }),
-    'check.test.js': "process.exit(require('fs').readFileSync('price.txt', 'utf8').trim() === '5' ? 0 : 1);\n",
-    'price.txt': '5\n', ...files,
-  };
-  for (const [name, text] of Object.entries(all)) fs.writeFileSync(path.join(repo, name), text);
-  git(repo, 'init', '-q', '-b', 'main');
-  git(repo, 'config', 'user.name', 'Test');
-  git(repo, 'config', 'user.email', 'test@council.local');
-  git(repo, 'add', '-A');
-  git(repo, 'commit', '-q', '-m', 'start');
-  const start = (change, opts = {}) => startApprovedWork({
-    run: review('Show the price in euros'), repoPath: repo, worker: SONNET, runsDir, ...opts,
-    doWork: async (worker, job) => {
-      const reply = change(job.cwd, job.prompt, worker);
-      return { code: 0, out: JSON.stringify(reply || { changed: 'Prices now show in euros.', decide: '' }), err: '' };
-    },
-  });
-  return { repo, runsDir, start, copies: () => git(repo, 'worktree', 'list').split('\n').length };
-}
-const write = (cwd, name, text) => { fs.writeFileSync(path.join(cwd, name), text); };
 
 test('the next step does the work, unless the advice itself is to look again', () => {
   const action = prepareNextAction(review('Write a test for the price, then fix it.', { synthesis: { missing_context: ['Source files for the shop'] } }));
@@ -117,7 +80,7 @@ test('the proof is what Council saw, never what the worker claims', async (t) =>
     proofOf((cwd) => { write(cwd, 'label.txt', 'EUR'); return boast; }, { protectedPaths: ['label.txt'] }),
   ]);
   assert.match(broken.summary.proof, /^It doesn't work yet/);
-  assert.equal(broken.summary.decide, "Don't keep this yet. You can try again or leave it.");
+  assert.equal(broken.summary.decide, "Don't keep this. You can try again or discard it.");
   assert.equal(broken.canRetry, true);
   assert.match(oldTrouble.summary.proof, /already failing before this change/);
   assert.equal(git(oldTrouble.details.folder, 'branch', '--show-current'), oldTrouble.details.branch, 'left on the finished work');
@@ -195,19 +158,28 @@ test('the app asks again when the worker on the button is not the one who would 
   assert.equal(res.result.structuredContent.blocked, true);
   assert.match(res.result.structuredContent.blocker, /Nobody can do this work/);
   assert.equal((await call('council_work_status', { run_id: 'work-1' })).result.structuredContent.work, null);
+  await startApprovedWork({ run: review('Fix it', { runId: 'work-1' }), repoPath: repo, worker: SONNET,
+    doWork: async (_, { cwd }) => { addLabel(cwd); return { code: 0, out: '{}', err: '' }; } }).done;
+  assert.match((await call('council_finish_work', { run_id: 'work-1', choice: 'maybe' })).error, /keep or discard/);
+  assert.equal((await call('council_finish_work', { run_id: 'work-1', choice: 'keep' })).result.structuredContent.work.kept, true);
+  assert.ok(fs.existsSync(path.join(repo, 'label.txt')));
   const split = await call('council_authorize_next_action', { run_id: 'split-1', repo_path: repo });
   assert.match(split.error, /cooldown/);
   assert.doesNotMatch(split.error, /requires explicit user approval/);
 });
 
-test('the screen shows three lines, with everything technical under Details', () => {
+test('the screen shows three lines, with everything technical under Details', async () => {
   const script = renderInteractiveFlightCard().split('<script>')[1].split('</script>')[0];
   assert.doesNotThrow(() => new Function(script));
   const src = script.slice(script.indexOf('function renderWork('), script.indexOf('async function approveWork('));
   const make = () => ({ children: [], textContent: '', hidden: null, set innerHTML(_) { this.children = []; },
-    classList: { toggle(_, on) { this.off = on; } }, appendChild(n) { this.children.push(n); } });
+    classList: { toggle(_, on) { this.off = on; } }, appendChild(n) { this.children.push(n); }, focus() {} });
   const box = make();
-  const { renderWork, workMessage } = runInNewContext(`${src};({ renderWork, workMessage })`, { document: { getElementById: () => box, createElement: make }, standaloneCfg: null, Set });
+  const finished = { status: 'done', worker: 'Sonnet', summary: {}, copies: [{}] };
+  const page = (standaloneCfg) => runInNewContext(`${src};({ renderWork, workMessage })`, { document: { getElementById: () => box, createElement: make }, standaloneCfg, Set, setTimeout() {},
+    state: {}, setToast() {}, renderAll() {}, currentFolder() {}, sessionForFolder() {},
+    callMcpTool: async (_, args) => (args.choice ? { ok: false, error: 'Not now.' } : { ok: true, result: { structuredContent: { work: finished } } }) });
+  const { renderWork, workMessage } = page(null);
   const text = (n) => [n.textContent, ...n.children.map(text)].filter(Boolean).join(' | ');
 
   renderWork({ work: { status: 'done', worker: 'Sonnet', summary: { changed: 'A', proof: 'B', decide: 'C' }, details: { branch: 'council/x', changedFiles: ['a.js'] } } });
@@ -219,6 +191,27 @@ test('the screen shows three lines, with everything technical under Details', ()
   assert.match(text(box), /Sonnet is doing the work/);
   renderWork({});
   assert.equal(box.classList.off, true, 'nothing is shown before anything is approved');
+
+  const buttons = (n = box) => n.children.flatMap((c) => (c.onclick ? [c] : buttons(c)));
+  const labels = () => buttons().map((b) => b.textContent);
+  const app = page({ token: 'x' });
+  app.renderWork({ work: finished });
+  assert.deepEqual(labels(), ['Keep it', 'Discard']);
+  buttons()[1].onclick();
+  assert.deepEqual(labels(), ['Yes, discard it', 'Go back'], 'nothing is removed on the first click');
+  buttons()[1].onclick();
+  assert.deepEqual(labels(), ['Keep it', 'Discard']);
+  const refused = { runId: 'r', work: finished };
+  app.renderWork(refused);
+  buttons()[0].onclick();
+  assert.match(text(box), /Adding it to your project…/);
+  await new Promise(setImmediate);
+  app.renderWork(refused);
+  assert.match(text(box), /Not now\./, 'the reason stays next to the buttons');
+  for (const [work, shows] of [[{ canRetry: true }, ['Discard']], [{ status: 'failed' }, ['Discard']], [{ kept: true }, []], [{ copies: [] }, []], [{ status: 'working' }, []]]) {
+    app.renderWork({ work: { ...finished, ...work } });
+    assert.deepEqual(labels(), shows, JSON.stringify(work));
+  }
 
   const message = workMessage({ runId: 'run-1' }, { headline: 'Fix the label.', worker: { name: 'Sonnet', reason: 'Small job.' } });
   assert.match(message, /Fix the label\.\n/);

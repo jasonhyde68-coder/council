@@ -6,6 +6,7 @@ import {
 } from './workspace.mjs';
 import { CHECK_LEGEND } from './code-check.mjs';
 import { defaultModels } from './providers.mjs';
+import { ideaCast } from './ideas.mjs';
 import { currentPricing, estimateAskCost, formatUsageOneLiner } from './usage.mjs';
 
 function esc(str) {
@@ -117,6 +118,7 @@ async function checkReviewContext(q) {
   const options = add('div','');
   const manifest = add('div','');
   manifest.setAttribute('role','status');
+  if (typeof pageArea === 'function') [options, manifest].forEach((el) => pageArea(el));
   const footer = add('footer','');
   action('Back to draft', () => dialog.close(), false, footer);
   let key, diff = Boolean(state.attachDiff), selected = new Set(), version = 0;
@@ -260,6 +262,10 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     journalMeta: state.journalMeta || { starred: {}, pinned: {} },
     shiplistItems: [],
     ideasList: [],
+    askMode: 'review',
+    ideaBoard: null,
+    ideaChairs: [],
+    ideaProblem: '',
     shiplistTab: 'shiplist',
     whereWereWeSummary: null,
     promptFilter: '',
@@ -1493,6 +1499,7 @@ body:not(.dark) .exec-rec-badge.flagship{color:var(--rose)}
 .guided-plan-safety{font-size:12px;color:var(--muted);padding-top:6px;border-top:1px solid var(--line);font-weight:500}
 .work-line{font-size:14px;line-height:1.5;color:var(--ink)}
 .work-line strong{display:block;font-size:12px;font-weight:600;color:var(--muted)}
+.work-problem{color:var(--warn,var(--ink));font-weight:600}
 #workBox details{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
 #workBox summary{cursor:pointer}
 #workBox pre{white-space:pre-wrap;max-height:180px;overflow:auto;margin:6px 0 0}
@@ -1585,6 +1592,156 @@ body[data-surface="companion"].dev-inspector-open main.workspace{margin-right:0}
 .dev-insp-card{padding:10px 11px;border-radius:9px;border:1px solid var(--line);background:var(--panel)}
 .dev-insp-pre{margin:6px 0 0;padding:9px;border-radius:8px;background:var(--card);border:1px solid var(--line);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11.5px;white-space:pre-wrap;word-break:break-word;max-height:360px;overflow:auto;color:var(--ink)}
 .dev-insp-file{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:7px;background:var(--card);border:1px solid var(--line);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11.5px;color:var(--ink)}
+/* ONE SCREEN: the app window never scrolls. Each view fills the space between header and footer, and whatever is longer
+   than its space becomes pages to turn (see pageArea). The card inside chat apps keeps its own height. */
+.review-pages{display:none}
+@media screen{
+body.one-screen{height:100dvh;min-height:0;overflow:hidden}
+.one-screen .app{height:100%;min-height:0;overflow:clip}
+.one-screen main.workspace{height:100%;min-height:0;overflow:clip;position:relative}
+.one-screen main.workspace>*{flex:none}
+.one-screen main.workspace>:is(.stage,#viewReview){flex:1 1 0;min-height:0;display:flex;flex-direction:column}
+.one-screen main.workspace>.stage>*{flex:none}
+.one-screen #pausedView{justify-content:center;align-items:center;padding-top:0!important}
+.one-screen .scroll-more-cue{display:none}
+.one-screen .footer{padding:5px 20px}
+.one-screen .paged{column-count:1;column-gap:40px;column-fill:auto;overflow:hidden!important;min-height:0;overflow-wrap:anywhere}
+.one-screen main.workspace>.stage>.paged,.one-screen #viewReview>.paged,.one-screen .dev-insp-body.paged,.one-screen #railHistory.paged{flex:1 1 0}
+.one-screen .paged :is(pre,.deliverable-body,#questionBody,.prompt-card-body){max-height:none!important;overflow:visible!important}
+.one-screen .paged :is(.signal-row,.prompt-card,.seat-card,.pulse-card,.rail-btn,.guide-step,.guide-cmd-row,.side-card,.guided-plan-box,.action-send-row,.guided-auth-row,li){break-inside:avoid}
+.one-screen .paged :is(h2,h3,.group-head,.kicker){break-after:avoid}
+.pager{display:flex;align-items:center;justify-content:center;gap:10px;flex:none;padding:6px 0 2px;font-size:12.5px;color:var(--muted)}
+.pager.hidden{display:none}
+.pager .btn{padding:4px 12px;font-size:12.5px}
+.pager .btn:disabled{opacity:.35;cursor:default}
+.rail .pager{padding:2px 0 0;gap:4px;font-size:11.5px}
+.rail .pager .btn{padding:2px 8px;font-size:11.5px}
+
+/* Left menu */
+.one-screen aside.rail{overflow:clip;padding-bottom:8px}
+.one-screen aside.rail>*{flex:none}
+.one-screen .rail-spacer{display:none}
+.one-screen .rail-brand{padding-bottom:10px}
+.one-screen .rail-section{padding:9px 9px 3px}
+.one-screen .rail-footer{display:flex;flex-wrap:wrap;gap:2px;margin-top:6px;padding-top:6px}
+.one-screen .rail-footer .rail-btn{width:auto;flex:1 1 auto;gap:5px;padding:5px 6px;font-size:11.5px;margin:0;justify-content:center}
+.one-screen .rail-footer .rail-btn .ico{width:13px;height:13px}
+.one-screen #railUsage{flex:1 0 100%;padding:3px 9px 0!important}
+.one-screen #railWorkspaces .rail-btn>span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.one-screen aside.rail:is(.snug-1,.snug-2) :is(.rail-section,#railUsage){display:none}
+.one-screen aside.rail:is(.snug-1,.snug-2) .rail-btn{padding-top:4px;padding-bottom:4px}
+.one-screen aside.rail:is(.snug-1,.snug-2) .teams-bar{margin-top:6px}
+.one-screen aside.rail.snug-2 :is(#railGuideBtn,#railModelsBtn){display:none}
+
+/* Ask: trims itself step by step until everything fits (see fitStart) */
+.one-screen #viewStart{justify-content:center;position:relative;padding-top:4px;padding-bottom:4px}
+.one-screen #viewStart .meta-row{margin-top:4px}
+.one-screen #viewStart:is(.fit-1,.fit-2,.fit-3,.fit-4,.fit-5) :is(.intro p,#vacantChairs .table-slot:not(:first-child),#vacantChairs .vacant b,#vacantChairs .vacant br){display:none}
+.one-screen #viewStart:is(.fit-1,.fit-2,.fit-3,.fit-4,.fit-5) #councilTableStage{margin:8px auto;gap:14px}
+.one-screen #viewStart:is(.fit-1,.fit-2,.fit-3,.fit-4,.fit-5) #vacantChairs:not([hidden]){margin:6px auto 0}
+.one-screen #viewStart:is(.fit-1,.fit-2,.fit-3,.fit-4,.fit-5) #vacantChairs .vacant{min-height:0;width:auto;padding:4px 14px;border-radius:999px;align-items:center}
+.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) .table-chair.occupied{min-height:0!important;padding-top:4px;padding-bottom:4px}
+.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) :is(.chair-status,.chair-fuel,.intro svg.mark-hero){display:none}
+.one-screen #viewStart:is(.fit-3,.fit-4,.fit-5) :is(.intro,.chair-mascot){display:none}
+.one-screen #viewStart:is(.fit-4,.fit-5) :is(.chair-billing,.chair-crown,.meta-row){display:none}
+.one-screen #viewStart.fit-5>*{zoom:.82}
+/* Models and Health open as their own screen instead of below the table */
+.one-screen #viewStart:has(#advancedPanel[open])>:not(#advancedPanel),
+.one-screen #viewStart:not(:has(#advancedPanel[open])):has(>#memberPulseGrid:not(.hidden))>:not(#memberPulseGrid){display:none!important}
+.one-screen #advancedPanel[open]{margin:0;border:0}
+.one-screen #advancedPanel[open] .adv-body{position:absolute;inset:4px 20px 8px;margin:0;display:flex;flex-direction:column}
+.one-screen #advancedPanel .adv-body>*{flex:none}
+.one-screen #advancedPanel #modelsPages{flex:1 1 0}
+
+/* Review: one tab at a time */
+.one-screen .review-pages{display:flex;flex-wrap:wrap;gap:4px;width:100%;max-width:880px;margin:0 auto;padding:6px 20px 0;flex:none}
+.one-screen .review-pages .btn{padding:5px 12px;font-size:12.5px;border-color:transparent;background:transparent;color:var(--muted)}
+.one-screen .review-pages .btn[aria-selected="true"]{background:var(--card);border-color:var(--line);color:var(--ink);font-weight:600}
+.one-screen #viewReview>.stage{padding-top:8px;padding-bottom:0!important}
+.one-screen #viewReview .verdict-card{margin-bottom:0;padding:14px 18px}
+.one-screen #viewReview .sticky-review-bar{position:static;flex:none}
+.one-screen #viewReview .verdict-card>div:has(>#toggleDetailsBtn){display:none!important}
+.one-screen #viewReview :is(#guidedSecondarySummary,#rawSeatsSummary){display:none}
+.one-screen #missedMembers{display:grid;gap:5px;margin-bottom:10px}
+.one-screen #missedMembers:empty{display:none}
+.one-screen #missedMembers>div{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px}
+.one-screen .missed-why{padding:0;font-size:12.5px;color:var(--rose);background:none;border:0;text-align:left}
+.one-screen .fix-btn{padding:4px 11px;font-size:12px;border-color:var(--rose);font-weight:600}
+.one-screen .dev-insp-tabs{overflow:visible;flex-wrap:wrap}
+.one-screen #viewReview:not([data-page="decision"]) :is(#reviewMatchCallout,#reviewQuestion),
+.one-screen #viewReview:not([data-page="decision"]):not([data-page="prompt"]) #certaintyHero,
+.one-screen #viewReview[data-page="prompt"] #certaintyHero>:not(#deliverableBox),
+.one-screen #viewReview[data-page="decision"] #deliverableBox,
+.one-screen #viewReview:not([data-page="views"]) #guidedSecondaryDetails,
+.one-screen #viewReview:not([data-page="about"]) :is(#convergenceStrip,#participantBreakdown,#provenanceBadge,#devMetaPanel),
+.one-screen #viewReview:not([data-page="findings"]) :is(#reviewCatchesWrap,#reviewConflictsWrap,#reviewAgreeWrap),
+.one-screen #viewReview:not([data-page="raw"]) #rawSeatsPanel,
+.one-screen #viewReview:is([data-page="findings"],[data-page="raw"]) .verdict-card,
+.one-screen #viewReview:not([data-page="findings"]):not([data-page="raw"]) #reviewFullDetails{display:none!important}
+
+/* Ideas */
+.one-screen .ask-modes{display:flex;justify-content:center;gap:4px;width:max-content;margin:2px auto 6px;padding:3px;border:1px solid var(--line);border-radius:999px;background:var(--card)}
+.one-screen .ask-modes .btn{padding:4px 18px;border-color:transparent;border-radius:999px;background:transparent;color:var(--muted);font-weight:600}
+.one-screen .ask-modes .btn[aria-pressed="true"]{background:var(--accent);color:#fff}
+.one-screen #viewStart.ideas-mode :is(.ctx-wrap,#depthSelect,#craftPromptBtn,#trackSessionBtn,#diffManifestChip,#contextChipsBar,#imageCompatNotice,#resumeInline,.intro p),
+.one-screen #viewStart.ideas-mode>:is(#followUpPill,#priorContext,#firstRunBanner,#expectBox,#availNote){display:none!important}
+.one-screen .idea-cast:not(.hidden){display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 10px;margin:6px auto 0;padding:0 16px;font-size:13px;text-align:center}
+.one-screen .idea-cast.problem{color:var(--rose)}
+.one-screen .idea-cast .btn{padding:3px 10px;font-size:12px}
+.one-screen #viewIdeas{width:100%;max-width:1120px;margin:0 auto}
+.one-screen .ideas-head h2{margin:2px 0 8px;font-size:19px;font-weight:600;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.one-screen #ideasMissed{color:var(--rose);font-size:12.5px;margin-bottom:6px}
+.one-screen #ideasMissed:empty{display:none}
+.one-screen .idea-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;break-inside:avoid;margin-bottom:14px}
+.one-screen .idea-card{display:flex;flex-direction:column;gap:8px;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--card);font-size:13.5px;line-height:1.5;break-inside:avoid}
+.one-screen .idea-card.saved{border-color:var(--accent)}
+.one-screen .idea-card :is(h3,p){margin:0}
+.one-screen .idea-card h3{font-size:17px;line-height:1.3}
+.one-screen .idea-card .by{display:flex;justify-content:space-between;gap:8px;font-size:11.5px;color:var(--muted)}
+.one-screen .idea-card .by b{color:var(--accent)}
+.one-screen .idea-card small{display:block;font-size:11.5px;font-weight:600;color:var(--muted)}
+.one-screen .idea-card .btn{margin-top:auto;align-self:flex-start}
+.one-screen #ideaPages.snug .idea-card{gap:5px;padding:11px 13px;font-size:12.5px;line-height:1.4}
+.one-screen #ideaPages.snug .idea-card h3{font-size:15px}
+.one-screen #ideaPages.stacked .idea-row{display:block;break-inside:auto;margin:0}
+.one-screen #ideaPages.stacked .idea-card{display:grid;grid-template-columns:1fr auto;gap:6px 10px;padding:12px 14px;margin-bottom:12px}
+.one-screen #ideaPages.stacked .idea-card>:not(.by,.btn){grid-column:1/-1}
+.one-screen #ideaPages.stacked .idea-card .by{justify-content:flex-start;flex-wrap:wrap;gap:0 10px;align-self:center}
+.one-screen #ideaPages.stacked .idea-card .btn{grid-area:1/2;margin:0;align-self:center}
+.one-screen .ideas-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;padding:8px 0}
+
+/* Other screens */
+.one-screen #directBody{flex:1 1 0!important;min-height:90px;resize:none}
+.one-screen #directConstraints{max-height:84px}
+.one-screen #whereWereWeCard{max-height:40%}
+.one-screen #activityDrawer{position:absolute;top:92px;right:16px;z-index:15;width:min(440px,calc(100% - 32px));border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);max-height:none;overflow:visible}
+.one-screen #activityLogList{max-height:min(380px,calc(100dvh - 230px))}
+.one-screen dialog{max-height:calc(100dvh - 24px);overflow:hidden}
+.one-screen dialog.guide-dialog[open]{display:flex;flex-direction:column;height:min(700px,calc(100dvh - 24px));max-height:none}
+.one-screen .guide-dialog>*{flex:none}
+.one-screen .guide-body.paged{flex:1 1 0;max-height:none}
+.one-screen :is(#promptLibraryList,#shiplistContent).paged{display:block}
+.one-screen :is(#promptLibraryList,#shiplistContent)>*{margin-bottom:12px}
+.one-screen #promptLibraryList .prompt-card-body{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden!important}
+.one-screen .guide-body.paged:not([hidden]):not(.hidden){display:block}
+.one-screen .context-check>div:first-of-type:not(.paged){max-height:none;overflow:visible}
+.one-screen .context-check>.paged{max-height:26vh}
+/* A pop-up taller than the window tightens up, then uses the width, then shrinks a little (see fitDialogs) */
+.one-screen dialog:is(.tight-1,.tight-2,.tight-3){padding:14px 18px}
+.one-screen dialog:is(.tight-1,.tight-2,.tight-3) :is(h2,h3,p){margin-top:4px;margin-bottom:6px}
+.one-screen .context-check:is(.tight-1,.tight-2,.tight-3)>div{margin:8px 0}
+.one-screen .member-picker:is(.tight-1,.tight-2,.tight-3) button{padding:7px 11px;margin:4px 0}
+.one-screen .member-picker:is(.tight-2,.tight-3)[open]{display:grid;grid-template-columns:1fr 1fr;column-gap:8px;width:min(680px,94vw)}
+.one-screen .member-picker:is(.tight-2,.tight-3)>:not(button){grid-column:1/-1}
+.one-screen .context-check:is(.tight-2,.tight-3){width:min(640px,94vw)}
+.one-screen dialog.tight-3{zoom:.8;max-height:calc((100dvh - 24px)/.8)}
+.one-screen .guide-dialog .pager{border-top:1px solid var(--line);padding:7px 0}
+.one-screen .dev-insp-body{display:block}
+.one-screen .dev-insp-body .dev-insp-card{margin-bottom:10px}
+.one-screen .dev-inspector .pager{border-top:1px solid var(--line);padding:6px 0}
+}
+
 </style>
 </head>
 <body class="dark" data-surface="${surface}">
@@ -1753,6 +1910,7 @@ body[data-surface="companion"].dev-inspector-open main.workspace{margin-right:0}
       <div id="navTabs" class="nav-tabs hidden" style="padding:0;border:0;margin:0;">
         <button class="nav-tab" data-view="start">Ask</button>
         <button class="nav-tab" data-view="review" id="tabReview">Review</button>
+        <button class="nav-tab hidden" data-view="ideas" id="tabIdeas">Ideas</button>
         <button class="nav-tab" data-view="direct" id="tabDirect">Create directive</button>
         <button class="nav-tab" data-view="ship" id="tabShip">Verify</button>
       </div>
@@ -1813,6 +1971,10 @@ body[data-surface="companion"].dev-inspector-open main.workspace{margin-right:0}
         <svg class="mark-hero" aria-hidden="true"><use href="#mark"/></svg>
         <h1>What should we review?</h1>
         <p>One invocation. Multiple minds. One direction.</p>
+      </div>
+      <div id="askModes" class="ask-modes hidden" role="group" aria-label="What do you need?">
+        <button type="button" class="btn" data-ask-mode="review" aria-pressed="true">Review</button>
+        <button type="button" class="btn" data-ask-mode="ideas" aria-pressed="false">Ideas</button>
       </div>
 
       <div id="firstRunBanner" class="first-run-banner hidden" role="region" aria-label="Getting started with Council">
@@ -1960,6 +2122,7 @@ body[data-surface="companion"].dev-inspector-open main.workspace{margin-right:0}
         </div>
         <div id="vacantChairs" aria-label="Vacant chairs"></div>
       </section>
+      <div id="ideaCastLine" class="idea-cast hidden" aria-live="polite"><span></span><button type="button" class="btn hidden">Choose who is at the table</button></div>
 
       <!-- Quiet Meta Row: Clickable Reviewer Avatars + Cost + Contextual Continue Review -->
       <div class="meta-row">
@@ -2003,6 +2166,7 @@ body[data-surface="companion"].dev-inspector-open main.workspace{margin-right:0}
             </div>
           </div>
 
+          <div id="modelsPages">
           <div id="cliSignInBar" class="plan-banner">
             <span class="plan-banner-title"><span class="plan-banner-badge">PLAN · \$0</span><span>Sign in &amp; use your existing subscriptions</span></span>
             <div id="cliSignInBtns" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"></div>
@@ -2042,6 +2206,7 @@ body[data-surface="companion"].dev-inspector-open main.workspace{margin-right:0}
             </div>
             <textarea id="nextPrompt" rows="2" class="hidden"></textarea>
           </div>
+          </div>
           <div class="adv-footer">
             <span id="seatApplyStatus" class="sub">Active roster ready</span>
             <button id="applySeatsBtn" type="button" class="btn primary" style="font-size:12.5px;">Apply &amp; Activate Roster</button>
@@ -2052,6 +2217,7 @@ body[data-surface="companion"].dev-inspector-open main.workspace{margin-right:0}
 
     <!-- VIEW 2: 10-SECOND DECISION BRIEF (default) + PROGRESSIVE DISCLOSURE DETAILS (off by default) -->
     <div id="viewReview" class="hidden" style="display:flex;flex-direction:column;flex:1;">
+      <div id="reviewPages" class="review-pages" role="tablist" aria-label="Parts of this review"></div>
       <div class="stage" style="padding-bottom:18px;">
         <div class="verdict-card">
           <div id="reviewMatchCallout" class="match-callout hidden"></div>
@@ -2114,7 +2280,7 @@ body[data-surface="companion"].dev-inspector-open main.workspace{margin-right:0}
           <div id="devMetaPanel" class="dev-meta hidden"></div>
           <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
             <button id="toggleDetailsBtn" class="btn ghost" style="padding:4px 8px;font-size:12px;">Show full details (all models &amp; findings)</button>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <div id="reviewTools" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
               <button id="starReviewBtn" class="btn ghost" style="padding:4px 8px;font-size:13px;" title="Star this review in your Journal">☆</button>
               <button id="reconveneBtn" class="btn ghost hidden" style="padding:4px 9px;font-size:12px;" title="Optional bounded Round-2 deliberation on disagreements or unique catches (preview cost first)">Reconvene</button>
               <button id="exportReviewBtn" class="btn ghost" style="padding:4px 9px;font-size:12px;" title="Export this review to Markdown, HTML, JSON, or printable PDF">Export</button>
@@ -2228,6 +2394,18 @@ body[data-surface="companion"].dev-inspector-open main.workspace{margin-right:0}
     </div>
 
     <!-- VIEW 6: FULL-SCREEN SHIPLIST & IDEAS INBOX -->
+    <div id="viewIdeas" class="stage hidden">
+      <div class="ideas-head">
+        <h2>Ideas for <span id="ideasFor"></span></h2>
+        <div id="ideasMissed"></div>
+      </div>
+      <div id="ideaPages"></div>
+      <div class="ideas-actions">
+        <button id="moreIdeasBtn" type="button" class="btn">Show me different ideas</button>
+        <button id="savedIdeasBtn" type="button" class="btn ghost">See my saved ideas</button>
+      </div>
+    </div>
+
     <div id="viewShiplist" class="stage hidden">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
         <div>
@@ -2774,6 +2952,7 @@ function computeEnsembleDepth() {
 }
 
 // The same estimate the server uses, so the panel, the preview and the CLI never disagree
+${ideaCast.toString()}
 ${estimateAskCost.toString()}
 
 function askCostLabel(packetTokens) {
@@ -2791,6 +2970,7 @@ function askCostLabel(packetTokens) {
 function renderAskCost() {
   const el = document.getElementById('estMeta');
   if (!el) return;
+  if (state.askMode === 'ideas' && typeof renderIdeaCast === 'function') return renderIdeaCast(el);
   const provs = state.providers || {};
   if ((state.seats || []).some(s=>['custom','cursor','openrouter'].includes(s.provider))) {
     el.textContent = 'Usage or API charges may apply · Read-only';
@@ -2955,7 +3135,7 @@ async function selectFolder(path, runId='', transferDraft=false) {
   const empty = { parkedDraft:'', objective:'', view:'start', review:null, directive:null, verification:null,
     parentRunId:'', parentRunTitle:'', proseMarkdown:'', proseMode:false, chamberReady:false,
     unreadReview:false, unreadDirect:false, unreadShip:false, activeRawSeatIdx:0, showFullDetails:false,
-    diffManifest:null, attachDiff:false, dismissedResume:false, scroll:0 };
+    diffManifest:null, attachDiff:false, dismissedResume:false, scroll:0, ideaBoard:null, ideaProblem:'' };
   if (!folderLoading && currentFolder()) {
     const saved = {};
     for (const k of Object.keys(empty)) saved[k] = state[k];
@@ -2999,6 +3179,7 @@ async function selectFolder(path, runId='', transferDraft=false) {
   }
   field.value = state.objective;
   field.scrollTop = saved?.scroll || 0;
+  if (state.askMode === 'ideas' && !state.ideaBoard) loadIdeaBoard();
   if (typeof persistTabState === 'function') persistTabState();
   renderAll();
 }
@@ -3183,7 +3364,7 @@ function renderRailAndRecent() {
 }
 
 function renderNavTabs() {
-  const hasAny = Boolean(state.review || state.directive || state.verification);
+  const hasAny = Boolean(state.review || state.directive || state.verification || state.ideaBoard);
   const bar = document.getElementById('navTabs');
   bar.classList.toggle('hidden', !hasAny || Boolean(state.paused));
   if (!hasAny) return;
@@ -3192,6 +3373,7 @@ function renderNavTabs() {
   const tabShip = document.getElementById('tabShip');
   tabRev.classList.toggle('hidden', !state.review);
   tabDir.classList.toggle('hidden', !state.directive);
+  document.getElementById('tabIdeas')?.classList.toggle('hidden', !state.ideaBoard);
   tabShip.classList.toggle('hidden', !state.verification);
 
   tabRev.classList.toggle('has-new', Boolean(state.unreadReview) && state.view !== 'review' && !state.tablePlayback);
@@ -3220,13 +3402,14 @@ function renderConvergenceChamber() {
   if (!active && !ready) return;
 
   const isSynth = state.activity === 'synthesizing' || state.liveProgress?.phase === 'synthesizing';
+  const forIdeas = state.askMode === 'ideas' && active;
   chamber.classList.toggle('reviewing', active && !isSynth);
   chamber.classList.toggle('synthesizing', active && isSynth);
   document.getElementById('chamberTitle').textContent = ready
     ? 'Review ready (' + (state.review.respondedCount || 0) + '/' + (state.review.totalSeats || 0) + ' complete)'
     : isSynth
       ? 'Converging into one direction'
-      : 'Council is reviewing';
+      : forIdeas ? 'Coming up with ideas' : 'Council is reviewing';
   const liveNoteEl = document.getElementById('chamberLiveNote');
   const liveTextEl = document.getElementById('chamberLiveText');
   const progTrackEl = document.getElementById('chamberProgressTrack');
@@ -3238,13 +3421,14 @@ function renderConvergenceChamber() {
       const totN = (Array.isArray(state.liveProgress?.seats) && state.liveProgress.seats.length) || state.seats.length || 3;
       liveTextEl.textContent = isSynth
         ? 'Still working — weaving ' + (doneN || totN) + ' independent answers into one clear direction…'
+        : forIdeas ? 'Thinking of many, keeping the best three…'
         : 'Still working — ' + doneN + ' of ' + totN + ' experts finished so far…';
     }
   }
 
   let seats = Array.isArray(state.liveProgress?.seats) && state.liveProgress.seats.length > 0
     ? state.liveProgress.seats
-    : state.seats.map((s, i) => ({
+    : (forIdeas ? state.seats.filter((s, i) => state.ideaChairs.includes(i)) : state.seats).map((s, i) => ({
         seatKey: s.id || ('s' + i),
         provider: s.provider,
         label: s.label || (s.provider[0].toUpperCase() + s.provider.slice(1)),
@@ -3306,7 +3490,7 @@ function renderConvergenceChamber() {
       right.textContent = 'Status unavailable';
     } else {
       right.className += ' working';
-      right.textContent = state.attachDiff ? 'Reviewing changes' : 'Reviewing';
+      right.textContent = forIdeas ? 'Thinking' : state.attachDiff ? 'Reviewing changes' : 'Reviewing';
     }
     row.append(left, right);
     listEl.appendChild(row);
@@ -3334,6 +3518,7 @@ function renderViewSwitch() {
   document.getElementById('viewShip').classList.toggle('hidden', pausedOn || proseOn || state.view !== 'ship');
   document.getElementById('viewPrompts')?.classList.toggle('hidden', pausedOn || proseOn || state.view !== 'prompts');
   document.getElementById('viewShiplist')?.classList.toggle('hidden', pausedOn || proseOn || state.view !== 'shiplist');
+  document.getElementById('viewIdeas')?.classList.toggle('hidden', pausedOn || proseOn || state.view !== 'ideas');
   document.getElementById('railPromptsBtn')?.classList.toggle('active', state.view === 'prompts');
   document.getElementById('railShiplistBtn')?.classList.toggle('active', state.view === 'shiplist');
   document.getElementById('railNewBtn')?.classList.toggle('active', state.view === 'start');
@@ -3743,7 +3928,7 @@ function renderReviewView() {
   if (typeof renderWork === 'function') renderWork(r);
   const whyEl = document.getElementById('certaintyWhyBox');
   if (whyEl) {
-    const missing = Array.isArray(cert.whyMissing) ? cert.whyMissing : [];
+    const missing = (Array.isArray(cert.whyMissing) ? cert.whyMissing : []).map((m) => (typeof missNow === 'function' ? missNow(r, m) : m));
     const showWhy = Boolean(cert.singleVoice || missing.length > 0);
     whyEl.classList.toggle('hidden', !showWhy);
     whyEl.innerHTML = '';
@@ -3775,7 +3960,10 @@ function renderReviewView() {
           bubble.append(whoStrong, document.createTextNode(' “Okay, okay! ' + String(m.reason || 'I did not answer.') + '”'));
           const actions = document.createElement('span');
           actions.style.cssText = 'display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;';
-          if (m.actionUrl && String(m.actionUrl).indexOf('https://') === 0) {
+          const fix = typeof fixButton === 'function' ? fixButton(r, m) : null;
+          if (fix) actions.appendChild(fix);
+          if (m.detail && m.detail !== m.reason) bubble.title = m.detail;
+          if (!fix && m.actionUrl && String(m.actionUrl).indexOf('https://') === 0) {
             const a = document.createElement('a');
             a.href = m.actionUrl;
             a.target = '_blank';
@@ -4110,6 +4298,7 @@ function renderReviewView() {
     ];
     body.textContent = lines.join('\\n');
   }
+  if (typeof renderReviewPages === 'function') renderReviewPages(r, isDev);
 }
 
 function renderShipView() {
@@ -4246,6 +4435,7 @@ function renderAll() {
   if (typeof renderTrackingStatusStrip === 'function') renderTrackingStatusStrip();
   if (typeof renderMemberPulseGrid === 'function') renderMemberPulseGrid();
   if (typeof renderPromptLibrary === 'function') renderPromptLibrary();
+  if (typeof renderIdeas === 'function') renderIdeas();
   if (typeof renderFirstRunBanner === 'function') renderFirstRunBanner();
   if (typeof renderSessionBrief === 'function') renderSessionBrief();
   if (typeof renderDevInspector === 'function') renderDevInspector();
@@ -4675,10 +4865,11 @@ function renderAll() {
   const askBtn = document.getElementById('copyPrompt');
   if (askBtn) {
     const busy = state.activity && state.activity !== 'idle';
-    const hasInput = state.objective.trim().length >= 3 || (state.scope === 'repo' && state.attachDiff);
+    const forIdeas = state.askMode === 'ideas';
+    const hasInput = state.objective.trim().length >= 3 || (state.scope === 'repo' && state.attachDiff && !forIdeas);
     askBtn.disabled = busy || !hasInput || Boolean(state.paused);
     if (!busy) {
-      document.getElementById('askBtnText').textContent = state.parentRunId ? 'Send follow-up' : 'Ask Council';
+      document.getElementById('askBtnText').textContent = forIdeas ? 'Get ideas' : state.parentRunId ? 'Send follow-up' : 'Ask Council';
     }
   }
 
@@ -4773,6 +4964,7 @@ document.getElementById('openRailBtn').onclick = () => toggleRail(true);
 document.getElementById('closeRailBtn').onclick = () => toggleRail(false);
 document.getElementById('railBackdrop').onclick = () => toggleRail(false);
 document.getElementById('railNewBtn').onclick = () => {
+  state.askMode = 'review';
   state.proseMode = false;
   state.parentRunId = '';
   state.parentRunTitle = '';
@@ -5177,8 +5369,9 @@ document.getElementById('northStar').oninput = (e) => {
   state.objective = e.target.value;
   const askBtn = document.getElementById('copyPrompt');
   if (askBtn && (!state.activity || state.activity === 'idle')) {
-    askBtn.disabled = Boolean(state.paused) || !(state.objective.trim().length >= 3 || (state.scope === 'repo' && state.attachDiff));
+    askBtn.disabled = Boolean(state.paused) || !(state.objective.trim().length >= 3 || (state.scope === 'repo' && state.attachDiff && state.askMode !== 'ideas'));
   }
+  state.ideaProblem = '';
   syncPrompt();
   renderAskCost();
 };
@@ -5360,6 +5553,7 @@ let checkingContext = false;
 document.getElementById('copyPrompt').onclick = async () => {
   const askBtn = document.getElementById('copyPrompt');
   if (folderLoading || checkingContext || askBtn.disabled || state.paused) return;
+  if (state.askMode === 'ideas') return getIdeas();
   const invokeCmd = buildInvokeCommand();
   const q = state.objective.trim() || (state.attachDiff ? 'Review my current git diff for bugs, risks, and improvements.' : '');
   if (q.length < 3) {
@@ -5491,7 +5685,9 @@ function syncPulseGridVisibility() {
     pill.classList.toggle('alert', alertCount > 0);
     pill.classList.toggle('warn', alertCount === 0 && warnCount > 0);
     const issueN = alertCount + warnCount;
-    pillLbl.textContent = signInNeededCount > 0
+    pillLbl.textContent = typeof standaloneCfg !== 'undefined' && standaloneCfg && state.healthExpanded
+      ? '‹ Back to table'
+      : signInNeededCount > 0
       ? 'Health · ' + signInNeededCount + ' need sign-in'
       : issueN > 0
         ? 'Health · ' + issueN + ' needs attention'
@@ -5948,7 +6144,7 @@ function renderCouncilTable() {
   const subEl = document.getElementById('councilTableSub');
   if (subEl) {
     subEl.textContent = isLive
-      ? activeSeats.length + ' deliberating…'
+      ? (state.askMode === 'ideas' ? state.ideaChairs.length : activeSeats.length) + ' deliberating…'
       : activeSeats.length + '/7 seated';
   }
 
@@ -6100,10 +6296,11 @@ function renderCouncilTable() {
       const id = String(seat.provider || 'seat').toLowerCase();
       const tone = typeof seatToneClass === 'function' ? seatToneClass(id) : '';
       const info = provs[id] || {};
-      const liveMatch = liveSeats[i] || null;
+      const castAt = isLive && state.askMode === 'ideas' ? state.ideaChairs.indexOf(i) : i;
+      const liveMatch = liveSeats[castAt] || null;
       const inCooldown = Boolean(info.cooldownUntil || liveMatch?.status === 'cooldown');
       const isDone = liveMatch?.status === 'complete';
-      const isSpeaking = isLive && !isDone && !inCooldown;
+      const isSpeaking = isLive && castAt >= 0 && !isDone && !inCooldown;
       const chairLabels = formatChairLabels(seat);
       const shortName = chairLabels.fullLabel;
 
@@ -6408,6 +6605,7 @@ function tickTableBanter() {
   if (bubble) {
     bubble.textContent = spokenLine;
     bubble.classList.add('visible');
+    if (typeof keepInWindow === 'function') keepInWindow(bubble);
     setTimeout(() => bubble.classList.remove('visible'), 4600);
   }
   tableBanterIdx += 1;
@@ -6510,6 +6708,7 @@ if (typeof window !== 'undefined' && !window.__COUNCIL_BANTER_STARTED__) {
     if (bubble) {
       bubble.textContent = shortLine;
       bubble.classList.add('visible');
+      if (typeof keepInWindow === 'function') keepInWindow(bubble);
       bubble.parentElement?.classList.add('playback-active');
     }
     const vn = document.getElementById('playbackVoiceNote');
@@ -7465,6 +7664,174 @@ document.getElementById('saveReviewPromptBtn')?.addEventListener('click', async 
   }
 });
 
+// ---- Ideas: say what you want ideas for, see a few side by side, save the one you like ----
+const ideaFolder = () => ({ scope: state.scope, repo_path: state.scope === 'general' ? undefined : (state.repoPath || undefined), session_id: sessionForFolder() });
+const castForIdeas = (want, more) => ideaCast({
+  want, seats: state.seats, providers: state.providers, catalog: state.catalog, pricing: state.pricing,
+  justAsked: more ? state.ideaBoard?.rounds[0].asked : [],
+});
+
+/** Says who will be asked, why, and what it costs, while the person is still typing. */
+function renderIdeaCast(costEl) {
+  const line = document.getElementById('ideaCastLine');
+  const want = state.objective.trim();
+  const { cast, why } = castForIdeas(want);
+  const stuck = !cast.length;
+  line.firstElementChild.textContent = state.ideaProblem || (stuck || want.length >= 3 ? why : 'Council picks who to ask, and keeps the cost down.');
+  line.classList.toggle('problem', Boolean(state.ideaProblem || stuck));
+  line.lastElementChild.classList.toggle('hidden', !stuck && !state.ideaProblem);
+  costEl.style.color = 'var(--muted)';
+  const cost = cast.some((m) => ['custom', 'cursor', 'openrouter'].includes(m.provider)) ? 'usage or API charges may apply'
+    : estimateAskCost({ seats: cast, packetTokens: Math.ceil(want.length / 4), pricing: state.pricing }).label;
+  costEl.textContent = 'Only what you type is sent' + (cast.length ? ' · ' + cost : '');
+}
+
+function setAskMode(mode) {
+  if (state.activity && state.activity !== 'idle') return;
+  state.askMode = mode;
+  state.tablePlayback = false;
+  state.ideaProblem = '';
+  if (mode === 'ideas' && !state.ideaBoard) loadIdeaBoard();
+  renderAll();
+  document.getElementById('northStar').focus();
+}
+
+async function loadIdeaBoard() {
+  const revision = folderRevision;
+  const res = await callMcpTool('council_ideas', { op: 'list', ...ideaFolder() });
+  const inbox = res.result?.structuredContent?.inbox;
+  if (!inbox || revision !== folderRevision) return;
+  state.ideaBoard = inbox.board || null;
+  state.ideasList = inbox.ideas || [];
+  if (!tabRestoring) renderAll();
+}
+
+async function getIdeas(more = false) {
+  if (state.paused || folderLoading || (state.activity && state.activity !== 'idle')) return;
+  const want = more ? state.ideaBoard.want : state.objective.trim();
+  const { cast } = castForIdeas(want, more);
+  const revision = folderRevision;
+  const origin = currentFolder();
+  const cameFrom = state.view;
+  const btnText = document.getElementById('askBtnText');
+  const elapsedEl = document.getElementById('chamberElapsed');
+  let elapsed = 0;
+  Object.assign(state, {
+    askMode: 'ideas', view: 'start', activity: 'reviewing', activityMessage: 'Coming up with ideas…', liveProgress: null,
+    ideaChairs: cast.map((m) => m.chair), ideaProblem: '', chamberReady: false, tablePlayback: false,
+  });
+  renderAll();
+  const show = () => {
+    btnText.textContent = 'Thinking · ' + elapsed + 's';
+    elapsedEl.textContent = elapsed + (elapsed === 1 ? ' second elapsed' : ' seconds elapsed');
+  };
+  show();
+  const tick = setInterval(() => { elapsed += 1; if (revision === folderRevision) show(); }, 1000);
+  const res = await callMcpTool('council_ideas', { op: 'ask', want, more, seats: state.seats, ...ideaFolder() });
+  clearInterval(tick);
+  const out = res.result?.structuredContent || {};
+  if (revision !== folderRevision) {
+    const there = folderViews.get(origin);
+    if (there) Object.assign(there, { activity: 'idle', ...(out.inbox ? { ideaBoard: out.inbox.board } : {}) });
+    if (out.inbox) setToast('Your ideas are ready. They are in the Ideas tab of the project you asked from.');
+    return;
+  }
+  Object.assign(state, { activity: 'idle', activityMessage: '', liveProgress: null });
+  if (out.inbox) {
+    state.ideaBoard = out.inbox.board;
+    state.ideasList = out.inbox.ideas;
+    if (state.view === 'start') state.view = 'ideas';
+    else setToast('Your ideas are ready. Open the Ideas tab.');
+  } else {
+    if (out.providers) state.providers = out.providers;
+    state.ideaProblem = out.missed?.length
+      ? out.missed.map((m) => m.name + ' did not answer: ' + MISSED_BECAUSE[m.fix]).join(' ') + ' Try again, or choose someone else.'
+      : res.error || 'That did not work. Try again.';
+    if (more && state.view === 'start') { state.view = cameFrom; setToast(state.ideaProblem); }
+  }
+  renderAll();
+}
+
+async function saveIdea(idea) {
+  const res = await callMcpTool('council_ideas', {
+    op: 'capture', id: idea.id, title: idea.title, sourcePassage: 'Ideas for: ' + state.ideaBoard.want,
+    rationale: [idea.idea, idea.why && 'Why it could work: ' + idea.why, idea.firstStep && 'First step: ' + idea.firstStep].filter(Boolean).join('\\n'),
+    ...ideaFolder(),
+  });
+  const inbox = res.result?.structuredContent?.inbox;
+  if (!inbox) return setToast(res.error || 'Could not save it. Try again.');
+  state.ideasList = inbox.ideas;
+  setToast('Saved to your ideas list.');
+  renderAll();
+}
+
+let ideasShown = '';
+function renderIdeas() {
+  const view = document.getElementById('viewStart');
+  const on = state.askMode === 'ideas';
+  if (!standaloneCfg || !view) return;
+  view.classList.toggle('ideas-mode', on);
+  view.querySelector('.intro h1').textContent = on ? 'What do you want ideas for?' : 'What should we review?';
+  const field = document.getElementById('northStar');
+  field.dataset.ask ||= field.placeholder;
+  field.placeholder = on ? 'A name for my bakery, a birthday surprise, ways to find my first customers…' : field.dataset.ask;
+  document.querySelectorAll('[data-ask-mode]').forEach((b) => {
+    b.setAttribute('aria-pressed', String(b.dataset.askMode === state.askMode));
+    b.disabled = Boolean(state.activity && state.activity !== 'idle');
+  });
+  document.getElementById('ideaCastLine').classList.toggle('hidden', !on || Boolean(state.activity && state.activity !== 'idle'));
+
+  const board = state.ideaBoard;
+  const saved = new Set((state.ideasList || []).map((i) => i.id));
+  const showing = JSON.stringify([board, [...saved]]);
+  if (!board || showing === ideasShown) return;
+  ideasShown = showing;
+  document.getElementById('ideasFor').textContent = '“' + board.want + '”';
+  document.getElementById('ideasFor').title = board.want;
+  document.getElementById('ideasMissed').textContent = board.rounds[0].missed.map((m) => m.name + ' did not answer: ' + MISSED_BECAUSE[m.fix]).join(' ');
+  const el = (tag, text, cls = '') => Object.assign(document.createElement(tag), { textContent: text, className: cls });
+  const pages = document.getElementById('ideaPages');
+  const focused = document.activeElement?.closest?.('.idea-card')?.dataset.id;
+  pages.replaceChildren(...board.rounds.map((round) => {
+    const row = el('div', '', 'idea-row');
+    row.append(...round.ideas.map((idea) => {
+      const kept = saved.has(idea.id);
+      const card = el('article', '', 'idea-card' + (kept ? ' saved' : ''));
+      card.dataset.id = idea.id;
+      const by = el('div', '', 'by');
+      by.append(el('b', idea.tag), el('span', idea.by));
+      card.append(by, el('h3', idea.title), el('p', idea.idea));
+      [['Why it could work', idea.why], ['First step', idea.firstStep]].forEach(([label, text]) => {
+        if (!text) return;
+        const p = el('p', '');
+        p.append(el('small', label), text);
+        card.append(p);
+      });
+      const pick = el('button', kept ? 'Saved ✓' : 'Save this idea', 'btn' + (kept ? '' : ' primary'));
+      pick.type = 'button';
+      pick.setAttribute('aria-disabled', String(kept));
+      pick.onclick = async () => { if (saved.has(idea.id)) return; pick.disabled = true; await saveIdea(idea); pick.disabled = false; };
+      card.append(pick);
+      return card;
+    }));
+    return row;
+  }));
+  if (focused) pages.querySelector('[data-id="' + focused + '"] .btn')?.focus();
+}
+
+if (standaloneCfg) {
+  document.getElementById('askModes').classList.remove('hidden');
+  document.querySelectorAll('[data-ask-mode]').forEach((b) => { b.onclick = () => setAskMode(b.dataset.askMode); });
+  document.querySelector('#ideaCastLine .btn').onclick = () => openModelsConfigurator('', { forceOpen: true });
+  document.getElementById('moreIdeasBtn').onclick = () => getIdeas(true);
+  document.getElementById('savedIdeasBtn').onclick = () => {
+    state.shiplistTab = 'ideas';
+    state.view = 'shiplist';
+    renderAll();
+    loadShiplistAndIdeas();
+  };
+}
+
 async function loadShiplistAndIdeas() {
   if (!mcpHostReady) return;
   const repoArgs = { scope: state.scope, repo_path: state.scope === 'general' ? undefined : (state.repoPath || undefined) };
@@ -7715,6 +8082,7 @@ document.getElementById('reconveneBtn')?.addEventListener('click', async () => {
   };
   footer.append(cancelBtn, runBtn);
   dialog.append(h, meta, disc, pre, footer);
+  pageArea(pre);
   document.body.append(dialog);
   dialog.onclose = () => dialog.remove();
   dialog.showModal();
@@ -8042,7 +8410,7 @@ document.getElementById('dismissLateReviewBtn')?.addEventListener('click', () =>
 let tabRestoring = Boolean(standaloneCfg);
 function persistTabState() {
   if (!standaloneCfg || folderLoading || tabRestoring) return;
-  const persistableViews = ['start', 'review', 'direct', 'ship', 'prompts', 'shiplist'];
+  const persistableViews = ['start', 'review', 'ideas', 'direct', 'ship', 'prompts', 'shiplist'];
   try {
     sessionStorage.setItem('council-tab-state', JSON.stringify({
       scope: state.scope,
@@ -8054,6 +8422,7 @@ function persistTabState() {
       objective: state.objective || '',
       parentRunId: state.parentRunId || '',
       parentRunTitle: state.parentRunTitle || '',
+      askMode: state.askMode,
     }));
   } catch {}
 }
@@ -8083,6 +8452,8 @@ async function restoreTabState() {
     state.objective = typeof saved.objective === 'string' ? saved.objective : '';
     state.parentRunId = saved.parentRunId || '';
     state.parentRunTitle = saved.parentRunTitle || '';
+    state.askMode = saved.askMode === 'ideas' ? 'ideas' : 'review';
+    if (state.askMode === 'ideas' || saved.view === 'ideas') await loadIdeaBoard();
     if (saved.view === 'direct' && (data.directive || saved.directive)) {
       state.directive = data.directive || saved.directive;
       state.view = 'direct';
@@ -8090,7 +8461,7 @@ async function restoreTabState() {
       state.view = 'review';
     } else if (saved.view === 'ship' && data.verification) {
       state.view = 'ship';
-    } else if (saved.view === 'prompts' || saved.view === 'shiplist') {
+    } else if (saved.view === 'prompts' || saved.view === 'shiplist' || (saved.view === 'ideas' && state.ideaBoard)) {
       state.view = saved.view;
     } else {
       state.view = 'start';
@@ -8660,10 +9031,32 @@ function renderWork(r) {
     line('How we know it works', w.summary.proof);
     line('What you need to decide', w.summary.decide);
   }
+  if (standaloneCfg && !w.kept && (w.copies || []).length) {
+    const row = add(box, 'div', '', 'guided-auth-row');
+    const button = (text, cls, onClick) => {
+      const b = add(row, 'button', text, 'btn ' + cls);
+      b.type = 'button';
+      b.onclick = onClick;
+      return b;
+    };
+    const choices = () => {
+      row.innerHTML = '';
+      if (w.status === 'done' && !w.canRetry) button('Keep it', 'primary', () => finishWork(r, 'keep', row));
+      return button('Discard', 'ghost', () => {
+        row.innerHTML = '';
+        add(row, 'span', "Remove this work for good? Your project stays as it is.", 'work-line');
+        button('Yes, discard it', 'primary', () => finishWork(r, 'discard', row));
+        button('Go back', 'ghost', () => choices().focus()).focus();
+      });
+    };
+    choices();
+    if (r.workProblem) add(box, 'div', r.workProblem, 'work-line work-problem');
+  }
   const d = w.details || {};
   const facts = [
     'Done by: ' + w.worker,
     d.branch && 'Branch: ' + d.branch,
+    d.commit && 'Commit: ' + d.commit,
     d.folder && 'Folder: ' + d.folder,
     d.changedFiles && d.changedFiles.length && 'Files: ' + d.changedFiles.join(', '),
     d.leftOut && 'Not included: changes in your own folder that you had not committed yet.',
@@ -8673,6 +9066,23 @@ function renderWork(r) {
   add(more, 'summary', 'Details');
   facts.forEach((f) => add(more, 'div', f));
   if (d.testOutput) add(more, 'pre', d.testOutput);
+}
+
+/** Keep it or Discard. If it can't be done, the reason stays on the card next to the buttons. */
+async function finishWork(r, choice, row) {
+  row.textContent = choice === 'keep' ? 'Adding it to your project…' : 'Removing it…';
+  const args = { run_id: r.runId, session_id: sessionForFolder(currentFolder()) };
+  const res = await callMcpTool('council_finish_work', { ...args, choice });
+  const now = res.ok ? res : await callMcpTool('council_work_status', args);
+  if (now.ok) r.work = now.result?.structuredContent?.work || null;
+  r.workProblem = res.ok ? '' : res.error || "That didn't work. Your project was not changed.";
+  setToast(!res.ok
+    ? r.workProblem
+    : choice === 'keep'
+      ? 'Kept. The work is in your project now.'
+      : 'Discarded. Your project is as it was.');
+  if (state.review?.runId === r.runId) Object.assign(state.review, { work: r.work, workProblem: r.workProblem });
+  renderAll();
 }
 
 const watchedWork = new Set();
@@ -8728,6 +9138,7 @@ async function approveWork(r, action) {
   const data = res.result?.structuredContent || {};
   if (data.work) {
     r.work = data.work;
+    r.workProblem = '';
   } else {
     if (data.nextAction && r.decisionBrief) r.decisionBrief.nextAction = data.nextAction;
     setToast(data.blocker || res.error || "The work couldn't be started.");
@@ -8855,7 +9266,358 @@ document.getElementById('authorizeProceedBtn')?.addEventListener('click', async 
   }
 });
 
+/** What stands between a member and an answer. Each has one fix, on a button beside it. */
+const MISSED_BECAUSE = {
+  ask: 'something went wrong on its side.',
+  signin: 'it needs you to sign in.',
+  credit: 'its account is out of credit.',
+  swap: 'it has reached its usage limit.',
+  whole: 'the project has changed since.',
+};
+const missesSince = new Map(); // what a fix led to, until the review itself is up to date
+let askingSeat = '';
+const missKey = (r, m) => r.runId + '|' + m.seatKey;
+const missNow = (r, m) => ({ ...m, ...missesSince.get(missKey(r, m)) });
+const memberName = (m) => String(m.seat || 'A member').replace(/^[a-z]/, (c) => c.toUpperCase());
+/** Someone ready to answer in place of a member who can't, preferably a model not heard from yet. */
+function standIn(r, m) {
+  const heard = (r.rawSeats || []).map((s) => String(s.id || '').split('-')[0]);
+  const ready = [['claude', 'Claude'], ['codex', 'Codex'], ['gemini', 'Gemini']]
+    .filter(([id]) => id !== m.provider && state.providers?.[id]?.ready && !state.providers[id].cooldownUntil);
+  return ready.find(([id]) => !heard.includes(id)) || ready[0] || null;
+}
+function fixButton(r, m) {
+  if (!standaloneCfg || !m.fix || !m.seatKey || (r.work && !r.work.canRetry)) return null;
+  const who = memberName(m);
+  const other = m.fix === 'swap' ? standIn(r, m) : null;
+  const does = {
+    ask: 'ask ' + who + ' again',
+    signin: 'sign in to ' + who,
+    credit: 'add ' + who + ' credit',
+    swap: other ? 'use ' + other[1] + ' instead' : 'pick someone else',
+    whole: 'ask everyone again',
+  }[m.fix];
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'btn fix-btn';
+  b.disabled = Boolean(askingSeat);
+  b.textContent = askingSeat === missKey(r, m) ? 'Asking…' : 'Fix this: ' + does;
+  if (m.fix === 'ask' || other) b.title = 'Sends the same question to ' + (other ? other[1] : who) + ' only, then compares all the answers again.';
+  b.onclick = () => fixMiss(r, m, other);
+  return b;
+}
+async function fixMiss(r, m, other) {
+  const askNext = () => { missesSince.set(missKey(r, m), { fix: 'ask' }); renderReviewView(); };
+  if (m.fix === 'credit' && m.actionUrl) {
+    window.open(m.actionUrl, '_blank', 'noopener');
+    return askNext();
+  }
+  if (m.fix === 'signin') {
+    const res = await callMcpTool('council_cli_login', { provider: m.provider });
+    const login = res.result?.structuredContent;
+    if (!login?.launched) {
+      openModelsConfigurator(m.provider, { forceOpen: true });
+      return setToast(login?.message || res.error || 'Connect ' + memberName(m) + ' here first.');
+    }
+    setToast('Finish signing in there, then ask ' + memberName(m) + ' again here.');
+    return askNext();
+  }
+  if (m.fix === 'whole') {
+    const box = document.getElementById('northStar');
+    state.view = 'start';
+    box.value = r.question || '';
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    return renderAll();
+  }
+  if (m.fix === 'swap' && !other) return openModelsConfigurator(m.provider, { forceOpen: true });
+
+  askingSeat = missKey(r, m);
+  renderReviewView();
+  const res = await callMcpTool('council_ask_again', {
+    run_id: r.runId, seat_key: m.seatKey, use_instead: other ? other[0] : m.useInstead || '', session_id: sessionForFolder(currentFolder()),
+  });
+  askingSeat = '';
+  const out = res.result?.structuredContent || {};
+  const name = other ? other[1] : memberName(m);
+  if (!res.ok) {
+    setToast(res.error || 'That did not work. Your review has not changed.');
+  } else if (out.changed) {
+    missesSince.set(missKey(r, m), { fix: 'whole' });
+    setToast('The project has changed since this review, so everyone needs to see it again.');
+  } else if (out.miss) {
+    missesSince.set(missKey(r, m), out.miss);
+    setToast(name + ' still could not answer.');
+  } else if (out.notCompared) {
+    state.recentRuns = out.recentRuns;
+    setToast(name + ' answered, but the answers could not be compared. This review is unchanged; the new one is in your list.');
+  } else {
+    const here = state.view === 'review' && state.review?.runId === r.runId;
+    if (here) applyStructuredPayload(out);
+    setToast(name + ' has answered' + (here ? ', and the answers have been compared again.' : '. The updated review is in your list.'));
+  }
+  renderAll();
+}
+
+/** The parts of a review, each on its own screen. A part with nothing in it gets no tab. */
+const REVIEW_PAGES = [
+  ['decision', 'Decision', () => true],
+  ['prompt', 'Ready-to-use prompt', () => !document.getElementById('deliverableBox').classList.contains('hidden')],
+  ['views', 'What each one said', () => someoneMissing() || ['sidesPanel', 'briefAgainst', 'briefTopRisks'].some((id) => document.getElementById(id).textContent.trim())],
+  ['findings', 'All findings', (r) => [r.onlyOne, r.conflicts, r.agree].some((list) => (list || []).length)],
+  ['raw', 'Full answers', (r) => (r.rawSeats || []).length],
+  ['about', 'About this review', (r, isDev) => isDev],
+];
+const someoneMissing = () => !document.getElementById('certaintyWhyBox').classList.contains('hidden');
+let reviewPage = 'decision';
+let reviewPageRun = '';
+function openReviewPage(id) {
+  reviewPage = id;
+  renderReviewView();
+}
+function renderReviewPages(r, isDev) {
+  const view = document.getElementById('viewReview');
+  const bar = document.getElementById('reviewPages');
+  if (!standaloneCfg || !view || !bar) return;
+  if (reviewPageRun !== r.runId) {
+    reviewPageRun = r.runId;
+    reviewPage = 'decision';
+  }
+  const pages = REVIEW_PAGES.filter(([, , has]) => has(r, isDev));
+  if (!pages.some(([id]) => id === reviewPage)) reviewPage = 'decision';
+  view.dataset.page = reviewPage;
+  document.getElementById('reviewFullDetails').classList.remove('hidden');
+  document.getElementById('guidedSecondaryDetails').open = true;
+  document.getElementById('rawSeatsPanel').open = true;
+  const missedEl = document.getElementById('missedMembers');
+  missedEl.replaceChildren(...(r.decisionBrief?.certainty?.whyMissing || []).filter((m) => m.seatKey).map((first) => {
+    const m = missNow(r, first);
+    const line = document.createElement('div');
+    const why = document.createElement('button');
+    why.type = 'button';
+    why.className = 'btn ghost missed-why';
+    why.textContent = memberName(m) + ' did not answer: ' + MISSED_BECAUSE[m.fix];
+    why.title = 'See more';
+    why.onclick = () => openReviewPage('views');
+    line.append(why);
+    const fix = fixButton(r, m);
+    if (fix) line.append(fix);
+    return line;
+  }));
+  const hadFocus = bar.contains(document.activeElement);
+  bar.replaceChildren(...pages.map(([id, label]) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn';
+    b.textContent = label;
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-selected', String(id === reviewPage));
+    b.onclick = () => openReviewPage(id);
+    return b;
+  }));
+  if (hadFocus) bar.querySelector('[aria-selected="true"]')?.focus();
+}
+
+/** Every area that can hold more than its space. Each shows whole pages and a "Page 1 of 3" bar, never a scrollbar. */
+const pagedAreas = [];
+function pageArea(el, resetKey = () => '') {
+  if (!standaloneCfg || !el) return;
+  el.classList.add('paged');
+  const bar = document.createElement('div');
+  bar.className = 'pager hidden';
+  bar.setAttribute('role', 'group');
+  bar.setAttribute('aria-label', 'Pages');
+  const label = document.createElement('span');
+  label.setAttribute('aria-live', 'polite');
+  const area = { el, bar, page: 0, pages: 1, key: null, resetKey };
+  const button = (text, name, by) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn';
+    b.textContent = text;
+    b.setAttribute('aria-label', name);
+    b.onclick = (e) => { e.stopPropagation(); turnPage(area, by); };
+    return b;
+  };
+  area.back = button('‹ Back', 'Previous page', -1);
+  area.next = button('Next ›', 'Next page', 1);
+  area.label = label;
+  bar.append(area.back, label, area.next);
+  el.after(bar);
+  let turnedAt = 0;
+  el.addEventListener('wheel', (e) => {
+    if (area.pages < 2 || Math.abs(e.deltaY) < 8 || Date.now() - turnedAt < 350) return;
+    turnedAt = Date.now();
+    turnPage(area, Math.sign(e.deltaY));
+  }, { passive: true });
+  // Tabbing to something on another page makes the browser move there; settle on that whole page
+  el.addEventListener('scroll', () => {
+    const at = Math.round(el.scrollLeft / pageStep(el));
+    if (Math.abs(el.scrollLeft - at * pageStep(el)) > 2 || at !== area.page) turnPage(area, at - area.page);
+  });
+  pagedAreas.push(area);
+}
+function pageStep(el) {
+  const css = getComputedStyle(el);
+  return el.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) + (parseFloat(css.columnGap) || 0);
+}
+function turnPage(area, by) {
+  area.page = Math.max(0, Math.min(area.pages - 1, area.page + by));
+  area.el.scrollLeft = area.page * pageStep(area.el);
+  area.label.textContent = 'Page ' + (area.page + 1) + ' of ' + area.pages;
+  area.back.disabled = area.page === 0;
+  area.next.disabled = area.page === area.pages - 1;
+}
+function countPages(area) {
+  const { el, bar } = area;
+  const key = area.resetKey();
+  if (key !== area.key) { area.key = key; area.page = 0; }
+  bar.classList.add('hidden');
+  const count = () => Math.max(1, Math.round((el.scrollWidth - el.clientWidth) / pageStep(el)) + 1);
+  area.pages = el.clientWidth ? count() : 1;
+  if (area.pages > 1) {
+    bar.classList.remove('hidden'); // takes a little room itself, so count again
+    area.pages = count();
+  }
+  turnPage(area, 0);
+}
+
+/** Trims the Ask screen one step at a time until it fits: tagline and empty chairs first, chair details next. */
+function fitStart() {
+  const view = document.getElementById('viewStart');
+  if (!view || view.classList.contains('hidden')) return;
+  const steps = ['fit-1', 'fit-2', 'fit-3', 'fit-4', 'fit-5'];
+  view.classList.remove(...steps);
+  const over = () => {
+    const shown = [...view.children].filter((c) => c.offsetHeight && getComputedStyle(c).position !== 'absolute');
+    const used = shown.reduce((sum, c) => {
+      const css = getComputedStyle(c);
+      return sum + c.getBoundingClientRect().height + parseFloat(css.marginTop) + parseFloat(css.marginBottom);
+    }, 0);
+    return used > view.clientHeight - 8;
+  };
+  for (const step of steps) {
+    if (!over()) return;
+    view.classList.remove(...steps);
+    view.classList.add(step);
+  }
+}
+/** Shows as many workspaces as leave room for recent reviews; the rest are one click away in the list at the top. */
+function fitRail() {
+  const list = document.getElementById('railWorkspaces');
+  const history = document.getElementById('railHistory');
+  if (!list || !history) return;
+  list.querySelector('.rail-more')?.remove();
+  const rail = history.closest('aside');
+  rail.classList.remove('snug-1', 'snug-2');
+  const rows = [...list.children];
+  rows.forEach((row) => { row.hidden = false; row.style.display = ''; });
+  const spare = rows.filter((row) => !row.classList.contains('active')).slice(1).reverse();
+  let hidden = 0;
+  const more = document.createElement('button');
+  more.type = 'button';
+  more.className = 'rail-btn rail-more';
+  more.style.color = 'var(--muted)';
+  more.onclick = () => {
+    const pick = document.getElementById('repoSelect');
+    pick?.focus();
+    try { pick?.showPicker(); } catch { /* the focused list opens with the keyboard */ }
+  };
+  for (const row of spare) {
+    if (history.clientHeight >= 170) break;
+    if (!hidden) list.appendChild(more);
+    row.style.display = 'none';
+    more.textContent = ++hidden + ' more…';
+  }
+  for (const step of ['snug-1', 'snug-2']) if (history.clientHeight < 90) rail.classList.add(step);
+}
+/** Slides a speech bubble sideways when its chair is too near the edge to show all of it. */
+function keepInWindow(bubble) {
+  if (!standaloneCfg) return;
+  bubble.style.translate = '';
+  const box = bubble.getBoundingClientRect();
+  const edge = document.querySelector('main.workspace').getBoundingClientRect();
+  const middle = (box.left + box.right) / 2;
+  const half = bubble.offsetWidth / 2 + 8;
+  const slide = Math.max(edge.left + half, Math.min(middle, edge.right - half)) - middle;
+  if (slide) bubble.style.translate = Math.round(slide) + 'px 0';
+}
+function fitDialogs() {
+  const steps = ['tight-1', 'tight-2', 'tight-3'];
+  document.querySelectorAll('dialog[open]:not(.guide-dialog)').forEach((d) => {
+    d.classList.remove(...steps);
+    for (const step of steps) {
+      if (d.scrollHeight <= d.clientHeight + 1) return;
+      d.classList.remove(...steps);
+      d.classList.add(step);
+    }
+  });
+}
+
+/** Ideas stay side by side while a whole one fits the screen, tightened a little if need be. If not, they stack. */
+function fitIdeas() {
+  const pages = document.getElementById('ideaPages');
+  if (!pages?.clientWidth) return;
+  pages.classList.remove('snug', 'stacked');
+  const rows = [...pages.querySelectorAll('.idea-row')];
+  pages.nextElementSibling.classList.toggle('hidden', rows.length < 2); // the page buttons take room too
+  const split = () => rows.some((row) => row.getClientRects().length > 1);
+  pages.classList.toggle('snug', split());
+  if (pages.clientWidth < 620 || split()) pages.classList.replace('snug', 'stacked') || pages.classList.add('stacked');
+}
+function layoutScreen() {
+  fitStart();
+  fitIdeas();
+  fitRail();
+  pagedAreas.splice(0, Infinity, ...pagedAreas.filter((a) => a.el.isConnected));
+  pagedAreas.forEach(countPages);
+  fitDialogs();
+}
+if (standaloneCfg) {
+  document.body.classList.add('one-screen');
+  document.querySelector('#viewReview .sticky-review-bar').appendChild(document.getElementById('reviewTools')).style.marginLeft = 'auto';
+  const byId = (id) => document.getElementById(id);
+  byId('closeModelsBtn').textContent = '‹ Back to table';
+  // The decision and its button come first. Who did not answer, and how long it took, go with what each one said.
+  byId('guidedSecondarySummary').after(byId('certaintyWhyBox'));
+  byId('guidedSecondaryDetails').append(byId('reviewTelemetryStrip'));
+  const missed = document.createElement('div');
+  missed.id = 'missedMembers';
+  byId('certaintyReason').after(missed);
+  pageArea(document.querySelector('#viewReview > .stage'), () => [state.review?.runId, reviewPage, state.activeRawSeatIdx].join());
+  pageArea(byId('railHistory'), () => state.searchQuery || '');
+  pageArea(byId('activityLogList'));
+  document.querySelectorAll('.guide-body').forEach((el) => pageArea(el, () => document.querySelector('.guide-tab.active')?.dataset.guideTab));
+  pageArea(document.querySelector('.dev-insp-body'), () => devInspectorTab + (state.review?.runId || ''));
+  pageArea(byId('ideaPages'), () => state.ideaBoard?.rounds[0].at);
+  ['modelsPages', 'proseBody', 'directConstraints', 'shipReqs', 'promptLibraryList', 'whereWereWeCard', 'shiplistContent'].forEach((id) => pageArea(byId(id)));
+
+  let queued = false;
+  const later = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      layoutScreen();
+      changes.takeRecords(); // our own changes need no second look
+    });
+  };
+  const changes = new MutationObserver(later);
+  changes.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'hidden', 'open'] });
+  window.addEventListener('resize', later);
+  document.fonts?.ready?.then(later);
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'PageDown' && e.key !== 'PageUp') return;
+    const top = [...document.querySelectorAll('dialog[open]')].pop() || document.querySelector('main.workspace');
+    const area = pagedAreas.find((a) => a.pages > 1 && top.contains(a.el) && a.el.clientWidth);
+    if (!area) return;
+    e.preventDefault();
+    turnPage(area, e.key === 'PageDown' ? 1 : -1);
+  });
+  later();
+}
+
 document.getElementById('inspectReasoningBtn')?.addEventListener('click', () => {
+  if (standaloneCfg) return openReviewPage('views');
   const sec = document.getElementById('guidedSecondaryDetails');
   const full = document.getElementById('reviewFullDetails');
   if (sec) sec.open = true;

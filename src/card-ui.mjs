@@ -8225,16 +8225,36 @@ document.getElementById('authorizeProceedBtn')?.addEventListener('click', async 
     return;
   }
   const btn = document.getElementById('authorizeProceedBtn');
-  if (btn) { btn.disabled = true; btn.textContent = 'Authorizing…'; }
+  if (btn) { btn.disabled = true; btn.textContent = 'Running…'; }
   const isLong = action.type === 'collect_and_reconvene' || action.type === 'reconvene';
   const expectedFolder = currentFolder();
   const revAtStart = folderRevision;
-  if (isLong) {
-    state.tablePlayback = false;
-    state.view = 'start';
-    startChamber(state.seats, 'Collecting evidence & reconvening Council…');
+
+  const beginLiveProgress = (msg) => {
+    state.activity = 'reviewing';
+    state.activityMessage = msg;
+    state.chamberReady = false;
+    state.liveProgress = {
+      phase: 'reviewing',
+      seats: (state.seats || []).map((s) => ({
+        provider: s.provider,
+        model: s.model,
+        status: 'pending',
+      })),
+    };
+    if (isLong) {
+      state.tablePlayback = false;
+      state.view = 'start';
+    }
     renderAll();
-  }
+  };
+
+  const endLiveProgress = () => {
+    state.activity = 'idle';
+    state.activityMessage = '';
+    state.liveProgress = null;
+  };
+
   const invoke = async (allowRedact = false) => callMcpTool('council_authorize_next_action', {
     run_id: r.runId,
     action_type: action.type,
@@ -8245,27 +8265,33 @@ document.getElementById('authorizeProceedBtn')?.addEventListener('click', async 
     quorum: state.quorum,
     allow_redact: allowRedact,
   });
+
   try {
+    beginLiveProgress(
+      action.type === 'collect_and_reconvene'
+        ? 'Collecting source files & diff, scanning secrets, and reconvening reviewers…'
+        : action.type === 'reconvene'
+          ? 'Reconvening reviewers on Round-1 disagreements…'
+          : 'Preparing authorized directive…'
+    );
+
     let res = await invoke(false);
     if (!res.ok && /BLOCKED BY SECRET GATE/i.test(String(res.error || ''))) {
-      stopChamber();
+      endLiveProgress();
+      state.view = 'review';
+      renderAll();
       const okRedact = window.confirm
         ? window.confirm(res.error + '\\n\\nRedact detected secrets and proceed with the authorized review?')
         : false;
       if (!okRedact) {
-        state.view = 'review';
         setToast('Cancelled — secrets were not sent.');
-        renderAll();
         return;
       }
-      if (isLong) {
-        state.view = 'start';
-        startChamber(state.seats, 'Redacting & reconvening Council…');
-        renderAll();
-      }
+      beginLiveProgress('Redacting detected secrets & reconvening reviewers…');
       res = await invoke(true);
     }
-    stopChamber();
+
+    endLiveProgress();
     if (!res.ok) {
       state.view = 'review';
       setToast(res.error || 'Could not execute authorized action.');
@@ -8294,7 +8320,7 @@ document.getElementById('authorizeProceedBtn')?.addEventListener('click', async 
         : 'Authorized action completed.');
     renderAll();
   } catch (err) {
-    stopChamber();
+    endLiveProgress();
     state.view = 'review';
     setToast('Action failed: ' + (err?.message || 'unexpected error'));
     renderAll();

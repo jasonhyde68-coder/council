@@ -893,6 +893,14 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         if (effectiveScope === 'general' || !repo || repo === '__general__') {
           throw new Error('Cannot collect source evidence in General workspace. Switch to a Repo workspace first.');
         }
+        publishLive({
+          owner: args.session_id || null,
+          workspacePath: repo,
+          activity: 'reviewing',
+          activityMessage: action.payload?.commitSha
+            ? `Collecting diff & source files for commit ${action.payload.commitSha}…`
+            : 'Collecting source evidence & scanning secrets…',
+        });
         const ignoreRules = loadCouncilIgnore(repo);
         const collectedFiles = new Set();
         let commitDiffBlock = '';

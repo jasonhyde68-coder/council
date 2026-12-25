@@ -1458,6 +1458,29 @@ body:not(.dark) .exec-rec-badge.flagship{color:#be123c}
 .exec-rec-plan{font-size:11.5px;color:var(--green);font-weight:500}
 .exec-rec-reason{color:var(--muted);font-size:12px}
 .exec-rec-supervision{color:var(--muted);font-size:11.5px;opacity:.88}
+.guided-plan-box{margin:12px 0 14px;padding:13px 15px;border-radius:12px;border:1px solid var(--line);background:var(--side);display:flex;flex-direction:column;gap:8px}
+.guided-plan-box.hidden{display:none}
+.guided-plan-head{font-size:12px;font-weight:650;color:var(--ink);letter-spacing:.01em}
+.guided-plan-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:12.5px;color:var(--muted)}
+.guided-plan-steps li{display:flex;align-items:flex-start;gap:8px;line-height:1.45}
+.guided-plan-steps li::before{content:'✓';color:var(--green);font-weight:700;flex-shrink:0;margin-top:1px}
+.guided-plan-safety{font-size:12px;color:var(--muted);padding-top:6px;border-top:1px solid var(--line);font-weight:500}
+.guided-blocker-box{padding:11px 13px;border-radius:10px;border:1px solid rgba(244,63,94,.4);background:rgba(244,63,94,.1);color:var(--ink);font-size:12.5px;line-height:1.45}
+.guided-blocker-box strong{display:block;color:#fb7185;margin-bottom:3px;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+body:not(.dark) .guided-blocker-box strong{color:#be123c}
+.guided-auth-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px}
+.guided-auth-row.hidden{display:none}
+.guided-auth-btn{padding:10px 18px;font-size:13.5px;font-weight:650;border-radius:10px}
+.guided-sec-link{font-size:12.5px;color:var(--muted);padding:6px 10px}
+.guided-sec-link:hover{color:var(--ink)}
+#viewReview.guided-governance .action-send-row,
+#viewReview.guided-governance #reviewVibeRow,
+#viewReview.guided-governance #convergenceStrip,
+#viewReview.guided-governance #participantBreakdown,
+#viewReview.guided-governance #provenanceBadge,
+#viewReview.guided-governance #sendSelectedBtn,
+#viewReview.guided-governance #fixSelectedBtn,
+#viewReview.guided-governance #copyReviewBtn{display:none}
 </style>
 </head>
 <body class="dark" data-surface="${surface}">
@@ -1939,6 +1962,12 @@ body:not(.dark) .exec-rec-badge.flagship{color:#be123c}
                 <button id="copyDeliverableBtn" type="button" class="btn emerald" style="font-size:11.5px;padding:4px 10px;font-weight:600;">Copy prompt</button>
               </div>
               <div id="deliverableBody" class="deliverable-body"></div>
+            </div>
+            <div id="guidedPlanBox" class="guided-plan-box hidden"></div>
+            <div id="guidedAuthRow" class="guided-auth-row hidden">
+              <button id="authorizeProceedBtn" type="button" class="btn primary guided-auth-btn">Authorize &amp; proceed →</button>
+              <button id="inspectReasoningBtn" type="button" class="btn ghost guided-sec-link">Inspect reasoning</button>
+              <button id="challengeDecisionBtn" type="button" class="btn ghost guided-sec-link">Challenge decision</button>
             </div>
             <div class="action-send-row">
               <button id="sendNextActionBtn" type="button" class="btn primary">Send next step to chat →</button>
@@ -3532,6 +3561,7 @@ function renderReviewView() {
   }
   const reasonEl = document.getElementById('certaintyReason');
   if (reasonEl) reasonEl.textContent = cert.shortReason || '';
+  if (typeof renderGuidedGovernance === 'function') renderGuidedGovernance(r, isDev, cert);
   const whyEl = document.getElementById('certaintyWhyBox');
   if (whyEl) {
     const missing = Array.isArray(cert.whyMissing) ? cert.whyMissing : [];
@@ -8041,6 +8071,248 @@ document.getElementById('refreshModelsBtn')?.addEventListener('click', async (e)
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = '↻ Refresh models'; }
   }
+});
+
+function resolveGuidedNextAction(r) {
+  if (r?.decisionBrief?.nextAction) return r.decisionBrief.nextAction;
+  const responded = Number(r?.respondedCount || (r?.rawSeats || []).length || 0);
+  const doFirst = String(r?.doFirst || '').trim();
+  const missing = Array.isArray(r?.decisionBrief?.uncertain) ? r.decisionBrief.uncertain : [];
+  const summaryOnly = Boolean(r?.evidenceProvenance?.summaryOnly || r?.decisionBrief?.summaryOnly);
+  const asksSource = /\\b(?:attach|collect|provide|include|read|inspect|missing|without)\\b.{0,50}\\b(?:diff|source|files?|code|commit|implementation)\\b/i.test(doFirst)
+    || (summaryOnly && missing.length > 0);
+  if (responded === 0) {
+    return {
+      type: 'human_decision',
+      executable: false,
+      headline: 'No reviewers were able to respond.',
+      why: 'Council could not reach any seated reviewer for this request.',
+      blocker: 'All seated reviewers failed, timed out, or are in cooldown.',
+      shortestPath: 'Open Models & Seats to verify provider sign-in or choose an available model.',
+      steps: [],
+      safetyNote: 'No action will be taken.',
+      buttonLabel: 'Open Models & Seats',
+    };
+  }
+  if (asksSource) {
+    if (state.scope === 'general') {
+      return {
+        type: 'human_decision',
+        executable: false,
+        headline: doFirst || 'Switch to a repository workspace to collect source evidence.',
+        why: 'Reviewers need source files or commit diff, but no repository is attached in General mode.',
+        blocker: 'No repository is attached to this General workspace.',
+        shortestPath: 'Switch to Repo in the top bar and select the repository.',
+        steps: [],
+        safetyNote: 'No source code will be modified.',
+        buttonLabel: 'Select a repository first',
+      };
+    }
+    return {
+      type: 'collect_and_reconvene',
+      executable: true,
+      headline: doFirst || 'Collect the missing source evidence and complete the review.',
+      why: 'Reviewers aligned on the missing evidence, but could not verify the implementation without reading the source files.',
+      steps: [
+        'Collect the relevant source files and commit diff.',
+        'Scan all collected material for credentials (Secret Gate).',
+        'Reconvene the independent reviewers with the full evidence.',
+      ],
+      safetyNote: 'No source code will be modified.',
+      buttonLabel: 'Authorize & proceed →',
+    };
+  }
+  return {
+    type: 'create_directive',
+    executable: true,
+    headline: doFirst || 'Prepare the implementation directive from Council findings.',
+    why: summaryOnly
+      ? 'Reviewers aligned on this direction based on your prompt (no source files attached).'
+      : 'Reviewers reviewed the attached code and aligned on this next move.',
+    steps: [
+      'Compile Council findings and boundaries into one executable directive.',
+      'Recommend the right-sized execution model.',
+      'Present the directive for your approval before any edits.',
+    ],
+    safetyNote: 'No source code will be modified until you approve execution.',
+    buttonLabel: 'Authorize & prepare directive →',
+  };
+}
+
+function renderGuidedGovernance(r, isDev, cert) {
+  const viewEl = document.getElementById('viewReview');
+  const planBox = document.getElementById('guidedPlanBox');
+  const authRow = document.getElementById('guidedAuthRow');
+  const authBtn = document.getElementById('authorizeProceedBtn');
+  const adviceHead = document.getElementById('adviceHead');
+  const pillEl = document.getElementById('certaintyPill');
+  const reasonEl = document.getElementById('certaintyReason');
+  if (!viewEl || !planBox || !authRow || !authBtn) return;
+
+  viewEl.classList.toggle('guided-governance', !isDev);
+  if (isDev) {
+    planBox.classList.add('hidden');
+    authRow.classList.add('hidden');
+    if (adviceHead) adviceHead.textContent = 'Recommended next action';
+    return;
+  }
+
+  const action = resolveGuidedNextAction(r);
+  if (adviceHead) adviceHead.textContent = 'RECOMMENDED NEXT MOVE';
+  if (pillEl) {
+    pillEl.textContent = cert?.singleVoice
+      ? 'Single voice — no consensus'
+      : (r?.respondedCount || 0) === 0
+        ? 'Action required'
+        : 'Council has reached a decision';
+  }
+  if (reasonEl && action.why) {
+    reasonEl.textContent = action.why;
+  }
+
+  planBox.innerHTML = '';
+  planBox.classList.remove('hidden');
+  if (!action.executable) {
+    const blk = document.createElement('div');
+    blk.className = 'guided-blocker-box';
+    const strong = document.createElement('strong');
+    strong.textContent = 'Prerequisite required before proceeding';
+    const p1 = document.createElement('div');
+    p1.textContent = action.blocker || 'This action cannot run automatically yet.';
+    blk.append(strong, p1);
+    if (action.shortestPath) {
+      const p2 = document.createElement('div');
+      p2.style.cssText = 'margin-top:6px;color:var(--muted);';
+      p2.textContent = 'Shortest path: ' + action.shortestPath;
+      blk.appendChild(p2);
+    }
+    planBox.appendChild(blk);
+    authBtn.classList.add('hidden');
+  } else {
+    const head = document.createElement('div');
+    head.className = 'guided-plan-head';
+    head.textContent = 'What happens when you proceed';
+    planBox.appendChild(head);
+
+    const ul = document.createElement('ul');
+    ul.className = 'guided-plan-steps';
+    (action.steps || []).forEach((s) => {
+      const li = document.createElement('li');
+      li.textContent = s;
+      ul.appendChild(li);
+    });
+    planBox.appendChild(ul);
+
+    if (action.safetyNote) {
+      const safe = document.createElement('div');
+      safe.className = 'guided-plan-safety';
+      safe.textContent = action.safetyNote;
+      planBox.appendChild(safe);
+    }
+    authBtn.classList.remove('hidden');
+    authBtn.disabled = false;
+    authBtn.textContent = action.buttonLabel || 'Authorize & proceed →';
+  }
+  authRow.classList.remove('hidden');
+}
+
+document.getElementById('authorizeProceedBtn')?.addEventListener('click', async () => {
+  const r = state.review;
+  if (!r || !r.runId) return;
+  const action = resolveGuidedNextAction(r);
+  if (!action.executable) {
+    setToast(action.blocker || 'Resolve the prerequisite first.');
+    return;
+  }
+  const btn = document.getElementById('authorizeProceedBtn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Authorizing…'; }
+  const isLong = action.type === 'collect_and_reconvene' || action.type === 'reconvene';
+  const expectedFolder = currentFolder();
+  const revAtStart = folderRevision;
+  if (isLong) {
+    state.tablePlayback = false;
+    state.view = 'start';
+    startChamber(state.seats, 'Collecting evidence & reconvening Council…');
+    renderAll();
+  }
+  const invoke = async (allowRedact = false) => callMcpTool('council_authorize_next_action', {
+    run_id: r.runId,
+    action_type: action.type,
+    scope: state.scope,
+    repo_path: state.scope === 'general' ? undefined : (state.repoPath || undefined),
+    session_id: sessionForFolder(expectedFolder),
+    seats: state.seats,
+    quorum: state.quorum,
+    allow_redact: allowRedact,
+  });
+  try {
+    let res = await invoke(false);
+    if (!res.ok && /BLOCKED BY SECRET GATE/i.test(String(res.error || ''))) {
+      stopChamber();
+      const okRedact = window.confirm
+        ? window.confirm(res.error + '\\n\\nRedact detected secrets and proceed with the authorized review?')
+        : false;
+      if (!okRedact) {
+        state.view = 'review';
+        setToast('Cancelled — secrets were not sent.');
+        renderAll();
+        return;
+      }
+      if (isLong) {
+        state.view = 'start';
+        startChamber(state.seats, 'Redacting & reconvening Council…');
+        renderAll();
+      }
+      res = await invoke(true);
+    }
+    stopChamber();
+    if (!res.ok) {
+      state.view = 'review';
+      setToast(res.error || 'Could not execute authorized action.');
+      renderAll();
+      return;
+    }
+    const data = res.result?.structuredContent || {};
+    if (data.blocked) {
+      state.view = 'review';
+      setToast(data.blocker || 'Prerequisite required.');
+      renderAll();
+      return;
+    }
+    if (revAtStart !== folderRevision) return;
+    Object.assign(state, data);
+    if (data.directive && action.type === 'create_directive') {
+      state.view = 'direct';
+    } else if (data.review) {
+      state.view = 'review';
+      state.tablePlayback = false;
+    }
+    setToast(action.type === 'collect_and_reconvene'
+      ? 'Evidence collected and review completed.'
+      : action.type === 'create_directive'
+        ? 'Directive prepared for your approval.'
+        : 'Authorized action completed.');
+    renderAll();
+  } catch (err) {
+    stopChamber();
+    state.view = 'review';
+    setToast('Action failed: ' + (err?.message || 'unexpected error'));
+    renderAll();
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = action.buttonLabel || 'Authorize & proceed →'; }
+  }
+});
+
+document.getElementById('inspectReasoningBtn')?.addEventListener('click', () => {
+  const sec = document.getElementById('guidedSecondaryDetails');
+  const full = document.getElementById('reviewFullDetails');
+  if (sec) sec.open = true;
+  if (full) full.classList.remove('hidden');
+  sec?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+});
+
+document.getElementById('challengeDecisionBtn')?.addEventListener('click', () => {
+  if (typeof beginFollowUp === 'function') beginFollowUp();
 });
 
 renderAll();

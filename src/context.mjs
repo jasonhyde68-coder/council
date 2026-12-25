@@ -105,7 +105,7 @@ function readGitDiff(repoPath, diffMode) {
   }
 }
 
-function filterGitDiff(rawDiff, ignorePatterns) {
+export function filterGitDiff(rawDiff, ignorePatterns) {
   if (!rawDiff.trim()) return { filtered: '', excludedFromDiff: [] };
   const chunks = rawDiff.split(/(?=^diff --git )/m);
   const kept = [];

@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import http from 'node:http';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { renderInteractiveFlightCard } from './card-ui.mjs';
-import { buildContextPacket, isExcludedPath, loadCouncilIgnore } from './context.mjs';
+import { buildContextPacket, filterGitDiff, isExcludedPath, loadCouncilIgnore } from './context.mjs';
 import {
   buildVarianceSeats,
   checkImageCompatibility,
@@ -22,6 +22,7 @@ import {
   generateDirective,
   listRecentRuns,
   loadSavedRun,
+  prepareNextAction,
   renderDecisionBrief,
   searchSavedRuns,
   synthesizeAndSave,
@@ -837,6 +838,148 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         preset: state.task?.preset || '',
       });
       return { structuredContent: { modelIntel: result } };
+    }
+
+    if (name === 'council_authorize_next_action') {
+      const repo = args.scope === 'general' ? '__general__' : resolveRepo(args.repo_path);
+      const effectiveScope = repo === '__general__' ? 'general' : args.scope || 'repo';
+      const runId = String(args.run_id || '').trim();
+      const savedRun = loadSavedRun(runId);
+      if (!savedRun) throw new Error(`Saved review not found: ${runId}`);
+
+      const action = prepareNextAction(savedRun, { scope: effectiveScope });
+      if (!action.executable) {
+        return {
+          structuredContent: {
+            blocked: true,
+            blocker: action.blocker || 'This next move cannot be executed automatically.',
+            shortestPath: action.shortestPath || '',
+            nextAction: action,
+          },
+        };
+      }
+
+      if (action.type === 'create_directive') {
+        return dispatchTool('council_direct', {
+          run_id: runId,
+          repo_path: effectiveScope === 'general' ? undefined : repo,
+          scope: effectiveScope,
+          session_id: args.session_id || '',
+          workstream_id: args.workstream_id || '',
+          allow_redact: Boolean(args.allow_redact),
+        });
+      }
+
+      if (action.type === 'reconvene') {
+        return dispatchTool('council_reconvene', {
+          op: 'run',
+          run_id: runId,
+          repo_path: effectiveScope === 'general' ? undefined : repo,
+          scope: effectiveScope,
+          session_id: args.session_id || '',
+          workstream_id: args.workstream_id || '',
+        });
+      }
+
+      if (action.type === 'verify') {
+        return dispatchTool('council_verify', {
+          repo_path: repo,
+          session_id: args.session_id || '',
+          workstream_id: args.workstream_id || '',
+        });
+      }
+
+      if (action.type === 'collect_and_reconvene') {
+        if (effectiveScope === 'general' || !repo || repo === '__general__') {
+          throw new Error('Cannot collect source evidence in General workspace. Switch to a Repo workspace first.');
+        }
+        const ignoreRules = loadCouncilIgnore(repo);
+        const collectedFiles = new Set();
+        let commitDiffBlock = '';
+        const sha = action.payload?.commitSha || '';
+
+        if (sha && /^[0-9a-f]{7,40}$/i.test(sha)) {
+          try {
+            const changedOut = execFileSync('git', ['show', '--name-only', '--pretty=format:', sha], {
+              cwd: repo,
+              encoding: 'utf8',
+              timeout: 5000,
+              stdio: ['ignore', 'pipe', 'pipe'],
+            });
+            for (const f of changedOut.split(/\r?\n/).map((s) => s.trim()).filter(Boolean)) {
+              if (!isExcludedPath(f, ignoreRules) && fs.existsSync(path.join(repo, f))) {
+                collectedFiles.add(f);
+              }
+            }
+            const rawDiff = execFileSync('git', ['show', '--no-color', '--format=medium', sha], {
+              cwd: repo,
+              encoding: 'utf8',
+              timeout: 5000,
+              maxBuffer: 2 * 1024 * 1024,
+              stdio: ['ignore', 'pipe', 'pipe'],
+            });
+            const { filtered: filteredDiff } = filterGitDiff(rawDiff, ignoreRules);
+            if (filteredDiff.trim()) {
+              commitDiffBlock = `COMMIT ${sha} DIFF:\n${filteredDiff.slice(0, 24000)}`;
+            }
+          } catch {
+            // Commit not in this repo or git unavailable; fall back to referenced files + working diff
+          }
+        }
+
+        for (const f of action.payload?.files || []) {
+          if (!isExcludedPath(f, ignoreRules) && fs.existsSync(path.join(repo, f))) {
+            collectedFiles.add(f);
+          }
+        }
+
+        // If still no files collected, gather latest commit's changed files as fallback
+        if (collectedFiles.size === 0) {
+          try {
+            const headOut = execFileSync('git', ['show', '--name-only', '--pretty=format:', 'HEAD'], {
+              cwd: repo,
+              encoding: 'utf8',
+              timeout: 5000,
+              stdio: ['ignore', 'pipe', 'pipe'],
+            });
+            for (const f of headOut.split(/\r?\n/).map((s) => s.trim()).filter(Boolean)) {
+              if (!isExcludedPath(f, ignoreRules) && fs.existsSync(path.join(repo, f))) {
+                collectedFiles.add(f);
+              }
+            }
+          } catch {}
+        }
+
+        const filesList = [...collectedFiles].slice(0, 8);
+        const carryForward = [
+          `Authorized evidence-collection reconvene from prior review ${runId}.`,
+          action.payload?.missingContext?.length
+            ? `Previously missing evidence now attached: ${action.payload.missingContext.join('; ')}`
+            : '',
+          commitDiffBlock,
+        ].filter(Boolean).join('\n\n');
+
+        return dispatchTool('council_ask', {
+          repo_path: repo,
+          scope: 'repo',
+          session_id: args.session_id || '',
+          workstream_id: args.workstream_id || '',
+          parent_run_id: runId,
+          question: action.payload?.originalQuestion || savedRun.question || 'Complete the review with the attached source evidence.',
+          files: filesList,
+          diff_mode: commitDiffBlock ? 'unstaged' : 'head',
+          context_summary: carryForward,
+          seats: Array.isArray(args.seats) && args.seats.length ? args.seats : undefined,
+          models: Array.isArray(args.models) && args.models.length ? args.models : undefined,
+          quorum: args.quorum,
+          mode: args.mode || savedRun.mode || 'quick',
+          allow_redact: Boolean(args.allow_redact),
+          preview_key: undefined,
+          authorized_next_action: true,
+        });
+      }
+
+      throw new Error(`Unsupported next action type: ${action.type}`);
     }
 
     if (name === 'council_direct') {

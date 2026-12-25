@@ -740,6 +740,167 @@ export function computeActionCertainty(run = {}) {
   };
 }
 
+const FILE_PATH_EXTRACT_RE = /\b(?:src|test|scripts|lib|app|packages|config)\/[\w./-]+\.(?:mjs|cjs|js|ts|tsx|jsx|py|go|rs|java|cs|sql|json|ya?ml|css|html|sh|ps1|md)\b/gi;
+const COMMIT_SHA_RE = /\bcommit\s+([0-9a-f]{7,40})\b/i;
+const NEEDS_SOURCE_EVIDENCE_RE = /\b(?:attach|collect|provide|include|supply|read|inspect|missing|without)\b.{0,50}\b(?:diff|source(?:\s+files?)?|files?|code|commit|implementation)\b/i;
+
+/**
+ * Prepares one structured, executable next action from a completed Council run.
+ * Distinguishes evidence collection, reconvening, directive prep, verification,
+ * and human decision requests with explicit authorization boundaries.
+ */
+export function prepareNextAction(run, context = {}) {
+  const syn = run?.synthesis || {};
+  const prov = run?.evidenceProvenance || buildEvidenceProvenance(run?.manifest || {});
+  const responded = run?.results?.length || 0;
+  const total = responded + (run?.failures?.length || 0);
+  const missing = Array.isArray(syn.missing_context) ? syn.missing_context.filter(Boolean) : [];
+  const disagreements = listDisagreements(run);
+  const doFirst = String(syn.do_first || '').trim();
+  const question = String(run?.question || '').trim();
+  const scope = String(context.scope || (run?.repoPath === '__general__' ? 'general' : 'repo'));
+  const combinedEvidenceText = [
+    question,
+    doFirst,
+    ...missing,
+    ...(syn.only_one || []).map((o) => o?.point || ''),
+    ...(syn.agree || []).map((a) => a?.point || ''),
+  ].join('\n');
+
+  const commitMatch = combinedEvidenceText.match(COMMIT_SHA_RE);
+  const commitSha = commitMatch ? commitMatch[1] : '';
+  const extractedFiles = [...new Set(
+    (combinedEvidenceText.match(FILE_PATH_EXTRACT_RE) || []).map((f) => f.replace(/^\.\//, ''))
+  )].slice(0, 12);
+
+  const asksForSource =
+    NEEDS_SOURCE_EVIDENCE_RE.test(doFirst) ||
+    missing.some((m) => NEEDS_SOURCE_EVIDENCE_RE.test(String(m))) ||
+    (prov.summaryOnly && missing.length > 0);
+
+  // 1. No reviewers answered — cannot proceed; declare exact blocker
+  if (responded === 0) {
+    return {
+      type: 'human_decision',
+      executable: false,
+      scope: 'blocked',
+      modifiesCode: false,
+      headline: 'No reviewers were able to respond.',
+      why: 'Council could not reach any seated reviewer for this request.',
+      blocker: 'All seated reviewers failed, timed out, or are in cooldown.',
+      shortestPath: 'Open Models & Seats to verify provider sign-in or pick an available model, then retry.',
+      steps: [],
+      safetyNote: 'No action will be taken until at least one reviewer is available.',
+      buttonLabel: 'Open Models & Seats',
+      payload: { runId: run?.runId || '' },
+    };
+  }
+
+  // 2. Missing source evidence — collect source/diff + Secret Gate + reconvene
+  if (asksForSource) {
+    if (scope === 'general') {
+      return {
+        type: 'human_decision',
+        executable: false,
+        scope: 'blocked',
+        modifiesCode: false,
+        headline: doFirst || 'Attach a repository to collect the missing source evidence.',
+        why: 'Reviewers identified missing source files or commit diff, but this review ran in General workspace with no repository selected.',
+        blocker: 'No repository is connected to this General workspace.',
+        shortestPath: 'Switch to a Repo workspace in the top bar so Council can collect the relevant files and diff automatically.',
+        steps: [],
+        safetyNote: 'No source code will be modified.',
+        buttonLabel: 'Select a repository first',
+        payload: { runId: run?.runId || '', commitSha, files: extractedFiles, missingContext: missing },
+      };
+    }
+
+    const collectStep = commitSha
+      ? `Collect the full diff and source files for commit ${commitSha}.`
+      : extractedFiles.length > 0
+        ? `Collect ${extractedFiles.length} referenced source ${extractedFiles.length === 1 ? 'file' : 'files'} and the current git diff.`
+        : 'Collect the relevant source files and current git diff.';
+
+    return {
+      type: 'collect_and_reconvene',
+      executable: true,
+      scope: 'read-only',
+      modifiesCode: false,
+      headline: doFirst || 'Collect the missing source evidence and complete the review.',
+      why: prov.summaryOnly
+        ? `The ${responded} of ${total} reviewers aligned on the gap, but could not verify the implementation without reading the source files. Consensus without source evidence is not verification.`
+        : `Reviewers flagged missing evidence (${missing[0] || 'source files / diff'}) required before a verified decision can be made.`,
+      blocker: null,
+      shortestPath: '',
+      steps: [
+        collectStep,
+        'Scan all collected material for credentials and secrets (Secret Gate).',
+        'Reconvene the independent reviewers with the full evidence and original question.',
+      ],
+      safetyNote: 'No source code will be modified.',
+      buttonLabel: 'Authorize & proceed →',
+      payload: {
+        runId: run?.runId || '',
+        commitSha,
+        files: extractedFiles,
+        diffMode: commitSha ? 'commit' : 'head',
+        missingContext: missing,
+        originalQuestion: question,
+      },
+    };
+  }
+
+  // 3. Unresolved two-sided disagreements — bounded Round-2 reconvene
+  if (disagreements.length > 0 && Number(run?.influencedRound || 1) < 2) {
+    return {
+      type: 'reconvene',
+      executable: true,
+      scope: 'read-only',
+      modifiesCode: false,
+      headline: doFirst || `Resolve disagreement on: ${disagreements[0].topic}`,
+      why: `Reviewers disagreed on ${disagreements.length === 1 ? `"${disagreements[0].topic}"` : `${disagreements.length} points`}. A bounded Round-2 reconvene tests whether positions hold under cross-examination.`,
+      blocker: null,
+      shortestPath: '',
+      steps: [
+        'Share anonymized Round-1 disagreements with the seated reviewers.',
+        'Ask each reviewer to defend or revise their position with evidence.',
+        'Synthesize the updated decision and any remaining dissent.',
+      ],
+      safetyNote: 'No source code will be modified.',
+      buttonLabel: 'Authorize & reconvene →',
+      payload: {
+        runId: run?.runId || '',
+        originalQuestion: question,
+      },
+    };
+  }
+
+  // 4. Ready to prepare an executable directive (no code modified yet)
+  return {
+    type: 'create_directive',
+    executable: true,
+    scope: 'directive',
+    modifiesCode: false,
+    headline: doFirst || 'Prepare the implementation directive from Council findings.',
+    why: prov.summaryOnly
+      ? `${responded} of ${total} reviewers aligned on this direction based on your prompt (no source files were attached; consensus is not code-level verification).`
+      : `${responded} of ${total} reviewers reviewed the attached code and aligned on this next move.`,
+    blocker: null,
+    shortestPath: '',
+    steps: [
+      'Compile Council findings and boundaries into one executable directive.',
+      'Recommend the right-sized execution model (Fast, Balanced, or Flagship).',
+      'Present the directive for your final review before any code edits.',
+    ],
+    safetyNote: 'No source code will be modified until you approve execution.',
+    buttonLabel: 'Authorize & prepare directive →',
+    payload: {
+      runId: run?.runId || '',
+      originalQuestion: question,
+    },
+  };
+}
+
 export function renderDecisionBrief(run, audience = 'founder') {
   const prov = run?.evidenceProvenance || buildEvidenceProvenance(run?.manifest || {});
   const syn = run?.synthesis || {};
@@ -758,6 +919,7 @@ export function renderDecisionBrief(run, audience = 'founder') {
   const comparison = comparisonState(run);
   const disagreements = listDisagreements(run);
   const missing = (syn.missing_context || []).slice(0, 4);
+  const nextAction = prepareNextAction(run);
 
   if (audience === 'developer') {
     return {
@@ -767,6 +929,7 @@ export function renderDecisionBrief(run, audience = 'founder') {
       participation: `${responded}/${total} blind reviewers`,
       certainty,
       recommendedNext: syn.do_first || 'Inspect individual verdicts.',
+      nextAction,
       claimLedger: run?.claimLedger || [],
       disagreements: conflicts,
       minorityCatches: syn.only_one || [],
@@ -812,6 +975,7 @@ export function renderDecisionBrief(run, audience = 'founder') {
     cost: run?.cost || null,
     uncertain: missing,
     decisionNeeded,
+    nextAction,
     integrityNotes: run?.integrityNotes || [],
   };
 }

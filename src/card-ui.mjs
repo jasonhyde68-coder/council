@@ -1519,6 +1519,9 @@ body:not(.dark) .rail-chronicle-count{color:#9a3412}
 #viewStart .intro h1{margin:4px 0 2px;font-size:25px}
 #viewStart .intro p{margin:0;font-size:12.5px}
 #vacantChairs:not([hidden]){margin:12px auto 4px}
+#viewStart .meta-row{justify-content:center;gap:14px;text-align:center;margin-top:8px}
+#viewStart #expectBox,
+#viewStart #availNote{text-align:center}
 .session-chronicle{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 .session-chronicle-item{display:flex;align-items:flex-start;gap:8px;padding:6px 8px;border-radius:8px;background:var(--side);border:1px solid transparent;cursor:pointer;text-align:left;width:100%;color:var(--ink);font-size:12px;line-height:1.4}
 .session-chronicle-item:hover{border-color:var(--line);background:var(--card)}

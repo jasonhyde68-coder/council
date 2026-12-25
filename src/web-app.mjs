@@ -54,6 +54,7 @@ import {
   appendTaskDecision,
   captureRepoSnapshot,
   detectChildGitRepos,
+  detectHostIde,
   enforceProviderCeiling,
   getCouncilHome,
   getLastActiveSession,
@@ -268,6 +269,8 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       resumedFromGlobal: Boolean(state.resumedFromGlobal),
       paused: Boolean(state.paused || state.task?.paused || devMem.paused),
       detailLevel: devMem.detailLevel || 'plain',
+      layoutMode: devMem.layoutMode || 'inline',
+      hostIde: detectHostIde(null),
       objective: state.task?.objective || '',
       tier: state.task?.preset || state.task?.strengthRecommendation?.tier || 'balanced',
       seats: state.task?.seats || [],
@@ -481,10 +484,11 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         };
       }
       if (process.platform === 'win32') {
-        spawn('cmd.exe', ['/c', 'start', `"Sign in — ${target.label}"`, 'cmd.exe', '/k', `"${exe}"`], {
+        const safeExe = String(exe).replace(/'/g, "''");
+        spawn('powershell.exe', ['-NoProfile', '-Command', `Start-Process -FilePath 'cmd.exe' -ArgumentList '/k','"${safeExe}"'`], {
           detached: true,
           stdio: 'ignore',
-          windowsHide: false,
+          windowsHide: true,
         }).unref();
       } else if (process.platform === 'darwin') {
         spawn('open', ['-a', 'Terminal', exe], { detached: true, stdio: 'ignore' }).unref();
@@ -504,6 +508,9 @@ document.getElementById('pairForm').onsubmit = async (e) => {
     if (name === 'council_set_prefs') {
       if (args.detail_level === 'plain' || args.detail_level === 'technical') {
         saveDeveloperMemory({ detailLevel: args.detail_level }, councilHome);
+      }
+      if (['inline', 'sidebar', 'fullscreen'].includes(args.layout_mode)) {
+        saveDeveloperMemory({ layoutMode: args.layout_mode }, councilHome);
       }
       if (typeof args.calm_mode === 'boolean') {
         saveDeveloperMemory({ calmMode: args.calm_mode }, councilHome);
@@ -536,6 +543,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         structuredContent: {
           liveRev: liveUiState.rev,
           detailLevel: devMem.detailLevel,
+          layoutMode: devMem.layoutMode,
           paused: state ? Boolean(state.paused) : devMem.paused,
           seats: Array.isArray(devMem.preferredSeats) ? devMem.preferredSeats : undefined,
         },
@@ -1184,6 +1192,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       let state = {
         paused: devMem.paused,
         detailLevel: devMem.detailLevel,
+        layoutMode: devMem.layoutMode || 'inline',
         snapshot: { repoName: 'General Workspace', branch: 'general', dirtyFiles: [] },
         effectiveConstraints: [],
       };
@@ -1205,6 +1214,8 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           ...state,
           task: null,
           driftAlerts: [],
+          layoutMode: devMem.layoutMode || 'inline',
+          hostIde: detectHostIde(null),
           calmMode: Boolean(devMem.calmMode),
           preferredSeats: Array.isArray(devMem.preferredSeats) && devMem.preferredSeats.length >= 2 ? devMem.preferredSeats : undefined,
           preferredQuorum: typeof devMem.preferredQuorum === 'number' ? devMem.preferredQuorum : undefined,

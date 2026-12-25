@@ -175,7 +175,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
       constraints: state.effectiveConstraints || [],
     });
   const tier = state.task?.preset || recommended.tier;
-  const autoRoster = buildAutoRoster(providers, tier);
+  const autoRoster = buildAutoRoster(providers, tier, { hostProvider: state.hostIde?.provider || null });
   const rawSeats =
     Array.isArray(state.task?.seats) && state.task.seats.length > 0
       ? state.task.seats
@@ -189,6 +189,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     reasoningEffort: s.reasoningEffort || 'medium',
     roleLens: s.roleLens || 'neutral',
     temperature: typeof s.temperature === 'number' ? s.temperature : 0.2,
+    isHostIde: Boolean(s.isHostIde || (i === 0 && state.hostIde?.provider && (s.provider || s.id) === state.hostIde.provider)),
   }));
   const quorum =
     typeof state.task?.quorum === 'number'
@@ -199,6 +200,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     : detectSessionDrift(state);
   const paused = Boolean(state.paused || state.task?.paused);
   const detailLevel = state.detailLevel === 'technical' ? 'technical' : 'plain';
+  const layoutMode = ['inline', 'sidebar', 'fullscreen'].includes(state.layoutMode) ? state.layoutMode : 'inline';
   const surface = state.surface === 'companion' ? 'companion' : 'standalone';
   const currentRepoPath =
     scope === 'general' ? '' : state.snapshot?.repoPath || state.task?.repoPath || '';
@@ -252,6 +254,8 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     promptFavOnly: false,
     paused,
     detailLevel,
+    layoutMode,
+    hostIde: state.hostIde || null,
     surface,
     attachDiff: false,
     attachedImages: [],
@@ -972,7 +976,8 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .council-table-sub { font-size:11.5px; color:var(--muted); }
   .council-table-stage { display:grid; grid-template-columns:108px minmax(0,1fr) minmax(0,1fr) 108px; grid-template-rows:auto auto auto; grid-template-areas:"c7 c1 c1 c2" "c6 tbl tbl c3" ". c5 c4 ."; gap:8px; align-items:center; justify-items:center; width:100%; }
   .table-slot { display:flex; align-items:center; justify-content:center; width:100%; }
-  .table-slot-0 { grid-area:c1; }
+  .table-slot-0 { grid-area:c1; flex-direction:column; gap:5px; }
+  .orchestrator-note { font-size:11px; color:var(--muted); text-align:center; line-height:1.3; max-width:280px; }
   .table-slot-1 { grid-area:c2; }
   .table-slot-2 { grid-area:c3; }
   .table-slot-3 { grid-area:c4; }
@@ -998,8 +1003,25 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .plan-banner { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:12px; padding:10px 12px; border-radius:11px; background:linear-gradient(90deg, rgba(16,185,129,.14), rgba(16,185,129,.04)); border:1.5px solid rgba(16,185,129,.48); box-shadow:0 0 18px rgba(16,185,129,.12); }
   .plan-banner-title { font-size:12.5px; font-weight:600; color:var(--fg); display:flex; align-items:center; gap:7px; }
   .plan-banner-badge { font-size:10.5px; font-weight:700; color:var(--green); background:rgba(16,185,129,.16); border:1px solid rgba(16,185,129,.4); border-radius:999px; padding:1px 7px; }
-  .plan-signin-btn { border:1px solid rgba(16,185,129,.55) !important; background:rgba(16,185,129,.14) !important; color:#ecfdf5 !important; font-weight:600 !important; }
+  .plan-signin-btn { border:1px solid rgba(16,185,129,.55) !important; background:rgba(16,185,129,.14) !important; color:#ecfdf5 !important; font-weight:600 !important; animation:actionRadiateGreen 2.2s ease-in-out infinite; }
   .plan-signin-btn:hover { background:rgba(16,185,129,.26) !important; border-color:var(--green) !important; }
+  /* LIVING ATTENTION BEACONS: radiate calmly whenever an action is waiting on the user */
+  @keyframes actionRadiateAmber {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(217,119,6,.55), 0 0 12px rgba(217,119,6,.22); }
+    55% { box-shadow: 0 0 0 7px rgba(217,119,6,0), 0 0 22px rgba(217,119,6,.42); }
+  }
+  @keyframes actionRadiateGreen {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(16,185,129,.52), 0 0 10px rgba(16,185,129,.2); }
+    55% { box-shadow: 0 0 0 6px rgba(16,185,129,0), 0 0 18px rgba(16,185,129,.38); }
+  }
+  @keyframes actionRadiateRose {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(244,63,94,.52), 0 0 10px rgba(244,63,94,.2); }
+    55% { box-shadow: 0 0 0 6px rgba(244,63,94,0), 0 0 18px rgba(244,63,94,.36); }
+  }
+  .needs-action, #sendNextActionBtn, #playbackSendBtn, #openReadyReviewBtn, #openLateReviewBtn { animation:actionRadiateAmber 2.1s ease-in-out infinite; }
+  .health-pill.alert { animation:actionRadiateRose 2.2s ease-in-out infinite; }
+  .health-pill.warn { animation:actionRadiateAmber 2.4s ease-in-out infinite; }
+  #copyPrompt:not(:disabled) { animation:actionRadiateAmber 2.8s ease-in-out infinite; }
   .plan-signedin-btn { border:1px solid var(--line) !important; background:var(--side) !important; color:var(--muted) !important; font-weight:500 !important; }
   .plan-signedin-btn:hover { color:var(--fg) !important; border-color:var(--muted) !important; }
   .plan-banner.all-signed-in { background:var(--side); border:1px solid var(--line); box-shadow:none; }
@@ -1102,11 +1124,20 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .team-pill.active { border-color:var(--accent); background:rgba(217,119,6,.16); color:#fef3c7; }
   .team-save-btn { padding:3px 8px; border-radius:999px; border:1px dashed rgba(156,163,175,.4); background:transparent; color:var(--muted); font-size:11px; cursor:pointer; }
   .team-save-btn:hover { border-color:var(--accent); color:var(--fg); }
-  .table-playback-card { padding:14px 16px; border-radius:14px; background:var(--card); border:1.5px solid rgba(217,119,6,.48); box-shadow:0 0 32px rgba(217,119,6,.14); display:flex; flex-direction:column; gap:10px; }
+  .table-playback-card { padding:12px 14px; border-radius:14px; background:var(--card); border:1.5px solid rgba(217,119,6,.48); box-shadow:0 0 32px rgba(217,119,6,.14); display:flex; flex-direction:column; gap:8px; }
   .playback-head { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
-  .playback-action { font-size:15px; font-weight:600; line-height:1.38; color:var(--fg); }
+  .playback-action { font-size:14px; font-weight:600; line-height:1.4; color:var(--fg); display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+  .playback-action.expanded { display:block; max-height:220px; overflow:auto; }
+  .playback-expand-btn { align-self:flex-start; padding:0; border:0; background:transparent; color:var(--accent); font-size:11.5px; font-weight:600; cursor:pointer; }
+  .playback-expand-btn:hover { text-decoration:underline; }
+  .playback-why-strip { font-size:11.5px; color:#fecdd3; background:rgba(244,63,94,.1); border:1px solid rgba(244,63,94,.35); border-radius:8px; padding:6px 9px; line-height:1.38; }
   .playback-voice-note { font-size:12px; color:var(--muted); line-height:1.4; padding:7px 10px; border-radius:9px; background:var(--side); border:1px solid var(--line); }
   .playback-bar { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+  .table-chair.playback-active { transform:translateY(-4px) scale(1.06); box-shadow:0 0 0 2.5px var(--accent), 0 0 24px rgba(217,119,6,.36); z-index:8; }
+  .chair-stance { font-size:9px; font-weight:700; border-radius:999px; padding:1px 6px; margin-top:2px; white-space:nowrap; }
+  .chair-stance.agrees { color:var(--green); background:rgba(16,185,129,.16); border:1px solid rgba(16,185,129,.4); }
+  .chair-stance.objects { color:#fde68a; background:rgba(245,158,11,.16); border:1px solid rgba(245,158,11,.4); }
+  .chair-stance.silent { color:#fecdd3; background:rgba(244,63,94,.16); border:1px solid rgba(244,63,94,.45); }
   .seat-card.just-added { border-color:var(--accent) !important; box-shadow:0 0 0 2px rgba(217,119,6,.35), 0 0 20px rgba(217,119,6,.18) !important; }
   #advancedPanel, #viewReview, #viewDirect, #viewShip { scroll-margin-top:68px; }
   dialog { max-height:calc(100vh - 48px); overflow-y:auto; margin:auto; }
@@ -1140,7 +1171,8 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   @keyframes mascotCheer { 0%,100% { transform:translateY(0) scale(1); } 45% { transform:translateY(-4px) scale(1.06); } }
   @keyframes mascotGrump { 0%,78%,100% { transform:translateX(0); } 82% { transform:translateX(-2px) rotate(-3deg); } 88% { transform:translateX(2px) rotate(3deg); } 94% { transform:translateX(-1.5px); } }
   @keyframes mascotTilt { 0%,100% { transform:rotate(0deg); } 50% { transform:rotate(-5deg); } }
-  .mind-mascot-mini { width:24px; height:24px; display:inline-block; vertical-align:middle; margin-right:4px; }
+  .mind-mascot-mini { width:18px; height:18px; display:inline-flex; align-items:center; justify-content:center; vertical-align:middle; margin-right:4px; flex-shrink:0; }
+  .mind-mascot-mini svg { width:18px; height:18px; }
   .chair-mascot { width:40px; height:44px; overflow:visible; display:block; margin-bottom:1px; }
   .scroll-more-cue { position:fixed; right:22px; bottom:46px; z-index:35; padding:5px 11px; border-radius:999px; border:1px solid rgba(255,255,255,.22); background:rgba(24,26,32,.92); color:var(--fg); font-size:11.5px; font-weight:600; cursor:pointer; box-shadow:0 6px 18px rgba(0,0,0,.38); backdrop-filter:blur(6px); transition:opacity .2s ease, transform .2s ease; }
   .scroll-more-cue:hover { border-color:var(--accent); transform:translateY(1px); }
@@ -1383,6 +1415,14 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
           </button>
           <div id="prefsMenu" class="prefs-menu hidden" role="menu">
             <div class="prefs-row">
+              <span>Layout</span>
+              <div class="segmented" role="group" aria-label="Council layout">
+                <button id="layoutInlineBtn" class="seg-btn ${layoutMode === 'inline' ? 'active' : ''}" data-layout="inline" title="Stay inline in chat (default)">Inline</button>
+                <button id="layoutSidebarBtn" class="seg-btn ${layoutMode === 'sidebar' ? 'active' : ''}" data-layout="sidebar" title="Open in the IDE side pane">Sidebar</button>
+                <button id="layoutFullscreenBtn" class="seg-btn ${layoutMode === 'fullscreen' ? 'active' : ''}" data-layout="fullscreen" title="Full-screen Council view">Full</button>
+              </div>
+            </div>
+            <div class="prefs-row">
               <span>Appearance</span>
               <button id="themeBtn" class="btn" style="padding:3px 9px;font-size:11.5px;">Light theme</button>
             </div>
@@ -1554,9 +1594,11 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
                 </div>
               </div>
               <div id="playbackActionText" class="playback-action"></div>
+              <button id="playbackExpandBtn" type="button" class="playback-expand-btn hidden">Read full output</button>
+              <div id="playbackWhyStrip" class="playback-why-strip hidden"></div>
               <div id="playbackVoiceNote" class="playback-voice-note"></div>
               <div class="playback-bar">
-                <button id="playbackSendBtn" type="button" class="btn primary" style="font-size:12px;">Send next step →</button>
+                <button id="playbackSendBtn" type="button" class="btn primary" style="font-size:12px;">Do this next →</button>
                 <button id="playbackAskSeatBtn" type="button" class="btn" style="font-size:12px;">Ask this expert</button>
                 <button id="playbackFollowUpBtn" type="button" class="btn ghost" style="font-size:12px;">Ask whole table</button>
               </div>
@@ -1590,6 +1632,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
                 <span class="spacer"></span>
                 <button id="craftPromptBtn" class="btn ghost" title="Turn a rough idea into an expert prompt — converge on one direction or vary wildly into distinct creative worlds">Craft prompt</button>
                 <button id="trackSessionBtn" class="btn ghost" title="Save goal into a remembered thread across sessions (optionally on its own branch or worktree)">Track work</button>
+                <button id="clearDraftBtn" type="button" class="btn ghost hidden" title="Clear the input box">Clear</button>
                 <button id="copyPrompt" class="btn primary" title="Run a one-shot blind review (Ctrl+Enter)">
                   <span id="askBtnText">Ask Council</span>
                   <svg class="ico" viewBox="0 0 24 24"><path d="M7 17L17 7M9 7h8v8"/></svg>
@@ -3488,6 +3531,9 @@ function renderRepoSelector() {
 function renderAll() {
   renderViewSwitch();
   renderReviewView();
+  const applyBtn = document.getElementById('applySeatsBtn');
+  if (applyBtn) applyBtn.classList.toggle('needs-action', Boolean(state.seatsDirty));
+  document.getElementById('clearDraftBtn')?.classList?.toggle('hidden', !String(document.getElementById('northStar')?.value || state.objective || '').trim());
   renderDirectView();
   renderShipView();
   renderProviderAvatars();
@@ -3557,6 +3603,10 @@ function renderAll() {
   const isPlain = state.detailLevel !== 'technical';
   document.getElementById('tonePlainBtn')?.classList.toggle('active', isPlain);
   document.getElementById('toneTechBtn')?.classList.toggle('active', !isPlain);
+  const curLayout = ['inline', 'sidebar', 'fullscreen'].includes(state.layoutMode) ? state.layoutMode : 'inline';
+  document.getElementById('layoutInlineBtn')?.classList.toggle('active', curLayout === 'inline');
+  document.getElementById('layoutSidebarBtn')?.classList.toggle('active', curLayout === 'sidebar');
+  document.getElementById('layoutFullscreenBtn')?.classList.toggle('active', curLayout === 'fullscreen');
   const techExtras = document.getElementById('techExtras');
   if (techExtras) techExtras.classList.toggle('hidden', isPlain);
   const tempSel = document.getElementById('tempSelect');
@@ -3625,7 +3675,8 @@ function renderAll() {
       mini.innerHTML = buildMascotSvg(seat.provider, seat.reasoningEffort || 'medium', 'calm', idx);
       title.appendChild(mini);
     }
-    title.appendChild(document.createTextNode((idx === 0 ? '★ Seat 1 · Orchestrator' : 'Seat ' + (idx + 1) + ' · Filled')));
+    const isHostSeat = idx === 0 && Boolean(seat.isHostIde || (state.hostIde?.provider && seat.provider === state.hostIde.provider));
+    title.appendChild(document.createTextNode((idx === 0 ? (isHostSeat ? '★ Seat 1 · Host IDE Orchestrator' : '★ Seat 1 · Orchestrator') : 'Seat ' + (idx + 1) + ' · Filled')));
     const rm = document.createElement('button');
     rm.className = 'btn danger';
     rm.textContent = '×';
@@ -4366,6 +4417,37 @@ async function setDetailLevel(level) {
 }
 document.getElementById('tonePlainBtn').onclick = () => setDetailLevel('plain');
 document.getElementById('toneTechBtn').onclick = () => setDetailLevel('technical');
+
+async function setLayoutMode(mode) {
+  const next = ['inline', 'sidebar', 'fullscreen'].includes(mode) ? mode : 'inline';
+  state.layoutMode = next;
+  renderAll();
+  document.getElementById('prefsMenu')?.classList.add('hidden');
+  await callMcpTool('council_set_prefs', { layout_mode: next }).catch(() => {});
+  if (next === 'sidebar') {
+    if (!standaloneCfg && mcpHostReady) {
+      await callMcpTool('council_open_panel', { repo_path: state.scope === 'repo' ? state.repoPath : '' }).catch(() => {});
+      setToast('Layout: Sidebar — opened in side pane.');
+    } else {
+      setToast('Layout: Sidebar saved (use + → Council in your IDE side pane).');
+    }
+  } else if (next === 'fullscreen') {
+    if (standaloneCfg && document.documentElement.requestFullscreen && !document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(() => {});
+      setToast('Layout: Full-screen.');
+    } else {
+      setToast('Layout: Full-screen saved — click Council in the left rail (or open standalone app from any IDE).');
+    }
+  } else {
+    if (document.fullscreenElement && document.exitFullscreen) {
+      document.exitFullscreen().catch(() => {});
+    }
+    setToast('Layout: Inline — /council stays right in your chat.');
+  }
+}
+document.getElementById('layoutInlineBtn')?.addEventListener('click', () => setLayoutMode('inline'));
+document.getElementById('layoutSidebarBtn')?.addEventListener('click', () => setLayoutMode('sidebar'));
+document.getElementById('layoutFullscreenBtn')?.addEventListener('click', () => setLayoutMode('fullscreen'));
 document.getElementById('toggleCompanionComposerBtn')?.addEventListener('click', () => {
   const card = document.getElementById('composerCard');
   if (!card) return;
@@ -4415,11 +4497,26 @@ function presentAnswer(payload, submitted, parent) {
     state.lateReview = null;
     state.liveProgress = null;
     state.activity = 'idle';
-    applyStructuredPayload({...payload, view:'review', activity:'idle'}, {autoSwitchView:true});
-    const answer = document.getElementById('reviewDoFirst');
-    answer.focus({preventScroll:true});
-    document.getElementById('viewReview')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    setToast(parent ? 'Follow-up answered.' : 'Review complete.');
+    const useTablePlay = !state.calmMode && typeof startTablePlayback === 'function';
+    state.objective = '';
+    const nsClear = document.getElementById('northStar');
+    if (nsClear) nsClear.value = '';
+    document.getElementById('clearDraftBtn')?.classList?.add('hidden');
+    applyStructuredPayload({...payload, view: useTablePlay ? 'start' : 'review', activity:'idle'}, {autoSwitchView:true});
+    if (!useTablePlay) {
+      const answer = document.getElementById('reviewDoFirst');
+      answer.focus({preventScroll:true});
+      document.getElementById('viewReview')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      setToast(parent ? 'Follow-up answered.' : 'Review complete.');
+    } else {
+      state.tablePlayback = true;
+      state.playbackStep = 0;
+      state.view = 'start';
+      renderAll();
+      if (typeof window !== 'undefined') window.scrollTo?.({ top: 0, behavior: 'smooth' });
+      startTablePlayback();
+      setToast(parent ? 'Follow-up answered — playing out around the table.' : 'Review complete — playing out around the table.');
+    }
   } else {
     if (payload.review) {
       state.lateReview = {
@@ -4888,7 +4985,34 @@ function renderCouncilTable() {
         cp.textContent = cert.pct + '% Certainty · ' + cert.label;
       }
       const actEl = document.getElementById('playbackActionText');
-      if (actEl) actEl.textContent = r.doFirst || 'Inspect the table voices around you.';
+      const fullAction = String(r.doFirst || 'Inspect the table voices around you.').trim();
+      if (actEl) {
+        actEl.textContent = fullAction;
+        actEl.classList.remove('expanded');
+      }
+      const expBtn = document.getElementById('playbackExpandBtn');
+      if (expBtn) {
+        const isLong = fullAction.length > 180;
+        expBtn.classList.toggle('hidden', !isLong);
+        expBtn.textContent = 'Read full output (' + fullAction.split(/\s+/).length + ' words)';
+      }
+      const whyStrip = document.getElementById('playbackWhyStrip');
+      if (whyStrip) {
+        const missing = Array.isArray(cert.whyMissing) ? cert.whyMissing : [];
+        const showWarn = Boolean(cert.singleVoice || missing.length > 0);
+        whyStrip.classList.toggle('hidden', !showWarn);
+        if (showWarn) {
+          const names = missing.map((m) => m.seat + ' (' + m.reason + ')').join(' · ');
+          whyStrip.textContent = cert.singleVoice
+            ? 'Only 1 seat answered — not consensus. ' + (names ? 'Silent: ' + names : 'Open Text brief to see why.')
+            : 'Some seats did not answer: ' + names;
+        }
+      }
+      const sendPlayBtn = document.getElementById('playbackSendBtn');
+      if (sendPlayBtn) {
+        const canSend = !standaloneCfg && mcpHostReady && hostCapabilities && hostCapabilities.message;
+        sendPlayBtn.textContent = canSend ? 'Send next step to chat →' : 'Copy next step →';
+      }
       const rawSeats = Array.isArray(r.rawSeats) ? r.rawSeats : [];
       const curSeat = rawSeats.length > 0 ? rawSeats[(state.playbackStep || 0) % rawSeats.length] : null;
       const vn = document.getElementById('playbackVoiceNote');
@@ -5004,9 +5128,10 @@ function renderCouncilTable() {
       };
 
       if (i === 0) {
+        const isHostSeat = Boolean(seat.isHostIde || (state.hostIde?.provider && seat.provider === state.hostIde.provider));
         const crown = document.createElement('span');
         crown.className = 'chair-crown';
-        crown.textContent = '★ Orchestrator';
+        crown.textContent = isHostSeat ? '★ Host IDE · Orchestrator' : '★ Orchestrator';
         btn.appendChild(crown);
       }
 
@@ -5034,6 +5159,19 @@ function renderCouncilTable() {
       bubbleEl.dataset.chairIdx = String(i);
 
       btn.append(bubbleEl, mascotWrap, nameEl, stEl, billEl);
+      if (state.tablePlayback && state.review) {
+        const provLow = id.toLowerCase();
+        const participated = (state.review.rawSeats || []).some((rs) => String(rs.provider || rs.id || '').toLowerCase().includes(provLow));
+        const failed = !participated || (state.review.failures || []).some((f) => String(f.provider || f.seatLabel || '').toLowerCase().includes(provLow));
+        const objected = participated && (
+          (state.review.conflicts || []).some((c) => (c.positions || []).some((p) => String(p.reviewer || '').toLowerCase().includes(provLow)))
+          || (String(state.review.decisionBrief?.caseAgainst?.reviewer || '').toLowerCase().includes(provLow))
+        );
+        const stanceEl = document.createElement('span');
+        stanceEl.className = 'chair-stance ' + (failed ? 'silent' : objected ? 'objects' : 'agrees');
+        stanceEl.textContent = failed ? '⚠ Silent' : objected ? '⚡ Objects' : '✓ Agrees';
+        btn.appendChild(stanceEl);
+      }
     } else {
       btn.className = 'table-chair vacant';
       btn.title = 'Empty chair ' + (i + 1) + ' — click to add a member';
@@ -5049,6 +5187,13 @@ function renderCouncilTable() {
       stEl.className = 'chair-status';
       stEl.textContent = 'Vacant';
       btn.append(plus, stEl);
+    }
+    if (i === 0) {
+      const note = document.createElement('div');
+      note.className = 'orchestrator-note';
+      const hostName = state.hostIde?.name && state.hostIde.name !== 'Host IDE' ? state.hostIde.name : 'your IDE';
+      note.textContent = 'Default orchestrator: ' + hostName + ' model — drag any chair here or click to change';
+      slot.appendChild(note);
     }
     slot.appendChild(btn);
   }
@@ -5150,8 +5295,24 @@ if (typeof window !== 'undefined' && !window.__COUNCIL_BANTER_STARTED__) {
   setInterval(tickTableBanter, 6800);
   setTimeout(tickTableBanter, 2600);
   const nsEl = document.getElementById('northStar');
+  const clearDraftBtn = document.getElementById('clearDraftBtn');
+  const syncClearDraftBtn = () => {
+    if (!clearDraftBtn || !nsEl) return;
+    clearDraftBtn.classList.toggle('hidden', !String(nsEl.value || '').trim());
+  };
+  syncClearDraftBtn();
+  if (clearDraftBtn && nsEl) {
+    clearDraftBtn.addEventListener('click', () => {
+      state.objective = '';
+      nsEl.value = '';
+      syncClearDraftBtn();
+      if (typeof saveDraft === 'function') saveDraft();
+      nsEl.focus();
+    });
+  }
   if (nsEl) {
     nsEl.addEventListener('input', () => {
+      syncClearDraftBtn();
       clearTableBubbles();
       const txt = String(nsEl.value || '').toLowerCase();
       if (/\b(awesome|stoked|love|nailed|amazing|sick|hell yeah)\b/.test(txt)) {
@@ -5174,17 +5335,32 @@ if (typeof window !== 'undefined' && !window.__COUNCIL_BANTER_STARTED__) {
       syncPulseGridVisibility();
     });
   }
+  let playbackTimer = null;
+  function stripDevJargon(text) {
+    const raw = String(text || '').trim();
+    if (state.detailLevel === 'technical') return raw;
+    return raw
+      .replace(new RegExp('\\\\[[^\\\\]]*\\\\.(?:mjs|js|ts|tsx|py|json|md)[^\\\\]]*\\\\]\\\\s*', 'gi'), '')
+      .replace(/Checked:\s*\S+/gi, '')
+      .replace(new RegExp('\\\\b(?:src|test)/[\\\\w./-]+(?::\\\\d+)?\\\\b', 'g'), 'your code')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+  }
+  function stopTablePlaybackTimer() {
+    if (playbackTimer) { clearInterval(playbackTimer); playbackTimer = null; }
+  }
   const showPlaybackBubble = () => {
     if (!state.tablePlayback || !state.review) return;
     const raw = Array.isArray(state.review.rawSeats) ? state.review.rawSeats : [];
-    if (raw.length === 0) return;
+    const stage = document.getElementById('councilTableStage');
+    if (!stage || raw.length === 0) return;
     const step = (state.playbackStep || 0) % raw.length;
     const cur = raw[step];
-    const line = cur?.parsed?.conclusion || cur?.parsed?.summary || (Array.isArray(cur?.parsed?.key_points) ? cur.parsed.key_points[0] : '') || 'Ready to discuss.';
-    const shortLine = String(line).slice(0, 96) + (String(line).length > 96 ? '…' : '');
-    const stage = document.getElementById('councilTableStage');
-    if (!stage) return;
+    const rawLine = cur?.parsed?.conclusion || cur?.parsed?.summary || (Array.isArray(cur?.parsed?.key_points) ? cur.parsed.key_points[0] : '') || 'Ready to move forward.';
+    const cleanLine = stripDevJargon(rawLine);
+    const shortLine = cleanLine.slice(0, 108) + (cleanLine.length > 108 ? '…' : '');
     clearTableBubbles();
+    stage.querySelectorAll('.table-chair.playback-active').forEach((el) => el.classList.remove('playback-active'));
     const provLow = String(cur?.provider || cur?.id || '').toLowerCase();
     let idx = (state.seats || []).findIndex((s) => provLow.includes(String(s.provider || '').toLowerCase()));
     if (idx < 0) idx = step % Math.max(1, (state.seats || []).length);
@@ -5192,8 +5368,37 @@ if (typeof window !== 'undefined' && !window.__COUNCIL_BANTER_STARTED__) {
     if (bubble) {
       bubble.textContent = shortLine;
       bubble.classList.add('visible');
+      bubble.parentElement?.classList.add('playback-active');
+    }
+    const vn = document.getElementById('playbackVoiceNote');
+    const askSeatBtn = document.getElementById('playbackAskSeatBtn');
+    const who = cur?.provider || cur?.id || 'Expert';
+    if (vn) vn.textContent = who + ': “' + cleanLine + '”';
+    if (askSeatBtn) {
+      askSeatBtn.textContent = 'Ask ' + who + ' 1-on-1';
+      askSeatBtn.dataset.speaker = who;
+      askSeatBtn.dataset.line = cleanLine;
     }
   };
+  function startTablePlayback() {
+    stopTablePlaybackTimer();
+    const raw = Array.isArray(state.review?.rawSeats) ? state.review.rawSeats : [];
+    if (!state.tablePlayback || raw.length === 0) return;
+    setTimeout(showPlaybackBubble, 90);
+    if (raw.length > 1 && !state.calmMode) {
+      let ticks = 0;
+      playbackTimer = setInterval(() => {
+        if (!state.tablePlayback || state.view !== 'start' || state.calmMode) {
+          stopTablePlaybackTimer();
+          return;
+        }
+        ticks += 1;
+        state.playbackStep = (state.playbackStep || 0) + 1;
+        showPlaybackBubble();
+        if (ticks >= raw.length - 1) stopTablePlaybackTimer();
+      }, 3400);
+    }
+  }
   document.getElementById('playReviewAtTableBtn')?.addEventListener('click', () => {
     if (!state.review) return;
     state.tablePlayback = true;
@@ -5201,23 +5406,31 @@ if (typeof window !== 'undefined' && !window.__COUNCIL_BANTER_STARTED__) {
     state.view = 'start';
     renderAll();
     window.scrollTo?.({ top: 0, behavior: 'smooth' });
-    setTimeout(showPlaybackBubble, 80);
+    startTablePlayback();
   });
   document.getElementById('playbackNextBtn')?.addEventListener('click', () => {
+    stopTablePlaybackTimer();
     state.playbackStep = (state.playbackStep || 0) + 1;
-    renderCouncilTable();
-    setTimeout(showPlaybackBubble, 40);
+    showPlaybackBubble();
   });
   document.getElementById('playbackToBriefBtn')?.addEventListener('click', () => {
+    stopTablePlaybackTimer();
     state.tablePlayback = false;
     clearTableBubbles();
     state.view = 'review';
     renderAll();
   });
   document.getElementById('playbackCloseBtn')?.addEventListener('click', () => {
+    stopTablePlaybackTimer();
     state.tablePlayback = false;
     clearTableBubbles();
     renderAll();
+  });
+  document.getElementById('playbackExpandBtn')?.addEventListener('click', (e) => {
+    const actEl = document.getElementById('playbackActionText');
+    if (!actEl) return;
+    const nowExp = actEl.classList.toggle('expanded');
+    e.currentTarget.textContent = nowExp ? 'Show less' : 'Read full output';
   });
   document.getElementById('playbackSendBtn')?.addEventListener('click', () => {
     document.getElementById('sendNextActionBtn')?.click();
@@ -6453,6 +6666,8 @@ function applyStructuredPayload(payload, { autoSwitchView = false } = {}) {
   if (typeof payload.objective === 'string' && payload.objective) state.savedObjective = payload.objective;
   if (typeof payload.paused === 'boolean') state.paused = payload.paused;
   if (payload.detailLevel === 'plain' || payload.detailLevel === 'technical') state.detailLevel = payload.detailLevel;
+  if (payload.layoutMode === 'inline' || payload.layoutMode === 'sidebar' || payload.layoutMode === 'fullscreen') state.layoutMode = payload.layoutMode;
+  if (payload.hostIde) state.hostIde = payload.hostIde;
   if (Array.isArray(payload.seats) && payload.seats.length > 0) state.seats = payload.seats;
   if (typeof payload.quorum === 'number') state.quorum = payload.quorum;
   if (Array.isArray(payload.boundaries)) state.boundaries = payload.boundaries;

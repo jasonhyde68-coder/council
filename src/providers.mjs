@@ -456,11 +456,13 @@ export function checkCliSignedIn(provider) {
   const p = String(provider || '').toLowerCase();
   try {
     if (p === 'claude') {
-      if (fs.existsSync(path.join(home, '.claude', '.credentials.json'))) return true;
-      const cfg = path.join(home, '.claude.json');
-      if (fs.existsSync(cfg)) {
-        const parsed = JSON.parse(fs.readFileSync(cfg, 'utf8'));
-        if (parsed && (parsed.oauthAccount || parsed.userID)) return true;
+      const credPath = path.join(home, '.claude', '.credentials.json');
+      if (fs.existsSync(credPath)) {
+        const creds = JSON.parse(fs.readFileSync(credPath, 'utf8'));
+        const oauth = creds?.claudeAiOauth || creds?.oauth || null;
+        if (oauth && oauth.accessToken && (!oauth.expiresAt || Number(oauth.expiresAt) > Date.now())) {
+          return true;
+        }
       }
       return false;
     }
@@ -721,7 +723,7 @@ async function callClaudeCli(
   const cliModel = typeof modelOverride === 'string' && modelOverride.startsWith('claude-cli:')
     ? modelOverride.slice('claude-cli:'.length).trim()
     : '';
-  const cliArgs = ['-p', '--output-format', 'text', ...(cliModel ? ['--model', cliModel] : [])];
+  const cliArgs = ['-p', 'JSON', '--output-format', 'text', ...(cliModel ? ['--model', cliModel] : [])];
   return new Promise((resolve, reject) => {
     const child = spawn(exe, cliArgs, {
       cwd: room,
@@ -740,7 +742,10 @@ async function callClaudeCli(
       if (signal) signal.removeEventListener('abort', onAbort);
       fs.rmSync(room, { recursive: true, force: true });
       const text = stdout.trim();
-      if (code || !text) return reject(new Error(`Claude CLI failed (${code}): ${stderr.slice(-240)}`));
+      if (code || !text) {
+        const detail = (stderr.trim() || text).slice(-240);
+        return reject(new Error(`Claude CLI failed (${code}): ${detail}`));
+      }
       try {
         resolve({ provider: 'Claude', model: cliModel ? `claude-cli:${cliModel}` : 'claude-cli', rawText: text, parsed: parseJsonLoose(text), usage: null, billing: 'subscription' });
       } catch (e) {
@@ -762,7 +767,7 @@ async function callGeminiCli(
   const cliModel = typeof modelOverride === 'string' && modelOverride.startsWith('gemini-cli:')
     ? modelOverride.slice('gemini-cli:'.length).trim()
     : '';
-  const cliArgs = [...(cliModel ? ['-m', cliModel] : []), '-p', ''];
+  const cliArgs = [...(cliModel ? ['-m', cliModel] : []), '-p', 'JSON', '-o', 'text'];
   return new Promise((resolve, reject) => {
     const child = spawn(exe, cliArgs, {
       cwd: room,
@@ -781,7 +786,10 @@ async function callGeminiCli(
       if (signal) signal.removeEventListener('abort', onAbort);
       fs.rmSync(room, { recursive: true, force: true });
       const text = stdout.trim();
-      if (code || !text) return reject(new Error(`Gemini CLI failed (${code}): ${stderr.slice(-240)}`));
+      if (code || !text) {
+        const detail = (stderr.trim() || text).slice(-240);
+        return reject(new Error(`Gemini CLI failed (${code}): ${detail}`));
+      }
       try {
         resolve({ provider: 'Gemini', model: cliModel ? `gemini-cli:${cliModel}` : 'gemini-cli', rawText: text, parsed: parseJsonLoose(text), usage: null, billing: 'subscription' });
       } catch (e) {

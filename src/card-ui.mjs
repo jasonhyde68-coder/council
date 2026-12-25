@@ -8,7 +8,7 @@ import { CHECK_LEGEND } from './code-check.mjs';
 import { PLAIN_WORDS } from './plain-words.mjs';
 import { defaultModels } from './providers.mjs';
 import { ideaCast, soundsLikeReview } from './ideas.mjs';
-import { currentPricing, estimateAskCost, formatUsageOneLiner } from './usage.mjs';
+import { askTime, currentPricing, estimateAskCost, formatUsageOneLiner, planPays } from './usage.mjs';
 import { aboutMyCode, CODE_WORDS, workFor } from './your-work.mjs';
 
 function esc(str) {
@@ -21,40 +21,40 @@ function esc(str) {
 }
 
 export const MODEL_CATALOG = [
-  { group:'Cursor', provider:'cursor', value:'cursor:auto', label:'Cursor · Default model', weight:2, secs:14 },
-  { group: 'Claude', provider: 'claude', value: 'claude-cli', label: 'Claude Plan · Auto (Default)', weight: 2.5, secs: 14 },
-  { group: 'Claude', provider: 'claude', value: 'claude-cli:claude-opus-5-6', label: 'Claude Plan · Opus 5.6 (Flagship)', weight: 3, secs: 24 },
-  { group: 'Claude', provider: 'claude', value: 'claude-cli:claude-sonnet-5-6', label: 'Claude Plan · Sonnet 5.6 (Balanced)', weight: 2, secs: 12 },
-  { group: 'Claude', provider: 'claude', value: 'claude-cli:claude-haiku-4-5', label: 'Claude Plan · Haiku 4.5 (Fast)', weight: 1, secs: 5 },
-  { group: 'Claude', provider: 'claude', value: 'claude-cli:fable', label: 'Claude Plan · Fable', weight: 3, secs: 24 },
-  { group: 'Claude', provider: 'claude', value: 'claude-cli:opus', label: 'Claude Plan · Opus (Latest alias)', weight: 3, secs: 24 },
-  { group: 'Claude', provider: 'claude', value: 'claude-cli:sonnet', label: 'Claude Plan · Sonnet (Latest alias)', weight: 2, secs: 12 },
-  { group: 'Claude', provider: 'claude', value: 'anthropic/claude-opus-5.6', label: 'Claude Opus 5.6 (API · Flagship)', weight: 3, secs: 24 },
-  { group: 'Claude', provider: 'claude', value: 'anthropic/claude-sonnet-5.6', label: 'Claude Sonnet 5.6 (API · Balanced)', weight: 2, secs: 11 },
-  { group: 'Claude', provider: 'claude', value: 'anthropic/claude-haiku-4.5', label: 'Claude Haiku 4.5 (API · Fast)', weight: 1, secs: 4 },
-  { group: 'OpenAI / Codex', provider: 'codex', value: 'codex-cli', label: 'Codex Plan · Default', weight: 2.5, secs: 14 },
-  { group: 'OpenAI / Codex', provider: 'codex', value: 'codex-cli:gpt-6.3-astra', label: 'Codex Plan · GPT-6.3 Astra (Flagship)', weight: 3, secs: 22 },
-  { group: 'OpenAI / Codex', provider: 'codex', value: 'codex-cli:gpt-5.3-codex', label: 'Codex Plan · GPT-5.3 Codex', weight: 3, secs: 22 },
-  { group: 'OpenAI / Codex', provider: 'codex', value: 'codex-cli:gpt-5.2-codex', label: 'Codex Plan · GPT-5.2 Codex', weight: 2.5, secs: 16 },
-  { group: 'OpenAI / Codex', provider: 'codex', value: 'codex-cli:o4-mini', label: 'Codex Plan · o4-mini (Fast)', weight: 1.5, secs: 6 },
-  { group: 'OpenAI / Codex', provider: 'codex', value: 'gpt-4.1', label: 'GPT-4.1 (API)', weight: 2.5, secs: 14 },
-  { group: 'OpenAI / Codex', provider: 'codex', value: 'gpt-4o-mini', label: 'GPT-4o Mini (API · Fast)', weight: 1, secs: 4 },
-  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli', label: 'Antigravity Plan · Gemini (Default)', weight: 2, secs: 12 },
-  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-4-neon', label: 'Antigravity Plan · Gemini 4 Neon', weight: 2.5, secs: 16 },
-  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-4-neon-high', label: 'Antigravity Plan · Gemini 4 Neon (High)', weight: 3, secs: 22 },
-  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-4-neon-xhigh', label: 'Antigravity Plan · Gemini 4 Neon (XHigh)', weight: 3.5, secs: 28 },
-  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-4-carbon-high', label: 'Antigravity Plan · Gemini 4 Carbon (High)', weight: 3, secs: 18 },
-  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-4-carbon-medium', label: 'Antigravity Plan · Gemini 4 Carbon (Medium)', weight: 2.5, secs: 14 },
-  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-helium-high', label: 'Antigravity Plan · Gemini Helium (High)', weight: 2.5, secs: 14 },
-  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-4-hydrogen-high', label: 'Antigravity Plan · Gemini 4 Hydrogen (High)', weight: 1.5, secs: 8 },
-  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-pro-orchestrator-neon', label: 'Antigravity Plan · Orchestrator (Neon)', weight: 3, secs: 20 },
-  { group: 'Gemini', provider: 'gemini', value: 'gemini-4-neon', label: 'Gemini 4 Neon (API · Flagship)', weight: 3, secs: 22 },
-  { group: 'Gemini', provider: 'gemini', value: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (API · Balanced)', weight: 2, secs: 9 },
-  { group: 'Gemini', provider: 'gemini', value: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (API · Fast)', weight: 1, secs: 3 },
-  { group: 'OpenRouter', provider: 'openrouter', value: 'deepseek/deepseek-r1', label: 'DeepSeek R1 (API · OpenRouter)', weight: 3, secs: 26 },
-  { group: 'OpenRouter', provider: 'openrouter', value: 'x-ai/grok-4', label: 'Grok 4 (OpenRouter)', weight: 2.5, secs: 15 },
-  { group: 'OpenRouter', provider: 'openrouter', value: 'qwen/qwen-2.5-coder-32b-instruct', label: 'Qwen 2.5 Coder 32B (OpenRouter)', weight: 2, secs: 10 },
-  { group: 'Local', provider: 'ollama', value: 'ollama:qwen2.5-coder:32b', label: 'Ollama Qwen 2.5 Coder (Local)', weight: 2, secs: 12 },
+  { group:'Cursor', provider:'cursor', value:'cursor:auto', label:'Cursor · Default model', weight:2 },
+  { group: 'Claude', provider: 'claude', value: 'claude-cli', label: 'Claude Plan · Auto (Default)', weight: 2.5 },
+  { group: 'Claude', provider: 'claude', value: 'claude-cli:claude-opus-5-6', label: 'Claude Plan · Opus 5.6 (Flagship)', weight: 3 },
+  { group: 'Claude', provider: 'claude', value: 'claude-cli:claude-sonnet-5-6', label: 'Claude Plan · Sonnet 5.6 (Balanced)', weight: 2 },
+  { group: 'Claude', provider: 'claude', value: 'claude-cli:claude-haiku-4-5', label: 'Claude Plan · Haiku 4.5 (Fast)', weight: 1 },
+  { group: 'Claude', provider: 'claude', value: 'claude-cli:fable', label: 'Claude Plan · Fable', weight: 3 },
+  { group: 'Claude', provider: 'claude', value: 'claude-cli:opus', label: 'Claude Plan · Opus (Latest alias)', weight: 3 },
+  { group: 'Claude', provider: 'claude', value: 'claude-cli:sonnet', label: 'Claude Plan · Sonnet (Latest alias)', weight: 2 },
+  { group: 'Claude', provider: 'claude', value: 'anthropic/claude-opus-5.6', label: 'Claude Opus 5.6 (API · Flagship)', weight: 3 },
+  { group: 'Claude', provider: 'claude', value: 'anthropic/claude-sonnet-5.6', label: 'Claude Sonnet 5.6 (API · Balanced)', weight: 2 },
+  { group: 'Claude', provider: 'claude', value: 'anthropic/claude-haiku-4.5', label: 'Claude Haiku 4.5 (API · Fast)', weight: 1 },
+  { group: 'OpenAI / Codex', provider: 'codex', value: 'codex-cli', label: 'Codex Plan · Default', weight: 2.5 },
+  { group: 'OpenAI / Codex', provider: 'codex', value: 'codex-cli:gpt-6.3-astra', label: 'Codex Plan · GPT-6.3 Astra (Flagship)', weight: 3 },
+  { group: 'OpenAI / Codex', provider: 'codex', value: 'codex-cli:gpt-5.3-codex', label: 'Codex Plan · GPT-5.3 Codex', weight: 3 },
+  { group: 'OpenAI / Codex', provider: 'codex', value: 'codex-cli:gpt-5.2-codex', label: 'Codex Plan · GPT-5.2 Codex', weight: 2.5 },
+  { group: 'OpenAI / Codex', provider: 'codex', value: 'codex-cli:o4-mini', label: 'Codex Plan · o4-mini (Fast)', weight: 1.5 },
+  { group: 'OpenAI / Codex', provider: 'codex', value: 'gpt-4.1', label: 'GPT-4.1 (API)', weight: 2.5 },
+  { group: 'OpenAI / Codex', provider: 'codex', value: 'gpt-4o-mini', label: 'GPT-4o Mini (API · Fast)', weight: 1 },
+  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli', label: 'Antigravity Plan · Gemini (Default)', weight: 2 },
+  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-4-neon', label: 'Antigravity Plan · Gemini 4 Neon', weight: 2.5 },
+  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-4-neon-high', label: 'Antigravity Plan · Gemini 4 Neon (High)', weight: 3 },
+  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-4-neon-xhigh', label: 'Antigravity Plan · Gemini 4 Neon (XHigh)', weight: 3.5 },
+  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-4-carbon-high', label: 'Antigravity Plan · Gemini 4 Carbon (High)', weight: 3 },
+  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-4-carbon-medium', label: 'Antigravity Plan · Gemini 4 Carbon (Medium)', weight: 2.5 },
+  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-helium-high', label: 'Antigravity Plan · Gemini Helium (High)', weight: 2.5 },
+  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-4-hydrogen-high', label: 'Antigravity Plan · Gemini 4 Hydrogen (High)', weight: 1.5 },
+  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-pro-orchestrator-neon', label: 'Antigravity Plan · Orchestrator (Neon)', weight: 3 },
+  { group: 'Gemini', provider: 'gemini', value: 'gemini-4-neon', label: 'Gemini 4 Neon (API · Flagship)', weight: 3 },
+  { group: 'Gemini', provider: 'gemini', value: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (API · Balanced)', weight: 2 },
+  { group: 'Gemini', provider: 'gemini', value: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (API · Fast)', weight: 1 },
+  { group: 'OpenRouter', provider: 'openrouter', value: 'deepseek/deepseek-r1', label: 'DeepSeek R1 (API · OpenRouter)', weight: 3 },
+  { group: 'OpenRouter', provider: 'openrouter', value: 'x-ai/grok-4', label: 'Grok 4 (OpenRouter)', weight: 2.5 },
+  { group: 'OpenRouter', provider: 'openrouter', value: 'qwen/qwen-2.5-coder-32b-instruct', label: 'Qwen 2.5 Coder 32B (OpenRouter)', weight: 2 },
+  { group: 'Local', provider: 'ollama', value: 'ollama:qwen2.5-coder:32b', label: 'Ollama Qwen 2.5 Coder (Local)', weight: 2 },
 ];
 
 export const ROLE_LENSES = [
@@ -2231,9 +2231,9 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
                   <input id="imageFileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple class="hidden" />
                 </div>
                 <select id="depthSelect" aria-label="Review depth" style="border:0;background:transparent;color:var(--muted);font-weight:500;">
-                  <option value="light">Fast (~4s)</option>
-                  <option value="balanced" selected>Balanced (~12s)</option>
-                  <option value="heavy">Deep (~25s)</option>
+                  <option value="light">Fast</option>
+                  <option value="balanced" selected>Balanced</option>
+                  <option value="heavy">Deep</option>
                   <option value="variance">3× Same Model</option>
                 </select>
                 <span class="spacer"></span>
@@ -3236,9 +3236,7 @@ function providerForModel(model) {
 
 function computeEnsembleDepth() {
   const weights = state.seats.map((s) => state.catalog.find((c) => c.value === s.model)?.weight ?? 2);
-  const secs = state.seats.map((s) => state.catalog.find((c) => c.value === s.model)?.secs ?? 10);
   const avg = weights.reduce((a, b) => a + b, 0) / Math.max(1, weights.length);
-  const estSec = Math.round(Math.max(...secs, 4) + Math.max(0, state.seats.length - 3) * 2);
   const allSameModel = state.seats.length >= 2 && state.seats.every((s) => s.model === state.seats[0].model) && (state.temperature || 0.2) >= 0.6;
   const efforts = state.seats.map((s) => String(s.reasoningEffort || '').toLowerCase()).filter(Boolean);
   const uniformEffort = efforts.length === state.seats.length && efforts.every((e) => e === efforts[0]) ? efforts[0] : '';
@@ -3251,10 +3249,28 @@ function computeEnsembleDepth() {
         : uniformEffort === 'medium'
           ? 'balanced'
           : avg <= 1.35 ? 'light' : avg >= 2.45 ? 'heavy' : 'balanced';
-  return { tier, estSec, costLabel: askCostLabel() };
+  const time = askTime({ seats: askedSeats(), level: { light: 'low', heavy: 'high' }[tier] });
+  return { tier, time, costLabel: askCostLabel() };
+}
+
+/** Who pays for a member: your plan, or a key that is charged per question. The one place the page decides this. */
+function onPlan(seat) {
+  const p = String(seat.provider || '').toLowerCase();
+  return planPays(seat.model, p, (state.providers || {})[p]);
+}
+const askedSeats = () => (state.seats || []).map((s) => ({ ...s, onPlan: onPlan(s) }));
+
+/** Each choice says how long it takes with the members at the table now. */
+function renderDepthTimes() {
+  [['light', 'low', say('Fast', 'Quick')], ['balanced', 'medium', say('Balanced', 'Normal')], ['heavy', 'high', say('Deep', 'Think hard')]].forEach(([tier, level, name]) => {
+    const choice = document.querySelector('#depthSelect option[value="' + tier + '"]');
+    if (choice) choice.textContent = name + ' (' + askTime({ seats: askedSeats(), level }) + ')';
+  });
 }
 
 // The same estimate the server uses, so the panel, the preview and the CLI never disagree
+${planPays.toString()}
+${askTime.toString()}
 ${ideaCast.toString()}
 ${soundsLikeReview.toString()}
 const CODE_WORDS = ${CODE_WORDS};
@@ -3264,14 +3280,27 @@ ${estimateAskCost.toString()}
 
 function askCostLabel(packetTokens) {
   const typed = String(state.objective || '').length + previousRecommendation().length;
-  const code = state.scope === 'repo' && state.attachDiff ? Number(state.diffManifest?.estimatedTokens) || 0 : 0;
-  const ask = estimateAskCost({
-    seats: state.seats,
-    packetTokens: packetTokens ?? Math.ceil(typed / 4) + code,
+  return sayCost(estimateAskCost({
+    seats: askedSeats(),
+    packetTokens: packetTokens ?? Math.ceil(typed / 4) + codeTokens(),
     pricing: state.pricing,
     compareModels: state.compareModels,
     blocked: Object.keys(state.providers || {}).filter((p) => state.providers[p]?.limitNote),
-  });
+  }));
+}
+
+/** About how much code goes along with the question as it stands, so the cost under it already counts it. */
+function codeTokens() {
+  if (state.scope !== 'repo') return 0;
+  if (state.attachDiff) return Number(state.diffManifest?.estimatedTokens) || 0;
+  const work = state.work;
+  const along = work && (state.workAlong ?? aboutMyCode(state.objective));
+  const mode = typeof along === 'string' ? along : along ? workFor(state.objective, work) : 'none';
+  if (mode === 'none') return 0;
+  return (mode === 'branch' ? work.branchTokens : work.editedTokens || work.branchTokens) || 0;
+}
+
+function sayCost(ask) {
   const price = ask.usd > 0 ? (ask.usd < 0.01 ? 'under $0.01' : 'about $' + ask.usd.toFixed(2)) : '';
   return say(ask.label, ask.unknown.length ? (price ? price + ', and more for a member whose price is not known' : 'not known for every member')
     : price || 'nothing extra, your plans cover it');
@@ -3281,19 +3310,12 @@ function renderAskCost() {
   const el = document.getElementById('estMeta');
   if (!el) return;
   if (state.askMode === 'ideas' && typeof renderIdeaCast === 'function') return renderIdeaCast(el);
-  const provs = state.providers || {};
   if ((state.seats || []).some(s=>['custom','cursor','openrouter'].includes(s.provider))) {
     el.textContent = say('Usage or API charges may apply · Read-only');
     el.style.color = 'var(--muted)';
     return;
   }
-  const anyApiSeat = (state.seats || []).some((s) => {
-    const p = String(s.provider || '').toLowerCase();
-    const info = provs[p] || {};
-    const isPlan = String(s.model || '').includes('-cli') || info.billingType === 'plan' || (p === 'codex' && /cli/i.test(String(info.transport || '')));
-    return !isPlan;
-  });
-  if (!anyApiSeat) {
+  if ((state.seats || []).every(onPlan)) {
     el.textContent = say('All seats in your plan · Read-only');
     el.style.color = 'var(--muted)';
     return;
@@ -4028,7 +4050,7 @@ function renderDeveloperMeta(r, isDev) {
     ['Files inspected', filesList],
     ['Diff', diffInfo],
     ['Verification', verStatus],
-    ['Cost / Usage', state.usageOneLiner || 'Local / $0'],
+    ['Cost', r.decisionBrief?.cost?.label || ((r.rawSeats || []).every((s) => /-cli/.test(s.model || '')) ? 'Covered by your plans' : 'Not reported')],
     ['Authority', 'Read-only presentation (permissions unchanged)'],
   ]);
 
@@ -4824,6 +4846,7 @@ function renderAll() {
   if (tempSel) tempSel.value = String(state.temperature ?? 0.2);
 
   const ensemble = computeEnsembleDepth();
+  renderDepthTimes();
   document.getElementById('depthSelect').value = ensemble.tier;
   renderAskCost();
   const limits = Object.entries(state.providers || {})
@@ -4845,7 +4868,7 @@ function renderAll() {
       : state.seats.length + ' reviewers (' + seatNames.join(', ') + ') blindly';
     expectEl.textContent = say(
       'First-use guide: Asks ' + rosterPart + diffPart +
-      ' (~' + ensemble.estSec + 's, ' + ensemble.costLabel + '), then converges on 1 recommended next step in ' +
+      ' (' + ensemble.time + ', ' + ensemble.costLabel + '), then converges on 1 recommended next step in ' +
       toneWord + '. Read-only — no files are edited.',
       seatNames.join(', ') + ' will each answer on their own. Then Council gives you one next step. Nothing in your project is changed.');
   }
@@ -4920,7 +4943,7 @@ function renderAll() {
         tag = pInfo.cliAvailable ? (pInfo.cliSignedIn === false ? say('Sign in — ') : say('✓ Ready · In your plan — ', '✓ In your plan — ')) : say('Connect account — ');
       } else if (pInfo.cooldownUntil) {
         tag = say('At limit — ');
-      } else if (pInfo.ready && pInfo.billingType !== 'plan') {
+      } else if (pInfo.ready && !onPlan({ model: item.value, provider: item.provider })) {
         tag = say('✓ Ready · Pay per question — ', '✓ Pay per question — ');
       } else if (pInfo.ready) {
         tag = '✓ Ready — ';
@@ -5010,9 +5033,7 @@ function renderAll() {
     const planCounts = {};
     (state.seats || []).forEach((s) => {
       const p = String(s.provider || '').toLowerCase();
-      const pInfo = (state.providers || {})[p] || {};
-      const isPlan = String(s.model || '').includes('-cli') || pInfo.billingType === 'plan' || (p === 'codex' && /cli/i.test(String(pInfo.transport || '')));
-      if (isPlan && p) planCounts[p] = (planCounts[p] || 0) + 1;
+      if (onPlan(s) && p) planCounts[p] = (planCounts[p] || 0) + 1;
     });
     const heavy = Object.entries(planCounts).filter(([, n]) => n >= 2);
     if (heavy.length > 0) {
@@ -6072,7 +6093,7 @@ function syncPulseGridVisibility() {
     const id = String(seat.provider || '').toLowerCase();
     const info = provs[id] || {};
     const u = byProv[id] || {};
-    const isPlan = String(seat.model || '').includes('-cli') || info.billingType === 'plan' || (id === 'codex' && /cli/i.test(String(info.transport || '')));
+    const isPlan = onPlan(seat);
     const needsSignIn = isPlan && info.cliAvailable && info.cliSignedIn === false;
     const spendPct = !isPlan && softCapUsd > 0 ? Math.round(((u.costUsd || 0) / softCapUsd) * 100) : 0;
     const rl = u.rateLimit && typeof u.rateLimit.pctRemaining === 'number' ? u.rateLimit.pctRemaining : null;
@@ -6724,7 +6745,7 @@ function renderCouncilTable() {
       const hasConflicts = Array.isArray(state.review?.conflicts) && state.review.conflicts.length > 0;
       const strongConsensus = state.review?.decisionBrief?.certainty?.band === 'high';
       const vibe = state.userVibe || '';
-      const isPlanSeat = String(seat.model || '').includes('-cli') || info.billingType === 'plan' || (id === 'codex' && /cli/i.test(String(info.transport || '')));
+      const isPlanSeat = onPlan(seat);
       const needsSignIn = isPlanSeat && info.cliAvailable && info.cliSignedIn === false;
       const seatMood = inCooldown || liveMatch?.status === 'failed' || hasDrift || vibe === 'frustrated' || needsSignIn
         ? 'irritated'
@@ -7302,8 +7323,8 @@ function renderMemberPulseGrid() {
     const inCooldown = Boolean(info.cooldownUntil);
     const isUnavailable = inCooldown || info.ready === false;
     const rl = u.rateLimit && typeof u.rateLimit.pctRemaining === 'number' ? u.rateLimit : null;
-    const isPlanSeat = String(seat.model || '').includes('-cli') || info.billingType === 'plan' || (id === 'codex' && /cli/i.test(String(info.transport || '')));
-    const isApi = !isPlanSeat && (u.billing === 'api' || (id !== 'codex' && u.billing !== 'subscription'));
+    const isPlanSeat = onPlan(seat);
+    const isApi = !isPlanSeat && (['claude', 'codex', 'gemini'].includes(id) || u.billing !== 'subscription');
     const spendPct = isApi && softCapUsd > 0 ? Math.min(100, Math.round(((u.costUsd || 0) / softCapUsd) * 100)) : null;
 
     let cardClass = 'pulse-card';
@@ -8479,8 +8500,8 @@ document.getElementById('reconveneBtn')?.addEventListener('click', async () => {
   const meta = document.createElement('p');
   meta.className = 'sub';
   const goesTo = p.recipients || [];
-  meta.textContent = say('Sent to: ' + goesTo.map((x) => x.provider + (x.model ? ' (' + x.model + ')' : '')).join(', ') + ' · Estimated cost: ' + (p.estimatedCostLabel || '~$0.02'),
-    'Goes to ' + goesTo.map((x) => memberName({ seat: x.provider })).join(' and ') + '. ' + (goesTo.every((x) => /-cli/.test(x.model || '')) ? 'Your plans cover it, so there is no extra charge.' : 'It costs about ' + String(p.estimatedCostLabel || '$0.02').replace('~', '') + '.'));
+  meta.textContent = say('Sent to: ' + goesTo.map((x) => x.provider + (x.model ? ' (' + x.model + ')' : '')).join(', ') + ' · Estimated cost: ' + sayCost(p.estimate),
+    'Goes to ' + goesTo.map((x) => memberName({ seat: x.provider })).join(' and ') + '. ' + 'Cost: ' + sayCost(p.estimate) + '.');
   const disc = document.createElement('p');
   disc.style.cssText = 'font-size:12px;padding:8px 10px;border-radius:8px;background:var(--side);border:1px solid var(--line);';
   disc.textContent = "Members see each other's points, without names, and keep or change their answer. Agreeing now counts for less than it did the first time, because they have seen each other's points. The exact text they get is below.";
@@ -9102,6 +9123,7 @@ async function refreshWork() {
   if (JSON.stringify(work) === JSON.stringify(state.work)) return;
   state.work = work;
   renderWorkStart();
+  renderAskCost();
   if (typeof fitStart === 'function') fitStart();
 }
 window.addEventListener('focus', () => { if (state.view === 'start') refreshWork(); });
@@ -9145,7 +9167,7 @@ function renderWorkStart() {
     const many = back > 1 || (!back && mode !== 'branch' && n !== 1);
     words = along ? 'Your ' + mine + (many ? ' go' : ' goes') + ' along with this question' : 'Is this about your ' + mine + '?';
     small = along ? 'You see the names before anything is sent' : 'Members only see what you send them';
-    buttons = [along ? ['Leave out', () => { state.workAlong = false; renderWorkStart(); }] : ['Send along', () => { state.workAlong = true; renderWorkStart(); }]];
+    buttons = [along ? ['Leave out', () => { state.workAlong = false; renderWorkStart(); renderAskCost(); }] : ['Send along', () => { state.workAlong = true; renderWorkStart(); renderAskCost(); }]];
   } else if (n) {
     words = 'You have ' + n + (n === 1 ? ' changed file' : ' changed files');
     small = fewNames(files) + (w.branch ? say(' · on ' + w.branch, '') : '');
@@ -9375,8 +9397,9 @@ function renderReviewTelemetry(r) {
   const depthLbl = depthLabels[state.tier] || (r?.mode === 'deep' ? 'Deep' : 'Balanced');
   addPill('Thinking: ' + depthLbl);
 
-  if (responded >= 2 && wallMs > 0 && seqMs > wallMs + 1000) {
-    const savedMs = seqMs - wallMs;
+  const longestMs = Math.max(0, ...seats.map((s) => Number(s?.durationMs || 0))); // comparing takes as long either way
+  if (responded >= 2 && longestMs > 0 && seqMs > longestMs + 1000) {
+    const savedMs = seqMs - longestMs;
     addPill('⚡ Saved ~' + formatDurationShort(savedMs) + ' vs sequential (' + formatDurationShort(seqMs) + ' combined)', 'savings');
   }
 

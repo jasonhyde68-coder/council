@@ -8,7 +8,8 @@ import { execFileSync } from 'node:child_process';
 import { renderInteractiveFlightCard } from '../src/card-ui.mjs';
 import { startStandaloneWebApp } from '../src/web-app.mjs';
 import {
-  estimateRunCost,
+  currentPricing,
+  estimateAskCost,
   formatUsageOneLiner,
   getUsageSummary,
   recordProviderUsage,
@@ -1968,15 +1969,15 @@ test('v0.7.1: Real-time usage ledger, pre-flight cost estimator, soft quota warn
   const councilHome = fs.mkdtempSync(path.join(os.tmpdir(), 'council-usage-home-'));
   try {
     // 1. Pre-flight cost estimate scales cleanly Light < Balanced < Heavy
-    const lightCost = estimateRunCost([
-      { model: 'anthropic/claude-haiku-4.5' },
+    const lightCost = estimateAskCost({ pricing: currentPricing(), seats: [
+      { model: 'anthropic/claude-sonnet-5.6' },
       { model: 'gemini-3.5-flash-lite' },
-    ]);
-    const heavyCost = estimateRunCost([
+    ] });
+    const heavyCost = estimateAskCost({ pricing: currentPricing(), seats: [
       { model: 'anthropic/claude-opus-5.6' },
       { model: 'gemini-4-neon' },
-    ]);
-    assert.ok(heavyCost.estimatedUsd > lightCost.estimatedUsd);
+    ] });
+    assert.ok(heavyCost.usd > lightCost.usd);
 
     // 2. Record API + subscription calls and verify rolling ledger + soft quota warning
     recordProviderUsage(

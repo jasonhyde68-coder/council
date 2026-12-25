@@ -33,6 +33,10 @@ export function estimateTokens(text) {
   return Math.ceil((text?.length ?? 0) / 4);
 }
 
+/** How much members can be sent in one go, and how much of that the changes may take up, in tokens. */
+const roomFor = (large) => (large ? 28000 : 16000);
+const diffRoom = (wholeBranch, room = roomFor(wholeBranch)) => Math.floor(room * (wholeBranch ? 0.9 : 0.55));
+
 export function isExcludedPath(relPath, ignorePatterns = []) {
   const normalized = relPath.replaceAll('\\', '/');
   const base = path.basename(normalized).toLowerCase();
@@ -243,7 +247,20 @@ function newFilesToSend(repoPath, files, maxChars = 20000) {
 export async function findWork(repoPath) {
   const ignore = loadCouncilIgnore(repoPath);
   const names = (out) => String(out || '').split('\0').filter((f) => f && !/[\x00-\x1f]/.test(f) && !isExcludedPath(f, ignore));
-  const changedSince = async (sha) => names(await askGit(repoPath, ['diff', '--name-only', '-z', sha, '--', '.']));
+  const changedSince = async (sha) => {
+    const parts = String((await askGit(repoPath, ['diff', '--numstat', '-z', sha, '--', '.'])) || '').split('\0');
+    const files = [];
+    let lines = 0;
+    for (let i = 0; i < parts.length; i++) {
+      const [row, added, removed, name] = parts[i].match(/^(\d+|-)\t(\d+|-)\t(.*)$/s) || [];
+      if (!row) continue;
+      const [file] = names(name || parts[(i += 2)]); // a moved file has its old and new name after it
+      if (!file) continue;
+      files.push(file);
+      lines += (Number(added) || 0) + (Number(removed) || 0);
+    }
+    return { files, tokens: lines * 24 }; // a changed line with what is around it, over seven real changes
+  };
   const waiting = [
     askGit(repoPath, ['ls-files', '--others', '--exclude-standard', '-z', '--', '.']),
     changedSince('HEAD'),
@@ -251,16 +268,19 @@ export async function findWork(repoPath) {
   ];
   const base = findBase(repoPath);
   const [others, edited, log] = await Promise.all(waiting);
+  const onBranch = base?.commits ? await changedSince(base.sha) : { files: [], tokens: 0 };
   if (others === null) return null; // no Git here
   const fresh = names(others).filter((f) => SOURCE_RE.test(f));
   return {
     branch: log?.match(/^HEAD -> ([^,\n]+)/)?.[1] || '',
-    edited: edited.slice(0, 500),
+    edited: edited.files.slice(0, 500),
+    editedTokens: Math.min(edited.tokens, diffRoom(false)),
     fresh: fresh.slice(0, 500),
     freshToSend: newFilesToSend(repoPath, fresh),
     base: base?.name || '',
     commits: base?.commits || 0,
-    branchFiles: base?.commits ? (await changedSince(base.sha)).length : 0,
+    branchFiles: onBranch.files.length,
+    branchTokens: Math.min(onBranch.tokens, diffRoom(true)),
     back: Math.max(0, String(log || '').split('\n').length - 2), // how many commits one can go back
   };
 }
@@ -376,7 +396,7 @@ export function buildContextPacket({
 }) {
   const resolvedRepo = fs.existsSync(repoPath) ? fs.realpathSync(path.resolve(repoPath)) : path.resolve(repoPath);
   const wholeBranch = Boolean(diffMode) && diffMode !== 'none' && !UNSAVED.has(diffMode);
-  const maxTokens = mode === 'deep' || wholeBranch ? 28000 : 16000;
+  const maxTokens = roomFor(mode === 'deep' || wholeBranch);
   const ignorePatterns = loadCouncilIgnore(resolvedRepo);
 
   const includedFiles = [];
@@ -405,7 +425,7 @@ export function buildContextPacket({
     if (filtered.trim()) {
       diffHunks = (filtered.match(/^@@ /gm) || []).length;
       // A whole branch with no files beside it may use nearly all the room
-      const diffBudget = Math.floor(maxTokens * (wholeBranch && !files.length ? 0.9 : 0.55));
+      const diffBudget = diffRoom(wholeBranch && !files.length, maxTokens);
       const fits = fitDiff(filtered, diffBudget * 4);
       let diffText = fits.text;
       if (fits.leftOut.length) {

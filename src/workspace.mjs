@@ -661,7 +661,6 @@ export function recommendCouncilStrength(objective = '', { dirtyFiles = [], cons
     return {
       tier: 'local',
       reason: 'Sensitive boundary detected — fail-closed (configure a local Ollama provider; cloud providers are excluded).',
-      estLatency: 'local',
       seats: [],
     };
   }
@@ -674,7 +673,6 @@ export function recommendCouncilStrength(objective = '', { dirtyFiles = [], cons
     return {
       tier: 'heavy',
       reason: 'High-stakes or hard-to-reverse domain — maximum reasoning strength recommended.',
-      estLatency: '~20–45s',
       seats: DEFAULT_PRESETS.heavy.seats,
     };
   }
@@ -686,8 +684,7 @@ export function recommendCouncilStrength(objective = '', { dirtyFiles = [], cons
   ) {
     return {
       tier: 'light',
-      reason: 'Low blast radius — fast ~4s check saves ~95% of token cost.',
-      estLatency: '~4s',
+      reason: 'Low blast radius — a quick check is enough.',
       seats: DEFAULT_PRESETS.light.seats,
     };
   }
@@ -695,7 +692,6 @@ export function recommendCouncilStrength(objective = '', { dirtyFiles = [], cons
   return {
     tier: 'balanced',
     reason: 'Standard engineering task — balanced speed and bug-catching depth.',
-    estLatency: '~8–12s',
     seats: DEFAULT_PRESETS.balanced.seats,
   };
 }
@@ -2041,7 +2037,7 @@ export function renderSessionBanner(state, providers) {
     lines.push(`- **North Star:** ${state.task.objective}`);
     lines.push(`- **Reviewers:** ${activeReviewers}${state.task.preset ? ` · *Tier: ${state.task.preset}*` : ''}`);
     if (state.task.strengthRecommendation?.reason) {
-      lines.push(`- **Suggested Strength:** \`${state.task.strengthRecommendation.tier}\` (${state.task.strengthRecommendation.estLatency}) — *${state.task.strengthRecommendation.reason}*`);
+      lines.push(`- **Suggested Strength:** \`${state.task.strengthRecommendation.tier}\` — *${state.task.strengthRecommendation.reason}*`);
     }
   } else {
     lines.push(`- **Reviewers:** ${activeReviewers}`);

@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { z } from 'zod';
-import { currentPricing, estimateAskCost, normalizeUsage, recordProviderUsage } from './usage.mjs';
+import { currentPricing, estimateAskCost, normalizeUsage, planPays, recordProviderUsage } from './usage.mjs';
 
 export const ReviewSchema = z.object({
   verdict: z.string().default('No verdict provided'),
@@ -578,29 +578,26 @@ export function clearProviderCooldown(providerId) {
 
 /** The model each provider uses when none is picked, which is also the one that compares the answers. */
 export function defaultModels(providers = checkProviderStatus()) {
-  const codex = providers.codex?.model || '';
-  return {
-    claude: providers.claude?.model || '',
-    codex: codex === 'ChatGPT app default' ? 'codex-cli' : codex,
-    gemini: String(providers.gemini?.model || '').split(' ')[0],
-  };
+  const pick = (p) => (planPays('', p, providers[p]) ? `${p}-cli` : String(providers[p]?.model || '').split(' ')[0]);
+  return { claude: pick('claude'), codex: pick('codex'), gemini: pick('gemini') };
 }
 
-/** One line saying what a question will cost, before it is sent. */
-export function describeAskCost({ seats = null, selectedModels = [], providers = checkProviderStatus(), packetTokens = 0 }) {
+/** What a question will cost, before it is sent. The label says it in one line. */
+export function askCost({ seats = null, selectedModels = [], providers = checkProviderStatus(), packetTokens = 0 }) {
   const models = defaultModels(providers);
   const list = (Array.isArray(seats) && seats.length ? seats : selectedModels.map((p) => ({ provider: p }))).map((s) => {
     const provider = String(s.provider || s.id || '').toLowerCase();
-    return { provider, model: s.model || models[provider] || provider };
+    return { provider, model: s.model || models[provider] || provider, onPlan: planPays(s.model, provider, providers[provider]) };
   });
   return estimateAskCost({
     seats: list,
     packetTokens,
     pricing: currentPricing(),
-    compareModels: models,
+    compareModels: Object.fromEntries(Object.entries(models).filter(([p]) => providers[p]?.billingType !== 'none')), // only who is connected
     blocked: Object.keys(providers).filter((p) => providers[p]?.limitNote),
-  }).label;
+  });
 }
+export const describeAskCost = (options) => askCost(options).label;
 
 export function checkCliSignedIn(provider) {
   const home = os.homedir();

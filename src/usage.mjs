@@ -41,8 +41,9 @@ function getUsageFilePath(councilHome) {
   return path.join(home, 'usage.json');
 }
 
+/** The person's own day: by the clock in London, "today" would start over in the evening in New York. */
 function todayKey(now = new Date()) {
-  return now.toISOString().slice(0, 10);
+  return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
 }
 
 function readLedger(councilHome) {
@@ -98,22 +99,23 @@ export function estimateSeatCostUsd(model, promptTokens = 2500, completionTokens
 }
 
 /**
- * Computes a fast pre-flight USD estimate for an ensemble of seats.
+ * Whether the person's own plan pays for a member, or a key that is charged per question. This follows the way each
+ * call really goes (callClaude, callCodex, callGemini): plan models use the signed-in app, any other model uses the key
+ * when there is one, even for someone who is signed in too. Runs in the page as well.
  */
-export function estimateRunCost(seats = [], promptTokens = 3000, completionTokens = 900) {
-  let totalUsd = 0;
-  let hasSubscription = false;
-  for (const s of seats) {
-    const model = s.model || '';
-    const pricing = MODEL_PRICING_PER_1M[model];
-    if (pricing?.billing === 'subscription') hasSubscription = true;
-    totalUsd += estimateSeatCostUsd(model, promptTokens, completionTokens);
-  }
-  return {
-    estimatedUsd: Number(totalUsd.toFixed(4)),
-    hasSubscription,
-    label: totalUsd < 0.005 ? '~$0.003' : `~$${totalUsd.toFixed(2)}`,
-  };
+export function planPays(model, provider, info = {}) {
+  if (/^(?:claude|codex|gemini)-cli(?::|$)/i.test(model || '')) return true;
+  if (!['claude', 'codex', 'gemini'].includes(provider) || info.billingType !== 'plan') return false;
+  return !model || !info.apiAvailable;
+}
+
+/**
+ * How long a whole review takes, comparing included. From real ones on 2026-12-24 and 25: members on a plan answered in
+ * about 20 to 70 seconds and comparing took another 10 to 40. Picking a quick answer did not help there, because the Claude
+ * and Gemini apps are not told about it. Quick answers on a key, or one answer with nothing to compare, take a minute.
+ */
+export function askTime({ seats = [], level = 'medium' } = {}) {
+  return seats.length < 2 || (level === 'low' && !seats.some((s) => s.onPlan)) ? 'up to 1 min' : 'up to 2 min';
 }
 
 const money = (usd) => (usd < 0.01 ? 'under $0.01' : `about $${usd.toFixed(2)}`);
@@ -121,6 +123,7 @@ const money = (usd) => (usd < 0.01 ? 'under $0.01' : `about $${usd.toFixed(2)}`)
 /**
  * What a question will cost, worked out before anything is sent. Includes the extra call that compares
  * the answers. Token shares come from the 16 real reviews saved on 2026-12-24 (see test/first-four).
+ * Seats say with `onPlan` whether a plan pays for them (see planPays).
  * Self-contained on purpose: the panel runs this same function in the browser.
  */
 export function estimateAskCost({ seats = [], packetTokens = 0, pricing = {}, compareModels = {}, blocked = [] } = {}) {
@@ -133,8 +136,8 @@ export function estimateAskCost({ seats = [], packetTokens = 0, pricing = {}, co
   let usd = 0;
   const unknown = [];
   const onPlan = [];
-  const add = (model, provider, tokens) => {
-    const isPlanCli = typeof model === 'string' && /^(?:claude|codex|gemini)-cli(?::|$)/i.test(model);
+  const add = (model, provider, tokens, plan = false) => {
+    const isPlanCli = plan || typeof model === 'string' && /^(?:claude|codex|gemini)-cli(?::|$)/i.test(model);
     const price = isPlanCli ? { input: 0, output: 0, billing: 'subscription' } : pricing[model];
     if (price && price.billing !== 'api') {
       if (price.billing === 'subscription' && !onPlan.includes(provider)) onPlan.push(provider);
@@ -145,10 +148,11 @@ export function estimateAskCost({ seats = [], packetTokens = 0, pricing = {}, co
     }
   };
   const asked = seats.filter((s) => !blocked.includes(s.provider));
-  asked.forEach((s) => add(s.model, s.provider, shape(s.model)));
+  asked.forEach((s) => add(s.model, s.provider, shape(s.model), s.onPlan));
+  const members = onPlan.length;
   if (asked.length >= 2) {
-    const judge = ['gemini', 'codex', 'claude'].find((p) => asked.some((s) => s.provider === p));
-    const model = judge && compareModels[judge];
+    const judge = ['gemini', 'codex', 'claude'].find((p) => compareModels[p] && asked.some((s) => s.provider === p));
+    const model = compareModels[judge];
     if (model) {
       const t = shape(model);
       // Measured on real reviews (2026-12-24): comparing two answers took about 4,100 tokens out, and three long ones about twice that.
@@ -157,9 +161,13 @@ export function estimateAskCost({ seats = [], packetTokens = 0, pricing = {}, co
     }
   }
   const name = (p) => p[0].toUpperCase() + p.slice(1);
+  const comparing = onPlan.splice(members)[0]; // charged for its answer, but not for comparing
   const parts = [];
   if (usd > 0) parts.push(usd < 0.01 ? 'under $0.01' : 'about $' + usd.toFixed(2));
-  if (onPlan.length) parts.push(onPlan.map(name).join(' and ') + (usd > 0 || unknown.length ? ' uses your plan' : ' uses your plan, no extra charge'));
+  const who = onPlan.map(name);
+  const all = who.length > 1 ? who.slice(0, -1).join(', ') + ' and ' + who.at(-1) + ' use your plans' : who[0] + ' uses your plan';
+  if (who.length) parts.push(all + (usd > 0 || unknown.length ? '' : ', no extra charge'));
+  if (comparing) parts.push('comparing uses your ' + name(comparing) + ' plan');
   if (unknown.length) parts.push('price not known for ' + unknown.join(', '));
   return { usd, unknown, onPlan, label: parts.join(' · ') || 'no charge' };
 }

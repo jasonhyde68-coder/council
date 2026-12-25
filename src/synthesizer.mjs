@@ -1369,6 +1369,7 @@ export async function synthesizeAndSave({
 }) {
   const runId = `${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}-${crypto.randomBytes(2).toString('hex')}`;
   const highFindings = extractTraceableHighFindings(results);
+  const answeredAt = Date.now();
 
   let synthesis;
   let judgeModel = 'deterministic';
@@ -1410,6 +1411,7 @@ export async function synthesizeAndSave({
   }
 
   if (!synthesis) synthesis = deterministicFallbackSynthesis(results, highFindings);
+  totalDurationMs += Date.now() - answeredAt; // the person waits for the comparing as well
 
   // 0ms Deterministic Self-Verification Gate
   const verified = verifySynthesisIntegrity({
@@ -1486,6 +1488,7 @@ export async function synthesizeAndSave({
     claimLedger: verified.claimLedger,
     integrityNotes: verified.integrityNotes,
     decisionBrief,
+    totalDurationMs,
   };
 }
 

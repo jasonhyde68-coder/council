@@ -101,7 +101,7 @@ test('odd answers never show an empty card, and a secret is never sent', async (
 test('the page decides exactly as the server does, and only the app shows the Ideas button', () => {
   const html = renderInteractiveFlightCard();
   const script = html.split('<script>')[1].split('</script>')[0];
-  const inPage = script.slice(script.indexOf('function ideaCast('), script.indexOf('function estimateAskCost('));
+  const inPage = script.slice(script.indexOf('function planPays('), script.indexOf('function estimateAskCost('));
   const args = { want: GROW, seats: table, providers: { claude: plan, codex: plan }, catalog: MODEL_CATALOG, pricing: currentPricing() };
   assert.equal(JSON.stringify(runInNewContext(`${inPage}; ideaCast(args)`, { args })), JSON.stringify(ideaCast(args)));
   assert.match(html, /id="askModes" class="ask-modes hidden"/);

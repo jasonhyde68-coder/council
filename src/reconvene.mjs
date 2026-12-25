@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { estimateRunCost } from './usage.mjs';
-import { buildSeatSystemPrompt, fanOutBlind } from './providers.mjs';
+import { askCost, buildSeatSystemPrompt, fanOutBlind } from './providers.mjs';
 import { isExcludedPath, loadCouncilIgnore, scanSecrets } from './context.mjs';
 import { writeJsonAtomic } from './workspace.mjs';
 import { loadSavedRun, restoreLabels, synthesizeAndSave } from './synthesizer.mjs';
@@ -313,7 +312,7 @@ export function prepareReconvenePreview({ runId, runsDir = undefined }) {
     ...(r.reasoningEffort ? { reasoningEffort: r.reasoningEffort } : {}),
     ...(typeof r.temperature === 'number' ? { temperature: r.temperature } : {}),
   }));
-  const est = estimateRunCost(seats);
+  const est = askCost({ seats, packetTokens: blackboard.tokenStats?.blackboardTokens || 0 });
 
   return {
     eligible: true,
@@ -323,7 +322,8 @@ export function prepareReconvenePreview({ runId, runsDir = undefined }) {
     allowedProviders,
     seats,
     estimatedCostLabel: est.label,
-    estimatedUsd: est.estimatedUsd,
+    estimatedUsd: est.usd,
+    estimate: est,
     anonymizedBrief: brief,
     // Sent only to the reviewer it belongs to: without it, nobody could tell which position is theirs to keep or change
     reminders: seats.map((s, idx) => ({

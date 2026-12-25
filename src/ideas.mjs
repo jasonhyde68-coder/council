@@ -1,6 +1,7 @@
 import { buildContextPacket } from './context.mjs';
 import { fanOutBlind } from './providers.mjs';
 import { explainMiss } from './synthesizer.mjs';
+import { planPays } from './usage.mjs';
 
 /** The three angles. Every round has all of them, however many members share the work. */
 export const IDEA_ANGLES = {
@@ -13,7 +14,7 @@ export const IDEA_ANGLES = {
  * Decides who comes up with ideas, before anything is spent, and says why. Uses no model itself.
  * Cost comes first. A small ask gets one member. A bigger one gets different AIs, because asking the same one again
  * adds cost and little else. Paid members join only when there would be no second view without them.
- * Runs in the page too, so it uses nothing from outside itself.
+ * Runs in the page too, so it uses nothing from outside itself but planPays, which is there as well.
  */
 export function ideaCast({ want = '', seats = [], providers = {}, catalog = [], pricing = {}, justAsked = [] } = {}) {
   const LIGHT = {
@@ -26,7 +27,7 @@ export function ideaCast({ want = '', seats = [], providers = {}, catalog = [], 
   seats.forEach((seat, chair) => {
     const provider = String(seat.provider || seat.id || '').toLowerCase();
     const info = providers[provider] || {};
-    const onPlan = seat.model ? /^(claude|codex|gemini)-cli/.test(seat.model) : info.billingType === 'plan';
+    const onPlan = planPays(seat.model, provider, info);
     const signedOut = onPlan && info.cliAvailable && info.cliSignedIn === false;
     if (!provider || info.ready === false || info.cooldownUntil || info.limitNote || signedOut) return;
     if (members.some((m) => m.provider === provider)) return;

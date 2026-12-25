@@ -816,7 +816,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         workstreamId: args.workstream_id || state.task?.taskId || null,
         allowedProviders: selectedModels,
         manifest: packet.manifest || null,
-        totalDurationMs: fan.totalDurationMs || 0,
+        totalDurationMs: saved.totalDurationMs,
         question: packet.safeQuestion,
         respondedCount: fan.results.length,
         totalSeats,

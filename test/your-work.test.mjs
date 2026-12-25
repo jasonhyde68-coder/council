@@ -140,7 +140,7 @@ test('a change that is too big keeps whole files, code first, and names the rest
 
 test('it finds what there is to look at, and leaves private things alone', async () => {
   const repo = shopWithBranch('found');
-  assert.deepEqual(await findWork(repo), { branch: 'coupons', edited: [], fresh: [], freshToSend: [], base: 'main', commits: 1, branchFiles: 1, back: 1 });
+  assert.deepEqual(await findWork(repo), { branch: 'coupons', edited: [], editedTokens: 0, fresh: [], freshToSend: [], base: 'main', commits: 1, branchFiles: 1, branchTokens: 48, back: 1 });
   put(repo, 'src/cart.mjs', 'export const total = 1;\n');
   put(repo, '.env', 'KEY=1\n');
   put(repo, 'src/new.mjs', 'export const fresh = 1;\n');
@@ -227,7 +227,7 @@ function firstScreen(over = {}) {
   const pressed = [];
   const state = { scope: 'repo', askMode: 'review', objective: '', parentRunId: '', workAlong: null, activity: 'idle', detailLevel: 'technical', ...over };
   const draw = runInNewContext(`${pageCheck}\n${slice('const STARTERS =', 'let workAsked = 0;')}\n${slice('function fewNames(', 'function selectGuideTab(')}\n({ renderWorkStart, hasQuestion })`, {
-    state, standaloneCfg: {}, ...pageWords(state), renderAll() {}, setAskMode: (m) => pressed.push(m), RegExp, String, Number, Math, JSON, Boolean, Object,
+    state, standaloneCfg: {}, ...pageWords(state), renderAll() {}, renderAskCost() {}, setAskMode: (m) => pressed.push(m), RegExp, String, Number, Math, JSON, Boolean, Object,
     document: { getElementById: (id) => ({ workStart: box, northStar: field })[id] || { click: () => pressed.push('ask') }, createElement: () => ({}) },
   });
   const show = () => { draw.renderWorkStart(); return box.on.has('hidden') ? '' : [box.parts.strong.textContent, ...box.parts['.work-do'].buttons.map((b) => `[${b.textContent}]`)].join(' '); };

@@ -4,7 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import http from 'node:http';
 import { execFile, execFileSync, spawn } from 'node:child_process';
-import { renderInteractiveFlightCard } from './card-ui.mjs';
+import { MODEL_CATALOG, renderInteractiveFlightCard } from './card-ui.mjs';
 import { buildContextPacket, filterGitDiff, isExcludedPath, loadCouncilIgnore } from './context.mjs';
 import {
   buildVarianceSeats,
@@ -30,6 +30,7 @@ import {
 } from './synthesizer.mjs';
 import { computeNextAction } from './orchestrator.mjs';
 import { askAgain, isGeneral as isGeneralRun, rememberAsk } from './ask-again.mjs';
+import { askForIdeas, ideaCast } from './ideas.mjs';
 import { attachWork, discardWork, keepWork, readWork, startApprovedWork, workerReady } from './do-work.mjs';
 import {
   exportRunJournal,
@@ -58,12 +59,13 @@ import {
   captureIdea,
   loadIdeasInbox,
   loadShiplist,
+  saveIdeaRound,
   searchWorkspaceMemory,
   updateIdeaStatus,
   upsertShiplistItem,
   whereWereWe,
 } from './shiplist.mjs';
-import { formatUsageOneLiner, getUsageSummary } from './usage.mjs';
+import { currentPricing, formatUsageOneLiner, getUsageSummary } from './usage.mjs';
 import {
   appendTaskDecision,
   captureRepoSnapshot,
@@ -1369,6 +1371,31 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       if (args.op === 'update') {
         const idea = updateIdeaStatus({ ...args, repoPath: repo, scope, councilHome });
         return { structuredContent: { idea, inbox: loadIdeasInbox(repo, councilHome, scope) } };
+      }
+      if (args.op === 'ask') {
+        const state = resumeWorkspaceTask({ repoPath: repo, scope, sessionId: args.session_id || '', readOnly: true, councilHome });
+        const providers = checkProviderStatus();
+        const preflight = resolveAskPreflight({ state, requestedSeats: args.seats, providers });
+        if (preflight.blocked) throw new Error(preflight.reason);
+        const board = loadIdeasInbox(repo, councilHome, scope).board;
+        const more = Boolean(args.more) && board?.want === args.want;
+        const { cast, why } = ideaCast({
+          want: args.want, providers, catalog: MODEL_CATALOG, pricing: currentPricing(), justAsked: more ? board.rounds[0].asked : [],
+          seats: preflight.activeSeats || preflight.selectedModels.map((provider) => ({ provider })),
+        });
+        if (!cast.length) throw new Error(why);
+        const live = (patch) => publishLive({ owner: args.session_id || null, workspacePath: repo, ...patch });
+        live({ activity: 'reviewing', activityMessage: 'Coming up with ideas...' });
+        try {
+          const { want, round } = await askForIdeas({
+            want: args.want, cast, seen: more ? board.rounds.flatMap((r) => r.ideas.map((i) => i.title)) : [],
+            onProgress: (liveProgress) => live({ activity: 'reviewing', liveProgress }),
+          });
+          if (!round.ideas.length) return { structuredContent: { missed: round.missed, providers: checkProviderStatus() } };
+          return { structuredContent: { inbox: saveIdeaRound({ repoPath: repo, scope, want, round, councilHome }) } };
+        } finally {
+          live({ activity: 'idle', activityMessage: '', liveProgress: null });
+        }
       }
       return { structuredContent: { inbox: loadIdeasInbox(repo, councilHome, scope) } };
     }

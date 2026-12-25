@@ -43,7 +43,13 @@ import {
   togglePromptFavorite,
 } from './prompts.mjs';
 import { deleteTeam, listTeams, saveTeam } from './teams.mjs';
-import { loadModelIntel, refreshModelIntel } from './model-intel.mjs';
+import {
+  detectTaskTopic,
+  loadModelIntel,
+  loadVerifyStats,
+  recordVerificationOutcome,
+  refreshModelIntel,
+} from './model-intel.mjs';
 import {
   captureIdea,
   loadIdeasInbox,
@@ -852,6 +858,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         protectedPaths: state.task?.protectedPaths || [],
         failedVerifyCount,
         readyProviders: checkProviderStatus(),
+        verifyStats: loadVerifyStats(councilHome),
         constraints: mergedConstraints,
         targetExecutor: args.target_executor || '',
         allowRedact: Boolean(args.allow_redact),
@@ -915,6 +922,16 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         allowedProviders: selectedModels,
       });
       saveTaskVerification(repo, state.task.taskId, { runId: `verify-${Date.now()}`, ...evaluated.report }, councilHome, preSnapshot);
+      try {
+        const verPassed =
+          Number(evaluated.report?.summary?.failed || 0) === 0 &&
+          Number(evaluated.report?.summary?.demonstratedRegressions || 0) === 0;
+        const topic = detectTaskTopic(state.task?.objective || '');
+        const executorProv = String(state.task?.seats?.[0]?.provider || selectedModels?.[0] || '').toLowerCase();
+        if (executorProv) {
+          recordVerificationOutcome({ provider: executorProv, topicId: topic.id, passed: verPassed, councilHome });
+        }
+      } catch {}
       publishLive({ owner: args.session_id || null, workspacePath: repo, view: 'ship', activity: 'idle', activityMessage: '', verification: evaluated.report, proseMarkdown: evaluated.markdown });
       return {
         structuredContent: buildStructured(state, checkProviderStatus(), {

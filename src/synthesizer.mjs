@@ -1550,10 +1550,12 @@ export function recommendExecutionModel(directive = {}, context = {}) {
     topic,
     tier,
     readyProviders: context.readyProviders || null,
+    verifyStats: context.verifyStats || null,
   });
   const preset = EXECUTION_TIERS[tier];
   const models = picked.models.length > 0 ? picked.models : [...preset.models];
   const topicNote = topic.id !== 'general' ? ` (${topic.label}: ${topic.note})` : '';
+  const calNote = picked.calibratedNote ? ` · Calibrated: ${picked.calibratedNote}` : '';
 
   return {
     tier: preset.tier,
@@ -1561,7 +1563,8 @@ export function recommendExecutionModel(directive = {}, context = {}) {
     models,
     topic: { id: topic.id, label: topic.label, note: topic.note },
     filteredToConnected: picked.filteredToConnected,
-    reason: `${reason}${topicNote}`,
+    calibratedNote: picked.calibratedNote || '',
+    reason: `${reason}${topicNote}${calNote}`,
     supervision: 'Council will check the diff with Drift Detection + Verify before merge.',
     bumpedFromFailure,
     signals: { fileCount, highRiskReasons, unresolvedCount, failedVerifyCount, topicId: topic.id },
@@ -1578,6 +1581,7 @@ export async function generateDirective({
   protectedPaths = [],
   failedVerifyCount = 0,
   readyProviders = null,
+  verifyStats = null,
   allowRedact = false,
   runsDir = getDefaultRunsDir(),
   customCallers = null,
@@ -1700,6 +1704,7 @@ export async function generateDirective({
     protectedPaths,
     failedVerifyCount,
     readyProviders,
+    verifyStats,
     certaintyBand: run.decisionBrief?.certainty?.band || '',
   });
 

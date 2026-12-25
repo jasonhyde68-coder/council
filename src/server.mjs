@@ -41,6 +41,7 @@ import {
   startWorkspaceTask,
 } from './workspace.mjs';
 import { formatUsageOneLiner, getUsageSummary } from './usage.mjs';
+import { detectTaskTopic, loadVerifyStats, recordVerificationOutcome } from './model-intel.mjs';
 import { renderMcpAppHtml } from './card-ui.mjs';
 
 // Parse optional startup --workspace <dir> allowlist flags
@@ -1141,6 +1142,7 @@ server.registerTool(
       protectedPaths: state.task?.protectedPaths || [],
       failedVerifyCount,
       readyProviders: checkProviderStatus(),
+      verifyStats: loadVerifyStats(),
       constraints: mergedConstraints,
       targetExecutor: target_executor || '',
       allowRedact: Boolean(allow_redact),
@@ -1265,6 +1267,16 @@ server.registerTool(
       undefined,
       preSnapshot
     );
+    try {
+      const verPassed =
+        Number(evaluated.report?.summary?.failed || 0) === 0 &&
+        Number(evaluated.report?.summary?.demonstratedRegressions || 0) === 0;
+      const topic = detectTaskTopic(state.task?.objective || '');
+      const executorProv = String(state.task?.seats?.[0]?.provider || selectedModels?.[0] || '').toLowerCase();
+      if (executorProv) {
+        recordVerificationOutcome({ provider: executorProv, topicId: topic.id, passed: verPassed });
+      }
+    } catch {}
 
     publishLiveUi({
       view: 'ship',

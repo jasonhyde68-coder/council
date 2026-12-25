@@ -311,34 +311,122 @@ export async function refreshModelIntel({
   };
 }
 
+export function getVerifyStatsPath(councilHome = getCouncilHome()) {
+  return path.join(councilHome, 'verify-stats.json');
+}
+
+export function loadVerifyStats(councilHome = getCouncilHome()) {
+  const filePath = getVerifyStatsPath(councilHome);
+  const empty = { version: 1, updatedAt: null, byProvider: {}, byTopic: {} };
+  try {
+    if (!fs.existsSync(filePath)) return empty;
+    const raw = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    return {
+      version: 1,
+      updatedAt: raw?.updatedAt || null,
+      byProvider: raw?.byProvider && typeof raw.byProvider === 'object' ? raw.byProvider : {},
+      byTopic: raw?.byTopic && typeof raw.byTopic === 'object' ? raw.byTopic : {},
+    };
+  } catch {
+    return empty;
+  }
+}
+
+export function recordVerificationOutcome({
+  provider,
+  topicId = 'general',
+  passed = false,
+  councilHome = getCouncilHome(),
+} = {}) {
+  const prov = String(provider || '').trim().toLowerCase();
+  if (!prov) return null;
+  const topic = String(topicId || 'general').trim().toLowerCase() || 'general';
+  const stats = loadVerifyStats(councilHome);
+
+  const bump = (bucket) => {
+    const cur = bucket && typeof bucket === 'object' ? bucket : { passed: 0, failed: 0 };
+    return {
+      passed: Number(cur.passed || 0) + (passed ? 1 : 0),
+      failed: Number(cur.failed || 0) + (passed ? 0 : 1),
+      lastAt: new Date().toISOString(),
+    };
+  };
+
+  stats.byProvider[prov] = bump(stats.byProvider[prov]);
+  if (!stats.byTopic[topic] || typeof stats.byTopic[topic] !== 'object') {
+    stats.byTopic[topic] = {};
+  }
+  stats.byTopic[topic][prov] = bump(stats.byTopic[topic][prov]);
+  stats.updatedAt = new Date().toISOString();
+
+  writeJsonAtomic(getVerifyStatsPath(councilHome), stats);
+  return stats;
+}
+
+function empiricalPassRate(provider, topicId, verifyStats) {
+  if (!verifyStats || typeof verifyStats !== 'object') return null;
+  const topicBucket = verifyStats.byTopic?.[topicId]?.[provider];
+  const topicTotal = Number(topicBucket?.passed || 0) + Number(topicBucket?.failed || 0);
+  if (topicTotal >= 2) {
+    return { rate: Number(topicBucket.passed || 0) / topicTotal, total: topicTotal, scope: 'topic' };
+  }
+  const globalBucket = verifyStats.byProvider?.[provider];
+  const globalTotal = Number(globalBucket?.passed || 0) + Number(globalBucket?.failed || 0);
+  if (globalTotal >= 2) {
+    return { rate: Number(globalBucket.passed || 0) / globalTotal, total: globalTotal, scope: 'overall' };
+  }
+  return null;
+}
+
 /**
  * Picks ordered execution model names for a given topic & tier, prioritizing
- * providers the user actually has ready (and $0 Plan CLIs first).
+ * providers the user actually has ready ($0 Plan CLIs first) and gently
+ * boosting providers with higher local verification pass rates.
  */
-export function pickTopicModels({ topic = TOPIC_PROFILES.general, tier = 'balanced', readyProviders = null } = {}) {
+export function pickTopicModels({ topic = TOPIC_PROFILES.general, tier = 'balanced', readyProviders = null, verifyStats = null } = {}) {
   const tierMap = TIER_MODELS_BY_PROVIDER[tier] || TIER_MODELS_BY_PROVIDER.balanced;
-  const order = Array.isArray(topic?.providerOrder) ? topic.providerOrder : ['claude', 'codex', 'gemini'];
+  const order = Array.isArray(topic?.providerOrder) ? [...topic.providerOrder] : ['claude', 'codex', 'gemini'];
+  const topicId = topic?.id || 'general';
+
+  const scoreAndSort = (list, hasBilling) => {
+    const ranked = list.map((p, idx) => ({
+      p,
+      idx,
+      planRank: hasBilling ? (readyProviders[p]?.billingType === 'plan' ? 0 : 1) : 0,
+      emp: empiricalPassRate(p, topicId, verifyStats),
+    }));
+    ranked.sort((a, b) => {
+      if (a.planRank !== b.planRank) return a.planRank - b.planRank;
+      const aRate = a.emp ? a.emp.rate : 0.5;
+      const bRate = b.emp ? b.emp.rate : 0.5;
+      if (Math.abs(bRate - aRate) >= 0.15) return bRate - aRate;
+      return a.idx - b.idx;
+    });
+    const topEmp = ranked[0]?.emp;
+    const calibratedNote = topEmp
+      ? `${ranked[0].p[0].toUpperCase() + ranked[0].p.slice(1)} (${Math.round(topEmp.rate * 100)}% local verify pass rate over ${topEmp.total} runs)`
+      : '';
+    return { sorted: ranked.map((r) => r.p), calibratedNote };
+  };
 
   if (readyProviders && typeof readyProviders === 'object' && Object.keys(readyProviders).length > 0) {
     const readyList = order.filter((p) => readyProviders[p]?.ready);
     if (readyList.length > 0) {
-      // Sort $0 Plan CLI providers ahead of paid API providers while preserving topic preference
-      readyList.sort((a, b) => {
-        const aPlan = readyProviders[a]?.billingType === 'plan' ? 0 : 1;
-        const bPlan = readyProviders[b]?.billingType === 'plan' ? 0 : 1;
-        return aPlan - bPlan;
-      });
+      const { sorted, calibratedNote } = scoreAndSort(readyList, true);
       return {
-        models: readyList.map((p) => tierMap[p]).filter(Boolean),
+        models: sorted.map((p) => tierMap[p]).filter(Boolean),
         filteredToConnected: true,
-        planAvailable: readyList.some((p) => readyProviders[p]?.billingType === 'plan'),
+        planAvailable: sorted.some((p) => readyProviders[p]?.billingType === 'plan'),
+        calibratedNote,
       };
     }
   }
 
+  const { sorted, calibratedNote } = scoreAndSort(order, false);
   return {
-    models: order.map((p) => tierMap[p]).filter(Boolean),
+    models: sorted.map((p) => tierMap[p]).filter(Boolean),
     filteredToConnected: false,
     planAvailable: false,
+    calibratedNote,
   };
 }

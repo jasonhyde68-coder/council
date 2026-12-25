@@ -7,7 +7,9 @@ import {
   detectTaskTopic,
   isRetiredModel,
   loadModelIntel,
+  loadVerifyStats,
   pickTopicModels,
+  recordVerificationOutcome,
   refreshModelIntel,
 } from '../src/model-intel.mjs';
 import { recommendExecutionModel } from '../src/synthesizer.mjs';
@@ -127,4 +129,38 @@ test('recommendExecutionModel includes topic profile and UI renders Refresh mode
   assert.doesNotThrow(() => new Function(script));
   assert.match(html, /id="refreshModelsBtn"/);
   assert.match(script, /council_refresh_models/);
+});
+
+test('local verification calibration boosts providers with higher empirical pass rates', (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'council-vstats-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+
+  // Claude fails 3 UI verifications; Gemini passes 3 UI verifications
+  for (let i = 0; i < 3; i++) {
+    recordVerificationOutcome({ provider: 'claude', topicId: 'debugging_refactor', passed: false, councilHome: home });
+    recordVerificationOutcome({ provider: 'gemini', topicId: 'debugging_refactor', passed: true, councilHome: home });
+  }
+  const stats = loadVerifyStats(home);
+  assert.equal(stats.byTopic.debugging_refactor.gemini.passed, 3);
+  assert.equal(stats.byTopic.debugging_refactor.claude.failed, 3);
+
+  // Even on debugging_refactor (where default prior favors Claude), Gemini's 100% local pass rate promotes it first
+  const rec = recommendExecutionModel(
+    {
+      directive_body: 'Refactor state machine persistence in src/workspace.mjs.',
+      verified_findings: [],
+      unresolved_concerns: [],
+    },
+    {
+      certaintyBand: 'high',
+      readyProviders: {
+        claude: { ready: true, billingType: 'plan' },
+        gemini: { ready: true, billingType: 'plan' },
+      },
+      verifyStats: stats,
+    }
+  );
+  assert.equal(rec.models[0], 'Gemini 4 Neon Medium');
+  assert.match(rec.calibratedNote, /Gemini \(100% local verify pass rate over 3 runs\)/);
+  assert.match(rec.reason, /Calibrated:/);
 });

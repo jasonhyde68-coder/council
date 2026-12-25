@@ -7,6 +7,7 @@ import { scanSecrets } from './context.mjs';
 import { attachCodeChecks, CHECK_LEGEND } from './code-check.mjs';
 import { callClaude, callCodex, callGemini, getActiveCooldown, parseJsonLoose } from './providers.mjs';
 import { actualRunCost, normalizeUsage, recordProviderUsage } from './usage.mjs';
+import { detectTaskTopic, pickTopicModels } from './model-intel.mjs';
 
 const DEFAULT_RUNS_DIR = path.join(os.homedir(), '.council', 'runs');
 
@@ -1544,15 +1545,26 @@ export function recommendExecutionModel(directive = {}, context = {}) {
     reason = `Bumped to ${EXECUTION_TIERS[tier].label} after ${failedVerifyCount} prior verification failure${failedVerifyCount === 1 ? '' : 's'} to avoid a retry loop.`;
   }
 
+  const topic = detectTaskTopic(combinedText, uniqueFiles);
+  const picked = pickTopicModels({
+    topic,
+    tier,
+    readyProviders: context.readyProviders || null,
+  });
   const preset = EXECUTION_TIERS[tier];
+  const models = picked.models.length > 0 ? picked.models : [...preset.models];
+  const topicNote = topic.id !== 'general' ? ` (${topic.label}: ${topic.note})` : '';
+
   return {
     tier: preset.tier,
     label: preset.label,
-    models: [...preset.models],
-    reason,
+    models,
+    topic: { id: topic.id, label: topic.label, note: topic.note },
+    filteredToConnected: picked.filteredToConnected,
+    reason: `${reason}${topicNote}`,
     supervision: 'Council will check the diff with Drift Detection + Verify before merge.',
     bumpedFromFailure,
-    signals: { fileCount, highRiskReasons, unresolvedCount, failedVerifyCount },
+    signals: { fileCount, highRiskReasons, unresolvedCount, failedVerifyCount, topicId: topic.id },
   };
 }
 
@@ -1565,6 +1577,7 @@ export async function generateDirective({
   taskProviderCeiling = null,
   protectedPaths = [],
   failedVerifyCount = 0,
+  readyProviders = null,
   allowRedact = false,
   runsDir = getDefaultRunsDir(),
   customCallers = null,
@@ -1686,6 +1699,7 @@ export async function generateDirective({
     synthesis: run.synthesis,
     protectedPaths,
     failedVerifyCount,
+    readyProviders,
     certaintyBand: run.decisionBrief?.certainty?.band || '',
   });
 

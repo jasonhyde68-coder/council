@@ -1140,6 +1140,7 @@ server.registerTool(
       taskProviderCeiling: state.task?.allowedProviders || null,
       protectedPaths: state.task?.protectedPaths || [],
       failedVerifyCount,
+      readyProviders: checkProviderStatus(),
       constraints: mergedConstraints,
       targetExecutor: target_executor || '',
       allowRedact: Boolean(allow_redact),

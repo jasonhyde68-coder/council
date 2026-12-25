@@ -43,6 +43,7 @@ import {
   togglePromptFavorite,
 } from './prompts.mjs';
 import { deleteTeam, listTeams, saveTeam } from './teams.mjs';
+import { loadModelIntel, refreshModelIntel } from './model-intel.mjs';
 import {
   captureIdea,
   loadIdeasInbox,
@@ -268,6 +269,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       repoPath: isGeneral ? '' : state.snapshot?.repoPath || '',
       repoName: state.snapshot?.repoName || 'General Workspace',
       branch: state.snapshot?.branch || 'general',
+      modelIntel: loadModelIntel(councilHome),
       knownWorkspaces: listKnownWorkspaces(councilHome),
       resumedFromGlobal: Boolean(state.resumedFromGlobal),
       paused: Boolean(state.paused || state.task?.paused || devMem.paused),
@@ -814,6 +816,23 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       };
     }
 
+    if (name === 'council_refresh_models') {
+      const repo = args.scope === 'general' ? '__general__' : resolveRepo(args.repo_path);
+      const state = resumeWorkspaceTask({
+        repoPath: repo,
+        scope: repo === '__general__' ? 'general' : 'repo',
+        sessionId: args.session_id || '',
+        workstreamId: args.workstream_id || '',
+        councilHome,
+      });
+      const result = await refreshModelIntel({
+        councilHome,
+        offline: Boolean(args.offline),
+        preset: state.task?.preset || '',
+      });
+      return { structuredContent: { modelIntel: result } };
+    }
+
     if (name === 'council_direct') {
       const repo = resolveRepo(args.repo_path);
       const state = resumeWorkspaceTask({
@@ -832,6 +851,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         taskProviderCeiling: state.task?.allowedProviders || null,
         protectedPaths: state.task?.protectedPaths || [],
         failedVerifyCount,
+        readyProviders: checkProviderStatus(),
         constraints: mergedConstraints,
         targetExecutor: args.target_executor || '',
         allowRedact: Boolean(args.allow_redact),

@@ -1851,7 +1851,10 @@ body:not(.dark) .exec-rec-badge.flagship{color:#be123c}
         <summary style="display:none;">Models &amp; Seats</summary>
         <div class="adv-body">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-            <button id="variancePresetBtn" class="btn" style="font-size:12px;">Same Model × 3 (Blind Variance)</button>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <button id="variancePresetBtn" class="btn" style="font-size:12px;">Same Model × 3 (Blind Variance)</button>
+              <button id="refreshModelsBtn" type="button" class="btn" style="font-size:12px;" title="Query connected providers for current active models &amp; pricing (skipped in local/offline mode)">↻ Refresh models</button>
+            </div>
             <div style="display:flex;align-items:center;gap:6px;">
               <span class="sub">Temp:</span>
               <select id="tempSelect" style="width:auto;">
@@ -3147,6 +3150,14 @@ function renderDirectView() {
       modelsSpan.className = 'exec-rec-models';
       modelsSpan.textContent = Array.isArray(rec.models) ? rec.models.join(' · ') : '';
       topRow.appendChild(modelsSpan);
+
+      if (rec.topic && rec.topic.label && rec.topic.id !== 'general') {
+        const topicSpan = document.createElement('span');
+        topicSpan.className = 'chip';
+        topicSpan.style.cssText = 'font-size:10.5px;padding:1px 7px;';
+        topicSpan.textContent = rec.topic.label;
+        topRow.appendChild(topicSpan);
+      }
 
       const hasPlanCli = Object.values(state.providers || {}).some((p) => p && p.ready && p.billingType === 'plan');
       if (hasPlanCli && rec.tier !== 'flagship') {
@@ -7943,6 +7954,59 @@ document.querySelectorAll('#guideDialog .guide-copy-btn').forEach((btn) => {
     btn.textContent = ok ? 'Copied' : 'Copy failed';
     setTimeout(() => { btn.textContent = prev; }, 1400);
   });
+});
+
+function mergeDiscoveredCatalog(items) {
+  if (!Array.isArray(items) || !items.length) return 0;
+  if (!Array.isArray(state.catalog)) state.catalog = [];
+  const seen = new Set(state.catalog.map((c) => c.value));
+  let added = 0;
+  items.forEach((item) => {
+    if (item && item.value && !seen.has(item.value)) {
+      seen.add(item.value);
+      state.catalog.push(item);
+      added++;
+    }
+  });
+  return added;
+}
+
+if (state.modelIntel?.discoveredCatalog?.length) {
+  mergeDiscoveredCatalog(state.modelIntel.discoveredCatalog);
+}
+
+document.getElementById('refreshModelsBtn')?.addEventListener('click', async (e) => {
+  e.stopPropagation();
+  const btn = e.currentTarget;
+  const statusEl = document.getElementById('seatApplyStatus');
+  if (btn) { btn.disabled = true; btn.textContent = '↻ Syncing…'; }
+  try {
+    const res = await callMcpTool('council_refresh_models', {
+      scope: state.scope,
+      repo_path: state.scope === 'general' ? undefined : (state.repoPath || undefined),
+    });
+    const mi = res?.result?.structuredContent?.modelIntel;
+    if (mi && mi.ok) {
+      state.modelIntel = mi;
+      const added = mergeDiscoveredCatalog(mi.discoveredCatalog);
+      const msg = mi.totalDiscovered > 0
+        ? 'Models synced · ' + mi.totalDiscovered + ' live' + (added ? ' (+' + added + ' new)' : '')
+        : 'Models synced · using Plan CLI & built-in catalog';
+      if (statusEl) statusEl.textContent = msg;
+      setToast(msg);
+      renderAll();
+    } else {
+      const msg = mi?.reason || 'Model sync unavailable';
+      if (statusEl) statusEl.textContent = msg;
+      setToast(msg);
+    }
+  } catch (err) {
+    const msg = 'Model sync failed: ' + (err?.message || 'network error');
+    if (statusEl) statusEl.textContent = msg;
+    setToast(msg);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '↻ Refresh models'; }
+  }
 });
 
 renderAll();

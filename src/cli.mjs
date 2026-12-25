@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { renderInteractiveFlightCard } from './card-ui.mjs';
 import { startStandaloneWebApp } from './web-app.mjs';
+import { startRemoteMcpGateway } from './remote-mcp.mjs';
 import { buildContextPacket, formatPreviewManifest } from './context.mjs';
 import { checkProviderStatus, describeAskCost, fanOutBlind } from './providers.mjs';
 import { runInit } from './setup.mjs';
@@ -88,6 +89,30 @@ if (cmd === 'ui') {
   }
   console.log('Loopback-only (127.0.0.1) · Shares ~/.council/ with Antigravity, Claude Code, Cursor & Codex.');
   console.log('Press Ctrl+C to stop.\n');
+  await new Promise(() => {});
+}
+
+if (cmd === 'remote') {
+  const port = Number(getFlag(args, '--port', '4174')) || 4174;
+  const allowWrites = args.includes('--allow-writes');
+  const token = getFlag(args, '--token', '');
+  const wsFlag = getFlag(args, '--workspace', '');
+  const gw = await startRemoteMcpGateway({
+    port,
+    allowWrites,
+    token,
+    allowedWorkspaces: wsFlag ? [wsFlag] : null,
+  });
+  console.log(`\nCouncil Remote MCP Gateway running at ${gw.url}`);
+  console.log(`Mode: ${gw.mode} (${allowWrites ? 'branch/merge tools enabled' : 'safe read/review tools only; pass --allow-writes to enable mutations'})`);
+  console.log(`Bearer Token: ${gw.token}`);
+  console.log('\nExpose over HTTPS for ChatGPT Web / Claude.ai Web:');
+  console.log(`  Cloudflare Tunnel: cloudflared tunnel --url http://127.0.0.1:${gw.port}`);
+  console.log(`  Tailscale Funnel:  tailscale funnel ${gw.port}`);
+  console.log('\nThen add a Custom MCP Connector in ChatGPT Web or Claude.ai Web:');
+  console.log('  URL:    https://<your-tunnel-host>/mcp');
+  console.log('  Header: Authorization: Bearer <token above>');
+  console.log('\nPress Ctrl+C to stop.\n');
   await new Promise(() => {});
 }
 

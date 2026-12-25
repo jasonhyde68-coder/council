@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -207,10 +208,47 @@ function buildAppStructuredContent(state, providers, extra = {}) {
   };
 }
 
-const server = new McpServer({
-  name: 'council',
-  version: '0.8.0',
-});
+const REMOTE_WRITE_TOOLS = new Set([
+  'council_start',
+  'council_handoff',
+  'council_merge',
+  'council_set_prefs',
+]);
+
+export function createCouncilMcpServer({ allowedWorkspaces = null, readOnlyRemote = false } = {}) {
+  const effectiveAllowedWorkspaces = Array.isArray(allowedWorkspaces) && allowedWorkspaces.length
+    ? allowedWorkspaces
+    : startupAllowedWorkspaces;
+  const authorizedRepo = (repoPath) => {
+    const explicitAllow = effectiveAllowedWorkspaces.length ? effectiveAllowedWorkspaces : null;
+    if (!repoPath && !explicitAllow && !process.env.COUNCIL_ALLOWED_WORKSPACES) {
+      const trusted = loadTrustedWorkspaces();
+      if (mcpClientRoots.length === 0 && trusted.length === 0 && isAppInstallDir(process.cwd())) {
+        return '__general__';
+      }
+    }
+    return resolveAuthorizedWorkspace(repoPath || '', explicitAllow, {
+      mcpRoots: mcpClientRoots,
+    });
+  };
+
+  const server = new McpServer({
+    name: 'council',
+    version: '0.8.0',
+  });
+
+  if (readOnlyRemote) {
+    const origRegisterTool = server.registerTool.bind(server);
+    const origTool = server.tool.bind(server);
+    server.registerTool = (name, ...rest) => {
+      if (REMOTE_WRITE_TOOLS.has(name)) return undefined;
+      return origRegisterTool(name, ...rest);
+    };
+    server.tool = (name, ...rest) => {
+      if (REMOTE_WRITE_TOOLS.has(name)) return undefined;
+      return origTool(name, ...rest);
+    };
+  }
 
 async function refreshMcpRoots() {
   try {
@@ -1370,5 +1408,15 @@ server.tool(
   }
 );
 
-const transport = new StdioServerTransport();
-await server.connect(transport);
+  return server;
+}
+
+const isMainModule =
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+
+if (isMainModule) {
+  const server = createCouncilMcpServer();
+  const transport = new StdioServerTransport();
+  await server.connect(transport);
+}

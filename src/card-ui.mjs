@@ -2164,7 +2164,8 @@ body:not(.dark) .exec-rec-badge.flagship{color:#be123c}
   </div>
   <div class="guide-tabs" role="tablist" aria-label="Guide sections">
     <button type="button" class="guide-tab active" data-guide-tab="quickstart" role="tab" aria-selected="true">Quick Start</button>
-    <button type="button" class="guide-tab" data-guide-tab="ide" role="tab" aria-selected="false">IDE /council Commands</button>
+    <button type="button" class="guide-tab" data-guide-tab="ide" role="tab" aria-selected="false">IDE /council</button>
+    <button type="button" class="guide-tab" data-guide-tab="web" role="tab" aria-selected="false">Web Connectors</button>
     <button type="button" class="guide-tab" data-guide-tab="safety" role="tab" aria-selected="false">Privacy &amp; Billing</button>
   </div>
   <div class="guide-body">
@@ -2240,6 +2241,39 @@ body:not(.dark) .exec-rec-badge.flagship{color:#be123c}
           </div>
           <button type="button" class="btn guide-copy-btn" data-copy-cmd="show me the evidence" style="padding:4px 10px;font-size:11.5px;">Copy</button>
         </div>
+      </div>
+    </div>
+
+    <div class="guide-pane hidden" data-guide-pane="web">
+      <div class="guide-step">
+        <h3>Connect ChatGPT Web, Claude.ai Web &amp; Cloud IDEs</h3>
+        <ul>
+          <li>Browser web apps run in the cloud and cannot reach <code>127.0.0.1</code> directly. Start Council's authenticated Remote MCP gateway and expose it over HTTPS:</li>
+        </ul>
+      </div>
+      <div class="guide-cmd-list" style="margin-bottom:10px;">
+        <div class="guide-cmd-row">
+          <div class="guide-cmd-meta">
+            <code class="guide-cmd-code">council remote</code>
+            <div class="guide-cmd-desc">Starts the Bearer-authenticated Streamable HTTP MCP gateway on <code>127.0.0.1:4174/mcp</code> (safe read/review mode by default).</div>
+          </div>
+          <button type="button" class="btn guide-copy-btn" data-copy-cmd="council remote" style="padding:4px 10px;font-size:11.5px;">Copy</button>
+        </div>
+        <div class="guide-cmd-row">
+          <div class="guide-cmd-meta">
+            <code class="guide-cmd-code">cloudflared tunnel --url http://127.0.0.1:4174</code>
+            <div class="guide-cmd-desc">Creates an instant HTTPS URL (or use <code>tailscale funnel 4174</code>).</div>
+          </div>
+          <button type="button" class="btn guide-copy-btn" data-copy-cmd="cloudflared tunnel --url http://127.0.0.1:4174" style="padding:4px 10px;font-size:11.5px;">Copy</button>
+        </div>
+      </div>
+      <div class="guide-step">
+        <h3>Paste into ChatGPT Web or Claude.ai Web</h3>
+        <ul>
+          <li>Add a <strong>Custom MCP Connector</strong> pointing to <code>https://&lt;your-tunnel-host&gt;/mcp</code> with header <code>Authorization: Bearer &lt;token&gt;</code>.</li>
+          <li><strong>Safety:</strong> Remote mode defaults to review/read-only (<code>council_ask</code>, <code>council_status</code>, <code>council_teams</code>, <code>council_inspect</code>, <code>council_direct</code>, <code>council_verify</code>). Pass <code>--allow-writes</code> only if you want branch/merge actions enabled remotely.</li>
+          <li><strong>Gemini Web:</strong> Does not yet support custom user MCP connectors — use Antigravity, Gemini CLI, or keep this Council window open alongside it.</li>
+        </ul>
       </div>
     </div>
 

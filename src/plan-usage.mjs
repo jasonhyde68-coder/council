@@ -97,7 +97,7 @@ function readSaved() {
 /** Remembers what an app just said, or forgets the old numbers when it reports no limits. */
 export function savePlanUsage(id, plan, now = new Date()) {
   const all = readSaved();
-  if (plan) all[id] = { ...plan, at: now.toISOString() };
+  if (plan) all[id] = { ...plan, model: plan.model || all[id]?.model, at: now.toISOString() };
   else delete all[id];
   try {
     fs.mkdirSync(path.dirname(usageFile()), { recursive: true });
@@ -139,6 +139,12 @@ export function getPlanUsage(now = new Date()) {
   return Object.fromEntries(['claude', 'codex', 'gemini'].map((id) => [id, describePlan(saved[id], now)]));
 }
 
+/** The model an app uses when nobody picks one, by the name the app itself gave. Antigravity does not say. */
+export function getUsualModels() {
+  const saved = readSaved();
+  return { claude: saved.claude?.model || null, codex: saved.codex?.model || null };
+}
+
 /** Lets a one-off command end without waiting for this program. */
 function letGo(child) {
   child.unref();
@@ -158,7 +164,7 @@ export function askAntigravity(exe, { args = ['usage'], background = false } = {
   });
 }
 
-/** Asks the Codex app for its limits, over the same line its own window uses. No model runs. */
+/** Asks the Codex app for its limits and its usual model, over the same line its own window uses. No model runs. */
 export function askCodex(exe, { args = ['app-server'], background = false } = {}) {
   return new Promise((resolve, reject) => {
     const { program, options } = starting(exe);
@@ -176,6 +182,7 @@ export function askCodex(exe, { args = ['app-server'], background = false } = {}
     }
     const say = (message) => child.stdin.write(`${JSON.stringify(message)}\n`);
     let text = '';
+    let model;
     child.stdout.on('data', (d) => {
       text += d;
       for (let end; (end = text.indexOf('\n')) >= 0;) {
@@ -189,10 +196,16 @@ export function askCodex(exe, { args = ['app-server'], background = false } = {}
         }
         if (message.id === 1) {
           say({ method: 'initialized' });
+          say({ id: 3, method: 'model/list', params: {} });
           say({ id: 2, method: 'account/rateLimits/read' });
+        } else if (message.id === 3) {
+          model = (message.result?.data || []).find((m) => m.isDefault)?.id;
         } else if (message.id === 2) {
           if (message.error) finish(reject, new Error('Codex cannot say what is left'));
-          else finish(resolve, readCodexUsage(message.result));
+          else {
+            const plan = readCodexUsage(message.result);
+            finish(resolve, plan && { ...plan, model });
+          }
         }
       }
     });

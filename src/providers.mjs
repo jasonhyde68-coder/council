@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { z } from 'zod';
-import { describePlan, formatResetTime, getPlanUsage, readClaudeUsage, refreshPlanUsage, savePlanUsage } from './plan-usage.mjs';
+import { describePlan, formatResetTime, getPlanUsage, getUsualModels, readClaudeUsage, refreshPlanUsage, savePlanUsage } from './plan-usage.mjs';
 import { currentPricing, estimateAskCost, normalizeUsage, planPays, recordProviderUsage } from './usage.mjs';
 
 export { formatResetTime };
@@ -616,6 +616,7 @@ export function checkProviderStatus() {
   const geminiUsable = geminiApiOnly ? geminiKey : (geminiKey || Boolean(geminiExe));
 
   const plans = getPlanUsage();
+  const usual = getUsualModels();
   refreshPlanUsage({ gemini: findLocalAgyExe(), codex: codexUsesLocalCli && codexExe }, { background: true });
   // A plan its own app calls used up counts as at its limit, unless a paid key can still answer.
   const usedUp = (id, hasKey) => (!hasKey && plans[id]?.backAtIso
@@ -653,6 +654,7 @@ export function checkProviderStatus() {
       limitNote: cdClaude ? describeLimit(cdClaude) : null,
       sessionWarning: warnClaude,
       planQuota: claudeExe ? plans.claude : null,
+      usualModel: usual.claude,
       justReturned: Boolean(returnedById.claude),
       previousResetLabel: returnedById.claude?.previousResetLabel || null,
       cliAvailable: Boolean(claudeExe),
@@ -685,6 +687,7 @@ export function checkProviderStatus() {
       limitNote: cdCodex ? describeLimit(cdCodex) : null,
       sessionWarning: warnCodex,
       planQuota: codexExe ? plans.codex : null,
+      usualModel: usual.codex,
       justReturned: Boolean(returnedById.codex),
       previousResetLabel: returnedById.codex?.previousResetLabel || null,
       cliAvailable: Boolean(codexExe),
@@ -883,9 +886,10 @@ export const eachJson = (text) => String(text || '').split('\n').flatMap((line) 
   }
 });
 /** The Claude app says what is left of its plan along with an answer. */
-export function noteClaudeUsage(said) {
+export function noteClaudeUsage(said, { usualModel = false } = {}) {
   const plan = readClaudeUsage(said.filter((m) => m.type === 'rate_limit_event').at(-1)?.rate_limit_info);
-  if (plan) savePlanUsage('claude', plan);
+  const model = usualModel ? said.find((m) => m.type === 'system' && m.model)?.model : undefined;
+  if (plan) savePlanUsage('claude', { ...plan, model });
   return plan;
 }
 const SWITCH_UNKNOWN = /unknown (option|flag|argument)|flag provided but not defined|unexpected argument/i;
@@ -946,7 +950,7 @@ async function callClaudeCli(
       failed = Boolean(out.code || !text);
     } else {
       const said = eachJson(out.stdout);
-      const plan = noteClaudeUsage(said);
+      const plan = noteClaudeUsage(said, { usualModel: !cliModel });
       const result = said.filter((m) => m.type === 'result').at(-1);
       text = String(result?.result || '').trim();
       failed = Boolean(out.code || !text || result.is_error);

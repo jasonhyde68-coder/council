@@ -1256,16 +1256,16 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .table-chair.tone-codex .chair-bubble::after { border-color:rgba(16,185,129,.55); }
   .table-chair.tone-gemini .chair-bubble { border-color:rgba(139,92,246,.55); box-shadow:0 10px 24px rgba(0,0,0,.38), 0 0 16px rgba(139,92,246,.16); }
   .table-chair.tone-gemini .chair-bubble::after { border-color:rgba(139,92,246,.55); }
-  /* Right-side top chair (Seat 2) speaks inward to the left into the open space between Seat 1 & Seat 2 */
-  .table-slot-1 .chair-bubble { left:auto; right:calc(100% + 12px); border-radius:20px 20px 6px 20px; }
-  .table-slot-1 .chair-bubble::after { left:auto; right:-7px; border-left:0; border-bottom:0; border-right:1.5px solid inherit; border-top:1.5px solid inherit; transform:rotate(45deg); border-radius:0 3px 0 0; }
-  /* Middle flank chairs (Seat 3 & Seat 6) speak gently upward into the open gap above them so they never cross the chat box */
-  .table-slot-2 .chair-bubble, .table-slot-5 .chair-bubble { top:auto; bottom:calc(100% + 10px); left:50%; right:auto; transform:translateX(-50%) scale(.92); border-radius:18px; }
-  .table-slot-2 .chair-bubble.visible, .table-slot-5 .chair-bubble.visible { transform:translateX(-50%) scale(1); }
-  .table-slot-2 .chair-bubble::after, .table-slot-5 .chair-bubble::after { top:auto; bottom:-6px; left:50%; right:auto; transform:translateX(-50%) rotate(45deg); border-left:0; border-top:0; border-right:1.5px solid rgba(255,255,255,.16); border-bottom:1.5px solid rgba(255,255,255,.16); }
-  /* Bottom chairs (Seat 4 & Seat 5) speak gently outward */
-  .table-slot-3 .chair-bubble { top:50%; left:calc(100% + 10px); }
-  .table-slot-4 .chair-bubble { top:50%; left:auto; right:calc(100% + 10px); border-radius:20px 20px 6px 20px; }
+  /* placeBubble picks the side where it covers nothing */
+  .chair-bubble { translate:var(--slide, 0px) 0; }
+  .chair-bubble[data-side="left"] { left:auto; right:calc(100% + 12px); border-radius:20px 20px 6px 20px; }
+  .chair-bubble[data-side="left"]::after { left:auto; right:-7px; transform:rotate(225deg); }
+  .chair-bubble:is([data-side="above"], [data-side="below"]) { left:50%; transform:translateX(-50%) scale(.92); border-radius:18px; }
+  .chair-bubble:is([data-side="above"], [data-side="below"]).visible { transform:translateX(-50%) scale(1); }
+  .chair-bubble[data-side="above"] { top:auto; bottom:calc(100% + 12px); }
+  .chair-bubble[data-side="below"] { top:calc(100% + 12px); }
+  .chair-bubble:is([data-side="above"], [data-side="below"])::after { left:calc(50% - var(--slide, 0px)); bottom:-7px; transform:translateX(-50%) rotate(-45deg); }
+  .chair-bubble[data-side="below"]::after { top:-7px; bottom:auto; transform:translateX(-50%) rotate(135deg); }
 
 
 
@@ -1745,7 +1745,9 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
 
 /* Cards side by side leave no room for speech bubbles, and what is left of each plan is on the card itself. */
 @container(max-width:680px){.one-screen #councilTableStage .table-chair.occupied{width:min(120px,calc((100cqw - 18px)/3))}.one-screen .chair-bubble{display:none}}
-/* Ask: trims itself step by step until everything fits (see fitStart). What is left of each plan always stays. */
+.one-screen #viewStart{max-width:1060px}
+@container(min-width:681px){.one-screen #councilTableStage{grid-template-columns:124px repeat(2,minmax(0,1fr)) 124px}}
+/* Ask: trims itself step by step until everything fits (see fitStart). The face, the model and what is left of the plan always stay. */
 .one-screen #viewStart{justify-content:center;position:relative;padding-top:4px;padding-bottom:4px}
 .one-screen #viewStart .meta-row{margin-top:4px}
 .one-screen #reviewerMetaBtn{display:none}
@@ -1754,12 +1756,21 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
 .one-screen #viewStart:is(.fit-1,.fit-2,.fit-3,.fit-4,.fit-5) #councilTableStage{margin:8px auto;gap:14px}
 .one-screen #viewStart:is(.fit-1,.fit-2,.fit-3,.fit-4,.fit-5) #vacantChairs:not([hidden]){margin:6px auto 0}
 .one-screen #viewStart:is(.fit-1,.fit-2,.fit-3,.fit-4,.fit-5) #vacantChairs .vacant{min-height:0;width:auto;padding:4px 14px;border-radius:999px;align-items:center}
-.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) .table-chair.occupied{min-height:0!important;padding-top:4px;padding-bottom:4px}
+/* Too low for the face on top: it goes beside the words, where it costs no height */
+.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) .table-chair.occupied{display:grid;grid-template-columns:38px minmax(0,1fr);gap:0 8px;align-content:center;justify-items:start;min-height:0!important;padding:6px 10px 6px 8px;text-align:left}
+.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) .table-chair.occupied>:not(.chair-bubble,.chair-crown,.chair-face){grid-column:2;max-width:100%}
+.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) .chair-face{grid-column:1;grid-row:1/span 6;align-self:center;justify-self:center;line-height:0}
+.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) #councilTableStage .chair-mascot{width:36px;height:38px}
+.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) .chair-crown{position:absolute;top:0;left:50%;margin:0;transform:translate(-50%,-55%);background:#33260f;line-height:1.35}
+.one-screen:not(.dark) #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) .chair-crown{background:#fdf3df}
+.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) .table-chair.occupied:has(.chair-crown){padding-top:10px}
+.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) .chair-fuel{padding:0;align-items:flex-start}
+@container(min-width:681px){.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) #councilTableStage{grid-template-columns:152px repeat(2,minmax(0,1fr)) 152px}.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) #councilTableStage .table-chair.occupied{width:152px}}
+@container(max-width:680px){.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) .table-chair.occupied{grid-template-columns:24px minmax(0,1fr);gap:1px 6px;padding:5px 7px}.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) .chair-face{grid-row:1}.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) #councilTableStage .chair-mascot{width:24px;height:26px}.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) .chair-name{align-self:center}.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) .table-chair.occupied>:not(.chair-bubble,.chair-crown,.chair-face,.chair-name){grid-column:1/-1}}
 .one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) :is(.chair-status,.intro svg.mark-hero,.chair-billing.plan){display:none}
-.one-screen.guided #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) .chair-model{display:none}
-.one-screen #viewStart:is(.fit-3,.fit-4,.fit-5) :is(.intro,.chair-mascot){display:none}
-.one-screen #viewStart:is(.fit-4,.fit-5) :is(.chair-billing,.chair-crown,.meta-row,.fuel-word){display:none}
-.one-screen #viewStart:is(.fit-4,.fit-5) .chair-fuel{flex-flow:row wrap;justify-content:center;gap:2px 9px;margin-top:0}
+.one-screen #viewStart:is(.fit-3,.fit-4,.fit-5) :is(.intro,#expectBox){display:none}
+.one-screen #viewStart:is(.fit-4,.fit-5) :is(.chair-billing,.meta-row,.fuel-word){display:none}
+.one-screen #viewStart:is(.fit-4,.fit-5) .chair-fuel{flex-flow:row wrap;justify-content:flex-start;gap:2px 9px;margin-top:0}
 .one-screen #viewStart:is(.fit-4,.fit-5) .fuel-row{width:auto;flex:1 1 0}
 .one-screen #viewStart:is(.fit-4,.fit-5) .fuel-top{gap:4px;font-size:10px}
 @container(max-width:460px){.one-screen #viewStart:is(.fit-4,.fit-5) .fuel-row{flex-basis:100%}.one-screen #viewStart:is(.fit-4,.fit-5) .fuel-top{font-size:11.5px}}
@@ -1844,7 +1855,7 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
 @media (min-width:900px) and (max-width:1440px){.one-screen header.topbar{padding-left:14px;padding-right:14px}.dev-inspector-open.one-screen #repoSelect{max-width:104px!important}.dev-inspector-open.one-screen .icon-btn{min-width:29px;padding:0 5px}}
 .one-screen .top-right{margin-left:auto}
 @media (max-width:500px){
-.one-screen .icon-btn{min-width:27px;padding:0 4px}
+.one-screen .icon-btn{min-width:24px;padding:0 3px}
 .one-screen #modeBadge::after{right:auto;left:0}
 .one-screen .top-right>.segmented{margin-right:2px}
 .one-screen .work-start{padding:7px 10px}
@@ -6575,9 +6586,17 @@ function chooseChair(index) {
   dialog.showModal();
 }
 
+/** "claude-opus-5-6" as people say it: Opus 5.6. Names from other places stay as they are. */
+function niceModel(name) {
+  if (!/^(claude|gpt|gemini)-/i.test(name)) return name;
+  return name.replace(/^claude-/i, '').replace(/[[].*$|-20[0-9]{6}$|-latest$/g, '').replace(/([0-9])-(?=[0-9])/g, '$1.')
+    .split('-').map((w) => (/^gpt$/i.test(w) ? 'GPT' : w[0].toUpperCase() + w.slice(1))).join(' ').replace(/^GPT /, 'GPT-');
+}
 function formatChairLabels(seat) {
   const id = String(seat?.provider || 'seat').toLowerCase();
-  const rawModel = String(seat?.model || '').trim();
+  const picked = String(seat?.model || '').trim();
+  const usual = (!picked || picked === id + '-cli') && onPlan(seat) ? state.providers?.[id]?.usualModel : '';
+  const rawModel = usual ? id + '-cli:' + usual : picked;
   const provMap = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', cursor: 'Cursor', openrouter: 'OpenRouter', custom: say('Custom'), ollama: 'Local' };
   const providerLabel = provMap[id] || (id ? id[0].toUpperCase() + id.slice(1) : 'Seat');
   const catalogMatch = (state.catalog || []).find((c) => c.value === rawModel);
@@ -6588,15 +6607,14 @@ function formatChairLabels(seat) {
     const parts = lbl.split('·').map((p) => p.trim()).filter(Boolean);
     if (parts.length >= 2 && /Plan$/i.test(parts[0])) {
       modelLabel = parts.slice(1).join(' · ')
-        .replace(/\s*\((?:Flagship|Balanced|Fast)\)\s*$/i, '')
-        .replace(/^Gemini\s+(?=\d|Helium|Orchestrator)/i, '')
+        .replace(/ [(](?:Flagship|Balanced|Fast|Latest alias)[)]$/i, '')
         .trim();
     } else if (id === 'cursor' && rawModel === 'cursor:auto') {
       modelLabel = say('Auto (Default)');
     } else {
       modelLabel = lbl
-        .replace(/\s*\([^)]*\)\s*$/, '')
-        .replace(new RegExp('^' + providerLabel + '\\s+', 'i'), '')
+        .replace(/ [(][^)]*[)]$/, '')
+        .replace(/^Claude /, '')
         .trim();
     }
   } else if (rawModel) {
@@ -6605,11 +6623,12 @@ function formatChairLabels(seat) {
       .replace(/^(?:cursor|ollama):/i, '')
       .split('/').pop()
       .trim();
-    if (!modelLabel) modelLabel = say('Auto (CLI default)');
+    modelLabel = modelLabel ? niceModel(modelLabel) : say('Auto (Default)');
   } else {
     modelLabel = say('Default');
   }
-  if (isGuided()) modelLabel = /[(]Default[)]$|^Default$/.test(modelLabel) ? 'Picked for you' : modelLabel.replace(/ [(][^)]*[)]$/, '');
+  if (isGuided()) modelLabel = /[(]Default[)]$|^Default$/.test(modelLabel) ? 'Default model' : modelLabel.replace(/ [(][^)]*[)]$/, '');
+  else if (/^Gemini .*[(]/.test(modelLabel) && !/Default/.test(modelLabel)) modelLabel = modelLabel.slice(7); // with its thinking level it is too long for a card, and the card says Gemini above it
   return {
     providerLabel,
     modelLabel: modelLabel || say('Default'),
@@ -6874,6 +6893,7 @@ function renderCouncilTable() {
       }
 
       const mascotWrap = document.createElement('span');
+      mascotWrap.className = 'chair-face';
       mascotWrap.innerHTML = buildMascotSvg(id, effort, seatMood, i);
 
       const nameEl = document.createElement('span');
@@ -7000,6 +7020,37 @@ function renderCouncilTable() {
 // Zero-cost living table banter & user-typing reactivity
 let tableTypingTimer = null;
 let tableBanterIdx = 0;
+/** Finds a side of the card where its speech bubble covers nothing. With no such side it stays away. */
+function placeBubble(bubble) {
+  const view = document.getElementById('viewStart');
+  const own = bubble.parentElement;
+  const card = own.getBoundingClientRect();
+  const across = view.parentElement.getBoundingClientRect();
+  const down = view.getBoundingClientRect();
+  const taken = [...view.children, ...view.querySelectorAll('.table-center-surface, .table-chair')]
+    .filter((el) => el !== own && el.id !== 'councilTableWrap')
+    .map((el) => el.getBoundingClientRect())
+    .filter((r) => r.height);
+  for (const widest of [206, 150]) {
+    bubble.style.maxWidth = widest + 'px';
+    const wide = bubble.offsetWidth;
+    const high = bubble.offsetHeight;
+    if (!wide) return false;
+    const centered = (card.left + card.right - wide) / 2;
+    const inside = Math.max(across.left + 8, Math.min(centered, across.right - 8 - wide));
+    const level = (card.top + card.bottom - high) / 2;
+    const sides = { right: [card.right + 12, level], left: [card.left - 12 - wide, level], above: [inside, card.top - 12 - high], below: [inside, card.bottom + 12] };
+    for (const side of Object.keys(sides)) {
+      const [x, y] = sides[side];
+      if (x < across.left || x + wide > across.right || y < down.top || y + high > down.bottom) continue;
+      if (taken.some((r) => x < r.right + 4 && x + wide > r.left - 4 && y < r.bottom + 4 && y + high > r.top - 4)) continue;
+      bubble.dataset.side = side;
+      bubble.style.setProperty('--slide', (side === 'above' || side === 'below' ? Math.round(inside - centered) : 0) + 'px');
+      return true;
+    }
+  }
+  return false;
+}
 function clearTableBubbles() {
   document.querySelectorAll('#councilTableStage .chair-bubble.visible').forEach((el) => el.classList.remove('visible'));
 }
@@ -7082,8 +7133,7 @@ function tickTableBanter() {
   const bubble = stage.querySelector('.chair-bubble[data-chair-idx="' + chairIdx + '"]');
   if (bubble) {
     bubble.textContent = spokenLine;
-    bubble.classList.add('visible');
-    if (typeof keepInWindow === 'function') keepInWindow(bubble);
+    bubble.classList.toggle('visible', placeBubble(bubble));
     setTimeout(() => bubble.classList.remove('visible'), 4600);
   }
   tableBanterIdx += 1;
@@ -7185,8 +7235,7 @@ if (typeof window !== 'undefined' && !window.__COUNCIL_BANTER_STARTED__) {
     const bubble = stage.querySelector('.chair-bubble[data-chair-idx="' + idx + '"]');
     if (bubble) {
       bubble.textContent = shortLine;
-      bubble.classList.add('visible');
-      if (typeof keepInWindow === 'function') keepInWindow(bubble);
+      bubble.classList.toggle('visible', placeBubble(bubble));
       bubble.parentElement?.classList.add('playback-active');
     }
     const vn = document.getElementById('playbackVoiceNote');
@@ -10152,17 +10201,6 @@ function fitRail() {
     more.textContent = ++hidden + ' more…';
   }
   for (const step of ['snug-1', 'snug-2']) if (history.clientHeight < 90) rail.classList.add(step);
-}
-/** Slides a speech bubble sideways when its chair is too near the edge to show all of it. */
-function keepInWindow(bubble) {
-  if (!standaloneCfg) return;
-  bubble.style.translate = '';
-  const box = bubble.getBoundingClientRect();
-  const edge = document.querySelector('main.workspace').getBoundingClientRect();
-  const middle = (box.left + box.right) / 2;
-  const half = bubble.offsetWidth / 2 + 8;
-  const slide = Math.max(edge.left + half, Math.min(middle, edge.right - half)) - middle;
-  if (slide) bubble.style.translate = Math.round(slide) + 'px 0';
 }
 function fitDialogs() {
   const steps = ['tight-1', 'tight-2', 'tight-3'];

@@ -14,7 +14,7 @@ test.after(() => fs.rmSync(own, { recursive: true, force: true, maxRetries: 5, r
 
 const U = await import('../src/plan-usage.mjs');
 const { callClaude, callGemini } = await import('../src/providers.mjs');
-const { renderInteractiveFlightCard } = await import('../src/card-ui.mjs');
+const { MODEL_CATALOG, renderInteractiveFlightCard } = await import('../src/card-ui.mjs');
 const page = renderInteractiveFlightCard({ snapshot: { repoName: 'demo', branch: 'main', dirtyFiles: [] } }, {}, []);
 
 const NOW = new Date('2026-12-25T21:00:00Z');
@@ -87,9 +87,11 @@ test('Antigravity and Codex are asked directly, and an app that cannot answer ke
     readline.createInterface({ input: process.stdin }).on('line', (line) => {
       const m = JSON.parse(line);
       if (m.method === 'initialize') console.log(JSON.stringify({ id: m.id, result: {} }));
+      if (m.method === 'model/list') console.log(JSON.stringify({ id: m.id, result: { data: [{ id: 'gpt-6.2-sol', isDefault: false }, { id: 'gpt-6.3-astra', isDefault: true }] } }));
       if (m.method === 'account/rateLimits/read') console.log('not json\\n' + JSON.stringify({ method: 'something/else' }) + '\\n' + JSON.stringify({ id: m.id, result: ${JSON.stringify(CODEX)} }));
     });`);
-  assert.equal((await U.askCodex(process.execPath, { args: [codexApp] })).week.left, 0);
+  const codex = await U.askCodex(process.execPath, { args: [codexApp] });
+  assert.deepEqual([codex.week.left, codex.model], [0, 'gpt-6.3-astra'], 'and which model it uses when nobody picks one');
   await assert.rejects(U.askCodex(process.execPath, { args: [codexApp, 'broken'] }));
   const said = await U.askAntigravity(process.execPath, { args: ['-e', `console.log(${JSON.stringify(ANTIGRAVITY)})`] });
   assert.equal(said.week.left, 56);
@@ -128,7 +130,7 @@ test('Claude gets the thinking level and none of its tools, and its usage is kep
   const limits = structuredClone(CLAUDE);
   for (const w of Object.values(limits.unifiedWindows)) w.resetsAt = Math.round(Date.now() / 1000) + 3600;
   const app = standIn('claude', `
-    console.log(JSON.stringify({ type: 'system', subtype: 'init' }));
+    console.log(JSON.stringify({ type: 'system', subtype: 'init', model: args.includes('--model') ? 'claude-haiku-4-5' : 'claude-opus-5-6' }));
     console.log(JSON.stringify({ type: 'rate_limit_event', rate_limit_info: ${JSON.stringify(limits)} }));
     console.log(JSON.stringify({ type: 'result', is_error: false, result: ${JSON.stringify(ANSWER)} }));`);
   try {
@@ -139,8 +141,10 @@ test('Claude gets the thinking level and none of its tools, and its usage is kep
     assert.equal(args[args.indexOf('--tools') + 1], '', 'no tools');
     assert.ok(args.includes('--strict-mcp-config') && input.includes('THE QUESTION') && !args.join(' ').includes('QUESTION'));
     assert.deepEqual([U.getPlanUsage().claude.fiveHourPct, U.getPlanUsage().claude.weeklyPct], [97, 98]);
+    await callClaude('q', { modelOverride: 'claude-cli:haiku' });
+    assert.equal(U.getUsualModels().claude, 'claude-opus-5-6', 'a model someone picked is not the usual one');
     await assert.rejects(callClaude('x', { modelOverride: 'claude-cli:sonnet & whoami' }), /characters no model uses/);
-    assert.equal(app.starts().length, 1, 'and nothing was started for it');
+    assert.equal(app.starts().length, 2, 'and nothing was started for it');
   } finally {
     app.remove();
   }
@@ -197,9 +201,9 @@ test('Gemini accepts every Council tool: each list says what is in it', async ()
   }
 });
 
-test('the cards always show what is left, whatever the size of the window', () => {
+test('a card always shows its face, its model and what is left, whatever the size of the window', () => {
   const css = page.slice(0, page.indexOf('</style>'));
-  const hidden = css.split('}').filter((rule) => /display:\s*none/.test(rule) && /\.(chair-fuel|fuel-row|fuel-top)(?![-\w])/.test(rule.split('{').at(-2) || ''));
+  const hidden = css.split('}').filter((rule) => /display:\s*none/.test(rule) && /\.(chair-face|chair-mascot|chair-name|chair-model|chair-fuel|fuel-row|fuel-top)(?![-\w])/.test(rule.split('{').at(-2) || ''));
   assert.deepEqual(hidden, []);
 
   const js = page.slice(page.indexOf('const askedSeats'), page.indexOf('/** Each choice says how long it takes'));
@@ -213,6 +217,40 @@ test('the cards always show what is left, whatever the size of the window', () =
   assert.equal(plain.planLeftWords(pq(95, 98), true), '95% left for now, fresh again at 8:50 PM · 98% left this week, fresh again Thu, Dec 31, 10:13 AM');
   assert.deepEqual(plain.runningLow().map((m) => m.words), ['Gemini: only 4% left this week'], 'once per member, and not for one on a paid key');
   assert.equal(plain.planLeft(state.seats[3]), null, "a paid key does not use the plan's numbers");
+});
+
+test('each card names the model that answers there', () => {
+  const js = page.slice(page.indexOf('function niceModel('), page.indexOf('function renderCouncilTable()'));
+  const name = (seat, guided, usualModel) => new Function('state', 'onPlan', 'say', 'isGuided', `${js}; return formatChairLabels;`)(
+    { catalog: MODEL_CATALOG, providers: { [seat.provider]: { usualModel } } }, (s) => !s.model?.includes('/'), (words) => words, () => guided)(seat).modelLabel;
+  const claude = (model) => ({ provider: 'claude', model });
+  assert.equal(name(claude('claude-cli:claude-opus-5-6'), true), 'Opus 5.6');
+  assert.equal(name(claude('claude-cli:claude-opus-5-6'), false), 'Opus 5.6');
+  assert.equal(name(claude('anthropic/claude-sonnet-5.6'), false), 'Sonnet 5.6');
+  assert.equal(name(claude('claude-cli:claude-opus-5-5-20260801'), true), 'Opus 5.5', 'also one that is not on the list');
+  assert.equal(name({ provider: 'gemini', model: 'gemini-cli:gemini-4-neon' }, true), 'Gemini 4 Neon');
+  assert.equal(name({ provider: 'gemini', model: 'gemini-cli:gemini-4-carbon-high' }, false), '4 Carbon (High)');
+  assert.equal(name(claude('claude-cli'), true, 'claude-opus-5-6[1m]'), 'Opus 5.6', 'nobody picked one: the one the app says it uses');
+  assert.equal(name({ provider: 'codex', model: 'codex-cli' }, true, 'gpt-6.3-astra'), 'GPT-6.3 Astra');
+  assert.equal(name(claude('claude-cli'), true, null), 'Default model', 'and no guess when the app has not said');
+});
+
+test('a speech bubble covers nothing, or stays away', () => {
+  const js = page.slice(page.indexOf('function placeBubble('), page.indexOf('function clearTableBubbles('));
+  const box = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height });
+  const place = (card, others, view = box(0, 0, 1000, 600)) => {
+    const at = (r, id) => ({ id, getBoundingClientRect: () => r });
+    const own = at(card);
+    const screen = { ...at(view), children: [], querySelectorAll: () => [own, ...others.map((r) => at(r))], parentElement: at(view) };
+    const bubble = { parentElement: own, style: { setProperty() {} }, dataset: {}, get offsetWidth() { return parseInt(this.style.maxWidth, 10); }, get offsetHeight() { return this.offsetWidth > 200 ? 48 : 64; } };
+    const shown = new Function('document', `${js}; return placeBubble;`)({ getElementById: () => screen })(bubble);
+    return shown ? bubble.dataset.side : null;
+  };
+  const question = box(170, 200, 660, 180);
+  assert.equal(place(box(424, 100, 152, 84), [question]), 'right', 'the top card has room beside it');
+  assert.equal(place(box(840, 250, 152, 80), [question]), 'above', 'a card beside the question box speaks upward');
+  assert.equal(place(box(840, 250, 152, 80), [question, box(840, 160, 152, 80)]), 'below');
+  assert.equal(place(box(8, 250, 152, 80), [question, box(8, 160, 152, 80), box(8, 340, 152, 80)]), null, 'no free side');
 });
 
 test('every icon in the header has a name', () => {

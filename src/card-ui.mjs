@@ -1522,6 +1522,11 @@ body.is-thinking #viewReview .verdict-card::after{
 .session-brief-rec{padding:8px 10px;border-radius:8px;background:var(--side);border-left:2px solid var(--accent);font-size:12px;color:var(--muted);line-height:1.45}
 .session-brief-rec strong{color:var(--ink)}
 .session-brief-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.telemetry-strip{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 0;padding:8px 11px;border-radius:10px;border:1px solid var(--line);background:var(--side);font-size:11.5px;color:var(--muted);line-height:1.4}
+.telemetry-strip.hidden{display:none}
+.telemetry-pill{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:999px;background:var(--panel);border:1px solid var(--line);color:var(--ink);font-weight:600;font-size:11px}
+.telemetry-pill.savings{border-color:rgba(34,197,94,.35);color:#4ade80;background:rgba(34,197,94,.12)}
+body:not(.dark) .telemetry-pill.savings{color:#15803d}
 </style>
 </head>
 <body class="dark" data-surface="${surface}">
@@ -2026,6 +2031,7 @@ body.is-thinking #viewReview .verdict-card::after{
               <button id="inspectReasoningBtn" type="button" class="btn ghost guided-sec-link">Inspect reasoning</button>
               <button id="challengeDecisionBtn" type="button" class="btn ghost guided-sec-link">Challenge decision</button>
             </div>
+            <div id="reviewTelemetryStrip" class="telemetry-strip hidden" aria-label="Review completion telemetry"></div>
             <div class="action-send-row">
               <button id="sendNextActionBtn" type="button" class="btn primary">Send next step to chat →</button>
               <button id="playReviewAtTableBtn" type="button" class="btn" style="font-size:12px;">▶ Play out at Table</button>
@@ -3636,6 +3642,7 @@ function renderReviewView() {
   }
   const reasonEl = document.getElementById('certaintyReason');
   if (reasonEl) reasonEl.textContent = cert.shortReason || '';
+  if (typeof renderReviewTelemetry === 'function') renderReviewTelemetry(r);
   if (typeof renderGuidedGovernance === 'function') renderGuidedGovernance(r, isDev, cert);
   const whyEl = document.getElementById('certaintyWhyBox');
   if (whyEl) {
@@ -8264,6 +8271,68 @@ document.getElementById('refreshModelsBtn')?.addEventListener('click', async (e)
     if (btn) { btn.disabled = false; btn.textContent = '↻ Refresh models'; }
   }
 });
+
+function formatDurationShort(ms) {
+  const n = Number(ms || 0);
+  if (!Number.isFinite(n) || n <= 0) return '';
+  if (n < 1000) return Math.round(n) + 'ms';
+  const sec = n / 1000;
+  return sec >= 60
+    ? Math.floor(sec / 60) + 'm ' + Math.round(sec % 60) + 's'
+    : sec.toFixed(1) + 's';
+}
+
+function renderReviewTelemetry(r) {
+  const el = document.getElementById('reviewTelemetryStrip');
+  if (!el) return;
+  el.innerHTML = '';
+  const seats = Array.isArray(r?.rawSeats) ? r.rawSeats : [];
+  const wallMs = Number(r?.totalDurationMs || 0);
+  const seqMs = seats.reduce((sum, s) => sum + Number(s?.durationMs || 0), 0);
+  const responded = Number(r?.respondedCount || seats.length || 0);
+  if (responded === 0 && wallMs <= 0) {
+    el.classList.add('hidden');
+    return;
+  }
+  el.classList.remove('hidden');
+
+  const addPill = (text, cls = '') => {
+    const sp = document.createElement('span');
+    sp.className = 'telemetry-pill' + (cls ? ' ' + cls : '');
+    sp.textContent = text;
+    el.appendChild(sp);
+  };
+
+  if (wallMs > 0) {
+    addPill('⏱ ' + formatDurationShort(wallMs));
+  }
+  const modelNames = seats
+    .map((s) => {
+      const m = String(s?.model || s?.provider || '').replace(/^(?:claude|codex|gemini)-cli:?/i, '').split('/').pop().trim();
+      return m || s?.provider || '';
+    })
+    .filter(Boolean);
+  const uniqueLenses = [...new Set(seats.map((s) => s?.roleLens).filter((l) => l && l !== 'neutral'))];
+  const arrangement = uniqueLenses.length > 0
+    ? responded + ' parallel (' + uniqueLenses.join(', ') + ')'
+    : responded + (responded === 1 ? ' model' : ' models in parallel');
+  addPill(arrangement);
+
+  const depthLabels = { light: 'Fast', balanced: 'Balanced', heavy: 'Deep', variance: '3× Blind Variance' };
+  const depthLbl = depthLabels[state.tier] || (r?.mode === 'deep' ? 'Deep' : 'Balanced');
+  addPill('Thinking: ' + depthLbl);
+
+  if (responded >= 2 && wallMs > 0 && seqMs > wallMs + 1000) {
+    const savedMs = seqMs - wallMs;
+    addPill('⚡ Saved ~' + formatDurationShort(savedMs) + ' vs sequential (' + formatDurationShort(seqMs) + ' combined)', 'savings');
+  }
+
+  if (modelNames.length > 0) {
+    const modelsEl = document.createElement('span');
+    modelsEl.textContent = modelNames.join(' · ');
+    el.appendChild(modelsEl);
+  }
+}
 
 function resolveGuidedNextAction(r) {
   if (r?.decisionBrief?.nextAction) return r.decisionBrief.nextAction;

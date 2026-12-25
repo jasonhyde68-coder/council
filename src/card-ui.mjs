@@ -1514,6 +1514,11 @@ body.is-thinking #viewReview .verdict-card::after{
 .rail-chronicle-bar.hidden{display:none}
 .rail-chronicle-count{padding:1px 6px;border-radius:999px;background:rgba(238,147,80,.22);color:#f3c892;font-size:10.5px;font-weight:700}
 body:not(.dark) .rail-chronicle-count{color:#9a3412}
+#viewStart.stage{padding-top:10px;padding-bottom:10px}
+#viewStart .intro{margin:2px 0 10px}
+#viewStart .intro h1{margin:4px 0 2px;font-size:25px}
+#viewStart .intro p{margin:0;font-size:12.5px}
+#vacantChairs:not([hidden]){margin:12px auto 4px}
 .session-chronicle{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 .session-chronicle-item{display:flex;align-items:flex-start;gap:8px;padding:6px 8px;border-radius:8px;background:var(--side);border:1px solid transparent;cursor:pointer;text-align:left;width:100%;color:var(--ink);font-size:12px;line-height:1.4}
 .session-chronicle-item:hover{border-color:var(--line);background:var(--card)}
@@ -5410,7 +5415,7 @@ function syncPulseGridVisibility() {
         ? 'Health · ' + issueN + ' needs attention'
         : (state.healthExpanded ? 'Health · Hide' : 'Health · All ready');
   }
-  const shouldShow = !(panel && panel.open) && (Boolean(state.healthExpanded) || hasAttention);
+  const shouldShow = !(panel && panel.open) && Boolean(state.healthExpanded);
   grid.classList.toggle('hidden', !shouldShow);
   if (pill) pill.setAttribute('aria-expanded', shouldShow ? 'true' : 'false');
 }

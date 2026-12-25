@@ -1544,7 +1544,8 @@ export async function fanOutBlind(
   seatConfigs = null,
   quorum = null,
   onProgress = null,
-  images = []
+  images = [],
+  promptFor = null // other work than a review: gives each seat its own instructions
 ) {
   const validImages = validateImages(images);
   if (process.env.COUNCIL_ACTIVE === '1') {
@@ -1679,7 +1680,7 @@ export async function fanOutBlind(
       const ctrl = new AbortController();
       const hardTimer = setTimeout(() => ctrl.abort(), REVIEW_TIME_MS);
       const t0 = Date.now();
-      const systemPrompt = buildSeatSystemPrompt(REVIEWER_SYSTEM_PROMPT, seat.roleLens);
+      const systemPrompt = promptFor ? promptFor(seat) : buildSeatSystemPrompt(REVIEWER_SYSTEM_PROMPT, seat.roleLens);
       try {
         const res = await baseCallers[seat.providerKey](packetText, {
           signal: ctrl.signal,

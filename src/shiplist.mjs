@@ -166,6 +166,8 @@ export function captureIdea({
 }) {
   if (!title || !title.trim()) throw new Error('Idea title is required.');
   const store = loadIdeasInbox(repoPath, councilHome, scope);
+  const kept = id && store.ideas.find((i) => i.id === id);
+  if (kept) return kept; // saving the same idea twice keeps one
   const now = new Date().toISOString();
   const idea = {
     id: id || `idea-${crypto.randomBytes(3).toString('hex')}`,
@@ -183,6 +185,16 @@ export function captureIdea({
   store.updatedAt = now;
   writeJsonAtomic(ideasFile(repoPath, councilHome, scope), store);
   return idea;
+}
+
+/** Keeps the last ideas Council came up with, so closing the window never loses them. More on the same question adds to them. */
+export function saveIdeaRound({ repoPath = '', scope = 'repo', want, round, councilHome = getCouncilHome() }) {
+  const store = loadIdeasInbox(repoPath, councilHome, scope);
+  const earlier = store.board?.want === want ? store.board.rounds : [];
+  store.board = { want, rounds: [round, ...earlier].slice(0, 5) };
+  store.updatedAt = round.at;
+  writeJsonAtomic(ideasFile(repoPath, councilHome, scope), store);
+  return store;
 }
 
 /**

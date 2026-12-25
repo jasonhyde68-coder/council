@@ -856,6 +856,7 @@ export function loadDeveloperMemory(councilHome = getCouncilHome()) {
     defaultPreset: saved.defaultPreset || 'balanced',
     detailLevel: saved.detailLevel === 'technical' ? 'technical' : 'plain',
     paused: Boolean(saved.paused),
+    calmMode: Boolean(saved.calmMode),
     preferredSeats: Array.isArray(saved.preferredSeats) && saved.preferredSeats.length >= 2 ? saved.preferredSeats : null,
     preferredQuorum: typeof saved.preferredQuorum === 'number' ? saved.preferredQuorum : null,
     presets: { ...DEFAULT_PRESETS, ...(saved.presets || {}) },

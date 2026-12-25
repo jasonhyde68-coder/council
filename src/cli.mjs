@@ -29,6 +29,7 @@ import {
   resolveAuthorizedWorkspace,
   resumeWorkspaceTask,
   saveTaskVerification,
+  setCouncilPaused,
   setTaskPaused,
   startWorkspaceTask,
 } from './workspace.mjs';
@@ -79,8 +80,12 @@ if (cmd === 'init') {
 if (cmd === 'ui') {
   const port = Number(getFlag(args, '--port', '4173')) || 4173;
   const openBrowser = !args.includes('--no-open');
-  const { url } = await startStandaloneWebApp({ port, openBrowser });
+  const remoteAuth = args.includes('--remote-auth');
+  const { url, pairingCode } = await startStandaloneWebApp({ port, openBrowser, remoteAuth });
   console.log(`\nCouncil Standalone App running at ${url}`);
+  if (remoteAuth && pairingCode) {
+    console.log(`Remote pairing enabled · One-time device pairing code: ${pairingCode}`);
+  }
   console.log('Loopback-only (127.0.0.1) · Shares ~/.council/ with Antigravity, Claude Code, Cursor & Codex.');
   console.log('Press Ctrl+C to stop.\n');
   await new Promise(() => {});
@@ -175,20 +180,22 @@ if (cmd === 'start') {
 }
 
 if (cmd === 'off' || cmd === 'pause') {
-  const state = setTaskPaused({
+  const state = setCouncilPaused({
     repoPath: authorizedRepo,
     paused: true,
     taskId: getFlag(args, '--task', ''),
+    scope: authorizedRepo === '__general__' ? 'general' : 'repo',
   });
   console.log(renderSessionBanner(state, checkProviderStatus()));
   process.exit(0);
 }
 
 if (cmd === 'on') {
-  const state = setTaskPaused({
+  const state = setCouncilPaused({
     repoPath: authorizedRepo,
     paused: false,
     taskId: getFlag(args, '--task', ''),
+    scope: authorizedRepo === '__general__' ? 'general' : 'repo',
   });
   console.log(renderSessionBanner(state, checkProviderStatus()));
   process.exit(0);

@@ -1,10 +1,19 @@
 import path from 'node:path';
 import crypto from 'node:crypto';
 import http from 'node:http';
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { renderInteractiveFlightCard } from './card-ui.mjs';
 import { buildContextPacket, isExcludedPath, loadCouncilIgnore } from './context.mjs';
-import { buildVarianceSeats, checkImageCompatibility, checkProviderStatus, fanOutBlind, validateImages } from './providers.mjs';
+import {
+  buildVarianceSeats,
+  checkImageCompatibility,
+  checkProviderStatus,
+  fanOutBlind,
+  findLocalClaudeExe,
+  findLocalCodexExe,
+  findLocalGeminiExe,
+  validateImages,
+} from './providers.mjs';
 import {
   evaluateEvidenceVerification,
   generateDirective,
@@ -21,6 +30,7 @@ import {
   toggleRunPin,
   toggleRunStar,
 } from './journal.mjs';
+import { executeReconvene, prepareReconvenePreview } from './reconvene.mjs';
 import {
   buildPromptCraftQuestion,
   deletePrompt,
@@ -83,8 +93,100 @@ export function startStandaloneWebApp({
   allowedWorkspaces = null,
   councilHome = getCouncilHome(),
   openBrowser = false,
+  remoteAuth = false,
 } = {}) {
   const sessionToken = crypto.randomBytes(16).toString('hex');
+  const initialPairingCode = remoteAuth
+    ? `${crypto.randomBytes(2).toString('hex').toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`
+    : null;
+  let activePairingCode = initialPairingCode;
+  const pairedDevices = new Set();
+  let failedPairAttempts = 0;
+  let pairBlockedUntil = 0;
+
+  async function readBoundedBody(req, maxBytes) {
+    let total = 0;
+    const chunks = [];
+    for await (const chunk of req) {
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      total += buf.length;
+      if (total > maxBytes) {
+        const err = new Error('Request payload too large.');
+        err.statusCode = 413;
+        throw err;
+      }
+      chunks.push(buf);
+    }
+    return Buffer.concat(chunks).toString('utf8');
+  }
+
+  function parseCookies(header = '') {
+    const out = {};
+    String(header || '').split(';').forEach((part) => {
+      const idx = part.indexOf('=');
+      if (idx > 0) {
+        const key = part.slice(0, idx).trim();
+        const rawVal = part.slice(idx + 1).trim();
+        try {
+          out[key] = decodeURIComponent(rawVal);
+        } catch {
+          out[key] = rawVal;
+        }
+      }
+    });
+    return out;
+  }
+
+  function isDevicePaired(req) {
+    if (!remoteAuth) return true;
+    const cookies = parseCookies(req.headers?.cookie || '');
+    return Boolean(cookies.council_device && pairedDevices.has(cookies.council_device));
+  }
+
+  function renderPairScreenHtml() {
+    return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#141518" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<link rel="icon" type="image/svg+xml" href="/icon.svg" />
+<title>Pair Device — Council</title>
+<style>
+  body{margin:0;min-height:100vh;display:grid;place-items:center;background:#141518;color:#f3f4f6;font-family:system-ui,-apple-system,sans-serif;padding:20px;}
+  .card{width:min(380px,100%);background:#1c1e22;border:1px solid #2c2f36;border-radius:16px;padding:24px;text-align:center;}
+  h1{font-size:20px;margin:12px 0 6px;}
+  p{font-size:13px;color:#9ca3af;margin:0 0 16px;line-height:1.5;}
+  input{width:100%;box-sizing:border-box;padding:11px 12px;border-radius:10px;border:1px solid #353942;background:#141518;color:#fff;font-size:16px;text-align:center;letter-spacing:.14em;text-transform:uppercase;margin-bottom:12px;}
+  button{width:100%;padding:11px;border-radius:10px;border:0;background:#d97706;color:#fff;font-weight:600;font-size:14px;cursor:pointer;}
+  #err{color:#f87171;font-size:12.5px;margin-top:10px;min-height:18px;}
+</style>
+</head>
+<body>
+<div class="card">
+  <img src="/icon.svg" width="52" height="52" alt="Council" />
+  <h1>Pair this device</h1>
+  <p>Enter the one-time pairing code shown in your Council terminal to unlock remote access.</p>
+  <form id="pairForm">
+    <input id="codeInput" type="text" placeholder="XXXX-XXXX" autocomplete="one-time-code" required />
+    <button type="submit">Pair Device</button>
+  </form>
+  <div id="err" role="alert"></div>
+</div>
+<script>
+document.getElementById('pairForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const code = document.getElementById('codeInput').value.trim();
+  const res = await fetch('/api/pair', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) });
+  const data = await res.json();
+  if (res.ok && data.ok) { location.reload(); }
+  else { document.getElementById('err').textContent = data.error || 'Invalid pairing code.'; }
+};
+</script>
+</body>
+</html>`;
+  }
   // Bind confirmation to the exact local packet and repository shown in the preview.
   const previewKey = packet => crypto.createHash('sha256')
     .update(JSON.stringify([packet.manifest.repoPath, packet.text])).digest('hex');
@@ -272,6 +374,9 @@ export function startStandaloneWebApp({
 
     if (name === 'council_open_run') {
       const run = loadSavedRun(args.run_id);
+      if (run.workspacePath && run.workspacePath !== '__general__') {
+        resolveRepo(run.workspacePath);
+      }
       if (args.folder && !sameFolder(args.folder,run.workspacePath)) throw new Error('Review belongs to a different workspace.');
       const totalSeats = (run.results?.length || 0) + (run.failures?.length || 0);
       const reviewPayload = {
@@ -352,12 +457,60 @@ export function startStandaloneWebApp({
       };
     }
 
+    if (name === 'council_cli_login') {
+      const provider = String(args.provider || '').toLowerCase();
+      const lookup = {
+        claude: { find: findLocalClaudeExe, label: 'Claude CLI', cmd: 'claude' },
+        gemini: { find: findLocalGeminiExe, label: 'Gemini CLI', cmd: 'gemini' },
+        codex: { find: findLocalCodexExe, label: 'Codex CLI', cmd: 'codex' },
+      };
+      const target = lookup[provider];
+      if (!target) {
+        throw new Error('Unsupported CLI provider. Allowed: claude, gemini, codex.');
+      }
+      const exe = target.find();
+      if (!exe) {
+        return {
+          structuredContent: {
+            launched: false,
+            provider,
+            message: `${target.label} is not installed yet on this computer.`,
+            providers: checkProviderStatus(),
+          },
+        };
+      }
+      if (process.platform === 'win32') {
+        spawn('cmd.exe', ['/c', 'start', `"Sign in — ${target.label}"`, 'cmd.exe', '/k', `"${exe}"`], {
+          detached: true,
+          stdio: 'ignore',
+          windowsHide: false,
+        }).unref();
+      } else if (process.platform === 'darwin') {
+        spawn('open', ['-a', 'Terminal', exe], { detached: true, stdio: 'ignore' }).unref();
+      } else {
+        spawn(exe, [], { detached: true, stdio: 'ignore' }).unref();
+      }
+      return {
+        structuredContent: {
+          launched: true,
+          provider,
+          message: `Opened ${target.label} sign-in window. Finish signing in there, then click Refresh status.`,
+          providers: checkProviderStatus(),
+        },
+      };
+    }
+
     if (name === 'council_set_prefs') {
       if (args.detail_level === 'plain' || args.detail_level === 'technical') {
         saveDeveloperMemory({ detailLevel: args.detail_level }, councilHome);
       }
-      if (Array.isArray(args.seats) && args.seats.length >= 2 && args.seats.length <= 7) {
-        saveDeveloperMemory({ preferredSeats: args.seats, preferredQuorum: Number(args.quorum) || undefined }, councilHome);
+      if (typeof args.calm_mode === 'boolean') {
+        saveDeveloperMemory({ calmMode: args.calm_mode }, councilHome);
+      }
+      const incomingSeats = Array.isArray(args.seats) ? args.seats : Array.isArray(args.preferred_seats) ? args.preferred_seats : null;
+      const incomingQuorum = Number(args.quorum || args.preferred_quorum) || undefined;
+      if (incomingSeats && incomingSeats.length >= 2 && incomingSeats.length <= 7) {
+        saveDeveloperMemory({ preferredSeats: incomingSeats, preferredQuorum: incomingQuorum }, councilHome);
       }
       let state = null;
       if (typeof args.paused === 'boolean') {
@@ -404,7 +557,14 @@ export function startStandaloneWebApp({
               allowedWorkspaces,
               councilHome,
             });
-      publishLive({ owner: args.session_id || null, workspacePath: repo, activity: 'idle', activityMessage: '' });
+      const changedWs = !sameFolder(liveUiState.workspacePath, repo);
+      publishLive({
+        owner: args.session_id || null,
+        workspacePath: repo,
+        activity: 'idle',
+        activityMessage: '',
+        ...(changedWs ? { view: 'start', review: null, directive: null, verification: null, proseMarkdown: '' } : {}),
+      });
       return { structuredContent: buildStructured(state, checkProviderStatus(), { sessionId: args.session_id || '' }) };
     }
 
@@ -426,7 +586,17 @@ export function startStandaloneWebApp({
         preset: args.preset || '',
         councilHome,
       });
-      publishLive({ owner: args.session_id || null, workspacePath: repo, view: 'start', activity: 'idle', activityMessage: '' });
+      publishLive({
+        owner: args.session_id || null,
+        workspacePath: repo,
+        view: 'start',
+        activity: 'idle',
+        activityMessage: '',
+        review: null,
+        directive: null,
+        verification: null,
+        proseMarkdown: '',
+      });
       return { structuredContent: buildStructured(state, checkProviderStatus(), { sessionId: args.session_id || '', view: 'start' }) };
     }
 
@@ -465,7 +635,10 @@ export function startStandaloneWebApp({
       });
       if (preflight.blocked) throw new Error(preflight.reason);
 
-      const { selectedModels, activeSeats, totalSeats } = preflight;
+      const { selectedModels, activeSeats: resolvedSeats, totalSeats } = preflight;
+      const activeSeats = typeof args.temperature === 'number' && Array.isArray(resolvedSeats)
+        ? resolvedSeats.map((s) => ({ ...s, temperature: s.temperature ?? args.temperature }))
+        : resolvedSeats;
       if (validImages.length > 0) {
         const imgCompat = checkImageCompatibility(activeSeats, providers);
         if (!imgCompat.allSupported) {
@@ -617,6 +790,18 @@ export function startStandaloneWebApp({
         targetExecutor: args.target_executor || '',
         allowRedact: Boolean(args.allow_redact),
       });
+      if (state.task?.taskId) {
+        const disposition = out.directive.authorization_withheld ? 'withheld' : 'awaiting_approval';
+        appendTaskDecision(repo, state.task.taskId, {
+          type: 'directive',
+          runId: args.run_id,
+          directiveId: `dir-${args.run_id}`,
+          directiveDisposition: disposition,
+          authorizationWithheld: out.directive.authorization_withheld,
+          targetExecutor: args.target_executor || out.directive.recommended_executor,
+          summary: `Generated ${out.directive.directive_type.toUpperCase()} directive (${disposition}).`,
+        }, councilHome);
+      }
       publishLive({ owner: args.session_id || null, workspacePath: repo, view: 'direct', activity: 'idle', activityMessage: '', directive: out.directive, proseMarkdown: out.markdown });
       return {
         structuredContent: buildStructured(state, checkProviderStatus(), {
@@ -650,6 +835,11 @@ export function startStandaloneWebApp({
         mode: 'deep',
         allowRedact: Boolean(args.allow_redact),
       });
+      if (packet.secretFindings?.length > 0 && !args.allow_redact) {
+        throw new Error(
+          `Secret check blocked verification: ${packet.secretFindings.length} potential secret(s) detected. Redact or remove them before sending to providers.`
+        );
+      }
       const fan = await fanOutBlind(packet.text, selectedModels, 'deep', null, state.task?.seats || null);
       const evaluated = await evaluateEvidenceVerification({
         objective: state.task.objective,
@@ -659,7 +849,7 @@ export function startStandaloneWebApp({
         allowedProviders: selectedModels,
       });
       saveTaskVerification(repo, state.task.taskId, { runId: `verify-${Date.now()}`, ...evaluated.report }, councilHome, preSnapshot);
-      publishLive({ view: 'ship', activity: 'idle', activityMessage: '', verification: evaluated.report, proseMarkdown: evaluated.markdown });
+      publishLive({ owner: args.session_id || null, workspacePath: repo, view: 'ship', activity: 'idle', activityMessage: '', verification: evaluated.report, proseMarkdown: evaluated.markdown });
       return {
         structuredContent: buildStructured(state, checkProviderStatus(), {
           view: 'ship',
@@ -669,8 +859,68 @@ export function startStandaloneWebApp({
       };
     }
 
+    if (name === 'council_reconvene') {
+      const op = args.op || 'preview';
+      if (args.run_id) {
+        const targetRun = loadSavedRun(args.run_id);
+        if (targetRun.workspacePath && targetRun.workspacePath !== '__general__') {
+          resolveRepo(targetRun.workspacePath);
+        }
+      }
+      if (op === 'preview') {
+        return { structuredContent: prepareReconvenePreview({ runId: args.run_id }) };
+      }
+      if (op === 'run') {
+        const out = await executeReconvene({ runId: args.run_id, approved: args.approved === true });
+        const totalSeats = (out.results?.length || 0) + (out.failures?.length || 0);
+        const reviewPayload = {
+          runId: out.runId,
+          parentRunId: out.blindOriginalsRunId || args.run_id,
+          influencedRound: 2,
+          independentConsensus: false,
+          question: `Reconvene (Round 2) on: ${args.run_id}`,
+          respondedCount: out.results?.length || 0,
+          totalSeats,
+          failures: out.failures || [],
+          evidenceProvenance: out.evidenceProvenance,
+          decisionBrief: out.decisionBrief,
+          integrityNotes: [
+            ...(out.integrityNotes || []),
+            'Round-2 Reconvene (influenced deliberation — not independent blind consensus).',
+          ],
+          doFirst: out.synthesis?.do_first || '',
+          onlyOne: out.synthesis?.only_one || [],
+          conflicts: out.synthesis?.conflicts || [],
+          agree: out.synthesis?.agree || [],
+          rawSeats: (out.results || []).map((r) => ({
+            id: r.seatKey || r.id,
+            provider: r.seatLabel || r.provider,
+            model: r.model,
+            roleLens: r.roleLens || 'neutral',
+            durationMs: r.durationMs || 0,
+            parsed: r.parsed || {},
+          })),
+        };
+        return {
+          structuredContent: {
+            view: 'review',
+            review: reviewPayload,
+            proseMarkdown: out.card || '',
+            recentRuns: listRecentRuns({ limit: 15 }),
+          },
+        };
+      }
+      throw new Error(`Unsupported reconvene op "${op}".`);
+    }
+
     if (name === 'council_journal') {
       const op = args.op || 'meta';
+      if (args.run_id && (op === 'star' || op === 'pin' || op === 'export')) {
+        const targetRun = loadSavedRun(args.run_id);
+        if (targetRun.workspacePath && targetRun.workspacePath !== '__general__') {
+          resolveRepo(targetRun.workspacePath);
+        }
+      }
       if (op === 'star') {
         return { structuredContent: toggleRunStar({ runId: args.run_id, councilHome }) };
       }
@@ -766,7 +1016,7 @@ export function startStandaloneWebApp({
         limit: Math.min(40, Math.max(1, Number(args.limit) || 20)),
         workspaceFilter: (wsPath) => {
           if (!wsPath || wsPath === '__general__') return true;
-          if (!trusted || trusted.length === 0) return true;
+          if (!trusted || trusted.length === 0) return false;
           return trusted.some((root) => sameFolder(root, wsPath) || path.resolve(wsPath).toLowerCase().startsWith(path.resolve(root).toLowerCase() + path.sep));
         },
       });
@@ -789,8 +1039,8 @@ export function startStandaloneWebApp({
       const res = mergeVerifiedTask({
         repoPath: repo,
         taskId: args.task_id || '',
-        approvedByDeveloper: Boolean(args.approved_by_developer),
-        deleteBranch: Boolean(args.delete_branch),
+        approvedByDeveloper: args.approved_by_developer === true,
+        deleteBranch: args.delete_branch === true,
         councilHome,
       });
       return { structuredContent: { merged: true, ...res } };
@@ -802,7 +1052,114 @@ export function startStandaloneWebApp({
   const server = http.createServer(async (req, res) => {
     const urlPath = (req.url || '/').split('?')[0];
 
+    if (req.method === 'GET' && urlPath === '/manifest.webmanifest') {
+      const manifest = {
+        name: 'Council — Multi-Model Decision Companion',
+        short_name: 'Council',
+        description: 'One invocation. Multiple minds. One direction.',
+        start_url: '/',
+        display: 'standalone',
+        background_color: '#141518',
+        theme_color: '#141518',
+        icons: [
+          { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' },
+        ],
+      };
+      res.writeHead(200, { 'content-type': 'application/manifest+json; charset=utf-8', 'cache-control': 'no-store' });
+      res.end(JSON.stringify(manifest, null, 2));
+      return;
+    }
+
+    if (req.method === 'GET' && urlPath === '/icon.svg') {
+      const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <rect width="120" height="120" rx="26" fill="#141518"/>
+  <g transform="translate(20 22)" fill="none" stroke="#d97706" stroke-width="2.6">
+    <ellipse cx="40" cy="23" rx="18" ry="21"/>
+    <ellipse cx="40" cy="23" rx="12.5" ry="15.5" opacity=".6"/>
+    <g transform="rotate(120 40 38)">
+      <ellipse cx="40" cy="23" rx="18" ry="21"/>
+      <ellipse cx="40" cy="23" rx="12.5" ry="15.5" opacity=".6"/>
+    </g>
+    <g transform="rotate(240 40 38)">
+      <ellipse cx="40" cy="23" rx="18" ry="21"/>
+      <ellipse cx="40" cy="23" rx="12.5" ry="15.5" opacity=".6"/>
+    </g>
+    <circle cx="40" cy="38" r="3.6" fill="#d97706" stroke="none"/>
+  </g>
+</svg>`;
+      res.writeHead(200, { 'content-type': 'image/svg+xml; charset=utf-8', 'cache-control': 'public, max-age=3600' });
+      res.end(iconSvg);
+      return;
+    }
+
+    if (req.method === 'POST' && urlPath === '/api/pair') {
+      if (!remoteAuth) {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, paired: true }));
+        return;
+      }
+      if (Date.now() < pairBlockedUntil) {
+        res.writeHead(429, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, error: 'Too many failed pairing attempts. Try again in a minute.' }));
+        return;
+      }
+      let body = '';
+      try {
+        body = await readBoundedBody(req, 4096);
+      } catch (err) {
+        res.writeHead(err.statusCode || 413, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, error: err.message || 'Payload too large.' }));
+        return;
+      }
+      let supplied = '';
+      try { supplied = String(JSON.parse(body || '{}').code || '').trim().toUpperCase(); } catch {}
+      if (!activePairingCode) {
+        res.writeHead(403, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, error: 'Pairing code already used or expired. Restart Council to generate a new one.' }));
+        return;
+      }
+      const expectedBuf = Buffer.from(String(activePairingCode), 'utf8');
+      const suppliedBuf = Buffer.from(supplied, 'utf8');
+      const valid = expectedBuf.length === suppliedBuf.length && crypto.timingSafeEqual(expectedBuf, suppliedBuf);
+      if (!valid) {
+        failedPairAttempts += 1;
+        if (failedPairAttempts >= 5) {
+          pairBlockedUntil = Date.now() + 60_000;
+          failedPairAttempts = 0;
+        }
+        res.writeHead(403, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, error: 'Invalid pairing code.' }));
+        return;
+      }
+      failedPairAttempts = 0;
+      activePairingCode = null;
+      const deviceToken = crypto.randomBytes(24).toString('hex');
+      pairedDevices.add(deviceToken);
+      res.writeHead(200, {
+        'content-type': 'application/json',
+        'set-cookie': `council_device=${deviceToken}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`,
+      });
+      res.end(JSON.stringify({ ok: true, paired: true }));
+      return;
+    }
+
+    if (req.method === 'POST' && urlPath === '/api/unpair') {
+      const cookies = parseCookies(req.headers?.cookie || '');
+      if (cookies.council_device) pairedDevices.delete(cookies.council_device);
+      res.writeHead(200, {
+        'content-type': 'application/json',
+        'set-cookie': 'council_device=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0',
+      });
+      res.end(JSON.stringify({ ok: true, unpaired: true }));
+      return;
+    }
+
     if (req.method === 'GET' && urlPath === '/') {
+      if (!isDevicePaired(req)) {
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+        res.end(renderPairScreenHtml());
+        return;
+      }
       const providers = checkProviderStatus();
       const devMem = loadDeveloperMemory(councilHome);
       let state = {
@@ -829,6 +1186,7 @@ export function startStandaloneWebApp({
           ...state,
           task: null,
           driftAlerts: [],
+          calmMode: Boolean(devMem.calmMode),
           preferredSeats: Array.isArray(devMem.preferredSeats) && devMem.preferredSeats.length >= 2 ? devMem.preferredSeats : undefined,
           preferredQuorum: typeof devMem.preferredQuorum === 'number' ? devMem.preferredQuorum : undefined,
           liveRev: liveUiState.rev,
@@ -853,6 +1211,11 @@ export function startStandaloneWebApp({
     }
 
     if (req.method === 'POST' && urlPath === '/api/tool') {
+      if (!isDevicePaired(req)) {
+        res.writeHead(401, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, error: 'Device not paired. Pair this device first.' }));
+        return;
+      }
       const token = req.headers['x-council-token'];
       if (token !== sessionToken) {
         res.writeHead(403, { 'content-type': 'application/json' });
@@ -860,7 +1223,13 @@ export function startStandaloneWebApp({
         return;
       }
       let body = '';
-      for await (const chunk of req) body += chunk;
+      try {
+        body = await readBoundedBody(req, 10 * 1024 * 1024);
+      } catch (err) {
+        res.writeHead(err.statusCode || 413, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, error: err.message || 'Payload too large.' }));
+        return;
+      }
       try {
         const parsed = JSON.parse(body || '{}');
         const result = await dispatchTool(parsed.name, parsed.arguments || {});
@@ -884,7 +1253,7 @@ export function startStandaloneWebApp({
       const actualPort = typeof addr === 'object' && addr ? addr.port : port;
       const url = `http://127.0.0.1:${actualPort}`;
       if (openBrowser) openBrowserUrl(url);
-      resolve({ server, url, port: actualPort, sessionToken });
+      resolve({ server, url, port: actualPort, sessionToken, pairingCode: initialPairingCode });
     });
   });
 }

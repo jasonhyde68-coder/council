@@ -104,10 +104,34 @@ const AUX_PANE_META = {
   'com.google.antigravity/ui': {
     entrypoints: [
       { type: 'aux_pane', title: 'Council', hideFloatingComposer: true },
+    ],
+  },
+};
+const GLOBAL_AND_AUX_PANE_META = {
+  ui: { resourceUri: COUNCIL_APP_URI },
+  'com.google.antigravity/ui': {
+    entrypoints: [
+      { type: 'aux_pane', title: 'Council', hideFloatingComposer: true },
       { type: 'global', title: 'Council' },
     ],
   },
 };
+
+function normWsKey(p) {
+  return String(p || '').trim().replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+}
+
+function filterRunsForWorkspace(runs, repoPath, isGeneral) {
+  if (!Array.isArray(runs)) return [];
+  const target = isGeneral ? '__general__' : normWsKey(repoPath);
+  if (!target) return runs;
+  const scoped = runs.filter((r) => {
+    const rw = normWsKey(r.workspacePath || '');
+    if (target === '__general__') return !rw || rw === '__general__';
+    return rw === target;
+  });
+  return scoped;
+}
 const PROVIDER_ENUM = z.enum(['claude', 'codex', 'gemini', 'openrouter', 'deepseek', 'grok', 'qwen']);
 const ROLE_LENS_ENUM = z.enum(Object.keys(ROLE_LENS_PROMPTS));
 const SEAT_SCHEMA = z.object({
@@ -148,7 +172,7 @@ function buildAppStructuredContent(state, providers, extra = {}) {
     providers,
     usage: getUsageSummary(),
     usageOneLiner: formatUsageOneLiner(getUsageSummary()),
-    recentRuns: listRecentRuns({ limit: 15 }),
+    recentRuns: filterRunsForWorkspace(listRecentRuns({ limit: 40 }), isGeneral ? '__general__' : state.snapshot?.repoPath, isGeneral).slice(0, 15),
     review: extra.review !== undefined ? extra.review : liveUiState.review,
     directive: extra.directive !== undefined ? extra.directive : liveUiState.directive,
     verification: extra.verification !== undefined ? extra.verification : liveUiState.verification,
@@ -188,10 +212,8 @@ async function refreshMcpRoots() {
   try {
     const res = await server.server.listRoots();
     const roots = (res?.roots || []).map((r) => uriToLocalPath(r.uri)).filter(Boolean);
-    if (roots.length > 0) {
-      mcpClientRoots = roots;
-      publishLiveUi({});
-    }
+    mcpClientRoots = roots;
+    publishLiveUi({});
   } catch {
     // Host does not advertise roots capability; fall back to trustedWorkspaces / cwd
   }
@@ -246,6 +268,8 @@ server.registerResource(
           text: renderMcpAppHtml(
             {
               ...state,
+              task: null,
+              driftAlerts: [],
               liveRev: liveUiState.rev,
               view: liveUiState.view,
               activity: liveUiState.activity,
@@ -256,7 +280,11 @@ server.registerResource(
               proseMarkdown: liveUiState.proseMarkdown,
               lastActiveSession: getLastActiveSession(),
               usage: getUsageSummary(),
-              recentRuns: listRecentRuns({ limit: 15 }),
+              recentRuns: filterRunsForWorkspace(
+                listRecentRuns({ limit: 40 }),
+                state.snapshot?.repoPath === '__general__' ? '__general__' : state.snapshot?.repoPath,
+                state.snapshot?.repoPath === '__general__' || state.snapshot?.branch === 'general'
+              ).slice(0, 15),
             },
             providers,
             listKnownWorkspaces(undefined, { extraRoots: mcpClientRoots })
@@ -372,6 +400,9 @@ server.registerTool(
   },
   async ({ run_id }) => {
     const run = loadSavedRun(run_id);
+    if (run.workspacePath && run.workspacePath !== '__general__') {
+      authorizedRepo(run.workspacePath);
+    }
     const totalSeats = (run.results?.length || 0) + (run.failures?.length || 0);
     const reviewPayload = {
       runId: run.runId,
@@ -594,7 +625,7 @@ server.registerTool(
     },
     _meta: AUX_PANE_META,
   },
-  async ({ repo_path, scope, task_id, fallback_to_last_active, paused }) => {
+  async ({ repo_path, workstream_id, session_id, scope, task_id, fallback_to_last_active, paused }) => {
     const isGeneral = scope === 'general';
     const repo = isGeneral ? '__general__' : authorizedRepo(repo_path);
     const effectiveScope = repo === '__general__' ? 'general' : scope || 'repo';
@@ -605,6 +636,8 @@ server.registerTool(
             repoPath: repo,
             scope: effectiveScope,
             taskId: task_id || '',
+            workstreamId: workstream_id || '',
+            sessionId: session_id || '',
             fallbackToLastActive: Boolean(fallback_to_last_active),
             allowedWorkspaces: startupAllowedWorkspaces.length ? startupAllowedWorkspaces : null,
           });
@@ -701,7 +734,7 @@ server.registerTool(
     inputSchema: {
       repo_path: z.string().optional().describe('Optional workspace path within authorized boundary.'),
     },
-    _meta: AUX_PANE_META,
+    _meta: GLOBAL_AND_AUX_PANE_META,
   },
   async ({ repo_path } = {}) => {
     const repo = authorizedRepo(repo_path);
@@ -1026,9 +1059,14 @@ server.registerTool(
     },
     _meta: AUX_PANE_META,
   },
-  async ({ run_id, repo_path, constraints, target_executor, allow_redact }) => {
+  async ({ run_id, repo_path, workstream_id, session_id, constraints, target_executor, allow_redact }) => {
     const repo = authorizedRepo(repo_path);
-    const state = resumeWorkspaceTask({ repoPath: repo, scope: repo === '__general__' ? 'general' : 'repo' });
+    const state = resumeWorkspaceTask({
+      repoPath: repo,
+      scope: repo === '__general__' ? 'general' : 'repo',
+      workstreamId: workstream_id || '',
+      sessionId: session_id || '',
+    });
     const mergedConstraints = [...new Set([...state.effectiveConstraints, ...(constraints || [])])];
 
     const out = await generateDirective({
@@ -1091,9 +1129,13 @@ server.registerTool(
     },
     _meta: AUX_PANE_META,
   },
-  async ({ repo_path, diff_mode, files, models, allow_redact }) => {
+  async ({ repo_path, workstream_id, session_id, diff_mode, files, models, allow_redact }) => {
     const repo = authorizedRepo(repo_path);
-    const state = resumeWorkspaceTask({ repoPath: repo });
+    const state = resumeWorkspaceTask({
+      repoPath: repo,
+      workstreamId: workstream_id || '',
+      sessionId: session_id || '',
+    });
     if (!state.task) {
       return {
         isError: true,

@@ -1664,7 +1664,7 @@ test('0ms Task-Strength Recommender, per-seat model/reasoning propagation, and X
   assert.ok(!html.includes('<script>alert(1)</script>'));
   assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
   assert.ok(html.includes('Claude Opus 5.6'));
-  assert.ok(html.includes('Reasoning: '));
+  assert.ok(html.includes('Thinking: '));
   // [F-01] Shell-safe single-quoting in copyCmd (no JSON.stringify shell interpolation)
   assert.ok(html.includes('shellQuoteSingle'));
   assert.ok(!html.includes('JSON.stringify(state.objective)'));

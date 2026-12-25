@@ -9,6 +9,7 @@ import { PLAIN_WORDS } from './plain-words.mjs';
 import { defaultModels } from './providers.mjs';
 import { ideaCast, soundsLikeReview } from './ideas.mjs';
 import { askTime, currentPricing, estimateAskCost, formatUsageOneLiner, planPays } from './usage.mjs';
+import { styleButtons, styleCss } from './styles.mjs';
 import { aboutMyCode, CODE_WORDS, workFor } from './your-work.mjs';
 
 function esc(str) {
@@ -393,7 +394,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<meta name="theme-color" content="#141518" />
+<meta name="theme-color" content="#003740" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-title" content="Council" />
 <link rel="manifest" href="/manifest.webmanifest" />
@@ -409,6 +410,8 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     --blaze: #fe6700;
     --blaze-hover: #ff8d43;
     --on-blaze: #002934;
+    --glow: 254 103 0;
+    --tint: #a92e00;
     --paper: #f3fafc;
     --side: #e2f1f5;
     --card: #ffffff;
@@ -418,7 +421,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     --line: #b9d9e0;
     --grid-dot: rgba(0,55,64,.07);
     --accent: #a92e00;
-    --soft: rgba(254,103,0,.12);
+    --soft: rgb(var(--glow) / .12);
     --green: #0c6150;
     --green-soft: rgba(12,97,80,.11);
     --seat-claude: #a92e00;
@@ -439,8 +442,9 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     --line: var(--color-border-primary, #16616e);
     --grid-dot: rgba(145,206,217,.075);
     --accent: #ff9c5a;
+    --tint: #ffb476;
     --amber: #ffc44d;
-    --soft: rgba(254,103,0,.18);
+    --soft: rgb(var(--glow) / .18);
     --green: #5fe3b8;
     --green-soft: rgba(95,227,184,.14);
     --seat-claude: #ff9c5a;
@@ -523,8 +527,8 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   body.is-thinking .rail-brand svg { animation-duration: 9s; }
   @keyframes councilIdleOrbit { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
   @keyframes composerRimPulse {
-    0%, 100% { border-color: rgba(254,103,0,0.42); box-shadow: 0 0 0 1px rgba(254,103,0,0.16), 0 0 18px rgba(254,103,0,0.08); }
-    50% { border-color: rgba(254,103,0,0.85); box-shadow: 0 0 0 2px rgba(254,103,0,0.34), 0 0 28px rgba(254,103,0,0.22); }
+    0%, 100% { border-color: rgb(var(--glow) / 0.42); box-shadow: 0 0 0 1px rgb(var(--glow) / 0.16), 0 0 18px rgb(var(--glow) / 0.08); }
+    50% { border-color: rgb(var(--glow) / 0.85); box-shadow: 0 0 0 2px rgb(var(--glow) / 0.34), 0 0 28px rgb(var(--glow) / 0.22); }
   }
   .composer.thinking { border-color: var(--accent); animation: composerRimPulse 2.6s ease-in-out infinite; }
   .rail-btn {
@@ -664,8 +668,8 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     animation: tabGlow 1.6s ease-in-out infinite;
   }
   @keyframes tabGlow {
-    0%, 100% { box-shadow: 0 0 0 0 rgba(254,103,0,.45); }
-    50% { box-shadow: 0 0 0 5px rgba(254,103,0,0); }
+    0%, 100% { box-shadow: 0 0 0 0 rgb(var(--glow) / .45); }
+    50% { box-shadow: 0 0 0 5px rgb(var(--glow) / 0); }
   }
 
   /* Live activity strip */
@@ -762,7 +766,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     background: var(--side);
     color: var(--muted);
   }
-  .avatar-stack i.seat-claude { background: rgba(254,103,0,.18); color: var(--seat-claude); }
+  .avatar-stack i.seat-claude { background: rgb(var(--glow) / .18); color: var(--seat-claude); }
   .avatar-stack i.seat-codex { background: rgba(95,227,184,.18); color: var(--seat-codex); }
   .avatar-stack i.seat-gemini { background: rgba(124,147,232,.2); color: var(--seat-gemini); }
 
@@ -789,7 +793,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     background: var(--side);
   }
   .mind-node .m-dot { width: 6px; height: 6px; border-radius: 999px; background: currentColor; }
-  .mind-node.claude { color: var(--seat-claude); border-color: rgba(254,103,0,.32); }
+  .mind-node.claude { color: var(--seat-claude); border-color: rgb(var(--glow) / .32); }
   .mind-node.codex { color: var(--seat-codex); border-color: rgba(95,227,184,.32); }
   .mind-node.gemini { color: var(--seat-gemini); border-color: rgba(124,147,232,.35); }
   .conv-arrow { color: var(--muted); font-size: 11px; font-family: ui-monospace, monospace; letter-spacing: .04em; }
@@ -823,7 +827,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     background: var(--side);
     color: var(--muted);
   }
-  .seat-tag.claude { background: rgba(254,103,0,.15); color: var(--seat-claude); }
+  .seat-tag.claude { background: rgb(var(--glow) / .15); color: var(--seat-claude); }
   .seat-tag.codex { background: rgba(95,227,184,.15); color: var(--seat-codex); }
   .seat-tag.gemini { background: rgba(124,147,232,.16); color: var(--seat-gemini); }
 
@@ -846,6 +850,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     gap: 10px;
   }
   .prefs-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12.5px; }
+  .style-row { display: none; }
   .prefs-divider { height: 1px; background: var(--line); margin: 2px 0; }
 
   /* Live 3-Ring Convergence Chamber (compact horizontal strip so the living Table stays in view) */
@@ -889,8 +894,8 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   /* Living Convergence animation on the hero mark when consulting */
   body.consulting .mark-hero { animation: convergeSpin 3.6s ease-in-out infinite; }
   @keyframes convergeSpin {
-    0%, 100% { transform: scale(1) rotate(0deg); filter: drop-shadow(0 0 0 rgba(254,103,0,0)); }
-    50% { transform: scale(1.06) rotate(60deg); filter: drop-shadow(0 0 12px rgba(254,103,0,.45)); }
+    0%, 100% { transform: scale(1) rotate(0deg); filter: drop-shadow(0 0 0 rgb(var(--glow) / 0)); }
+    50% { transform: scale(1.06) rotate(60deg); filter: drop-shadow(0 0 12px rgb(var(--glow) / .45)); }
   }
   .expect-note {
     margin-top: 10px;
@@ -940,7 +945,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     color: var(--muted);
     margin-bottom: 10px;
   }
-  .provenance-pill.warn { border-color: rgba(254,103,0,.45); background: var(--soft); color: var(--accent); }
+  .provenance-pill.warn { border-color: rgb(var(--glow) / .45); background: var(--soft); color: var(--accent); }
   .brief-decision {
     margin-top: 12px;
     color: var(--muted);
@@ -969,7 +974,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     border-radius: 999px;
     background: var(--soft);
     color: var(--accent);
-    border: 1px solid rgba(254,103,0,.4);
+    border: 1px solid rgb(var(--glow) / .4);
     margin-bottom: 8px;
   }
   @media (max-width: 380px) { .seat-card-sub { grid-template-columns: 1fr; } }
@@ -1106,7 +1111,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .companion-recent-meta { display:inline-flex; align-items:center; gap:6px; font-size:11px; color:var(--muted); flex-shrink:0; }
   .companion-recent-open { color:var(--accent); font-weight:600; }
   /* 7-CHAIR COUNCIL TABLE (signature living chamber) */
-  .council-table-wrap { margin:2px 0 4px; padding:6px 8px; border-radius:18px; background:radial-gradient(ellipse at 50% 50%, rgba(254,103,0,.06), transparent 70%); overflow:visible; }
+  .council-table-wrap { margin:2px 0 4px; padding:6px 8px; border-radius:18px; background:radial-gradient(ellipse at 50% 50%, rgb(var(--glow) / .06), transparent 70%); overflow:visible; }
   .council-table-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px; padding:0 6px; flex-wrap:wrap; }
   .council-table-title { font-size:11.5px; font-weight:600; text-transform:uppercase; letter-spacing:.07em; color:var(--muted); }
   .table-tip-btn { display:inline-flex; align-items:center; justify-content:center; width:19px; height:19px; border-radius:999px; border:1px solid var(--line); background:var(--card); color:var(--muted); font-size:11px; font-weight:700; cursor:help; padding:0; }
@@ -1123,19 +1128,19 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .table-slot-5 { grid-area:c6; }
   .table-slot-6 { grid-area:c7; }
   .table-center-surface { grid-area:tbl; width:100%; min-width:0; }
-  .table-center-surface .composer { border:1.5px solid rgba(254,103,0,.34); box-shadow:0 0 32px rgba(254,103,0,.08), inset 0 1px 0 rgba(255,255,255,.04); box-sizing:border-box; max-width:100%; padding:9px 11px; }
+  .table-center-surface .composer { border:1.5px solid rgb(var(--glow) / .34); box-shadow:0 0 32px rgb(var(--glow) / .08), inset 0 1px 0 rgba(255,255,255,.04); box-sizing:border-box; max-width:100%; padding:9px 11px; }
   .table-center-surface .composer textarea { min-height:56px; }
   .table-center-surface .composer-bar { flex-wrap:wrap; row-gap:6px; column-gap:5px; }
   .table-center-surface .composer-bar .spacer { display:none; }
   .table-center-surface .composer-bar #copyPrompt { margin-left:auto; }
   .table-center-surface .composer-bar .btn { padding:4px 8px; font-size:11.5px; white-space:nowrap; }
   .table-center-surface .composer-bar select { font-size:11.5px; }
-  .council-table-stage.live .table-center-surface .composer { border-color:rgba(254,103,0,.75); box-shadow:0 0 38px rgba(254,103,0,.2); }
+  .council-table-stage.live .table-center-surface .composer { border-color:rgb(var(--glow) / .75); box-shadow:0 0 38px rgb(var(--glow) / .2); }
   .table-chair { position:relative; width:92px; padding:3px 4px 4px; border-radius:10px; border:1px solid var(--line); background:var(--side); color:var(--fg); cursor:grab; text-align:center; transition:border-color .18s, box-shadow .18s, transform .18s, background .18s; display:flex; flex-direction:column; align-items:center; gap:1px; box-shadow:0 4px 14px rgba(0,0,0,.26); z-index:2; }
   .table-chair:active { cursor:grabbing; }
   .table-chair:hover { border-color:var(--accent); transform:translateY(-2px); z-index:6; }
-  .table-chair.orchestrator-chair { border-color:var(--blaze); box-shadow:0 0 0 1px rgba(254,103,0,.28), 0 6px 18px rgba(254,103,0,.18); }
-  .table-chair.drag-over { border-color:var(--accent) !important; box-shadow:0 0 0 3px rgba(254,103,0,.45) !important; transform:scale(1.04); z-index:7; }
+  .table-chair.orchestrator-chair { border-color:var(--blaze); box-shadow:0 0 0 1px rgb(var(--glow) / .28), 0 6px 18px rgb(var(--glow) / .18); }
+  .table-chair.drag-over { border-color:var(--accent) !important; box-shadow:0 0 0 3px rgb(var(--glow) / .45) !important; transform:scale(1.04); z-index:7; }
   .table-chair.dragging { opacity:.45; }
   .chair-crown { font-size:8.5px; font-weight:700; letter-spacing:.03em; text-transform:uppercase; color:var(--on-blaze); background:var(--blaze); border:1px solid var(--blaze); border-radius:999px; padding:1px 5px; margin-bottom:1px; white-space:nowrap; }
   .chair-billing { font-size:8.5px; font-weight:600; border-radius:999px; padding:1px 5px; margin-top:1px; white-space:nowrap; }
@@ -1161,8 +1166,8 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .plan-signin-btn:hover { background:rgba(95,227,184,.26) !important; border-color:var(--green) !important; }
   /* LIVING ATTENTION BEACONS: radiate calmly whenever an action is waiting on the user */
   @keyframes actionRadiateAmber {
-    0%, 100% { box-shadow: 0 0 0 0 rgba(254,103,0,.55), 0 0 12px rgba(254,103,0,.22); }
-    55% { box-shadow: 0 0 0 7px rgba(254,103,0,0), 0 0 22px rgba(254,103,0,.42); }
+    0%, 100% { box-shadow: 0 0 0 0 rgb(var(--glow) / .55), 0 0 12px rgb(var(--glow) / .22); }
+    55% { box-shadow: 0 0 0 7px rgb(var(--glow) / 0), 0 0 22px rgb(var(--glow) / .42); }
   }
   @keyframes actionRadiateGreen {
     0%, 100% { box-shadow: 0 0 0 0 rgba(95,227,184,.52), 0 0 10px rgba(95,227,184,.2); }
@@ -1188,8 +1193,8 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .plan-banner.all-signed-in { background:var(--side); border:1px solid var(--line); box-shadow:none; }
   .plan-burn-notice { margin-top:8px; padding:8px 11px; border-radius:9px; font-size:12px; line-height:1.45; background:rgba(255,196,77,.1); border:1px solid rgba(255,196,77,.4); color:#fde68a; }
   .plan-burn-notice.high { background:rgba(255,95,115,.11); border-color:rgba(255,95,115,.45); color:#fecdd3; }
-  .table-chair.vacant { cursor:pointer; background:rgba(0,41,52,.55); border-style:dashed; border-color:rgba(145,206,217,.34); color:var(--muted); box-shadow:none; width:88px; padding:6px 6px; }
-  .table-chair.vacant:hover { border-color:var(--accent); color:var(--fg); background:rgba(254,103,0,.08); }
+  .table-chair.vacant { cursor:pointer; background:color-mix(in srgb, var(--side) 55%, transparent); border-style:dashed; border-color:rgba(145,206,217,.34); color:var(--muted); box-shadow:none; width:88px; padding:6px 6px; }
+  .table-chair.vacant:hover { border-color:var(--accent); color:var(--fg); background:rgb(var(--glow) / .08); }
   @media (max-width: 780px) {
     .council-table-stage { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; }
     .table-center-surface { order:10; width:100%; }
@@ -1208,15 +1213,15 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     body[data-surface="companion"] .table-center-surface { order:10; width:100%; }
     body[data-surface="companion"] .table-slot { width:auto; }
   }
-  .table-chair.occupied.tone-claude { border-color:rgba(254,103,0,.55); }
+  .table-chair.occupied.tone-claude { border-color:rgb(var(--glow) / .55); }
   .table-chair.occupied.tone-codex { border-color:rgba(95,227,184,.55); }
   .table-chair.occupied.tone-gemini { border-color:rgba(139,92,246,.55); }
-  .table-chair.speaking { box-shadow:0 0 0 2px rgba(254,103,0,.35), 0 0 18px rgba(254,103,0,.28); animation:chairSpeak 1.6s ease-in-out infinite; }
+  .table-chair.speaking { box-shadow:0 0 0 2px rgb(var(--glow) / .35), 0 0 18px rgb(var(--glow) / .28); animation:chairSpeak 1.6s ease-in-out infinite; }
   .table-chair.finished { box-shadow:0 0 0 1.5px rgba(95,227,184,.55); }
   .table-chair.cooldown { border-color:var(--rose); opacity:.82; }
-  @keyframes chairSpeak { 0%,100% { box-shadow:0 0 0 2px rgba(254,103,0,.25), 0 0 12px rgba(254,103,0,.18); } 50% { box-shadow:0 0 0 4px rgba(254,103,0,.45), 0 0 22px rgba(254,103,0,.34); } }
+  @keyframes chairSpeak { 0%,100% { box-shadow:0 0 0 2px rgb(var(--glow) / .25), 0 0 12px rgb(var(--glow) / .18); } 50% { box-shadow:0 0 0 4px rgb(var(--glow) / .45), 0 0 22px rgb(var(--glow) / .34); } }
   .chair-name { font-size:11.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:116px; display:inline-flex; align-items:center; gap:4px; }
-  .chair-model { font-size:10.5px; font-weight:600; color:#ffb476; line-height:1.2; max-width:116px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .chair-model { font-size:10.5px; font-weight:600; color:var(--tint); line-height:1.2; max-width:116px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   body[data-surface="companion"] .chair-model { font-size:9.5px; max-width:90px; }
   .chair-status { font-size:10px; color:var(--muted); white-space:nowrap; }
   .table-chair.speaking .chair-status { color:var(--accent); font-weight:600; }
@@ -1230,7 +1235,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .table-chair.arriving .m-leg-r { animation:mascotStrideB .24s ease-in-out 3; }
   .table-chair.arriving .m-arm-l { animation:mascotStrideB .24s ease-in-out 3; }
   .table-chair.arriving .m-arm-r { animation:mascotStrideA .24s ease-in-out 3; }
-  .table-chair.effort-high .chair-mascot { filter:drop-shadow(0 0 6px rgba(254,103,0,.32)); }
+  .table-chair.effort-high .chair-mascot { filter:drop-shadow(0 0 6px rgb(var(--glow) / .32)); }
   .table-chair.buff-flex .chair-mascot { animation:mascotFlex .45s ease-out; }
   @keyframes mascotFlex { 0% { transform:scale(1); } 45% { transform:scale(1.14); } 100% { transform:scale(1); } }
   .table-chair.speaking .m-arm-l { animation:mascotTalkL 1.1s ease-in-out infinite; }
@@ -1250,12 +1255,12 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .council-table-stage.user-typing .table-chair.occupied .m-arm-r { animation:mascotTypeR .55s ease-in-out infinite .15s !important; }
   .m-laptop { opacity:.85; }
   .council-table-stage.user-typing .m-laptop, .table-chair.speaking .m-laptop { opacity:1; filter:drop-shadow(0 0 4px rgba(95,227,184,.55)); }
-  .chair-bubble { position:absolute; top:50%; left:calc(100% + 12px); transform:translateY(-50%) scale(.92); width:max-content; min-width:144px; max-width:206px; padding:8px 13px; border-radius:20px 20px 20px 6px; background:linear-gradient(135deg, #16616e, #004857); border:1.5px solid rgba(255,255,255,.16); color:var(--fg); font-size:11.5px; font-style:italic; font-weight:500; line-height:1.38; text-align:left; white-space:normal; pointer-events:none; opacity:0; transition:opacity .32s ease, transform .38s cubic-bezier(.34,1.56,.64,1); box-shadow:0 10px 24px rgba(0,0,0,.38); z-index:12; }
+  .chair-bubble { position:absolute; top:50%; left:calc(100% + 12px); transform:translateY(-50%) scale(.92); width:max-content; min-width:144px; max-width:206px; padding:8px 13px; border-radius:20px 20px 20px 6px; background:linear-gradient(135deg, var(--line), var(--card)); border:1.5px solid rgba(255,255,255,.16); color:var(--fg); font-size:11.5px; font-style:italic; font-weight:500; line-height:1.38; text-align:left; white-space:normal; pointer-events:none; opacity:0; transition:opacity .32s ease, transform .38s cubic-bezier(.34,1.56,.64,1); box-shadow:0 10px 24px rgba(0,0,0,.38); z-index:12; }
   .chair-bubble.visible { opacity:1; transform:translateY(-50%) scale(1); }
   .chair-bubble::after { content:''; position:absolute; bottom:10px; left:-7px; width:10px; height:10px; background:inherit; border-left:1.5px solid rgba(255,255,255,.16); border-bottom:1.5px solid rgba(255,255,255,.16); transform:rotate(45deg); border-radius:0 0 0 3px; }
   /* Speaker-tinted character glow */
-  .table-chair.tone-claude .chair-bubble { border-color:rgba(254,103,0,.55); box-shadow:0 10px 24px rgba(0,0,0,.38), 0 0 16px rgba(254,103,0,.16); }
-  .table-chair.tone-claude .chair-bubble::after { border-color:rgba(254,103,0,.55); }
+  .table-chair.tone-claude .chair-bubble { border-color:rgb(var(--glow) / .55); box-shadow:0 10px 24px rgba(0,0,0,.38), 0 0 16px rgb(var(--glow) / .16); }
+  .table-chair.tone-claude .chair-bubble::after { border-color:rgb(var(--glow) / .55); }
   .table-chair.tone-codex .chair-bubble { border-color:rgba(95,227,184,.55); box-shadow:0 10px 24px rgba(0,0,0,.38), 0 0 16px rgba(95,227,184,.16); }
   .table-chair.tone-codex .chair-bubble::after { border-color:rgba(95,227,184,.55); }
   .table-chair.tone-gemini .chair-bubble { border-color:rgba(139,92,246,.55); box-shadow:0 10px 24px rgba(0,0,0,.38), 0 0 16px rgba(139,92,246,.16); }
@@ -1281,10 +1286,10 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .teams-bar { display:inline-flex; align-items:center; gap:5px; flex-wrap:wrap; }
   .team-pill { padding:3px 9px; border-radius:999px; border:1px solid var(--line); background:var(--card); color:var(--muted); font-size:11.5px; font-weight:600; cursor:pointer; transition:.15s; }
   .team-pill:hover { border-color:var(--accent); color:var(--fg); }
-  .team-pill.active { border-color:var(--accent); background:rgba(254,103,0,.16); color:#fef3c7; }
+  .team-pill.active { border-color:var(--accent); background:rgb(var(--glow) / .16); color:#fef3c7; }
   .team-save-btn { padding:3px 8px; border-radius:999px; border:1px dashed rgba(145,206,217,.4); background:transparent; color:var(--muted); font-size:11px; cursor:pointer; }
   .team-save-btn:hover { border-color:var(--accent); color:var(--fg); }
-  .table-playback-card { padding:12px 14px; border-radius:14px; background:var(--card); border:1.5px solid rgba(254,103,0,.48); box-shadow:0 0 32px rgba(254,103,0,.14); display:flex; flex-direction:column; gap:8px; }
+  .table-playback-card { padding:12px 14px; border-radius:14px; background:var(--card); border:1.5px solid rgb(var(--glow) / .48); box-shadow:0 0 32px rgb(var(--glow) / .14); display:flex; flex-direction:column; gap:8px; }
   .playback-head { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
   .playback-action { font-size:14px; font-weight:600; line-height:1.4; color:var(--fg); display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
   .playback-action.expanded { display:block; max-height:220px; overflow:auto; }
@@ -1293,12 +1298,12 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .playback-why-strip { font-size:11.5px; color:#fecdd3; background:rgba(255,95,115,.1); border:1px solid rgba(255,95,115,.35); border-radius:8px; padding:6px 9px; line-height:1.38; }
   .playback-voice-note { font-size:12px; color:var(--muted); line-height:1.4; padding:7px 10px; border-radius:9px; background:var(--side); border:1px solid var(--line); }
   .playback-bar { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
-  .table-chair.playback-active { transform:translateY(-4px) scale(1.06); box-shadow:0 0 0 2.5px var(--accent), 0 0 24px rgba(254,103,0,.36); z-index:8; }
+  .table-chair.playback-active { transform:translateY(-4px) scale(1.06); box-shadow:0 0 0 2.5px var(--accent), 0 0 24px rgb(var(--glow) / .36); z-index:8; }
   .chair-stance { font-size:9px; font-weight:700; border-radius:999px; padding:1px 6px; margin-top:2px; white-space:nowrap; }
   .chair-stance.agrees { color:var(--green); background:rgba(95,227,184,.16); border:1px solid rgba(95,227,184,.4); }
   .chair-stance.objects { color:#fde68a; background:rgba(255,196,77,.16); border:1px solid rgba(255,196,77,.4); }
   .chair-stance.silent { color:#fecdd3; background:rgba(255,95,115,.16); border:1px solid rgba(255,95,115,.45); }
-  .seat-card.just-added { border-color:var(--accent) !important; box-shadow:0 0 0 2px rgba(254,103,0,.35), 0 0 20px rgba(254,103,0,.18) !important; }
+  .seat-card.just-added { border-color:var(--accent) !important; box-shadow:0 0 0 2px rgb(var(--glow) / .35), 0 0 20px rgb(var(--glow) / .18) !important; }
   #advancedPanel, #viewReview, #viewDirect, #viewShip { scroll-margin-top:68px; }
   dialog { max-height:calc(100vh - 48px); overflow-y:auto; margin:auto; }
   /* SPATIAL 7-CHAIR TABLE MAP INSIDE MODELS & SEATS */
@@ -1310,10 +1315,10 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .seat-slot-4 { grid-area:s5; }
   .seat-slot-5 { grid-area:s6; }
   .seat-slot-6 { grid-area:s7; }
-  .seat-map-center { grid-area:mid; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:14px 10px; border-radius:16px; background:radial-gradient(ellipse at 50% 45%, rgba(254,103,0,.14), rgba(0,41,52,.88) 75%); border:1.5px solid rgba(254,103,0,.34); min-height:110px; gap:4px; }
-  .seat-card.vacant-slot { border-style:dashed; border-color:rgba(145,206,217,.3); background:rgba(0,41,52,.35); display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:92px; cursor:pointer; color:var(--muted); gap:4px; transition:.15s; }
-  .seat-card.vacant-slot:hover { border-color:var(--accent); color:var(--fg); background:rgba(254,103,0,.07); }
-  .seat-card.orch-card { border-color:rgba(254,103,0,.6); }
+  .seat-map-center { grid-area:mid; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:14px 10px; border-radius:16px; background:radial-gradient(ellipse at 50% 45%, rgb(var(--glow) / .14), color-mix(in srgb, var(--side) 88%, transparent) 75%); border:1.5px solid rgb(var(--glow) / .34); min-height:110px; gap:4px; }
+  .seat-card.vacant-slot { border-style:dashed; border-color:rgba(145,206,217,.3); background:color-mix(in srgb, var(--side) 35%, transparent); display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:92px; cursor:pointer; color:var(--muted); gap:4px; transition:.15s; }
+  .seat-card.vacant-slot:hover { border-color:var(--accent); color:var(--fg); background:rgb(var(--glow) / .07); }
+  .seat-card.orch-card { border-color:rgb(var(--glow) / .6); }
   @media (max-width: 720px) { .seat-grid.table-map { display:grid; grid-template-columns:1fr; grid-template-areas:none; } .seat-grid.table-map > * { grid-area:auto !important; } }
   @keyframes mascotBlink { 0%,44%,48%,100% { transform:scaleY(1); } 46% { transform:scaleY(.12); } }
   @keyframes mascotBreathe { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-1.5px); } }
@@ -1334,11 +1339,11 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .mind-mascot-mini { width:18px; height:18px; display:inline-flex; align-items:center; justify-content:center; vertical-align:middle; margin-right:4px; flex-shrink:0; }
   .mind-mascot-mini svg { width:18px; height:18px; }
   .chair-mascot { width:26px; height:28px; overflow:visible; display:block; margin-bottom:0; }
-  .scroll-more-cue { position:fixed; right:22px; bottom:46px; z-index:35; padding:5px 11px; border-radius:999px; border:1px solid rgba(255,255,255,.22); background:rgba(0,41,52,.94); color:var(--fg); font-size:11.5px; font-weight:600; cursor:pointer; box-shadow:0 6px 18px rgba(0,0,0,.38); backdrop-filter:blur(6px); transition:opacity .2s ease, transform .2s ease; }
+  .scroll-more-cue { position:fixed; right:22px; bottom:46px; z-index:35; padding:5px 11px; border-radius:999px; border:1px solid rgba(255,255,255,.22); background:color-mix(in srgb, var(--side) 94%, transparent); color:var(--fg); font-size:11.5px; font-weight:600; cursor:pointer; box-shadow:0 6px 18px rgba(0,0,0,.38); backdrop-filter:blur(6px); transition:opacity .2s ease, transform .2s ease; }
   .scroll-more-cue:hover { border-color:var(--accent); transform:translateY(1px); }
   .scroll-more-cue.hidden { opacity:0; pointer-events:none; }
   /* SHAKE & CONFESS MINI-SCENE (when a seat drops out or hits a limit) */
-  .confess-scene { display:flex; align-items:center; gap:10px; margin-top:6px; padding:8px 10px; border-radius:11px; background:rgba(0,41,52,.55); border:1px solid rgba(255,95,115,.28); flex-wrap:wrap; }
+  .confess-scene { display:flex; align-items:center; gap:10px; margin-top:6px; padding:8px 10px; border-radius:11px; background:color-mix(in srgb, var(--side) 55%, transparent); border:1px solid rgba(255,95,115,.28); flex-wrap:wrap; }
   .confess-stage { display:inline-flex; align-items:center; gap:2px; flex-shrink:0; }
   .confess-shaker { width:38px; height:40px; animation:shakerNudge 1.2s ease-in-out infinite; }
   .confess-culprit { width:38px; height:40px; animation:culpritShake .35s ease-in-out infinite; }
@@ -1377,7 +1382,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .certainty-top { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:8px; }
   .certainty-pill { display:inline-flex; align-items:center; gap:7px; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:700; letter-spacing:.01em; }
   .certainty-pill.high { background:rgba(95,227,184,.16); color:var(--green); border:1px solid rgba(95,227,184,.35); }
-  .certainty-pill.medium { background:rgba(254,103,0,.16); color:var(--accent); border:1px solid rgba(254,103,0,.35); }
+  .certainty-pill.medium { background:rgb(var(--glow) / .16); color:var(--accent); border:1px solid rgb(var(--glow) / .35); }
   .certainty-pill.low, .certainty-pill.none { background:rgba(255,95,115,.16); color:var(--rose); border:1px solid rgba(255,95,115,.4); }
   .certainty-reason { font-size:13px; color:var(--muted); line-height:1.45; margin-bottom:10px; }
   .certainty-why { margin:8px 0 12px; padding:9px 11px; border-radius:9px; background:rgba(255,95,115,.09); border:1px solid rgba(255,95,115,.3); font-size:12.5px; line-height:1.45; }
@@ -1387,7 +1392,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .vibe-label { font-size:11.5px; color:var(--muted); margin-right:2px; }
   .vibe-btn { padding:4px 9px; border-radius:999px; border:1px solid var(--line); background:var(--card); color:var(--fg); font-size:11.5px; cursor:pointer; transition:.15s; }
   .vibe-btn:hover { border-color:var(--accent); transform:translateY(-1px); }
-  .vibe-btn.active { border-color:var(--accent); background:rgba(254,103,0,.16); color:#fef3c7; font-weight:600; }
+  .vibe-btn.active { border-color:var(--accent); background:rgb(var(--glow) / .16); color:#fef3c7; font-weight:600; }
   .vibe-reply { font-size:12px; font-style:italic; color:var(--muted); margin-left:4px; }
   .guided-secondary-toggle { margin-top:10px; }
   .guided-secondary-toggle > summary { cursor:pointer; font-size:12.5px; font-weight:600; color:var(--muted); padding:6px 0; user-select:none; }
@@ -1424,7 +1429,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .rail-search-wrap input { width:100%; font-size:12px; padding:5px 8px; border-radius:8px; background:var(--card); border:1px solid var(--line); color:var(--fg); }
   .rail-btn.search-hit { border-left:2px solid var(--accent); background:var(--soft); }
   .rail-snippet { font-size:11px; color:var(--muted); line-height:1.35; margin-top:3px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
-  .match-hl { background:rgba(254,103,0,0.28); color:var(--fg); border-radius:3px; padding:0 2px; font-weight:600; }
+  .match-hl { background:rgb(var(--glow) / 0.28); color:var(--fg); border-radius:3px; padding:0 2px; font-weight:600; }
   .match-callout { margin:0 0 14px; padding:11px 12px; border-radius:10px; background:var(--side); border:1px solid var(--accent); font-size:12.5px; }
   .match-callout-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px; font-size:11.5px; font-weight:600; color:var(--accent); text-transform:uppercase; letter-spacing:.05em; }
   .match-callout-item { margin-bottom:6px; line-height:1.45; }
@@ -1483,13 +1488,13 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
 #councilTableStage[data-count="7"]{grid-template-areas:"c7 c1 c1 c6" "c3 tbl tbl c2" ". c5 c4 ."}
 #councilTableStage .table-slot:has(.vacant){display:none}
 .table-chair.occupied{width:124px;min-height:122px;justify-content:center;gap:3px;border-radius:15px;background:linear-gradient(165deg,var(--card),var(--side));box-shadow:0 6px 16px #000f1855}
-.table-chair.orchestrator-chair{border-color:var(--blaze);box-shadow:0 0 22px #fe670030}
+.table-chair.orchestrator-chair{border-color:var(--blaze);box-shadow:0 0 22px rgb(var(--glow) / .19)}
 .chair-crown{font-size:9px;letter-spacing:.06em}
 .chair-name{font-size:13px}
 .chair-status{font-size:11px}
 .table-center-surface{position:relative}
-.table-center-surface:before{content:'';position:absolute;inset:-6px;border-radius:22px;border:1px solid #fe670045;box-shadow:0 0 38px #fe67001c;pointer-events:none}
-.table-center-surface .composer{border-color:#fe6700b0}
+.table-center-surface:before{content:'';position:absolute;inset:-6px;border-radius:22px;border:1px solid rgb(var(--glow) / .27);box-shadow:0 0 38px rgb(var(--glow) / .11);pointer-events:none}
+.table-center-surface .composer{border-color:rgb(var(--glow) / .69)}
 .table-slot-1,.table-slot-2{align-self:stretch}
 .table-slot:is(.table-slot-1,.table-slot-2) .table-chair{min-height:122px}
 #councilTableStage:is([data-count="6"],[data-count="7"]) .table-slot-5{transform:translateX(55%)}
@@ -1521,14 +1526,14 @@ linear-gradient(var(--blaze),var(--blaze)) right center/10px 1px;background-repe
 @media(max-height:740px){#councilTableStage .chair-mascot{height:25px}}
 #vacantChairs:not([hidden]){display:flex;justify-content:center;flex-wrap:wrap;gap:10px;margin:18px auto 6px}
 #vacantChairs .table-slot{display:flex;width:auto}
-#vacantChairs .vacant{width:158px;min-height:54px;display:flex;flex-direction:row;justify-content:center;gap:10px;text-align:left;border:1px dashed #5295a2;background:var(--side);border-radius:13px;font-size:12px;color:#ffb476;line-height:1.45}
+#vacantChairs .vacant{width:158px;min-height:54px;display:flex;flex-direction:row;justify-content:center;gap:10px;text-align:left;border:1px dashed var(--muted);background:var(--side);border-radius:13px;font-size:12px;color:var(--tint);line-height:1.45}
 #vacantChairs b{color:var(--ink);font-size:12px;font-weight:500}
-#vacantChairs .add{border-radius:50%;border:1px solid #fe670099;font-size:17px;width:26px;text-align:center}
+#vacantChairs .add{border-radius:50%;border:1px solid rgb(var(--glow) / .60);font-size:17px;width:26px;text-align:center}
 #vacantChairs .vacant:hover,#vacantChairs .vacant:focus-visible{background:var(--card);border-color:var(--blaze)}
 
 .member-picker{color:var(--ink);background:var(--paper);padding:24px;width:min(370px,94vw);max-height:90dvh;overflow:auto;border:1px solid var(--line);border-radius:18px;box-shadow:0 24px 80px #0009}
 .member-picker::backdrop{background:#000f18b3;backdrop-filter:blur(4px)}
-.member-picker small{color:#ffb476;letter-spacing:1px}
+.member-picker small{color:var(--tint);letter-spacing:1px}
 .member-picker h2{font:26px Georgia;margin:10px 0 18px}
 .member-picker button{display:block;text-align:left;background:var(--card);border:1px solid var(--line);color:var(--ink);padding:12px;border-radius:9px;width:100%;margin:6px 0;cursor:pointer}
 .member-picker button:hover{border-color:var(--blaze)}
@@ -1593,7 +1598,7 @@ body:not(.guided) .for-guided,body.guided .for-dev{display:none!important}
 #workBox pre{white-space:pre-wrap;max-height:180px;overflow:auto;margin:6px 0 0}
 .guided-blocker-box{padding:11px 13px;border-radius:10px;border:1px solid rgba(255,95,115,.4);background:rgba(255,95,115,.1);color:var(--ink);font-size:12.5px;line-height:1.45}
 .guided-blocker-box strong{display:block;color:var(--rose);margin-bottom:3px;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
-body:not(.dark) .guided-blocker-box strong{color:#be123c}
+body:not(.dark) .guided-blocker-box strong{color:var(--rose)}
 .guided-auth-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px}
 .guided-auth-row.hidden{display:none}
 .guided-auth-btn{padding:10px 18px;font-size:13.5px;font-weight:650;border-radius:10px}
@@ -1610,7 +1615,7 @@ body:not(.dark) .guided-blocker-box strong{color:#be123c}
 @property --orbit-angle{syntax:'<angle>';initial-value:0deg;inherits:false}
 @keyframes councilOrbitTrace{from{--orbit-angle:0deg}to{--orbit-angle:360deg}}
 body.is-thinking #composerCard,
-body.is-thinking #viewReview .verdict-card{position:relative;border-color:rgba(254,103,0,.35);box-shadow:0 0 28px rgba(254,103,0,.14)}
+body.is-thinking #viewReview .verdict-card{position:relative;border-color:rgb(var(--glow) / .35);box-shadow:0 0 28px rgb(var(--glow) / .14)}
 body.is-thinking #composerCard::after,
 body.is-thinking #viewReview .verdict-card::after{
   content:'';
@@ -1618,7 +1623,7 @@ body.is-thinking #viewReview .verdict-card::after{
   inset:-2px;
   border-radius:inherit;
   padding:2px;
-  background:conic-gradient(from var(--orbit-angle),transparent 0%,transparent 70%,rgba(254,103,0,.45) 82%,#fe6700 91%,#ffe5c2 96%,transparent 100%);
+  background:conic-gradient(from var(--orbit-angle),transparent 0%,transparent 70%,rgb(var(--glow) / .45) 82%,var(--blaze) 91%,var(--tint) 96%,transparent 100%);
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
   -webkit-mask-composite:xor;
   mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
@@ -1632,13 +1637,13 @@ body.is-thinking #viewReview .verdict-card::after{
 @keyframes councilSpin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){
   body.is-thinking #composerCard::after,
-  body.is-thinking #viewReview .verdict-card::after{animation:none;background:rgba(254,103,0,.55)}
+  body.is-thinking #viewReview .verdict-card::after{animation:none;background:rgb(var(--glow) / .55)}
   .guided-auth-btn.is-busy::before{animation:none}
 }
-.rail-chronicle-bar{display:flex;align-items:center;justify-content:space-between;gap:6px;width:calc(100% - 8px);margin:10px 4px 6px;padding:7px 10px;border-radius:9px;border:1px solid rgba(254,103,0,.42);background:linear-gradient(135deg,rgba(254,103,0,.14),rgba(254,103,0,.05));color:var(--ink);font-size:11.5px;font-weight:650;letter-spacing:.02em;cursor:pointer;text-align:left;transition:border-color .15s,background .15s}
-.rail-chronicle-bar:hover{border-color:rgba(254,103,0,.78);background:linear-gradient(135deg,rgba(254,103,0,.22),rgba(254,103,0,.08))}
+.rail-chronicle-bar{display:flex;align-items:center;justify-content:space-between;gap:6px;width:calc(100% - 8px);margin:10px 4px 6px;padding:7px 10px;border-radius:9px;border:1px solid rgb(var(--glow) / .42);background:linear-gradient(135deg,rgb(var(--glow) / .14),rgb(var(--glow) / .05));color:var(--ink);font-size:11.5px;font-weight:650;letter-spacing:.02em;cursor:pointer;text-align:left;transition:border-color .15s,background .15s}
+.rail-chronicle-bar:hover{border-color:rgb(var(--glow) / .78);background:linear-gradient(135deg,rgb(var(--glow) / .22),rgb(var(--glow) / .08))}
 .rail-chronicle-bar.hidden{display:none}
-.rail-chronicle-count{padding:1px 6px;border-radius:999px;background:rgba(254,103,0,.22);color:#ffb476;font-size:10.5px;font-weight:700}
+.rail-chronicle-count{padding:1px 6px;border-radius:999px;background:rgb(var(--glow) / .22);color:var(--tint);font-size:10.5px;font-weight:700}
 body:not(.dark) .rail-chronicle-count{color:var(--ink)}
 #viewStart.stage{padding-top:10px;padding-bottom:10px}
 #viewStart .intro{margin:2px 0 10px}
@@ -1696,8 +1701,8 @@ body.rail-closed main.workspace{margin-left:0}
 .bb-stance.revised{background:rgba(95,227,184,.16);color:var(--green);border:1px solid rgba(95,227,184,.35)}
 .bb-stance.kept{background:rgba(255,196,77,.16);color:#ffc44d;border:1px solid rgba(255,196,77,.35)}
 .bb-stance.other{background:rgba(145,206,217,.16);color:var(--ink);border:1px solid var(--line)}
-body:not(.dark) .bb-stance.revised{color:#15803d}
-body:not(.dark) .bb-stance.kept{color:#b45309}
+body:not(.dark) .bb-stance.revised{color:var(--green)}
+body:not(.dark) .bb-stance.kept{color:var(--amber)}
 .bb-plain{font-size:14px}
 .bb-plain h3{margin:0 0 10px;font-size:17px}
 .bb-plain h4{margin:14px 0 4px;font-size:14px}
@@ -1865,9 +1870,25 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
 .one-screen .work-do{flex:1 1 100%}
 .one-screen .work-do .btn{flex:1 1 auto;padding:6px 4px;font-size:12px}
   /* On a phone the menu uses the whole width. */
-  .one-screen.guided .prefs-wrap{position:static}
-  .one-screen.guided .prefs-menu{left:10px;right:10px;width:auto}
+  .one-screen .prefs-wrap{position:static}
+  .one-screen .prefs-menu{left:10px;right:10px;width:auto}
 }
+/* The styles in Settings: each shows its own colors */
+.one-screen .appearance-row{display:none}
+@media (min-width:501px){.one-screen .prefs-menu{width:324px}}
+.one-screen .style-row{display:grid;gap:7px;font-size:12.5px}
+.one-screen .style-list{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.one-screen .style-pick{display:grid;gap:4px;padding:5px;border:1px solid transparent;border-radius:10px;background:none;color:var(--ink);font:inherit;font-size:11px;text-align:center;cursor:pointer}
+.one-screen .style-pick:hover{background:var(--side)}
+.one-screen .style-pick[aria-pressed="true"]{border-color:var(--accent);background:var(--side);font-weight:700}
+.one-screen .style-colors{display:flex;height:34px;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.one-screen .style-colors i{flex:1}
+.one-screen .style-colors i:first-child{flex:1.6}
+${styleCss()}
+.one-screen[data-style] aside.rail{color:var(--ink)}
+.one-screen[data-style] .rail-chronicle-count{background:var(--card);color:var(--ink)}
+.one-screen .rail-search-wrap input::placeholder{color:var(--muted);opacity:1}
+.one-screen[data-style]:not(.dark) .chair-fuel-bar{background:color-mix(in srgb,var(--line) 45%,var(--card))}
 .one-screen .ideas-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;padding:8px 0}
 
 /* Other screens */
@@ -2043,7 +2064,11 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
                 <button id="layoutFullscreenBtn" class="seg-btn ${layoutMode === 'fullscreen' ? 'active' : ''}" data-layout="fullscreen" title="Full-screen Council view">Full</button>
               </div>
             </div>
-            <div class="prefs-row">
+            <div class="style-row">
+              <span id="styleLabel">Colors</span>
+              <div class="style-list" role="group" aria-labelledby="styleLabel">${styleButtons()}</div>
+            </div>
+            <div class="prefs-row appearance-row">
               <span>Appearance</span>
               <button id="themeBtn" class="btn" style="padding:3px 9px;font-size:11.5px;">Light theme</button>
             </div>
@@ -3266,6 +3291,17 @@ function toggleTheme() {
   if (lbl) lbl.textContent = text;
   const tbtn = document.getElementById('themeBtn');
   if (tbtn) tbtn.textContent = text;
+}
+
+/** The app's own colors: Dark, Light or one of the color sets. The choice is kept for next time. */
+function pickStyle(id, keep) {
+  const btn = document.querySelector('.style-pick[data-style-id="' + id + '"]');
+  if (!btn) return;
+  document.body.classList.toggle('dark', btn.dataset.base === 'dark');
+  document.body.dataset.style = id;
+  document.querySelectorAll('.style-pick').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+  document.querySelector('meta[name="theme-color"]').content = getComputedStyle(document.body).getPropertyValue('--paper').trim();
+  if (keep) try { localStorage.setItem('council_style', id); } catch {}
 }
 
 function providerForModel(model) {
@@ -10238,6 +10274,19 @@ function layoutScreen() {
 }
 if (standaloneCfg) {
   document.body.classList.add('one-screen');
+  let savedStyle = '';
+  try { savedStyle = localStorage.getItem('council_style') || ''; } catch {}
+  pickStyle('dark');
+  pickStyle(/^[a-z]+$/.test(savedStyle) ? savedStyle : 'dark');
+  document.querySelectorAll('.style-pick').forEach((b) => { b.onclick = () => pickStyle(b.dataset.styleId, true); });
+  document.getElementById('railThemeLabel').textContent = 'Colors';
+  document.querySelector('#railThemeBtn svg').innerHTML = '<path d="M12 3a9 9 0 1 0 0 18c1.6 0 2.1-1.2 1.4-2.3-.8-1.3 0-2.7 1.5-2.7H17a4 4 0 0 0 4-4c0-5-4-9-9-9z"/><path d="M7.5 12h.01M9.5 8h.01M14.5 8h.01"/>';
+  document.getElementById('railThemeBtn').onclick = (e) => {
+    e.stopPropagation();
+    toggleRail(false);
+    document.getElementById('prefsMenu').classList.remove('hidden');
+    document.querySelector('.style-pick[aria-pressed="true"]').focus();
+  };
   document.querySelector('#viewReview .sticky-review-bar').appendChild(document.getElementById('reviewTools')).style.marginLeft = 'auto';
   const byId = (id) => document.getElementById(id);
   byId('closeModelsBtn').textContent = '‹ Back to table';

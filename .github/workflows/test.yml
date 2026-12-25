@@ -1,0 +1,32 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    # Windows only for now: some tests use Windows paths and have not been tried on Linux
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Keep line endings as committed
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm test
+        env:
+          # The default temp folder has a shortened name (RUNNER~1), which path comparisons don't match
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}

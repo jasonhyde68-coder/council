@@ -3564,7 +3564,7 @@ function renderReviewView() {
   }
   questionBox.hidden = !question;
   document.getElementById('questionTitle').textContent =
-    (r.parentRunId ? 'Your follow-up · ' : 'Your question · ') + (question.length > 110 ? '…' + question.slice(-110) : question);
+    (r.parentRunId ? 'Your follow-up · ' : 'Your question · ') + (typeof truncateWordsUi === 'function' ? truncateWordsUi(question, 110) : question);
   document.getElementById('questionBody').textContent = question;
   const needsCode = standaloneCfg && state.scope === 'repo' &&
     Boolean(r.evidenceProvenance?.summaryOnly || r.decisionBrief?.summaryOnly);
@@ -8016,6 +8016,15 @@ async function restoreTabState() {
   }
 }
 
+function truncateWordsUi(text, max) {
+  const s = String(text || '').replace(/\\s+/g, ' ').trim();
+  if (!s || s.length <= max) return s;
+  const cut = s.slice(0, max);
+  const lastSpace = cut.lastIndexOf(' ');
+  const clean = (lastSpace > Math.floor(max * 0.5) ? cut.slice(0, lastSpace) : cut).replace(/[,;:\\-–—]+$/, '').trim();
+  return clean + '…';
+}
+
 function getWorkspaceChronicleRuns() {
   const all = Array.isArray(state.recentRuns) ? state.recentRuns : [];
   const curWs = state.scope === 'general' ? '__general__' : folderKey(state.repoPath || '');
@@ -8061,7 +8070,7 @@ function renderSessionBrief() {
         dot.className = 'session-chronicle-dot';
         const txt = document.createElement('span');
         const headline = String(item.doFirst || item.summary || item.question || 'Saved review').trim();
-        const shortLine = headline.length > 120 ? headline.slice(0, 117) + '…' : headline;
+        const shortLine = truncateWordsUi(headline, 140);
         txt.textContent = (isLatest ? 'Latest: ' : '') + shortLine;
         btn.append(dot, txt);
         btn.onclick = () => {
@@ -8081,7 +8090,7 @@ function renderSessionBrief() {
     const nextHint = latest
       ? String(latest.doFirst || latest.question || 'Open the latest review to continue.').trim()
       : 'Ask a question on the Council Table to begin tracking milestones.';
-    recEl.append(strong, document.createTextNode(nextHint.length > 180 ? nextHint.slice(0, 177) + '…' : nextHint));
+    recEl.append(strong, document.createTextNode(truncateWordsUi(nextHint, 220)));
   }
 }
 

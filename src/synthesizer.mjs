@@ -1447,6 +1447,15 @@ function makeShortRunTitle(question = '', fallback = '') {
   return titled.length > 44 ? titled.slice(0, 43).trimEnd() + '…' : titled;
 }
 
+function truncateWords(text, max) {
+  const s = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!s || s.length <= max) return s;
+  const cut = s.slice(0, max);
+  const lastSpace = cut.lastIndexOf(' ');
+  const clean = (lastSpace > Math.floor(max * 0.5) ? cut.slice(0, lastSpace) : cut).replace(/[,;:\-–—]+$/, '').trim();
+  return clean + '…';
+}
+
 export function listRecentRuns({ limit = 15, runsDir = getDefaultRunsDir() } = {}) {
   if (!fs.existsSync(runsDir)) return [];
   const entries = fs.readdirSync(runsDir, { withFileTypes: true }).filter((d) => d.isDirectory());
@@ -1461,8 +1470,8 @@ export function listRecentRuns({ limit = 15, runsDir = getDefaultRunsDir() } = {
         runId: r.runId || ent.name,
         createdAt: r.createdAt || '',
         title: makeShortRunTitle(r.question, r.synthesis?.do_first || r.runId),
-        question: String(r.question || '').slice(0, 120),
-        doFirst: String(r.synthesis?.do_first || '').slice(0, 140),
+        question: truncateWords(r.question || '', 180),
+        doFirst: truncateWords(r.synthesis?.do_first || '', 260),
         workspacePath: r.workspacePath || '',
         sessionId: r.sessionId || '',
         workstreamId: r.workstreamId || r.taskId || '',

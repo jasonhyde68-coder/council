@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { z } from 'zod';
 import { currentPricing, estimateAskCost, normalizeUsage, recordProviderUsage } from './usage.mjs';
 
@@ -128,8 +128,27 @@ export function findLocalClaudeExe() {
   return findLocalCliOnPath('claude');
 }
 
+export function findLocalAgyExe() {
+  const onPath = findLocalCliOnPath('agy');
+  if (onPath) return onPath;
+  const home = os.homedir();
+  const candidates = process.platform === 'win32'
+    ? [
+        path.join(process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local'), 'agy', 'bin', 'agy.exe'),
+        path.join(home, '.local', 'bin', 'agy.exe'),
+      ]
+    : [
+        path.join(home, '.local', 'bin', 'agy'),
+        '/usr/local/bin/agy',
+      ];
+  for (const c of candidates) {
+    if (c && fs.existsSync(c)) return c;
+  }
+  return null;
+}
+
 export function findLocalGeminiExe() {
-  return findLocalCliOnPath('gemini');
+  return findLocalAgyExe() || findLocalCliOnPath('gemini');
 }
 
 export function findLocalCodexExe() {
@@ -355,6 +374,138 @@ export function recordProviderCooldown(providerId, info) {
   writeCooldowns(map);
 }
 
+export function parseAgyUsageOutput(rawText, now = new Date()) {
+  const text = String(rawText || '').trim();
+  if (!text) return null;
+  let fiveHourPct = null;
+  let fiveHourResetIso = null;
+  let weeklyPct = null;
+  let weeklyResetIso = null;
+  for (const line of text.split(/\r?\n/)) {
+    const cols = line.split('\t').map((s) => s.trim());
+    if (cols.length < 3) continue;
+    const bucket = cols[0].toLowerCase();
+    const kind = cols[1].toLowerCase();
+    const pctMatch = cols[2].match(/(\d+(?:\.\d+)?)\s*%/);
+    if (!pctMatch) continue;
+    const pct = Math.max(0, Math.min(100, Math.round(Number(pctMatch[1]))));
+    const resetIso = cols[3] && !Number.isNaN(Date.parse(cols[3])) ? cols[3] : null;
+    if (bucket.includes('gemini')) {
+      if (kind.includes('five hour') || kind.includes('5 hour') || kind.includes('5h')) {
+        fiveHourPct = pct;
+        fiveHourResetIso = resetIso;
+      } else if (kind.includes('weekly')) {
+        weeklyPct = pct;
+        weeklyResetIso = resetIso;
+      }
+    }
+  }
+  if (fiveHourPct === null && weeklyPct === null) return null;
+  const fiveHourResetLabel = fiveHourResetIso ? formatResetTime(new Date(fiveHourResetIso), now) : null;
+  const weeklyResetLabel = weeklyResetIso ? formatResetTime(new Date(weeklyResetIso), now) : null;
+  const minPct = Math.min(
+    fiveHourPct !== null ? fiveHourPct : 100,
+    weeklyPct !== null ? weeklyPct : 100
+  );
+  let lowWarning = null;
+  if (fiveHourPct !== null && fiveHourPct <= 20) {
+    lowWarning = `5-hour limit low (${fiveHourPct}% left${fiveHourResetLabel ? ` · resets ${fiveHourResetLabel}` : ''})`;
+  } else if (weeklyPct !== null && weeklyPct <= 20) {
+    lowWarning = `Weekly limit low (${weeklyPct}% left${weeklyResetLabel ? ` · resets ${weeklyResetLabel}` : ''})`;
+  }
+  return {
+    fiveHourPct,
+    fiveHourResetIso,
+    fiveHourResetLabel,
+    weeklyPct,
+    weeklyResetIso,
+    weeklyResetLabel,
+    minPct,
+    lowWarning,
+    fetchedAt: now.toISOString(),
+  };
+}
+
+let agyUsageCache = { fetchedAtMs: 0, data: null, inFlight: false };
+export function getCachedAgyUsage() {
+  const exe = findLocalAgyExe();
+  if (!exe) return null;
+  const nowMs = Date.now();
+  const stale = !agyUsageCache.fetchedAtMs || (nowMs - agyUsageCache.fetchedAtMs > 120_000);
+  if (stale && !agyUsageCache.inFlight) {
+    agyUsageCache.inFlight = true;
+    execFile(exe, ['usage'], { windowsHide: true, timeout: 5000 }, (err, stdout) => {
+      agyUsageCache.inFlight = false;
+      agyUsageCache.fetchedAtMs = Date.now();
+      if (!err && stdout) {
+        const parsed = parseAgyUsageOutput(stdout);
+        if (parsed) agyUsageCache.data = parsed;
+      }
+    });
+  }
+  return agyUsageCache.data;
+}
+
+export function parseCliUsageWarning(rawText, now = new Date()) {
+  const text = String(rawText || '').trim();
+  if (!text) return null;
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const hit = lines.find((l) =>
+    /approaching.*(usage|session|rate|5-hour|weekly).*limit|(usage|session|rate|5-hour|weekly)\s+limit|quota\s+(low|warning|exceeded|reached)|percent\s+of\s+your.*limit|\d+%\s+of\s+your.*(limit|quota)|try again (at|in)|resets? (at|in)/i.test(l)
+  );
+  if (!hit) return null;
+  const cleanMsg = hit.replace(/^[\s\[\]⚠!*:-]+/, '').slice(0, 150);
+  const quota = detectQuotaLimit(hit, now);
+  return {
+    message: cleanMsg,
+    resetLabel: quota?.resetKnown ? quota.resetLabel : null,
+    resetAtIso: quota?.resetKnown ? quota.resetAtIso : null,
+    isHardLimit: /limit reached|quota exceeded|rate limit exceeded|429|too many requests|out of.*quota/i.test(hit),
+  };
+}
+
+export function recordCliSessionWarning(providerId, info) {
+  if (!info || !info.message) return;
+  const map = readCooldowns();
+  const key = providerId.toLowerCase();
+  if (!map._warnings) map._warnings = {};
+  map._warnings[key] = {
+    message: String(info.message).slice(0, 150),
+    resetLabel: info.resetLabel || null,
+    recordedAt: new Date().toISOString(),
+  };
+  writeCooldowns(map);
+}
+
+export function getActiveCliWarning(providerId, nowMs = Date.now()) {
+  const key = providerId.toLowerCase();
+  const map = readCooldowns();
+  const entry = map._warnings?.[key];
+  if (!entry || !entry.message) return null;
+  const recMs = entry.recordedAt ? Date.parse(entry.recordedAt) : NaN;
+  if (Number.isFinite(recMs) && nowMs - recMs > 30 * 60 * 1000) {
+    delete map._warnings[key];
+    writeCooldowns(map);
+    return null;
+  }
+  return { message: entry.message, resetLabel: entry.resetLabel || null };
+}
+
+function inspectCliOutputForWarnings(providerId, stderr, stdout, failed) {
+  const combined = `${stderr || ''}\n${failed ? (stdout || '') : ''}`.trim();
+  if (!combined) return;
+  const warn = parseCliUsageWarning(combined);
+  if (warn) {
+    recordCliSessionWarning(providerId, warn);
+  }
+  if (failed) {
+    const quota = detectQuotaLimit(combined);
+    if (quota) {
+      recordProviderCooldown(providerId, quota);
+    }
+  }
+}
+
 export function getActiveCooldown(providerId, nowMs = Date.now()) {
   const key = providerId.toLowerCase();
   const map = readCooldowns();
@@ -470,6 +621,13 @@ export function checkCliSignedIn(provider) {
       return fs.existsSync(path.join(home, '.codex', 'auth.json'));
     }
     if (p === 'gemini') {
+      const agyExe = findLocalAgyExe();
+      if (agyExe) {
+        return (
+          fs.existsSync(path.join(home, '.gemini', 'antigravity-unified-session')) ||
+          fs.existsSync(path.join(home, '.gemini', 'antigravity-cli', 'jetski_state.pbtxt'))
+        );
+      }
       return (
         fs.existsSync(path.join(home, '.gemini', 'oauth_creds.json')) ||
         fs.existsSync(path.join(home, '.gemini', 'google_accounts.json'))
@@ -506,6 +664,10 @@ export function checkProviderStatus() {
   const cdClaude = getActiveCooldown('claude');
   const cdCodex = getActiveCooldown('codex');
   const cdGemini = getActiveCooldown('gemini');
+  const warnClaude = getActiveCliWarning('claude');
+  const warnCodex = getActiveCliWarning('codex');
+  const warnGemini = getActiveCliWarning('gemini');
+  const agyQuota = findLocalAgyExe() ? getCachedAgyUsage() : null;
   const returned = getUnannouncedReturns();
   const returnedById = Object.fromEntries(returned.map((r) => [r.id, r]));
 
@@ -514,6 +676,7 @@ export function checkProviderStatus() {
       ready: claudeUsable && !cdClaude,
       cooldownUntil: cdClaude?.resetLabel || null,
       limitNote: cdClaude ? describeLimit(cdClaude) : null,
+      sessionWarning: warnClaude,
       justReturned: Boolean(returnedById.claude),
       previousResetLabel: returnedById.claude?.previousResetLabel || null,
       cliAvailable: Boolean(claudeExe),
@@ -543,6 +706,7 @@ export function checkProviderStatus() {
       ready: codexUsable && !cdCodex,
       cooldownUntil: cdCodex?.resetLabel || null,
       limitNote: cdCodex ? describeLimit(cdCodex) : null,
+      sessionWarning: warnCodex,
       justReturned: Boolean(returnedById.codex),
       previousResetLabel: returnedById.codex?.previousResetLabel || null,
       cliAvailable: Boolean(codexExe),
@@ -568,23 +732,25 @@ export function checkProviderStatus() {
       ready: geminiUsable && !cdGemini,
       cooldownUntil: cdGemini?.resetLabel || null,
       limitNote: cdGemini ? describeLimit(cdGemini) : null,
+      sessionWarning: warnGemini,
+      planQuota: agyQuota,
       justReturned: Boolean(returnedById.gemini),
       previousResetLabel: returnedById.gemini?.previousResetLabel || null,
       cliAvailable: Boolean(geminiExe),
       cliSignedIn: Boolean(geminiExe) && checkCliSignedIn('gemini'),
       billingType: geminiUsesCli ? 'plan' : geminiKey ? 'api' : 'none',
       billingLabel: geminiUsesCli
-        ? 'Plan (Gemini CLI)'
+        ? (findLocalAgyExe() ? 'Plan (Antigravity CLI)' : 'Plan (Gemini CLI)')
         : geminiKey
           ? 'API (AI Studio)'
           : 'Not configured',
       transport: cdGemini
         ? `cooldown until ${cdGemini.resetLabel}`
         : geminiUsesCli
-          ? 'Local Gemini CLI (Google Account)'
+          ? (findLocalAgyExe() ? 'Local Antigravity CLI (Gemini Plan)' : 'Local Gemini CLI (Google Account)')
           : geminiKey
             ? 'Gemini REST API'
-            : 'missing GEMINI_API_KEY or gemini CLI',
+            : 'missing GEMINI_API_KEY or agy/gemini CLI',
       model: process.env.COUNCIL_GEMINI_MODEL || (geminiUsesCli ? 'gemini-cli' : 'gemini-4-neon (fallback: gemini-3.8-flash)'),
     },
   };
@@ -742,6 +908,7 @@ async function callClaudeCli(
       if (signal) signal.removeEventListener('abort', onAbort);
       fs.rmSync(room, { recursive: true, force: true });
       const text = stdout.trim();
+      inspectCliOutputForWarnings('claude', stderr, text, Boolean(code || !text));
       if (code || !text) {
         const detail = (stderr.trim() || text).slice(-240);
         return reject(new Error(`Claude CLI failed (${code}): ${detail}`));
@@ -761,13 +928,28 @@ async function callGeminiCli(
   { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, modelOverride } = {}
 ) {
   const exe = findLocalGeminiExe();
-  if (!exe) throw new Error('Gemini CLI (`gemini`) not found. Install it or set GEMINI_API_KEY.');
+  if (!exe) throw new Error('Antigravity CLI (`agy`) or Gemini CLI not found. Install `agy` or set GEMINI_API_KEY.');
+  const isAgy = /\bagy(\.exe|\.cmd)?$/i.test(path.basename(exe));
   const room = fs.mkdtempSync(path.join(os.tmpdir(), 'council-gemini-'));
   const fullPrompt = `${systemPrompt}\n\n${packetText}`;
-  const cliModel = typeof modelOverride === 'string' && modelOverride.startsWith('gemini-cli:')
+  const rawCliModel = typeof modelOverride === 'string' && modelOverride.startsWith('gemini-cli:')
     ? modelOverride.slice('gemini-cli:'.length).trim()
     : '';
-  const cliArgs = [...(cliModel ? ['-m', cliModel] : []), '-p', 'JSON', '-o', 'text'];
+  const agyAliasMap = {
+    'gemini-4-neon': 'gemini-4-neon-medium',
+    'gemini-4-carbon': 'gemini-4-carbon-medium',
+    'gemini-4-hydrogen': 'gemini-4-hydrogen-medium',
+    'gemini-helium': 'gemini-helium-medium',
+  };
+  const cliModel = isAgy && agyAliasMap[rawCliModel] ? agyAliasMap[rawCliModel] : rawCliModel;
+  let agyPromptArg = fullPrompt;
+  if (isAgy && fullPrompt.length > 24000) {
+    fs.writeFileSync(path.join(room, 'council-packet.txt'), fullPrompt, 'utf8');
+    agyPromptArg = 'Read council-packet.txt in the current directory and follow every instruction inside it. Return ONLY raw valid JSON matching the requested schema.';
+  }
+  const cliArgs = isAgy
+    ? [...(cliModel ? ['--model', cliModel] : []), '--disable-slash-commands', '--output-format', 'text', '-p', agyPromptArg]
+    : [...(cliModel ? ['-m', cliModel] : []), '-p', 'JSON', '-o', 'text'];
   return new Promise((resolve, reject) => {
     const child = spawn(exe, cliArgs, {
       cwd: room,
@@ -775,7 +957,7 @@ async function callGeminiCli(
       shell: process.platform === 'win32' && /\.(cmd|bat)$/i.test(exe),
       env: { ...process.env, COUNCIL_ACTIVE: '1' },
     });
-    const onAbort = () => { child.kill(); reject(new Error('Gemini CLI timed out')); };
+    const onAbort = () => { child.kill(); reject(new Error(isAgy ? 'Antigravity CLI timed out' : 'Gemini CLI timed out')); };
     if (signal) signal.addEventListener('abort', onAbort, { once: true });
     let stdout = '';
     let stderr = '';
@@ -786,9 +968,10 @@ async function callGeminiCli(
       if (signal) signal.removeEventListener('abort', onAbort);
       fs.rmSync(room, { recursive: true, force: true });
       const text = stdout.trim();
+      inspectCliOutputForWarnings('gemini', stderr, text, Boolean(code || !text));
       if (code || !text) {
         const detail = (stderr.trim() || text).slice(-240);
-        return reject(new Error(`Gemini CLI failed (${code}): ${detail}`));
+        return reject(new Error(`${isAgy ? 'Antigravity CLI' : 'Gemini CLI'} failed (${code}): ${detail}`));
       }
       try {
         resolve({ provider: 'Gemini', model: cliModel ? `gemini-cli:${cliModel}` : 'gemini-cli', rawText: text, parsed: parseJsonLoose(text), usage: null, billing: 'subscription' });
@@ -796,7 +979,11 @@ async function callGeminiCli(
         reject(e);
       }
     });
-    child.stdin.end(fullPrompt);
+    if (isAgy) {
+      child.stdin.end();
+    } else {
+      child.stdin.end(fullPrompt);
+    }
   });
 }
 
@@ -985,6 +1172,7 @@ async function callCodexCli(
       if (signal) signal.removeEventListener('abort', onAbort);
       const text = fs.existsSync(outFile) ? fs.readFileSync(outFile, 'utf8').trim() : '';
       fs.rmSync(room, { recursive: true, force: true });
+      inspectCliOutputForWarnings('codex', stderr, text, Boolean(code || !text));
       if (code || !text) return reject(new Error(`Codex CLI failed (${code}): ${stderr.slice(-240)}`));
       try {
         resolve({ provider: 'Codex', model: 'codex-cli', rawText: text, parsed: readAnswer(text, { model: 'codex-cli' }), usage: null });

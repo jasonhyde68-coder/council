@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import http from 'node:http';
@@ -12,6 +14,7 @@ import {
   findLocalClaudeExe,
   findLocalCodexExe,
   findLocalGeminiExe,
+  getCachedAgyUsage,
   validateImages,
 } from './providers.mjs';
 import {
@@ -400,6 +403,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         decisionBrief: renderDecisionBrief(run, 'founder'),
         integrityNotes: run.integrityNotes || [],
         doFirst: run.synthesis?.do_first || '',
+        deliverable: run.synthesis?.deliverable || '',
         onlyOne: run.synthesis?.only_one || [],
         conflicts: run.synthesis?.conflicts || [],
         agree: run.synthesis?.agree || [],
@@ -462,11 +466,18 @@ document.getElementById('pairForm').onsubmit = async (e) => {
     }
 
     if (name === 'council_cli_login') {
+      if (args.check_only === true) {
+        return {
+          structuredContent: {
+            providers: checkProviderStatus(),
+          },
+        };
+      }
       const provider = String(args.provider || '').toLowerCase();
       const lookup = {
-        claude: { find: findLocalClaudeExe, label: 'Claude CLI', cmd: 'claude' },
-        gemini: { find: findLocalGeminiExe, label: 'Gemini CLI', cmd: 'gemini' },
-        codex: { find: findLocalCodexExe, label: 'Codex CLI', cmd: 'codex' },
+        claude: { find: findLocalClaudeExe, label: 'Claude Plan', cmd: 'claude' },
+        gemini: { find: findLocalGeminiExe, label: 'Gemini Account', cmd: 'gemini' },
+        codex: { find: findLocalCodexExe, label: 'Codex Plan', cmd: 'codex' },
       };
       const target = lookup[provider];
       if (!target) {
@@ -484,11 +495,26 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         };
       }
       if (process.platform === 'win32') {
-        const safeExe = String(exe).replace(/'/g, "''");
-        spawn('powershell.exe', ['-NoProfile', '-Command', `Start-Process -FilePath 'cmd.exe' -ArgumentList '/k','"${safeExe}"'`], {
+        const launcherPath = path.join(os.tmpdir(), `council-signin-${provider}.cmd`);
+        const safeExe = String(exe).replace(/"/g, '');
+        const isAgy = /\bagy(\.exe|\.cmd)?$/i.test(path.basename(safeExe));
+        const bat = [
+          '@echo off',
+          'cd /d "%USERPROFILE%"',
+          `title Council - Sign in to ${isAgy ? 'Antigravity Plan' : target.label}`,
+          'echo.',
+          `echo   Council is launching ${isAgy ? 'Antigravity Plan' : target.label} sign-in...`,
+          'echo   Complete sign-in in your browser, then close this window and return to Council.',
+          'echo.',
+          isAgy ? `"${safeExe}" login` : `call "${safeExe}"`,
+          'echo.',
+          'pause',
+          '',
+        ].join('\r\n');
+        fs.writeFileSync(launcherPath, bat, 'utf8');
+        spawn('explorer.exe', [launcherPath], {
           detached: true,
           stdio: 'ignore',
-          windowsHide: true,
         }).unref();
       } else if (process.platform === 'darwin') {
         spawn('open', ['-a', 'Terminal', exe], { detached: true, stdio: 'ignore' }).unref();
@@ -499,7 +525,8 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         structuredContent: {
           launched: true,
           provider,
-          message: `Opened ${target.label} sign-in window. Finish signing in there, then click Refresh status.`,
+          command: target.cmd,
+          message: `Opened ${target.label} sign-in window. Finish signing in there — Council will detect it automatically.`,
           providers: checkProviderStatus(),
         },
       };
@@ -747,6 +774,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         decisionBrief: saved.decisionBrief,
         integrityNotes: saved.integrityNotes || [],
         doFirst: saved.synthesis?.do_first || '',
+        deliverable: saved.synthesis?.deliverable || '',
         onlyOne: saved.synthesis?.only_one || [],
         conflicts: saved.synthesis?.conflicts || [],
         agree: saved.synthesis?.agree || [],
@@ -898,6 +926,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
             'Round-2 Reconvene (influenced deliberation — not independent blind consensus).',
           ],
           doFirst: out.synthesis?.do_first || '',
+          deliverable: out.synthesis?.deliverable || '',
           onlyOne: out.synthesis?.only_one || [],
           conflicts: out.synthesis?.conflicts || [],
           agree: out.synthesis?.agree || [],
@@ -1283,6 +1312,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       const addr = server.address();
       const actualPort = typeof addr === 'object' && addr ? addr.port : port;
       const url = `http://127.0.0.1:${actualPort}`;
+      try { getCachedAgyUsage(); } catch {}
       if (openBrowser) openBrowserUrl(url);
       resolve({ server, url, port: actualPort, sessionToken, pairingCode: initialPairingCode });
     });

@@ -19,21 +19,31 @@ function esc(str) {
 
 export const MODEL_CATALOG = [
   { group: 'Claude', provider: 'claude', value: 'claude-cli', label: 'Claude Plan · Auto (Default)', weight: 2.5, secs: 14 },
-  { group: 'Claude', provider: 'claude', value: 'claude-cli:opus', label: 'Claude Plan · Opus (Flagship)', weight: 3, secs: 24 },
-  { group: 'Claude', provider: 'claude', value: 'claude-cli:sonnet', label: 'Claude Plan · Sonnet (Balanced)', weight: 2, secs: 12 },
-  { group: 'Claude', provider: 'claude', value: 'claude-cli:haiku', label: 'Claude Plan · Haiku (Fast)', weight: 1, secs: 5 },
+  { group: 'Claude', provider: 'claude', value: 'claude-cli:claude-opus-5-6', label: 'Claude Plan · Opus 5.6 (Flagship)', weight: 3, secs: 24 },
+  { group: 'Claude', provider: 'claude', value: 'claude-cli:claude-sonnet-5-6', label: 'Claude Plan · Sonnet 5.6 (Balanced)', weight: 2, secs: 12 },
+  { group: 'Claude', provider: 'claude', value: 'claude-cli:claude-haiku-4-5', label: 'Claude Plan · Haiku 4.5 (Fast)', weight: 1, secs: 5 },
+  { group: 'Claude', provider: 'claude', value: 'claude-cli:fable', label: 'Claude Plan · Fable', weight: 3, secs: 24 },
+  { group: 'Claude', provider: 'claude', value: 'claude-cli:opus', label: 'Claude Plan · Opus (Latest alias)', weight: 3, secs: 24 },
+  { group: 'Claude', provider: 'claude', value: 'claude-cli:sonnet', label: 'Claude Plan · Sonnet (Latest alias)', weight: 2, secs: 12 },
   { group: 'Claude', provider: 'claude', value: 'anthropic/claude-opus-5.6', label: 'Claude Opus 5.6 (API · Flagship)', weight: 3, secs: 24 },
   { group: 'Claude', provider: 'claude', value: 'anthropic/claude-sonnet-5.6', label: 'Claude Sonnet 5.6 (API · Balanced)', weight: 2, secs: 11 },
   { group: 'Claude', provider: 'claude', value: 'anthropic/claude-haiku-4.5', label: 'Claude Haiku 4.5 (API · Fast)', weight: 1, secs: 4 },
   { group: 'OpenAI / Codex', provider: 'codex', value: 'codex-cli', label: 'Codex Plan · Default', weight: 2.5, secs: 14 },
   { group: 'OpenAI / Codex', provider: 'codex', value: 'codex-cli:gpt-6.3-astra', label: 'Codex Plan · GPT-6.3 Astra (Flagship)', weight: 3, secs: 22 },
-  { group: 'OpenAI / Codex', provider: 'codex', value: 'codex-cli:gpt-5.3-codex', label: 'Codex Plan · High Reasoning', weight: 3, secs: 22 },
-  { group: 'OpenAI / Codex', provider: 'codex', value: 'codex-cli:o4-mini', label: 'Codex Plan · Fast', weight: 1.5, secs: 6 },
+  { group: 'OpenAI / Codex', provider: 'codex', value: 'codex-cli:gpt-5.3-codex', label: 'Codex Plan · GPT-5.3 Codex', weight: 3, secs: 22 },
+  { group: 'OpenAI / Codex', provider: 'codex', value: 'codex-cli:gpt-5.2-codex', label: 'Codex Plan · GPT-5.2 Codex', weight: 2.5, secs: 16 },
+  { group: 'OpenAI / Codex', provider: 'codex', value: 'codex-cli:o4-mini', label: 'Codex Plan · o4-mini (Fast)', weight: 1.5, secs: 6 },
   { group: 'OpenAI / Codex', provider: 'codex', value: 'gpt-4.1', label: 'GPT-4.1 (API)', weight: 2.5, secs: 14 },
   { group: 'OpenAI / Codex', provider: 'codex', value: 'gpt-4o-mini', label: 'GPT-4o Mini (API · Fast)', weight: 1, secs: 4 },
-  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli', label: 'Gemini Account · Auto (Default)', weight: 2, secs: 12 },
-  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-4-neon', label: 'Gemini Account · Gemini 4 Neon', weight: 3, secs: 20 },
-  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-3.8-flash', label: 'Gemini Account · Gemini 3.8 Flash', weight: 2, secs: 10 },
+  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli', label: 'Antigravity Plan · Gemini (Default)', weight: 2, secs: 12 },
+  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-4-neon', label: 'Antigravity Plan · Gemini 4 Neon', weight: 2.5, secs: 16 },
+  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-4-neon-high', label: 'Antigravity Plan · Gemini 4 Neon (High)', weight: 3, secs: 22 },
+  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-4-neon-xhigh', label: 'Antigravity Plan · Gemini 4 Neon (XHigh)', weight: 3.5, secs: 28 },
+  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-4-carbon-high', label: 'Antigravity Plan · Gemini 4 Carbon (High)', weight: 3, secs: 18 },
+  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-4-carbon-medium', label: 'Antigravity Plan · Gemini 4 Carbon (Medium)', weight: 2.5, secs: 14 },
+  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-helium-high', label: 'Antigravity Plan · Gemini Helium (High)', weight: 2.5, secs: 14 },
+  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-4-hydrogen-high', label: 'Antigravity Plan · Gemini 4 Hydrogen (High)', weight: 1.5, secs: 8 },
+  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-pro-orchestrator-neon', label: 'Antigravity Plan · Orchestrator (Neon)', weight: 3, secs: 20 },
   { group: 'Gemini', provider: 'gemini', value: 'gemini-4-neon', label: 'Gemini 4 Neon (API · Flagship)', weight: 3, secs: 22 },
   { group: 'Gemini', provider: 'gemini', value: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (API · Balanced)', weight: 2, secs: 9 },
   { group: 'Gemini', provider: 'gemini', value: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (API · Fast)', weight: 1, secs: 3 },
@@ -1000,6 +1010,16 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .chair-billing { font-size:9.5px; font-weight:600; border-radius:999px; padding:1px 6px; margin-top:1px; white-space:nowrap; }
   .chair-billing.plan { color:var(--green); background:rgba(16,185,129,.12); border:1px solid rgba(16,185,129,.3); }
   .chair-billing.api { color:#fbbf24; background:rgba(245,158,11,.12); border:1px solid rgba(245,158,11,.3); }
+  .chair-billing.signin { color:#fecdd3; background:rgba(244,63,94,.16); border:1px solid rgba(244,63,94,.5); animation:actionRadiateRose 2.1s ease-in-out infinite; }
+  .chair-fuel { width:100%; max-width:94px; margin-top:3px; display:flex; flex-direction:column; align-items:center; gap:2px; }
+  .chair-fuel-bar { width:100%; height:3px; border-radius:999px; background:rgba(255,255,255,.1); overflow:hidden; }
+  .chair-fuel-fill { height:100%; border-radius:999px; background:var(--green); transition:width .35s ease; }
+  .chair-fuel.warn .chair-fuel-fill { background:var(--accent); }
+  .chair-fuel.low .chair-fuel-fill { background:var(--rose); }
+  .chair-fuel-lbl { font-size:9px; color:var(--muted); white-space:nowrap; letter-spacing:.01em; }
+  .chair-fuel.warn .chair-fuel-lbl { color:#fbbf24; font-weight:600; }
+  .chair-fuel.low .chair-fuel-lbl { color:#fda4af; font-weight:600; }
+  .table-chair.needs-signin { border-color:rgba(244,63,94,.55) !important; opacity:.88; }
   .plan-banner { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:12px; padding:10px 12px; border-radius:11px; background:linear-gradient(90deg, rgba(16,185,129,.14), rgba(16,185,129,.04)); border:1.5px solid rgba(16,185,129,.48); box-shadow:0 0 18px rgba(16,185,129,.12); }
   .plan-banner-title { font-size:12.5px; font-weight:600; color:var(--fg); display:flex; align-items:center; gap:7px; }
   .plan-banner-badge { font-size:10.5px; font-weight:700; color:var(--green); background:rgba(16,185,129,.16); border:1px solid rgba(16,185,129,.4); border-radius:999px; padding:1px 7px; }
@@ -1021,7 +1041,14 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .needs-action, #sendNextActionBtn, #playbackSendBtn, #openReadyReviewBtn, #openLateReviewBtn { animation:actionRadiateAmber 2.1s ease-in-out infinite; }
   .health-pill.alert { animation:actionRadiateRose 2.2s ease-in-out infinite; }
   .health-pill.warn { animation:actionRadiateAmber 2.4s ease-in-out infinite; }
-  #copyPrompt:not(:disabled) { animation:actionRadiateAmber 2.8s ease-in-out infinite; }
+  #copyPrompt.ready-primary:not(:disabled) { animation:actionRadiateAmber 2.8s ease-in-out infinite; }
+  .chamber-live-note { display:inline-flex; align-items:center; justify-content:center; gap:7px; font-size:12px; color:#fde68a; margin:6px 0 8px; }
+  .chamber-live-dot { width:7px; height:7px; border-radius:999px; background:var(--accent); animation:liveDotPulse 1.2s ease-in-out infinite; flex-shrink:0; }
+  @keyframes liveDotPulse { 0%, 100% { opacity:1; transform:scale(1); } 50% { opacity:.35; transform:scale(.72); } }
+  .chamber-progress-track { width:100%; max-width:340px; height:4px; border-radius:999px; background:rgba(255,255,255,.08); overflow:hidden; margin:0 auto 12px; position:relative; }
+  .chamber-progress-sweep { position:absolute; top:0; left:-40%; width:42%; height:100%; border-radius:999px; background:linear-gradient(90deg, transparent, var(--accent), #fbbf24, transparent); animation:chamberSweep 1.5s ease-in-out infinite; }
+  .chamber.reviewing .chamber-progress-sweep { background:linear-gradient(90deg, transparent, var(--green), #34d399, transparent); }
+  @keyframes chamberSweep { 0% { left:-42%; } 100% { left:102%; } }
   .plan-signedin-btn { border:1px solid var(--line) !important; background:var(--side) !important; color:var(--muted) !important; font-weight:500 !important; }
   .plan-signedin-btn:hover { color:var(--fg) !important; border-color:var(--muted) !important; }
   .plan-banner.all-signed-in { background:var(--side); border:1px solid var(--line); box-shadow:none; }
@@ -1208,6 +1235,10 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   body.calm-mode .chair-bubble { display:none !important; }
   /* CONSENSUS-FIRST HERO & HONEST CERTAINTY SCORE */
   .certainty-hero { padding:14px 16px; border-radius:12px; background:var(--side); border:1px solid var(--line); margin-bottom:14px; }
+  .deliverable-box { margin:10px 0 12px; padding:12px 14px; border-radius:10px; border:1px solid rgba(16,185,129,.42); background:rgba(16,185,129,.07); }
+  .deliverable-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
+  .deliverable-label { font-size:11px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:var(--green); }
+  .deliverable-body { font-size:12.5px; line-height:1.5; color:var(--fg); white-space:pre-wrap; max-height:220px; overflow:auto; user-select:all; background:rgba(0,0,0,.22); padding:10px 12px; border-radius:8px; border:1px solid rgba(255,255,255,.08); }
   .certainty-hero.single-voice { border-color:rgba(244,63,94,.55); background:rgba(244,63,94,.06); }
   .certainty-top { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:8px; }
   .certainty-pill { display:inline-flex; align-items:center; gap:7px; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:700; letter-spacing:.01em; }
@@ -1546,6 +1577,8 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
           <circle class="core-dot" cx="40" cy="38" r="3.4" fill="var(--accent)"/>
         </svg>
         <div id="chamberTitle" class="chamber-title">Council is reviewing</div>
+        <div id="chamberLiveNote" class="chamber-live-note hidden"><span class="chamber-live-dot"></span><span id="chamberLiveText">Working…</span></div>
+        <div id="chamberProgressTrack" class="chamber-progress-track hidden"><div class="chamber-progress-sweep"></div></div>
         <div id="chamberList" class="chamber-list"></div>
         <div id="chamberElapsed" class="chamber-elapsed">0 seconds elapsed</div>
         <div id="chamberReadyActions" class="hidden" style="margin-top:12px;display:flex;justify-content:center;gap:8px;">
@@ -1589,8 +1622,8 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
                 <span id="playbackCertPill" class="certainty-pill high">Consensus</span>
                 <div style="display:flex;align-items:center;gap:5px;">
                   <button id="playbackNextBtn" type="button" class="btn ghost" style="padding:3px 8px;font-size:11.5px;">Next speaker ▶</button>
-                  <button id="playbackToBriefBtn" type="button" class="btn ghost" style="padding:3px 8px;font-size:11.5px;">Text brief</button>
-                  <button id="playbackCloseBtn" type="button" class="btn ghost" style="padding:3px 7px;font-size:11.5px;" title="Return to writing on the table">Write</button>
+                  <button id="playbackToBriefBtn" type="button" class="btn" style="padding:3px 9px;font-size:11.5px;">Full report →</button>
+                  <button id="playbackCloseBtn" type="button" class="btn ghost" style="padding:3px 7px;font-size:11.5px;" title="Start a new question — this review stays saved in Recent Reviews">New question</button>
                 </div>
               </div>
               <div id="playbackActionText" class="playback-action"></div>
@@ -1753,6 +1786,13 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
               <span id="adviceHead">Recommended next action</span>
             </div>
             <div tabindex="-1" aria-live="polite" id="reviewDoFirst" class="verdict-title"></div>
+            <div id="deliverableBox" class="deliverable-box hidden">
+              <div class="deliverable-head">
+                <span id="deliverableLabel" class="deliverable-label">Ready-to-use consensus prompt</span>
+                <button id="copyDeliverableBtn" type="button" class="btn emerald" style="font-size:11.5px;padding:4px 10px;font-weight:600;">Copy prompt</button>
+              </div>
+              <div id="deliverableBody" class="deliverable-body"></div>
+            </div>
             <div class="action-send-row">
               <button id="sendNextActionBtn" type="button" class="btn primary">Send next step to chat →</button>
               <button id="playReviewAtTableBtn" type="button" class="btn" style="font-size:12px;">▶ Play out at Table</button>
@@ -2618,8 +2658,8 @@ function renderNavTabs() {
   tabDir.classList.toggle('hidden', !state.directive);
   tabShip.classList.toggle('hidden', !state.verification);
 
-  tabRev.classList.toggle('has-new', Boolean(state.unreadReview) && state.view !== 'review');
-  tabRev.textContent = state.unreadReview && state.view !== 'review' ? 'Review (New)' : 'Review';
+  tabRev.classList.toggle('has-new', Boolean(state.unreadReview) && state.view !== 'review' && !state.tablePlayback);
+  tabRev.textContent = state.unreadReview && state.view !== 'review' ? 'Read Report (New)' : 'Review';
   tabDir.classList.toggle('has-new', Boolean(state.unreadDirect) && state.view !== 'direct');
   tabDir.textContent = state.unreadDirect && state.view !== 'direct' ? 'Directive (New)' : 'Directive';
   tabShip.classList.toggle('has-new', Boolean(state.unreadShip) && state.view !== 'ship');
@@ -2651,6 +2691,20 @@ function renderConvergenceChamber() {
     : isSynth
       ? 'Converging into one direction'
       : 'Council is reviewing';
+  const liveNoteEl = document.getElementById('chamberLiveNote');
+  const liveTextEl = document.getElementById('chamberLiveText');
+  const progTrackEl = document.getElementById('chamberProgressTrack');
+  if (liveNoteEl && liveTextEl && progTrackEl) {
+    liveNoteEl.classList.toggle('hidden', !active);
+    progTrackEl.classList.toggle('hidden', !active);
+    if (active) {
+      const doneN = (Array.isArray(state.liveProgress?.seats) ? state.liveProgress.seats : []).filter((s) => s.status === 'complete').length;
+      const totN = (Array.isArray(state.liveProgress?.seats) && state.liveProgress.seats.length) || state.seats.length || 3;
+      liveTextEl.textContent = isSynth
+        ? 'Still working — weaving ' + (doneN || totN) + ' independent answers into one clear direction…'
+        : 'Still working — ' + doneN + ' of ' + totN + ' experts finished so far…';
+    }
+  }
 
   let seats = Array.isArray(state.liveProgress?.seats) && state.liveProgress.seats.length > 0
     ? state.liveProgress.seats
@@ -2964,6 +3018,21 @@ function renderSides(r) {
   });
 }
 
+function extractReviewDeliverable(r) {
+  if (!r) return '';
+  const direct = String(r.deliverable || r.synthesis?.deliverable || '').trim();
+  if (direct.length >= 40) return direct;
+  const q = String(r.question || '').toLowerCase();
+  const wantsDeliverable = /prompt craft|prompt for|write a|draft a|create a prompt|ready-to-use prompt|converge on one/.test(q);
+  if (!wantsDeliverable) return '';
+  const seats = Array.isArray(r.rawSeats) ? r.rawSeats : [];
+  const candidates = seats
+    .map((s) => String(s?.parsed?.recommended_action || '').trim())
+    .filter((txt) => txt.length >= 80)
+    .sort((a, b) => b.length - a.length);
+  return candidates[0] || '';
+}
+
 function renderReviewView() {
   const r = state.review;
   if (!r) return;
@@ -2988,6 +3057,20 @@ function renderReviewView() {
     : (r.respondedCount || 0) + ' of ' + (r.totalSeats || 0) + ' participated' + (r.decisionBrief?.cost ? ' · cost ' + r.decisionBrief.cost.label : '');
   document.getElementById('reviewDoFirst').textContent = r.doFirst || 'Review findings below.';
 
+  const delivText = extractReviewDeliverable(r);
+  const delivBox = document.getElementById('deliverableBox');
+  const delivBody = document.getElementById('deliverableBody');
+  const delivBtn = document.getElementById('copyDeliverableBtn');
+  if (delivBox && delivBody) {
+    delivBox.classList.toggle('hidden', !delivText);
+    delivBody.textContent = delivText;
+    if (delivBtn) {
+      delivBtn.onclick = async () => {
+        if (typeof copyReviewText === 'function') await copyReviewText(delivText);
+        if (typeof setToast === 'function') setToast('Copied ready-to-use prompt to clipboard.');
+      };
+    }
+  }
   const sendNextBtn = document.getElementById('sendNextActionBtn');
   if (sendNextBtn) {
     const canSend = !standaloneCfg && mcpHostReady && hostCapabilities && hostCapabilities.message;
@@ -3533,7 +3616,13 @@ function renderAll() {
   renderReviewView();
   const applyBtn = document.getElementById('applySeatsBtn');
   if (applyBtn) applyBtn.classList.toggle('needs-action', Boolean(state.seatsDirty));
-  document.getElementById('clearDraftBtn')?.classList?.toggle('hidden', !String(document.getElementById('northStar')?.value || state.objective || '').trim());
+  const clearDraftBtn = document.getElementById('clearDraftBtn');
+  const hasDraftNow = Boolean(String(document.getElementById('northStar')?.value || state.objective || '').trim());
+  clearDraftBtn?.classList?.toggle('hidden', !hasDraftNow);
+  const askSubmitBtn = document.getElementById('copyPrompt');
+  if (askSubmitBtn) {
+    askSubmitBtn.classList.toggle('ready-primary', hasDraftNow && !state.unreadReview && !state.tablePlayback && state.activity === 'idle');
+  }
   renderDirectView();
   renderShipView();
   renderProviderAvatars();
@@ -3690,6 +3779,14 @@ function renderAll() {
     head.append(title, rm);
 
     const selModel = document.createElement('select');
+    const inCatalog = state.catalog.some((c) => c.value === seat.model);
+    if (!inCatalog && seat.model) {
+      const curOpt = document.createElement('option');
+      curOpt.value = seat.model;
+      curOpt.textContent = 'Custom — ' + seat.model;
+      curOpt.selected = true;
+      selModel.appendChild(curOpt);
+    }
     state.catalog.forEach((item) => {
       const opt = document.createElement('option');
       opt.value = item.value;
@@ -3697,7 +3794,7 @@ function renderAll() {
       const isCli = String(item.value || '').includes('-cli');
       let tag = '';
       if (isCli) {
-        tag = pInfo.cliAvailable ? '✓ Ready · In your plan — ' : 'Connect account — ';
+        tag = pInfo.cliAvailable ? (pInfo.cliSignedIn === false ? 'Sign in — ' : '✓ Ready · In your plan — ') : 'Connect account — ';
       } else if (pInfo.cooldownUntil) {
         tag = 'At limit — ';
       } else if (pInfo.ready && pInfo.billingType !== 'plan') {
@@ -3711,7 +3808,25 @@ function renderAll() {
       if (item.value === seat.model) opt.selected = true;
       selModel.appendChild(opt);
     });
+    const customModelOpt = document.createElement('option');
+    customModelOpt.value = '__custom_model__';
+    customModelOpt.textContent = '+ Custom model ID… (any Claude / Codex / Gemini / OpenRouter model)';
+    selModel.appendChild(customModelOpt);
     selModel.onchange = () => {
+      if (selModel.value === '__custom_model__') {
+        const raw = window.prompt ? window.prompt('Enter any model ID (e.g. claude-cli:claude-opus-5-6, claude-cli:fable, codex-cli:gpt-6.3-astra, gemini-cli:gemini-4-neon):', seat.model || '') : '';
+        const val = String(raw || '').trim();
+        if (!val) { renderAll(); return; }
+        state.seats[idx].model = val;
+        const low = val.toLowerCase();
+        state.seats[idx].provider = low.startsWith('claude') || low.includes('anthropic') ? 'claude'
+          : low.startsWith('codex') || low.startsWith('gpt') || low.startsWith('o4') || low.startsWith('o3') ? 'codex'
+          : low.startsWith('gemini') ? 'gemini'
+          : 'openrouter';
+        state.seatsDirty = true;
+        renderAll();
+        return;
+      }
       state.seats[idx].model = selModel.value;
       state.seats[idx].provider = providerForModel(selModel.value);
       state.seatsDirty = true;
@@ -3799,7 +3914,7 @@ function renderAll() {
     signInBtns.innerHTML = '';
     const cliDefs = [
       { id: 'claude', short: 'Claude Plan', label: 'Sign in: Claude Plan', cmd: 'claude' },
-      { id: 'gemini', short: 'Gemini Account', label: 'Sign in: Gemini Account', cmd: 'gemini' },
+      { id: 'gemini', short: 'Antigravity Plan', label: 'Sign in: Antigravity Plan', cmd: 'agy login' },
       { id: 'codex', short: 'Codex Plan', label: 'Sign in: Codex Plan', cmd: 'codex' },
     ];
     const bannerEl = document.getElementById('cliSignInBar');
@@ -3832,10 +3947,67 @@ function renderAll() {
           if (typeof setToast === 'function') setToast('Copied install command for ' + c.cmd + '.');
           return;
         }
+        const statusEl = document.getElementById('cliSignInStatus') || (() => {
+          const s = document.createElement('div');
+          s.id = 'cliSignInStatus';
+          s.style.cssText = 'font-size:11.5px;color:#a7f3d0;margin-top:8px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;';
+          if (bannerEl) bannerEl.appendChild(s);
+          return s;
+        })();
         if (standaloneCfg && typeof callMcpTool === 'function') {
-          const res = await callMcpTool('council_cli_login', { provider: c.id });
-          const msg = res?.result?.structuredContent?.message || res?.error || 'Opened sign-in window.';
-          if (typeof setToast === 'function') setToast(msg);
+          const prevLabel = b.textContent;
+          b.textContent = 'Opening ' + c.short + '…';
+          try {
+            const res = await callMcpTool('council_cli_login', { provider: c.id });
+            const msg = res?.result?.structuredContent?.message || res?.error || ('Opened ' + c.short + ' sign-in window.');
+            if (typeof setToast === 'function') setToast(msg);
+            statusEl.innerHTML = '';
+            const txt = document.createElement('span');
+            txt.textContent = msg;
+            const refreshBtn = document.createElement('button');
+            refreshBtn.type = 'button';
+            refreshBtn.className = 'btn';
+            refreshBtn.style.cssText = 'font-size:11px;padding:3px 9px;';
+            refreshBtn.textContent = 'Refresh status';
+            refreshBtn.onclick = async () => {
+              const chk = await callMcpTool('council_cli_login', { check_only: true }).catch(() => null);
+              if (chk?.result?.structuredContent?.providers) {
+                state.providers = chk.result.structuredContent.providers;
+                renderAll();
+              }
+            };
+            const copyBtn = document.createElement('button');
+            copyBtn.type = 'button';
+            copyBtn.className = 'btn';
+            copyBtn.style.cssText = 'font-size:11px;padding:3px 9px;';
+            copyBtn.textContent = 'Copy "' + c.cmd + '"';
+            copyBtn.onclick = async () => {
+              if (typeof copyReviewText === 'function') await copyReviewText(c.cmd);
+              if (typeof setToast === 'function') setToast('Copied "' + c.cmd + '" — paste in any terminal to sign in.');
+            };
+            statusEl.appendChild(txt);
+            statusEl.appendChild(refreshBtn);
+            statusEl.appendChild(copyBtn);
+            // Auto-detect when the user finishes signing in (polls every 3s for 90s)
+            if (window.__councilSignInPoll) clearInterval(window.__councilSignInPoll);
+            let polls = 0;
+            window.__councilSignInPoll = setInterval(async () => {
+              polls += 1;
+              if (polls > 30) { clearInterval(window.__councilSignInPoll); return; }
+              const chk = await callMcpTool('council_cli_login', { check_only: true }).catch(() => null);
+              const nextProviders = chk?.result?.structuredContent?.providers;
+              if (nextProviders && nextProviders[c.id]?.cliSignedIn) {
+                clearInterval(window.__councilSignInPoll);
+                state.providers = nextProviders;
+                renderAll();
+                if (typeof setToast === 'function') setToast('✓ ' + c.short + ' is now signed in and ready at the table.');
+              }
+            }, 3000);
+          } catch (err) {
+            if (typeof setToast === 'function') setToast('Could not open sign-in window: ' + (err?.message || 'unknown error'));
+          } finally {
+            b.textContent = prevLabel;
+          }
         } else {
           if (typeof copyReviewText === 'function') await copyReviewText(c.cmd);
           if (typeof setToast === 'function') setToast('Copied "' + c.cmd + '" — run it in your terminal to sign in.');
@@ -4648,15 +4820,19 @@ function syncPulseGridVisibility() {
   const softCapUsd = Number(state.usage?.softDailyCapUsd || 5);
   let alertCount = 0;
   let warnCount = 0;
+  let signInNeededCount = 0;
   (state.seats || []).forEach((seat) => {
     const id = String(seat.provider || '').toLowerCase();
     const info = provs[id] || {};
     const u = byProv[id] || {};
     const isPlan = String(seat.model || '').includes('-cli') || info.billingType === 'plan' || (id === 'codex' && /cli/i.test(String(info.transport || '')));
+    const needsSignIn = isPlan && info.cliAvailable && info.cliSignedIn === false;
     const spendPct = !isPlan && softCapUsd > 0 ? Math.round(((u.costUsd || 0) / softCapUsd) * 100) : 0;
     const rl = u.rateLimit && typeof u.rateLimit.pctRemaining === 'number' ? u.rateLimit.pctRemaining : null;
-    if (info.cooldownUntil || info.ready === false) alertCount += 1;
-    else if ((rl !== null && rl <= 25) || spendPct >= 75) warnCount += 1;
+    const hasCliWarn = Boolean(info.sessionWarning || info.planQuota?.lowWarning);
+    if (needsSignIn) { alertCount += 1; signInNeededCount += 1; }
+    else if (info.cooldownUntil || info.ready === false) alertCount += 1;
+    else if (hasCliWarn || (rl !== null && rl <= 25) || spendPct >= 75) warnCount += 1;
   });
   const hasAttention = alertCount > 0 || warnCount > 0;
   const pill = document.getElementById('healthTogglePill');
@@ -4665,9 +4841,11 @@ function syncPulseGridVisibility() {
     pill.classList.toggle('alert', alertCount > 0);
     pill.classList.toggle('warn', alertCount === 0 && warnCount > 0);
     const issueN = alertCount + warnCount;
-    pillLbl.textContent = issueN > 0
-      ? 'Health · ' + issueN + ' needs attention'
-      : (state.healthExpanded ? 'Health · Hide' : 'Health · All ready');
+    pillLbl.textContent = signInNeededCount > 0
+      ? 'Health · ' + signInNeededCount + ' need sign-in'
+      : issueN > 0
+        ? 'Health · ' + issueN + ' needs attention'
+        : (state.healthExpanded ? 'Health · Hide' : 'Health · All ready');
   }
   const shouldShow = !(panel && panel.open) && (Boolean(state.healthExpanded) || hasAttention);
   grid.classList.toggle('hidden', !shouldShow);
@@ -4985,7 +5163,8 @@ function renderCouncilTable() {
         cp.textContent = cert.pct + '% Certainty · ' + cert.label;
       }
       const actEl = document.getElementById('playbackActionText');
-      const fullAction = String(r.doFirst || 'Inspect the table voices around you.').trim();
+      const delivInTable = typeof extractReviewDeliverable === 'function' ? extractReviewDeliverable(r) : '';
+      const fullAction = String(delivInTable || r.doFirst || 'Inspect the table voices around you.').trim();
       if (actEl) {
         actEl.textContent = fullAction;
         actEl.classList.remove('expanded');
@@ -5011,7 +5190,9 @@ function renderCouncilTable() {
       const sendPlayBtn = document.getElementById('playbackSendBtn');
       if (sendPlayBtn) {
         const canSend = !standaloneCfg && mcpHostReady && hostCapabilities && hostCapabilities.message;
-        sendPlayBtn.textContent = canSend ? 'Send next step to chat →' : 'Copy next step →';
+        sendPlayBtn.textContent = delivInTable
+          ? (canSend ? 'Send consensus prompt →' : 'Copy consensus prompt →')
+          : (canSend ? 'Send next step to chat →' : 'Copy next step →');
       }
       const rawSeats = Array.isArray(r.rawSeats) ? r.rawSeats : [];
       const curSeat = rawSeats.length > 0 ? rawSeats[(state.playbackStep || 0) % rawSeats.length] : null;
@@ -5069,7 +5250,9 @@ function renderCouncilTable() {
       const hasConflicts = Array.isArray(state.review?.conflicts) && state.review.conflicts.length > 0;
       const strongConsensus = state.review?.decisionBrief?.certainty?.band === 'high';
       const vibe = state.userVibe || '';
-      const seatMood = inCooldown || liveMatch?.status === 'failed' || hasDrift || vibe === 'frustrated'
+      const isPlanSeat = String(seat.model || '').includes('-cli') || info.billingType === 'plan' || (id === 'codex' && /cli/i.test(String(info.transport || '')));
+      const needsSignIn = isPlanSeat && info.cliAvailable && info.cliSignedIn === false;
+      const seatMood = inCooldown || liveMatch?.status === 'failed' || hasDrift || vibe === 'frustrated' || needsSignIn
         ? 'irritated'
         : isSpeaking || vibe === 'confused'
           ? 'focused'
@@ -5082,6 +5265,7 @@ function renderCouncilTable() {
         + (i === 0 ? ' orchestrator-chair' : '')
         + (tone ? ' tone-' + tone : '')
         + ' effort-' + effort
+        + (needsSignIn ? ' needs-signin' : '')
         + (isNewArrival ? ' arriving' : ' seated-idle')
         + (flexedUp ? ' buff-flex' : '')
         + (isSpeaking ? ' speaking' : '')
@@ -5144,21 +5328,91 @@ function renderCouncilTable() {
 
       const stEl = document.createElement('span');
       stEl.className = 'chair-status';
-      stEl.textContent = inCooldown ? 'At limit' : isDone ? 'Finished' : isSpeaking ? 'Speaking…' : effort === 'high' ? 'Seat ' + (i + 1) + ' · Deep' : effort === 'low' ? 'Seat ' + (i + 1) + ' · Fast' : 'Seat ' + (i + 1) + ' · Filled';
+      const hasUsageWarn = Boolean(info.sessionWarning || info.planQuota?.lowWarning);
+      stEl.textContent = needsSignIn
+        ? 'Not signed in'
+        : inCooldown
+          ? 'At limit'
+          : isDone
+            ? 'Finished'
+            : isSpeaking
+              ? 'Speaking…'
+              : hasUsageWarn
+                ? (info.planQuota?.lowWarning ? '⚠ ' + info.planQuota.minPct + '% left' : '⚠ Usage warning')
+                : effort === 'high'
+                  ? 'Seat ' + (i + 1) + ' · Deep'
+                  : effort === 'low'
+                    ? 'Seat ' + (i + 1) + ' · Fast'
+                    : 'Seat ' + (i + 1) + ' · Filled';
 
-      const isPlanSeat = String(seat.model || '').includes('-cli') || info.billingType === 'plan' || (id === 'codex' && /cli/i.test(String(info.transport || '')));
       const billEl = document.createElement('span');
-      billEl.className = 'chair-billing ' + (isPlanSeat ? 'plan' : 'api');
-      billEl.textContent = isPlanSeat ? 'In plan · $0' : 'Pay/question';
-      billEl.title = isPlanSeat
-        ? (info.billingLabel || 'Included in your subscription plan ($0 extra API cost)')
-        : (info.billingLabel || 'Pay-per-question API key');
+      billEl.className = 'chair-billing ' + (needsSignIn ? 'signin' : isPlanSeat ? 'plan' : 'api');
+      billEl.textContent = needsSignIn ? 'Sign in needed ↗' : isPlanSeat ? 'In plan · $0' : 'Pay/question';
+      billEl.title = needsSignIn
+        ? 'Click this chair to sign into your plan before asking'
+        : isPlanSeat
+          ? (info.billingLabel || 'Included in your subscription plan ($0 extra API cost)')
+          : (info.billingLabel || 'Pay-per-question API key');
 
       const bubbleEl = document.createElement('span');
       bubbleEl.className = 'chair-bubble';
       bubbleEl.dataset.chairIdx = String(i);
 
-      btn.append(bubbleEl, mascotWrap, nameEl, stEl, billEl);
+      // Live session usage / fuel gauge right inside each chair box
+      const fuelWrap = document.createElement('span');
+      const uToday = (state.usage?.today?.byProvider || {})[id] || { calls: 0, costUsd: 0, rateLimit: null };
+      const pq = info.planQuota || null;
+      const sw = info.sessionWarning || null;
+      const rl = uToday.rateLimit && typeof uToday.rateLimit.pctRemaining === 'number' ? uToday.rateLimit : null;
+      let fuelClass = 'chair-fuel';
+      let fuelPct = null;
+      let fuelText = '';
+      if (inCooldown) {
+        fuelClass += ' low';
+        fuelPct = 0;
+        fuelText = 'Reset ' + info.cooldownUntil;
+      } else if (sw) {
+        fuelClass += ' warn';
+        fuelPct = 15;
+        fuelText = sw.resetLabel ? '⚠ Limit · ' + sw.resetLabel : '⚠ Session warning';
+      } else if (pq) {
+        const pct5 = pq.fiveHourPct !== null ? pq.fiveHourPct : pq.weeklyPct;
+        fuelPct = pct5;
+        if (pq.minPct <= 5) fuelClass += ' low';
+        else if (pq.minPct <= 20) fuelClass += ' warn';
+        fuelText = (pq.fiveHourPct !== null ? '5h ' + pq.fiveHourPct + '%' : '')
+          + (pq.fiveHourPct !== null && pq.weeklyPct !== null ? ' · ' : '')
+          + (pq.weeklyPct !== null ? 'Wk ' + pq.weeklyPct + '%' : '');
+      } else if (rl) {
+        fuelPct = rl.pctRemaining;
+        if (rl.pctRemaining <= 10) fuelClass += ' low';
+        else if (rl.pctRemaining <= 25) fuelClass += ' warn';
+        fuelText = rl.pctRemaining + '% left';
+      } else if (isPlanSeat && !needsSignIn) {
+        fuelText = (uToday.calls || 0) > 0
+          ? 'Session: ' + uToday.calls + (uToday.calls === 1 ? ' run' : ' runs')
+          : 'Session: Ready';
+      } else if (!needsSignIn) {
+        fuelText = 'Today: $' + Number(uToday.costUsd || 0).toFixed(2);
+      }
+      fuelWrap.className = fuelClass;
+      if (fuelText) {
+        if (fuelPct !== null) {
+          const bar = document.createElement('span');
+          bar.className = 'chair-fuel-bar';
+          const fill = document.createElement('span');
+          fill.className = 'chair-fuel-fill';
+          fill.style.width = Math.max(4, Math.min(100, fuelPct)) + '%';
+          bar.appendChild(fill);
+          fuelWrap.appendChild(bar);
+        }
+        const lbl = document.createElement('span');
+        lbl.className = 'chair-fuel-lbl';
+        lbl.textContent = fuelText;
+        fuelWrap.appendChild(lbl);
+      }
+
+      btn.append(bubbleEl, mascotWrap, nameEl, stEl, billEl, ...(fuelText ? [fuelWrap] : []));
       if (state.tablePlayback && state.review) {
         const provLow = id.toLowerCase();
         const participated = (state.review.rawSeats || []).some((rs) => String(rs.provider || rs.id || '').toLowerCase().includes(provLow));
@@ -5262,9 +5516,33 @@ function tickTableBanter() {
 
   clearTableBubbles();
   const chairIdx = tableBanterIdx % state.seats.length;
+  const speakingSeat = state.seats[chairIdx] || null;
+  const speakingId = speakingSeat ? String(speakingSeat.provider || '').toLowerCase() : '';
+  const speakingInfo = speakingId ? (provs[speakingId] || {}) : {};
+  const speakingUsage = speakingId ? ((state.usage?.today?.byProvider || {})[speakingId] || {}) : {};
+  let spokenLine = '';
+  if (speakingInfo.sessionWarning) {
+    const rs = speakingInfo.sessionWarning.resetLabel ? ' (resets ' + speakingInfo.sessionWarning.resetLabel + ')' : '';
+    spokenLine = 'Heads up — my CLI flagged a usage warning' + rs + '.';
+  } else if (speakingInfo.cooldownUntil) {
+    spokenLine = 'I am cooling down until ' + speakingInfo.cooldownUntil + ' — click my chair to swap me if needed.';
+  } else if (speakingInfo.planQuota?.lowWarning) {
+    spokenLine = 'Fuel low! ' + speakingInfo.planQuota.lowWarning + ' — save me for the big calls.';
+  } else if (tableBanterIdx % 2 === 1 && speakingInfo.planQuota) {
+    const pq = speakingInfo.planQuota;
+    const parts = [];
+    if (pq.fiveHourPct !== null) parts.push(pq.fiveHourPct + '% on my 5-hour tank');
+    if (pq.weeklyPct !== null) parts.push(pq.weeklyPct + '% weekly');
+    spokenLine = 'Fuel check: ' + parts.join(' · ') + ' — ready whenever you are.';
+  } else if (tableBanterIdx % 2 === 1 && (speakingUsage.calls || 0) > 0) {
+    const n = speakingUsage.calls;
+    spokenLine = 'Done ' + n + (n === 1 ? ' run' : ' runs') + ' with you today — still fresh on your plan.';
+  } else {
+    spokenLine = clues[tableBanterIdx % clues.length];
+  }
   const bubble = stage.querySelector('.chair-bubble[data-chair-idx="' + chairIdx + '"]');
   if (bubble) {
-    bubble.textContent = clues[tableBanterIdx % clues.length];
+    bubble.textContent = spokenLine;
     bubble.classList.add('visible');
     setTimeout(() => bubble.classList.remove('visible'), 4600);
   }
@@ -5432,7 +5710,13 @@ if (typeof window !== 'undefined' && !window.__COUNCIL_BANTER_STARTED__) {
     const nowExp = actEl.classList.toggle('expanded');
     e.currentTarget.textContent = nowExp ? 'Show less' : 'Read full output';
   });
-  document.getElementById('playbackSendBtn')?.addEventListener('click', () => {
+  document.getElementById('playbackSendBtn')?.addEventListener('click', async () => {
+    const deliv = typeof extractReviewDeliverable === 'function' ? extractReviewDeliverable(state.review) : '';
+    if (deliv && standaloneCfg) {
+      if (typeof copyReviewText === 'function') await copyReviewText(deliv);
+      if (typeof setToast === 'function') setToast('Copied consensus prompt to clipboard.');
+      return;
+    }
     document.getElementById('sendNextActionBtn')?.click();
   });
   document.getElementById('playbackFollowUpBtn')?.addEventListener('click', () => {
@@ -5526,9 +5810,17 @@ function renderMemberPulseGrid() {
 
     let cardClass = 'pulse-card';
     let stateLabel = info.ready !== false ? 'Ready' : 'Not configured';
+    const pq = info.planQuota || null;
+    const sw = info.sessionWarning || null;
     if (inCooldown) {
       cardClass += ' cooldown';
       stateLabel = 'At its limit';
+    } else if (sw) {
+      cardClass += ' warn';
+      stateLabel = 'Usage warning';
+    } else if (pq && pq.lowWarning) {
+      cardClass += ' warn';
+      stateLabel = pq.minPct + '% left';
     } else if (rl && rl.pctRemaining <= 25) {
       cardClass += ' warn';
       stateLabel = rl.pctRemaining + '% left';
@@ -5586,6 +5878,32 @@ function renderMemberPulseGrid() {
       card.appendChild(track);
       metric.textContent = info.limitNote || 'Paused until ' + info.cooldownUntil;
       sub.textContent = (u.calls || 0) + ' calls today · ' + tokLabel;
+    } else if (sw) {
+      const track = document.createElement('div');
+      track.className = 'pulse-track';
+      const fill = document.createElement('div');
+      fill.className = 'pulse-fill';
+      fill.style.width = '88%';
+      track.appendChild(fill);
+      card.appendChild(track);
+      metric.textContent = sw.message;
+      sub.textContent = (sw.resetLabel ? 'Resets ' + sw.resetLabel + ' · ' : '') + 'Reported by local CLI';
+    } else if (pq) {
+      const track = document.createElement('div');
+      track.className = 'pulse-track';
+      const fill = document.createElement('div');
+      fill.className = 'pulse-fill';
+      fill.style.width = (pq.fiveHourPct !== null ? pq.fiveHourPct : pq.weeklyPct) + '%';
+      track.appendChild(fill);
+      card.appendChild(track);
+      const parts = [];
+      if (pq.fiveHourPct !== null) parts.push('5h: ' + pq.fiveHourPct + '% left');
+      if (pq.weeklyPct !== null) parts.push('Weekly: ' + pq.weeklyPct + '% left');
+      metric.textContent = parts.join(' · ');
+      const resets = [];
+      if (pq.fiveHourResetLabel) resets.push('5h resets ' + pq.fiveHourResetLabel);
+      if (pq.weeklyResetLabel) resets.push('Weekly resets ' + pq.weeklyResetLabel);
+      sub.textContent = resets.length ? resets.join(' · ') : 'Live Antigravity plan quota';
     } else if (rl) {
       const track = document.createElement('div');
       track.className = 'pulse-track';

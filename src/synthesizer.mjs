@@ -18,6 +18,7 @@ const RefsSchema = z.array(z.string()).catch([]).default([]);
 
 const SynthesisSchema = z.object({
   do_first: z.string().default(''),
+  deliverable: z.string().catch('').default(''),
   case_against: z
     .object({ reviewer: z.string().default(''), point: z.string().default('') })
     .nullable()
@@ -132,7 +133,8 @@ A conflict needs at least two reviewers whose positions cannot both be right. Gi
 
 Return ONLY valid JSON matching:
 {
-  "do_first": "single cheapest concrete test, command, or action that settles the most important risk or conflict",
+  "do_first": "single cheapest concrete next step (or if a deliverable was requested, 1 sentence on how to use the deliverable)",
+  "deliverable": "if the user asked for a ready-to-use prompt, script, draft, spec, or copyable artifact, write the SINGLE BEST merged, ready-to-copy deliverable here combining the strongest parts from every reviewer; otherwise \"\"",
   "case_against": { "reviewer": "Reviewer B", "point": "strongest reason the advice could be wrong (max 30 words)" },
   "agree": [{ "point": "crisp consensus claim", "reviewers": ["Reviewer A", "Reviewer B"], "refs": ["A1", "B2"] }],
   "conflicts": [{ "topic": "concrete technical disagreement", "positions": [{ "reviewer": "Reviewer A", "stance": "short stance" }], "settle_check": "cheapest check" }],

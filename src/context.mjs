@@ -127,6 +127,122 @@ export function filterGitDiff(rawDiff, ignorePatterns) {
   return { filtered: kept.join(''), excludedFromDiff };
 }
 
+const READABLE_RE = /\.(?:[cm]?[jt]sx?|py|rb|php|go|rs|java|kt|swift|cs|cpp|cc|c|h|hpp|html?|css|scss|vue|svelte|sql|sh|ps1|json|ya?ml|toml|md|txt|csv)$/i;
+const DOCS_RE = /\.(?:json|ya?ml|toml|md|txt|csv)$/i;
+/** Names like these are never offered. The person can still add one by hand. */
+const SOUNDS_PRIVATE_RE = /sealed|secret|private|credential|passw|token|\bkeys?\b|[_-]keys?(?:[_.-]|$)/i;
+const EVERYDAY = new Set(`about after again all also and any are back because been before being best both but can code could did does doing done down
+ each else even ever every file find first for from get give goes good had has have help her here him his how into its just know last less let like look
+ make many may mean might more most much must need new next not now off one only other our out over own please project put question really right
+ same say see she should show some still such sure take tell than that the their them then there these they thing think this those too try two
+ under use using very want was way well were what when where which while who why will with work would wrong yes yet you your`.split(/\s+/).map(stem));
+
+function stem(word) {
+  return word.replace(/(?<=...)(?:ing|ed|es|s)$/, '').replace(/(?<=...)e$/, '');
+}
+
+/** The words that carry meaning, so "customerDiscounts" and "a customer's discount" match. */
+function wordsIn(text) {
+  const plain = String(text || '').replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').toLowerCase();
+  return new Set((plain.match(/[\p{L}\p{N}]{3,}/gu) || []).map(stem).filter((w) => !EVERYDAY.has(w) && !/^\d+$/.test(w)));
+}
+
+/** The project's own text files, as Git knows them. Ignored, private and installed files are left out. */
+export function listProjectFiles(repoPath) {
+  try {
+    const ignore = loadCouncilIgnore(repoPath);
+    const out = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', '.'],
+      { cwd: repoPath, encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
+    return [...new Set(out.split('\0'))].filter((f) => READABLE_RE.test(f) && !/[\x00-\x1f]/.test(f) && !isExcludedPath(f, ignore));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Picks the few files a question is about, on this computer and without a model. It only suggests: nothing is sent
+ * until the person has seen the names. Of a long file it picks the part that fits the question best.
+ */
+export function suggestFiles(repoPath, question, { limit = 4, maxTokens = 5000 } = {}) {
+  const asked = String(question || '').toLowerCase();
+  const wanted = wordsIn(question);
+  const names = listProjectFiles(repoPath).filter((f) => !SOUNDS_PRIVATE_RE.test(f));
+  const named = (f) => asked.includes(f.toLowerCase()) || asked.split(/[^\p{L}\p{N}_./-]+/u).includes(path.basename(f).toLowerCase());
+  const inName = new Map(names.map((f) => [f, [...wordsIn(f)].filter((w) => wanted.has(w))]));
+  // Likely ones first, so a huge project stays quick
+  names.sort((a, b) => named(b) - named(a) || inName.get(b).length - inName.get(a).length);
+
+  const found = [];
+  const seenIn = new Map();
+  let bytes = 0;
+  for (const file of names) {
+    let text;
+    try {
+      const size = fs.statSync(path.join(repoPath, file)).size;
+      if (size > 1_000_000 || bytes + size > 6_000_000) continue;
+      bytes += size;
+      text = fs.readFileSync(path.join(repoPath, file), 'utf8');
+    } catch {
+      continue;
+    }
+    const inside = wordsIn(text);
+    const hits = [...wanted].filter((w) => inside.has(w));
+    for (const w of new Set([...hits, ...inName.get(file)])) seenIn.set(w, (seenIn.get(w) || 0) + 1);
+    found.push({ file, text, hits });
+  }
+  const weigh = (words) => words.reduce((sum, w) => sum + Math.log(1 + found.length / (seenIn.get(w) || 1)), 0);
+  // In a small project one shared word says enough. In a big one a file has to cover most of the question.
+  const enough = found.length > 12 ? weigh([...wanted]) * 0.6 : 0;
+  const anyNamed = names.some(named);
+  const rated = found.map((f) => {
+    const all = weigh([...new Set([...f.hits, ...inName.get(f.file)])]);
+    const about = anyNamed ? named(f.file) : all > 0 && all >= enough;
+    return { ...f, about, score: (all + weigh(inName.get(f.file))) * (DOCS_RE.test(f.file) ? 0.6 : 1) };
+  });
+  // When a test is about the question, so is the code it tests
+  for (const t of rated.filter((f) => f.about && testedBy(f.file))) {
+    for (const f of rated) if (!testedBy(f.file) && !DOCS_RE.test(f.file) && path.parse(f.file).name === testedBy(t.file)) Object.assign(f, { about: true, score: Math.max(f.score, t.score * 1.01) });
+  }
+  const ranked = rated.filter((f) => f.about && scanSecrets(f.text).findings.length === 0).sort((a, b) => b.score - a.score);
+
+  const picked = [];
+  let left = maxTokens;
+  for (const f of ranked) {
+    if (picked.length >= limit || f.score < ranked[0].score * 0.4) break;
+    const part = estimateTokens(f.text) <= Math.min(left, 2500) ? { spec: f.file, text: f.text } : bestPart(f, wanted);
+    const cost = estimateTokens(part.text);
+    if (cost > left) continue;
+    left -= cost;
+    picked.push(part.spec);
+  }
+  return picked;
+}
+
+/** "order" for order.test.js, order.spec.ts, test_order.py and order_test.go; nothing for other files. */
+function testedBy(file) {
+  const { name } = path.parse(file);
+  const code = name.replace(/[._-](?:test|spec)$|^test[._-]/i, '');
+  return code === name ? '' : code;
+}
+
+/** The stretch of a long file that mentions the most of what was asked. */
+function bestPart({ file, text }, wanted, size = 120) {
+  const lines = text.split(/\r?\n/);
+  const hits = lines.map((line) => [...wordsIn(line)].filter((w) => wanted.has(w)));
+  const on = new Map();
+  for (const w of hits.flat()) on.set(w, (on.get(w) || 0) + 1);
+  let top = { at: 0, score: -1 };
+  for (let at = 0; at < lines.length; at += size / 4) {
+    // A word that is all over the file says little about where to look
+    const near = hits.slice(at, at + size);
+    const score = [...new Set(near.flat())].reduce((sum, w) => sum + 1 / on.get(w), 0)
+      + near.reduce((sum, h) => sum + Math.max(0, h.length - 1), 0); // words that share a line belong together
+    if (score > top.score) top = { at, score };
+  }
+  const end = Math.min(lines.length, top.at + size);
+  return { spec: `${file}:${top.at + 1}-${end}`, text: lines.slice(top.at, end).join('\n') };
+}
+
 /**
  * Compiles one immutable, secret-scanned, token-budgeted ContextPacket
  * sent identically to Claude, Codex, and Gemini.

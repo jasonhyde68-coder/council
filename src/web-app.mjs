@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import http from 'node:http';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { MODEL_CATALOG, renderInteractiveFlightCard } from './card-ui.mjs';
-import { buildContextPacket, filterGitDiff, isExcludedPath, loadCouncilIgnore } from './context.mjs';
+import { buildContextPacket, filterGitDiff, isExcludedPath, listProjectFiles, loadCouncilIgnore, suggestFiles } from './context.mjs';
 import {
   buildVarianceSeats,
   checkImageCompatibility,
@@ -23,7 +23,6 @@ import {
   listRecentRuns,
   loadSavedRun,
   prepareNextAction,
-  recommendWorker,
   renderDecisionBrief,
   searchSavedRuns,
   synthesizeAndSave,
@@ -31,7 +30,7 @@ import {
 import { computeNextAction } from './orchestrator.mjs';
 import { askAgain, isGeneral as isGeneralRun, rememberAsk } from './ask-again.mjs';
 import { askForIdeas, ideaCast } from './ideas.mjs';
-import { attachWork, discardWork, keepWork, readWork, startApprovedWork, workerReady } from './do-work.mjs';
+import { attachWork, discardWork, keepWork, readWork, showWork, startApprovedWork, workerFor } from './do-work.mjs';
 import {
   exportRunJournal,
   loadJournalMeta,
@@ -217,6 +216,24 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         && !/[\x00-\x1f]/.test(file) && !isExcludedPath(file, ignore));
     } catch { return null; }
   }
+  const hasChanges = (repo) => {
+    try {
+      return Boolean(execFileSync('git', ['status', '--porcelain', '--untracked-files=no', '--', '.'],
+        { cwd: repo, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim());
+    } catch { return false; }
+  };
+  const onDisk = (repo, file) => fs.existsSync(path.join(repo, file.replace(/:\d+-\d+$/, '')));
+  /** When members ask to see code, finds the files and names them on the step, so the yes covers exactly what is sent. */
+  const nameSources = (action, repo) => {
+    if (action?.type !== 'collect_and_reconvene' || action.payload.commitSha || !repo || repo === '__general__') return action;
+    const { files, missingContext, originalQuestion } = action.payload;
+    const real = files.filter((f) => onDisk(repo, f));
+    action.payload.files = real.length ? real : suggestFiles(repo, [originalQuestion, action.headline, ...missingContext].join('\n'));
+    if (action.payload.files.length) {
+      action.steps[0] = `Show the members these files: ${action.payload.files.join(', ')}${hasChanges(repo) ? ', and your changes since the last commit' : ''}.`;
+    }
+    return action;
+  };
   const sameFolder = (a,b) => Boolean(a && b) && (a === '__general__' || b === '__general__'
     ? a === b : path.relative(a,b) === '');
   const liveUiState = {
@@ -249,7 +266,18 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         return '__general__';
       }
     }
-    return resolveAuthorizedWorkspace(repoPath || '', explicit, { councilHome });
+    const repo = resolveAuthorizedWorkspace(repoPath || '', explicit, { councilHome });
+    if (repo !== '__general__') opened.add(repo);
+    return repo;
+  };
+  /** Every project Council remembers, plus the ones opened since it started, which may be new here. */
+  const opened = new Set();
+  const listProjects = () => {
+    const list = listKnownWorkspaces(councilHome);
+    for (const repo of opened) {
+      if (fs.existsSync(repo) && !list.some((w) => sameFolder(w.path, repo))) list.push({ name: path.basename(repo), path: repo });
+    }
+    return list.sort((a, b) => a.name.localeCompare(b.name));
   };
 
   const buildStructured = (state, providers, extra = {}) => {
@@ -282,7 +310,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       repoName: state.snapshot?.repoName || 'General Workspace',
       branch: state.snapshot?.branch || 'general',
       modelIntel: loadModelIntel(councilHome),
-      knownWorkspaces: listKnownWorkspaces(councilHome),
+      knownWorkspaces: listProjects(),
       resumedFromGlobal: Boolean(state.resumedFromGlobal),
       paused: Boolean(state.paused || state.task?.paused || devMem.paused),
       detailLevel: devMem.detailLevel || 'plain',
@@ -432,6 +460,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         })),
       };
       attachWork(reviewPayload, run);
+      nameSources(reviewPayload.decisionBrief?.nextAction, run.workspacePath);
       if (!args.folder) {
         publishLive({
           owner: args.session_id || null,
@@ -450,17 +479,19 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       if (repo === '__general__') {
         return { structuredContent: { isGeneral: true, diffHunks: 0, includedFiles: [], excludedFiles: [], estimatedTokens: 0, secretCount: 0 } };
       }
+      const suggested = args.suggest ? suggestFiles(repo, [args.question, args.context_summary].filter(Boolean).join('\n')) : null;
       const packet = buildContextPacket({
         question: args.question || 'Preview context',
         contextSummary: args.context_summary || '',
         repoPath: repo,
         diffMode: args.diff_mode || 'head',
-        files: args.files || [],
+        files: suggested || args.files || [],
         mode: 'quick',
         allowRedact: false,
       });
       return {
         structuredContent: {
+          ...(suggested ? { suggested, projectFiles: listProjectFiles(repo).slice(0, 2000), hasChanges: hasChanges(repo) } : {}),
           ...(args.check_context ? {
             previewKey: previewKey(packet),
             untracked: untrackedSources(repo),
@@ -811,6 +842,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         })),
       };
       attachWork(reviewPayload, loadSavedRun(saved.runId));
+      nameSources(reviewPayload.decisionBrief?.nextAction, repo);
       publishLive({
         owner: args.session_id || null,
         workspacePath: repo,
@@ -851,7 +883,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
     if (name === 'council_work_status') {
       const run = loadSavedRun(args.run_id);
       if (run.workspacePath && run.workspacePath !== '__general__') resolveRepo(run.workspacePath);
-      return { structuredContent: { work: readWork(run.runId) } };
+      return { structuredContent: { work: showWork(run) } };
     }
 
     if (name === 'council_ask_again') {
@@ -931,7 +963,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       const savedRun = loadSavedRun(runId);
       if (!savedRun) throw new Error(`Saved review not found: ${runId}`);
 
-      const action = prepareNextAction(savedRun, { scope: effectiveScope });
+      const action = nameSources(prepareNextAction(savedRun, { scope: effectiveScope }), repo);
       if (!action.executable) {
         return {
           structuredContent: {
@@ -945,7 +977,9 @@ document.getElementById('pairForm').onsubmit = async (e) => {
 
       if (action.type === 'do_work') {
         const run = loadSavedRun(runId, { workspacePath: repo });
-        const worker = recommendWorker(run, { ready: workerReady });
+        const earlier = readWork(runId);
+        const next = args.go_on === true ? earlier?.next : '';
+        const worker = workerFor(run, next || earlier?.step);
         if (!worker || worker.id !== args.worker_id) {
           const { decisionBrief } = attachWork({ runId, decisionBrief: { nextAction: action } }, run);
           return {
@@ -955,6 +989,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
                 ? `${worker.name} is the one who can do this now. Approve again if that's fine.`
                 : decisionBrief.nextAction.blocker,
               nextAction: decisionBrief.nextAction,
+              nextWorker: next ? worker : undefined,
             },
           };
         }
@@ -973,6 +1008,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           worker,
           constraints: state.effectiveConstraints || [],
           protectedPaths: state.task?.protectedPaths || [],
+          goOn: Boolean(next),
           onDone: (w) => {
             if (!state.task?.taskId) return;
             appendTaskDecision(repo, state.task.taskId, {
@@ -1018,6 +1054,9 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       }
 
       if (action.type === 'collect_and_reconvene') {
+        if (args.shown && args.shown !== action.steps[0]) {
+          return { structuredContent: { blocked: true, blocker: 'Your project has changed, so there is a new list of what members will see. Approve again if it is fine.', nextAction: action } };
+        }
         if (effectiveScope === 'general' || !repo || repo === '__general__') {
           throw new Error('Cannot collect source evidence in General workspace. Switch to a Repo workspace first.');
         }
@@ -1064,7 +1103,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         }
 
         for (const f of action.payload?.files || []) {
-          if (!isExcludedPath(f, ignoreRules) && fs.existsSync(path.join(repo, f))) {
+          if (!isExcludedPath(f.replace(/:\d+-\d+$/, ''), ignoreRules) && onDisk(repo, f)) {
             collectedFiles.add(f);
           }
         }
@@ -1456,6 +1495,20 @@ document.getElementById('pairForm').onsubmit = async (e) => {
     throw new Error(`Unsupported tool "${name}".`);
   }
 
+  // A long request brings a ticket. Its answer waits here, so a page that was reloaded can still collect it.
+  const tickets = new Map();
+  const answerCall = async ({ name, arguments: args, ticket }) => {
+    if (name === 'council_collect') {
+      return tickets.get(ticket) || { ok: false, error: 'Council was closed before this was finished, so there is no answer. Your question is still here.' };
+    }
+    const answer = dispatchTool(name, args || {}).then((result) => ({ ok: true, result }), (err) => ({ ok: false, error: err?.message || String(err) }));
+    if (ticket) {
+      tickets.set(ticket, answer);
+      if (tickets.size > 20) tickets.delete(tickets.keys().next().value);
+    }
+    return answer;
+  };
+
   const server = http.createServer(async (req, res) => {
     const urlPath = (req.url || '/').split('?')[0];
 
@@ -1609,7 +1662,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           recentRuns: listRecentRuns({ limit: 15 }),
         },
         providers,
-        listKnownWorkspaces(councilHome)
+        listProjects()
       );
       const bootstrap = `<script>window.__COUNCIL_STANDALONE__ = { token: ${JSON.stringify(sessionToken)} };</script>`;
       const html = rawHtml.replace('<script>', `${bootstrap}\n<script>`);
@@ -1642,10 +1695,9 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         return;
       }
       try {
-        const parsed = JSON.parse(body || '{}');
-        const result = await dispatchTool(parsed.name, parsed.arguments || {});
-        res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(JSON.stringify({ ok: true, result }));
+        const answer = await answerCall(JSON.parse(body || '{}'));
+        res.writeHead(answer.ok ? 200 : 400, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(answer));
       } catch (err) {
         res.writeHead(400, { 'content-type': 'application/json' });
         res.end(JSON.stringify({ ok: false, error: err?.message || String(err) }));

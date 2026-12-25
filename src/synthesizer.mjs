@@ -739,6 +739,9 @@ const FILE_PATH_EXTRACT_RE = /\b(?:src|test|scripts|lib|app|packages|config)\/[\
 const COMMIT_SHA_RE = /\bcommit\s+([0-9a-f]{7,40})\b/i;
 const NEEDS_SOURCE_EVIDENCE_RE = /\b(?:attach|collect|provide|include|supply|read|inspect|missing|without)\b.{0,50}\b(?:diff|source(?:\s+files?)?|files?|code|commit|implementation)\b/i;
 
+/** "Share the discount code so we can fix it" is a request to see code, whatever comes after it. */
+const SHOW_US_RE = /^\W*(?:please\s+)?(?:share|paste|attach|(?:send|upload|show) (?:us|me|the (?:council|reviewers|members)))\b.{0,80}\b(?:code|source|files?|diff|tests?|readme|implementation)\b/i;
+
 const WORK_STEP_RE = /\b(?:fix|write|add|implement|change|build|remove|delete|update|replace|create|refactor|rename|correct)\b/i;
 
 /**
@@ -776,7 +779,7 @@ export function prepareNextAction(run, context = {}) {
   // the reviewers missed are no reason to go round again.
   const asksForSource =
     !alreadyCollectedFollowUp && (doFirst
-      ? NEEDS_SOURCE_EVIDENCE_RE.test(doFirst) && !WORK_STEP_RE.test(doFirst)
+      ? SHOW_US_RE.test(doFirst) || (NEEDS_SOURCE_EVIDENCE_RE.test(doFirst) && !WORK_STEP_RE.test(doFirst))
       : missing.length > 0 && (prov.summaryOnly || missing.some((m) => NEEDS_SOURCE_EVIDENCE_RE.test(String(m)))));
 
   // 1. No reviewers answered — cannot proceed; declare exact blocker

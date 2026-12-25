@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { renderInteractiveFlightCard } from '../src/card-ui.mjs';
-import { attachWork, buildWorkPrompt, readWork, startApprovedWork } from '../src/do-work.mjs';
+import { attachWork, buildWorkPrompt, readWork, startApprovedWork, showWork } from '../src/do-work.mjs';
 import { prepareNextAction, recommendWorker } from '../src/synthesizer.mjs';
 import { startStandaloneWebApp } from '../src/web-app.mjs';
 import { SONNET, addLabel, git, project, review, write } from './helpers/work-project.mjs';
@@ -108,6 +108,56 @@ test('no change, a crash or running out of time leaves nothing behind and says s
   }
 });
 
+test('a check that finds something leads straight to the fix', async (t) => {
+  const { repo, start, runsDir, copies } = project(t, { files: { 'price.txt': '5\n' } });
+  const found = await start(() => ({ changed: '', decide: '', next: ' Change the price\nto 6. ' })).done;
+  assert.equal(found.next, 'Change the price to 6.');
+  assert.deepEqual(found.summary, {
+    changed: 'Nothing yet. This step was only a check.', proof: 'It looked through your project and found what to change.',
+    decide: 'Whether to go ahead with this: Change the price to 6.',
+  });
+  assert.equal((await start(() => assert.fail('a plain click must not start it')).done).next, found.next);
+
+  // The fix may need someone else than the check did, and the page says so before it is approved
+  const run = review('Show the price in euros');
+  const who = (next) => { fs.writeFileSync(path.join(runsDir, run.runId, 'work.json'), JSON.stringify({ ...found, next })); return showWork(run, { ready: () => true, runsDir }).nextWorker?.id; };
+  assert.deepEqual([who('Change the payment and login security rules.'), who(''), who(found.next)], ['opus', undefined, 'sonnet']);
+
+  const crash = await start(() => { throw new Error('no line'); }, { goOn: true }).done;
+  assert.equal(crash.status, 'failed');
+  assert.ok(crash.canRetry && !crash.next);
+  let asked = '';
+  const fixed = await start((cwd, prompt) => { asked = prompt; addLabel(cwd); }).done;
+  assert.match(asked, /THE STEP \(do this and nothing more\):\nChange the price to 6\.\n/, 'trying again repeats the fix, not the check');
+  assert.match(asked, /WHICH IS DONE.*\nShow the price in euros\n/);
+  assert.equal(fixed.step, 'Change the price to 6.');
+  assert.ok(!fixed.canRetry && !fixed.next);
+  assert.equal(readWork(fixed.runId, { runsDir }).step, fixed.step);
+  assert.equal(git(repo, 'log', '-1', '--format=%s', fixed.details.branch).includes('Change the price to 6'), true);
+  assert.equal(copies(), 2);
+});
+
+test('a new check that fails is good news, but a broken project is not', async (t) => {
+  const a = project(t);
+  const proven = await a.start((cwd) => { write(cwd, 'more.test.js', ''); write(cwd, 'check.test.js', 'process.exit(1)'); }).done;
+  assert.match(proven.summary.proof, /^Your project fails the new check as it is today/);
+  assert.match(proven.summary.decide, /^Whether to go ahead with this: Fix what the new check found\.$/);
+  let asked = '';
+  await a.start((cwd, prompt) => { asked = prompt; }, { goOn: true }).done;
+  assert.match(asked, /nothing more\):\nFix what the new check found\./);
+
+  const b = project(t);
+  const broken = await b.start((cwd) => { write(cwd, 'price.txt', '6'); return { changed: 'x', decide: '', next: 'Do more.' }; }).done;
+  assert.equal(broken.summary.decide, "Don't keep this. You can try again or discard it.");
+  assert.equal(broken.next, '', 'never two things to decide at once');
+  const fine = await project(t).start((cwd) => { addLabel(cwd); return { changed: 'x', decide: '', next: 'Do more.' }; }).done;
+  assert.equal(fine.next, '');
+  const rule = project(t);
+  const guarded = await rule.start((cwd) => { write(cwd, 'check.test.js', 'process.exit(1)'); }, { protectedPaths: ['check.test.js'] }).done;
+  assert.equal(guarded.next, '');
+  assert.match(guarded.summary.decide, /asked to protect/);
+});
+
 test('a second click never starts the work twice, but broken work can be tried again', async (t) => {
   const { start, runsDir } = project(t);
   let started = 0;
@@ -208,10 +258,14 @@ test('the screen shows three lines, with everything technical under Details', as
   await new Promise(setImmediate);
   app.renderWork(refused);
   assert.match(text(box), /Not now\./, 'the reason stays next to the buttons');
-  for (const [work, shows] of [[{ canRetry: true }, ['Discard']], [{ status: 'failed' }, ['Discard']], [{ kept: true }, []], [{ copies: [] }, []], [{ status: 'working' }, []]]) {
+  for (const [work, shows] of [[{ canRetry: true }, ['Discard']], [{ status: 'failed' }, ['Discard']], [{ kept: true }, []], [{ status: 'working' }, []],
+    [{ copies: [] }, ['Ask a follow-up']], [{ copies: [], next: 'Fix it.' }, ['Go ahead →']], [{ canRetry: true, next: 'Fix it.' }, ['Go ahead →', 'Discard']]]) {
     app.renderWork({ work: { ...finished, ...work } });
     assert.deepEqual(labels(), shows, JSON.stringify(work));
   }
+
+  app.renderWork({ work: { ...finished, copies: [], next: 'Fix it.', nextWorker: { name: 'Opus', reason: 'It touches money.' } } });
+  assert.match(text(box), /Who will do it \| Opus\. It touches money\./);
 
   const message = workMessage({ runId: 'run-1' }, { headline: 'Fix the label.', worker: { name: 'Sonnet', reason: 'Small job.' } });
   assert.match(message, /Fix the label\.\n/);

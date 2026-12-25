@@ -6,6 +6,7 @@ import { startStandaloneWebApp } from './web-app.mjs';
 import { buildContextPacket, formatPreviewManifest } from './context.mjs';
 import { checkProviderStatus, describeAskCost, fanOutBlind } from './providers.mjs';
 import { runInit } from './setup.mjs';
+import { describeTeams, listTeams, seatTeam, suggestTeam, withTeam } from './teams.mjs';
 import {
   evaluateEvidenceVerification,
   generateDirective,
@@ -49,7 +50,8 @@ Usage:
   node src/cli.mjs off [--repo path]
   node src/cli.mjs on [--repo path]
   node src/cli.mjs handoff --by <agent> --summary "<summary>" [--repo path] [--task <id>] [--directive <id>] [--scope "..."] [--file path] [--test-cmd "..."] [--test-exit 0] [--test-out "..."] [--origin agent_supplied|independently_reproduced] [--redact]
-  node src/cli.mjs ask "<question>" [--diff unstaged|staged|head] [--file path[:start-end]] [--models claude,codex,gemini] [--repo path] [--mode quick|deep] [--preview] [--redact]
+  node src/cli.mjs ask "<question>" [--diff unstaged|staged|head] [--file path[:start-end]] [--team "Red team" | --models claude,codex,gemini] [--repo path] [--mode quick|deep] [--preview] [--redact]
+  node src/cli.mjs teams ["<what you need>"]
   node src/cli.mjs direct <run_id> [--repo path] [--executor Claude|Codex|Gemini] [--constraint "..."] [--redact]
   node src/cli.mjs verify [--repo path] [--diff unstaged|staged|head] [--file path] [--models claude,codex,gemini] [--redact]
   node src/cli.mjs inspect <run_id> [--repo path]`);
@@ -360,10 +362,24 @@ if (cmd === 'verify') {
   process.exit(0);
 }
 
+if (cmd === 'teams') {
+  const need = args.filter((a, i) => a !== '--repo' && args[i - 1] !== '--repo').join(' ').trim();
+  try {
+    if (need) {
+      const pick = suggestTeam(need);
+      console.log(`${pick.team.name}, because ${pick.why}.`);
+    } else console.log(describeTeams(listTeams()));
+  } catch (err) {
+    console.error(err.message);
+    process.exit(1);
+  }
+  process.exit(0);
+}
+
 if (cmd === 'ask') {
   const questionParts = [];
   for (let i = 0; i < args.length; i++) {
-    if (['--diff', '--file', '--repo', '--mode', '--models'].includes(args[i])) i++;
+    if (['--diff', '--file', '--repo', '--mode', '--models', '--team'].includes(args[i])) i++;
     else if (!['--preview', '--redact'].includes(args[i])) questionParts.push(args[i]);
   }
   const question = questionParts.join(' ').trim();
@@ -372,10 +388,22 @@ if (cmd === 'ask') {
     process.exit(1);
   }
   const state = resumeWorkspaceTask({ repoPath: authorizedRepo, readOnly: true });
+  const providers = checkProviderStatus();
+  let team = null;
+  if (args.includes('--team')) {
+    try {
+      if (args.includes('--models')) throw new Error('Choose a team, or choose the models yourself, not both.');
+      team = seatTeam(getFlag(args, '--team', ''), { providers, allowed: state.task?.allowedProviders });
+    } catch (err) {
+      console.error(err.message);
+      process.exit(1);
+    }
+  }
   const preflight = resolveAskPreflight({
     state,
     requestedModels: parseModelsFlag(args),
-    providers: checkProviderStatus(),
+    requestedSeats: team?.seats || null,
+    providers,
   });
   if (preflight.blocked) {
     console.error(preflight.reason);
@@ -395,7 +423,7 @@ if (cmd === 'ask') {
 
   if (args.includes('--preview')) {
     const costLine = describeAskCost({ seats: activeSeats, selectedModels, packetTokens: packet.manifest.estimatedTokens });
-    console.log(formatPreviewManifest(packet.manifest, selectedModels, costLine));
+    console.log(withTeam(team, formatPreviewManifest(packet.manifest, selectedModels, costLine)));
     process.exit(0);
   }
   if (packet.blocked) {
@@ -403,6 +431,7 @@ if (cmd === 'ask') {
     process.exit(2);
   }
 
+  if (team) packet.manifest.team = { ...team.team, notes: team.notes };
   const fan = await fanOutBlind(packet.text, selectedModels, mode, null, activeSeats, state.task?.quorum ?? null);
   if (fan.results.length === 0) {
     console.error('All providers failed:', fan.failures);
@@ -427,7 +456,7 @@ if (cmd === 'ask') {
       summary: `Council review (${fan.results.length}/${totalSeats}): ${saved.synthesis.do_first || packet.safeQuestion.slice(0, 80)}`,
     });
   }
-  console.log(saved.card);
+  console.log(withTeam(team, saved.card, fan));
   process.exit(0);
 }
 

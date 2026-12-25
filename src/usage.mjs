@@ -124,7 +124,7 @@ const money = (usd) => (usd < 0.01 ? 'under $0.01' : `about $${usd.toFixed(2)}`)
 export function estimateAskCost({ seats = [], packetTokens = 0, pricing = {}, compareModels = {}, blocked = [] } = {}) {
   const P = Math.max(0, Number(packetTokens) || 0);
   const shape = (model) => {
-    if (/claude/i.test(model)) return { input: 600 + 1.75 * P, output: Math.min(4200, 1300 + 0.2 * P) };
+    if (/claude/i.test(model)) return { input: 600 + 1.75 * P, output: Math.min(7500, 1300 + 0.25 * P) };
     if (/flash/i.test(model)) return { input: 500 + 1.2 * P, output: Math.min(4200, 700 + 0.2 * P) };
     return { input: 500 + 1.25 * P, output: Math.min(7500, 1800 + 0.5 * P) };
   };
@@ -148,9 +148,9 @@ export function estimateAskCost({ seats = [], packetTokens = 0, pricing = {}, co
     const model = judge && compareModels[judge];
     if (model) {
       const t = shape(model);
-      // Measured once on a real review (2026-12-24): comparing two answers took 1,714 tokens in and 4,100 out.
-      const output = /claude|flash/i.test(model) ? Math.min(t.output, 2500) + 400 : 4100;
-      add(model, judge, { input: 500 + 600 * asked.length, output });
+      // Measured on real reviews (2026-12-24): comparing two answers took about 4,100 tokens out, and three long ones about twice that.
+      const output = /claude|flash/i.test(model) ? Math.min(t.output, 2500) + 400 : 4100 + 0.35 * P * (asked.length - 2);
+      add(model, judge, { input: 500 + (600 + 0.1 * P) * asked.length, output });
     }
   }
   const name = (p) => p[0].toUpperCase() + p.slice(1);

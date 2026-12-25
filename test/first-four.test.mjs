@@ -176,6 +176,7 @@ test('fix 3: the estimate uses real prices, counts the comparison, and never inv
   const small = estimateAskCost({ seats, pricing, compareModels });
   const big = estimateAskCost({ seats, packetTokens: 12000, pricing, compareModels });
   assert.ok(big.usd > small.usd * 2, 'attaching code must raise the estimate');
+  assert.ok(big.usd > 0.22 && big.usd < 0.35, 'a real one this size cost $0.35, with one model thinking far longer than usual');
   assert.match(small.label, /^about \$0\.\d\d · Codex uses your plan$/);
   assert.ok(small.usd > estimateAskCost({ seats, pricing }).usd, 'the comparison step is counted');
   assert.ok(estimateAskCost({ seats, pricing, compareModels, blocked: ['claude'] }).usd < small.usd, 'a blocked model costs nothing');

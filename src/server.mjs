@@ -5,7 +5,8 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { RootsListChangedNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { buildContextPacket, formatPreviewManifest } from './context.mjs';
-import { buildVarianceSeats, checkProviderStatus, describeAskCost, fanOutBlind } from './providers.mjs';
+import { buildVarianceSeats, checkProviderStatus, describeAskCost, fanOutBlind, ROLE_LENS_PROMPTS } from './providers.mjs';
+import { deleteTeam, findTeam, JOB_NAMES, describeTeams, listTeams, saveTeam, seatTeam, withTeam } from './teams.mjs';
 import {
   evaluateEvidenceVerification,
   generateDirective,
@@ -108,13 +109,14 @@ const AUX_PANE_META = {
   },
 };
 const PROVIDER_ENUM = z.enum(['claude', 'codex', 'gemini', 'openrouter', 'deepseek', 'grok', 'qwen']);
+const ROLE_LENS_ENUM = z.enum(Object.keys(ROLE_LENS_PROMPTS));
 const SEAT_SCHEMA = z.object({
   id: z.string().min(1),
   label: z.string().optional(),
   provider: z.string().min(1),
   model: z.string().min(1),
   reasoningEffort: z.enum(['low', 'medium', 'high']).optional().default('medium'),
-  roleLens: z.enum(['neutral', 'architect', 'red_team', 'minimalist', 'security']).optional().default('neutral'),
+  roleLens: ROLE_LENS_ENUM.optional().default('neutral'),
   temperature: z.number().min(0).max(1.5).optional(),
 });
 
@@ -718,6 +720,53 @@ server.registerTool(
   }
 );
 
+/* 3b. council_teams */
+server.registerTool(
+  'council_teams',
+  {
+    description:
+      'List, save or delete the developer\'s saved Council teams: named sets of reviewers, each with a job. Save or delete only when the developer asks for it. Asks no model and costs nothing.',
+    inputSchema: {
+      action: z.enum(['list', 'save', 'delete']).optional().default('list'),
+      team: z.string().optional().describe('The existing team to change or delete, by name. Leave it out to create a new team.'),
+      name: z.string().optional().describe('Name for a new team, or a new name for the team being changed (max 26 characters).'),
+      line: z.string().optional().describe('A few plain words on when to use it.'),
+      seats: z
+        .array(
+          z.object({
+            provider: PROVIDER_ENUM,
+            model: z.string().min(1).optional(),
+            reasoningEffort: z.enum(['low', 'medium', 'high']).optional(),
+            roleLens: ROLE_LENS_ENUM.optional(),
+          })
+        )
+        .min(2)
+        .max(7)
+        .optional()
+        .describe('The 2-7 reviewers and the job each one gets.'),
+    },
+  },
+  async ({ action, team, name, line, seats }) => {
+    try {
+      let text;
+      if (action === 'save') {
+        const id = team ? findTeam(team).id : '';
+        text = `Saved ${saveTeam({ id, name, line, seats }).name}.\n\n`;
+      } else if (action === 'delete') {
+        const gone = deleteTeam(findTeam(team || '').id);
+        text = gone.restored ? `${gone.name} is back to how it came.\n\n` : `Deleted ${gone.name}.\n\n`;
+      } else text = '';
+      const teams = listTeams();
+      return {
+        content: [{ type: 'text', text: `${text}${describeTeams(teams)}` }],
+        structuredContent: { teams, jobs: JOB_NAMES },
+      };
+    } catch (err) {
+      return { isError: true, content: [{ type: 'text', text: err.message }] };
+    }
+  }
+);
+
 /* 4. council_ask */
 server.registerTool(
   'council_ask',
@@ -734,6 +783,12 @@ server.registerTool(
       diff_mode: z.enum(['none', 'unstaged', 'staged', 'head']).optional().default('none'),
       files: z.array(z.string()).optional().default([]),
       mode: z.enum(['quick', 'deep']).optional().default('quick'),
+      team: z
+        .string()
+        .optional()
+        .describe(
+          'Name of a saved team to ask, instead of models, seats or variance. If the developer names a team, use it. If not, pick the one that fits: "Bug hunt" when something already broke, "Red team" when a mistake would hurt, "Everyday" for anything else. Tell the developer which team you picked and why. council_teams lists their own teams.'
+        ),
       models: z.array(PROVIDER_ENUM).optional(),
       seats: z.array(SEAT_SCHEMA).min(2).max(7).optional(),
       variance: z
@@ -742,7 +797,7 @@ server.registerTool(
           model: z.string().min(1),
           runs: z.number().int().min(2).max(7).optional().default(3),
           temperature: z.number().min(0).max(1.5).optional().default(0.7),
-          role_lens: z.enum(['neutral', 'architect', 'red_team', 'minimalist', 'security']).optional().default('neutral'),
+          role_lens: ROLE_LENS_ENUM.optional().default('neutral'),
           reasoning_effort: z.enum(['low', 'medium', 'high']).optional().default('medium'),
         })
         .optional()
@@ -764,7 +819,17 @@ server.registerTool(
       sessionId: args.session_id || '',
       readOnly: true,
     });
-    let requestedSeats = args.seats || null;
+    const failed = (text) => ({ isError: true, content: [{ type: 'text', text }] });
+    if (args.team && (args.models?.length || args.seats || args.variance)) {
+      return failed('Choose a team, or choose the models yourself, not both.');
+    }
+    let team = null;
+    try {
+      if (args.team) team = seatTeam(args.team, { providers: checkProviderStatus(), allowed: state.task?.allowedProviders });
+    } catch (err) {
+      return failed(err.message);
+    }
+    let requestedSeats = team?.seats || args.seats || null;
     if (!requestedSeats && args.variance?.model) {
       requestedSeats = buildVarianceSeats({
         provider: args.variance.provider || '',
@@ -820,7 +885,7 @@ server.registerTool(
 
     if (args.preview) {
       const costLine = describeAskCost({ seats: activeSeats, selectedModels, packetTokens: packet.manifest.estimatedTokens });
-      return { content: [{ type: 'text', text: formatPreviewManifest(packet.manifest, selectedModels, costLine) }] };
+      return { content: [{ type: 'text', text: withTeam(team, formatPreviewManifest(packet.manifest, selectedModels, costLine)) }] };
     }
 
     if (packet.blocked) {
@@ -835,6 +900,7 @@ server.registerTool(
         ],
       };
     }
+    if (team) packet.manifest.team = { ...team.team, notes: team.notes };
 
     publishLiveUi({
       activity: 'reviewing',
@@ -928,7 +994,7 @@ server.registerTool(
 
     const providers = checkProviderStatus();
     return {
-      content: [{ type: 'text', text: saved.card }],
+      content: [{ type: 'text', text: withTeam(team, saved.card, fan) }],
       structuredContent: buildAppStructuredContent(state, providers, {
         view: 'review',
         review: reviewPayload,

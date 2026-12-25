@@ -1611,7 +1611,7 @@ function callMcpTool(name, args) {
     const timer = setTimeout(() => {
       pendingRpc.delete(id);
       resolve({ ok: false, timeout: true });
-    }, 60000);
+    }, /ask|verify|direct|reconvene/.test(name) ? 330000 : 60000); // models get up to 200s, then 90s to compare
     pendingRpc.set(id, (res) => {
       clearTimeout(timer);
       resolve(res);
@@ -2367,7 +2367,7 @@ function renderParticipantBreakdown(r, isDev) {
   const actualNames = raw.map((s) => s.provider || s.id).filter(Boolean);
   const failedNames = failures.map((f) => (f.provider || f.id || 'Reviewer').replace(/^[a-z]/, (c) => c.toUpperCase()) + (f.status === 'cooldown' || f.isQuota
     ? ' (' + (f.note && Date.parse(f.resetAtIso) > Date.now() ? f.note[0].toLowerCase() + f.note.slice(1) : f.note || f.isQuota ? 'hit its usage limit' : 'cooldown') + ')'
-    : ' (unavailable)'));
+    : f.timedOut ? ' (ran out of time)' : ' (gave no answer)'));
   const actualLower = new Set(actualNames.map((n) => String(n).toLowerCase().split(/\s+/)[0]));
   const failedLower = new Set(failures.map((f) => String(f.provider || f.id || '').toLowerCase().split(/\s+/)[0]));
   const notIncluded = configuredKeys.filter((c) => !actualLower.has(c.toLowerCase()) && !failedLower.has(c.toLowerCase()));

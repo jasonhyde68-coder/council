@@ -847,21 +847,27 @@ function recordJudgeUsage(provider, res, systemPrompt, payload) {
   }
 }
 
+// A real two-answer comparison took 29s (2026-12-24), so the old 30s limits threw away work already paid for.
+const COMPARE_TIME_MS = 90_000;
+
+/** Tries one model after another, starting with those that just answered: one that stalled would only stall again. */
 async function callAuthorizedSynthesizer(
   payload,
   systemPrompt,
   allowedProviders,
   signal,
-  customCallers = null
+  customCallers = null,
+  results = []
 ) {
   if (!Array.isArray(allowedProviders) || allowedProviders.length === 0) return null;
   const callers = customCallers || { gemini: callGemini, codex: callCodex, claude: callClaude };
-  const order = ['gemini', 'codex', 'claude'].filter(
-    (p) => allowedProviders.includes(p) && typeof callers[p] === 'function'
-  );
+  const answered = (p) => results.some((r) => String(r.id || r.provider).toLowerCase() === p);
+  const order = ['gemini', 'codex', 'claude']
+    .filter((p) => allowedProviders.includes(p) && typeof callers[p] === 'function')
+    .sort((a, b) => answered(b) - answered(a));
   for (const id of order) {
     try {
-      const res = await callers[id](payload, { signal, systemPrompt, maxTokens: 2048 });
+      const res = await callers[id](payload, { signal, systemPrompt });
       if (!customCallers) recordJudgeUsage(id, res, systemPrompt, payload);
       return { parsed: res.parsed, judgeModel: `${res.provider} (${res.model})`, model: res.model, usage: res.usage ?? null };
     } catch {
@@ -915,7 +921,7 @@ export function renderCompactCard({
   ];
   if (cost) metaParts.push(`cost ${cost.label}`);
   if (failures.length > 0) {
-    metaParts.push(`⚠ ${failures.map((f) => `${f.id}: ${f.error}`).join('; ')}`);
+    metaParts.push(`⚠ No answer from ${failures.map((f) => `${f.label || f.id}: ${f.error}`).join('; ')}`);
   }
   lines.push(`*${metaParts.join(' | ')}*`, '');
 
@@ -1007,8 +1013,7 @@ export async function synthesizeAndSave({
     refs = shuffled.refs;
     const payload = `# ORIGINAL QUESTION\n${safeQuestion}\n\n# ANONYMOUS REVIEWS\n${JSON.stringify(labeled, null, 2)}`;
     const ctrl = new AbortController();
-    // A real two-answer comparison took 29s (2026-12-24), so the old 30s limit threw away work already paid for.
-    const timer = setTimeout(() => ctrl.abort(), 90000);
+    const timer = setTimeout(() => ctrl.abort(), COMPARE_TIME_MS);
     const synthPrompt = detailLevel === 'plain'
       ? `${SYNTHESIZER_SYSTEM_PROMPT}${PLAIN_ENGLISH_SYNTH_ADDON}`
       : SYNTHESIZER_SYSTEM_PROMPT;
@@ -1018,7 +1023,8 @@ export async function synthesizeAndSave({
         synthPrompt,
         allowedProviders,
         ctrl.signal,
-        customCallers
+        customCallers,
+        results
       );
       clearTimeout(timer);
       if (judged) judgeUse = { model: judged.model, usage: judged.usage };
@@ -1045,7 +1051,7 @@ export async function synthesizeAndSave({
     manifest,
   });
   synthesis = attachCodeChecks(verified.synthesis, { refs, results, sources: sentCode });
-  const cost = actualRunCost(results, judgeUse);
+  const cost = actualRunCost([...results, ...failures.filter((f) => f.usage || f.timedOut)], judgeUse);
 
   const card = renderCompactCard({
     runId,
@@ -1353,7 +1359,7 @@ export async function generateDirective({
 
   if (allowedProviders.length > 0) {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 35000);
+    const timer = setTimeout(() => ctrl.abort(), COMPARE_TIME_MS);
     try {
       const res = await callAuthorizedSynthesizer(
         payload,
@@ -1594,14 +1600,15 @@ export async function evaluateEvidenceVerification({
       2
     );
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 30000);
+    const timer = setTimeout(() => ctrl.abort(), COMPARE_TIME_MS);
     try {
       const res = await callAuthorizedSynthesizer(
         payload,
         VERIFIER_SYSTEM_PROMPT,
         allowedProviders,
         ctrl.signal,
-        customCallers
+        customCallers,
+        results
       );
       clearTimeout(timer);
       if (res?.parsed) {

@@ -235,6 +235,14 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     knownWorkspaces: workspaceOptions,
     recentRuns: Array.isArray(state.recentRuns) ? state.recentRuns : [],
     prompts: Array.isArray(state.prompts) ? state.prompts : [],
+    teams: Array.isArray(state.teams) && state.teams.length > 0 ? state.teams : [
+      { id: 'everyday', name: 'Everyday', line: 'A plain second opinion', seats: null, ready: true },
+      { id: 'red-team', name: 'Red team', line: 'Everyone tries to break it', seats: [{ provider: 'claude', roleLens: 'red_team' }, { provider: 'codex', roleLens: 'security' }, { provider: 'gemini', roleLens: 'red_team' }], ready: true },
+      { id: 'bug-hunt', name: 'Bug hunt', line: 'Likely causes and quick tests', seats: [{ provider: 'claude', roleLens: 'root_cause' }, { provider: 'codex', roleLens: 'root_cause' }, { provider: 'gemini', roleLens: 'root_cause' }], ready: true },
+    ],
+    activeTeamId: 'everyday',
+    tablePlayback: false,
+    playbackStep: 0,
     journalMeta: state.journalMeta || { starred: {}, pinned: {} },
     shiplistItems: [],
     ideasList: [],
@@ -1079,6 +1087,18 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .health-pill.warn .health-pill-dot { background:#f59e0b; }
   .health-pill.alert { border-color:rgba(244,63,94,.65) !important; background:rgba(244,63,94,.14) !important; color:#fecdd3 !important; }
   .health-pill.alert .health-pill-dot { background:var(--rose); }
+  /* SAVED TEAMS PILLS & LIVE TABLE PLAYBACK */
+  .teams-bar { display:inline-flex; align-items:center; gap:5px; flex-wrap:wrap; }
+  .team-pill { padding:3px 9px; border-radius:999px; border:1px solid var(--line); background:var(--card); color:var(--muted); font-size:11.5px; font-weight:600; cursor:pointer; transition:.15s; }
+  .team-pill:hover { border-color:var(--accent); color:var(--fg); }
+  .team-pill.active { border-color:var(--accent); background:rgba(217,119,6,.16); color:#fef3c7; }
+  .team-save-btn { padding:3px 8px; border-radius:999px; border:1px dashed rgba(156,163,175,.4); background:transparent; color:var(--muted); font-size:11px; cursor:pointer; }
+  .team-save-btn:hover { border-color:var(--accent); color:var(--fg); }
+  .table-playback-card { padding:14px 16px; border-radius:14px; background:var(--card); border:1.5px solid rgba(217,119,6,.48); box-shadow:0 0 32px rgba(217,119,6,.14); display:flex; flex-direction:column; gap:10px; }
+  .playback-head { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+  .playback-action { font-size:15px; font-weight:600; line-height:1.38; color:var(--fg); }
+  .playback-voice-note { font-size:12px; color:var(--muted); line-height:1.4; padding:7px 10px; border-radius:9px; background:var(--side); border:1px solid var(--line); }
+  .playback-bar { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
   .seat-card.just-added { border-color:var(--accent) !important; box-shadow:0 0 0 2px rgba(217,119,6,.35), 0 0 20px rgba(217,119,6,.18) !important; }
   #advancedPanel, #viewReview, #viewDirect, #viewShip { scroll-margin-top:68px; }
   dialog { max-height:calc(100vh - 48px); overflow-y:auto; margin:auto; }
@@ -1498,6 +1518,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
         <div class="council-table-head">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <span id="councilTableTitle" class="council-table-title">The Council Table</span>
+            <div id="tableTeamsBar" class="teams-bar"></div>
             <span id="councilTableSub" class="sub" style="font-size:11.5px;"></span>
             <button type="button" class="table-tip-btn" title="Drag any seated model onto another chair to rearrange. Seat 1 is your Session Orchestrator. Click any vacant chair to invite up to 7 seats." aria-label="Council table tips">?</button>
           </div>
@@ -1515,6 +1536,23 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
           <div id="tableChairSlot5" class="table-slot table-slot-5"></div>
           <div id="tableChairSlot6" class="table-slot table-slot-6"></div>
           <div class="table-center-surface">
+            <div id="tablePlaybackCard" class="table-playback-card hidden">
+              <div class="playback-head">
+                <span id="playbackCertPill" class="certainty-pill high">Consensus</span>
+                <div style="display:flex;align-items:center;gap:5px;">
+                  <button id="playbackNextBtn" type="button" class="btn ghost" style="padding:3px 8px;font-size:11.5px;">Next speaker ▶</button>
+                  <button id="playbackToBriefBtn" type="button" class="btn ghost" style="padding:3px 8px;font-size:11.5px;">Text brief</button>
+                  <button id="playbackCloseBtn" type="button" class="btn ghost" style="padding:3px 7px;font-size:11.5px;" title="Return to writing on the table">Write</button>
+                </div>
+              </div>
+              <div id="playbackActionText" class="playback-action"></div>
+              <div id="playbackVoiceNote" class="playback-voice-note"></div>
+              <div class="playback-bar">
+                <button id="playbackSendBtn" type="button" class="btn primary" style="font-size:12px;">Send next step →</button>
+                <button id="playbackAskSeatBtn" type="button" class="btn" style="font-size:12px;">Ask this expert</button>
+                <button id="playbackFollowUpBtn" type="button" class="btn ghost" style="font-size:12px;">Ask whole table</button>
+              </div>
+            </div>
             <div id="composerCard" class="composer ${surface === 'companion' ? 'companion-collapsed' : ''}">
               <textarea id="northStar" rows="3" placeholder="Write on the Council Table — ask a question, compare approaches, or describe a decision…"></textarea>
               <div class="composer-bar">
@@ -1666,6 +1704,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
             <div tabindex="-1" aria-live="polite" id="reviewDoFirst" class="verdict-title"></div>
             <div class="action-send-row">
               <button id="sendNextActionBtn" type="button" class="btn primary">Send next step to chat →</button>
+              <button id="playReviewAtTableBtn" type="button" class="btn" style="font-size:12px;">▶ Play out at Table</button>
               <button id="reviewCodeBtn" class="btn hidden">Choose code</button>
               <button id="followUpFromReviewBtn" class="btn" style="font-size:12px;">Ask follow-up</button>
             </div>
@@ -4749,6 +4788,108 @@ function renderCouncilTable() {
       : activeSeats.length + '/7 seated';
   }
 
+  // Render Saved Teams pills (Everyday, Red team, Bug hunt, + custom saved tables)
+  const teamsBar = document.getElementById('tableTeamsBar');
+  if (teamsBar) {
+    teamsBar.innerHTML = '';
+    const teams = Array.isArray(state.teams) ? state.teams : [];
+    teams.forEach((team) => {
+      const tp = document.createElement('button');
+      tp.type = 'button';
+      tp.className = 'team-pill' + (state.activeTeamId === team.id ? ' active' : '');
+      tp.textContent = team.name;
+      tp.title = team.line || team.name;
+      tp.onclick = () => {
+        state.activeTeamId = team.id;
+        const titleEl = document.getElementById('councilTableTitle');
+        if (titleEl) titleEl.textContent = team.id === 'everyday' ? 'The Council Table' : team.name;
+        if (Array.isArray(team.seats) && team.seats.length >= 2) {
+          const curModelsByProv = {};
+          (state.seats || []).forEach((s) => {
+            if (!curModelsByProv[s.provider]) curModelsByProv[s.provider] = s.model;
+          });
+          state.seats = team.seats.map((ts, idx) => ({
+            id: ts.provider + '-' + (ts.roleLens || 'neutral') + '-' + (idx + 1),
+            provider: ts.provider,
+            model: curModelsByProv[ts.provider] || ts.model || (state.catalog.find((c) => c.provider === ts.provider)?.value || 'claude-cli'),
+            reasoningEffort: ts.reasoningEffort || 'medium',
+            roleLens: ts.roleLens || 'neutral',
+            temperature: state.temperature ?? 0.2,
+          }));
+        } else if (team.id === 'everyday') {
+          state.seats = (state.seats || []).map((s) => ({ ...s, roleLens: 'neutral' }));
+        }
+        state.seatsDirty = false;
+        if (typeof callMcpTool === 'function') {
+          callMcpTool('council_set_prefs', { seats: state.seats, quorum: state.quorum }).catch(() => {});
+        }
+        renderAll();
+        if (typeof setToast === 'function') setToast('Seated team: ' + team.name + (team.line ? ' — ' + team.line : ''));
+      };
+      teamsBar.appendChild(tp);
+    });
+    const saveBtn = document.createElement('button');
+    saveBtn.type = 'button';
+    saveBtn.className = 'team-save-btn';
+    saveBtn.textContent = '+ Save table';
+    saveBtn.title = 'Save your current chair lineup, roles, and thinking levels as a reusable team';
+    saveBtn.onclick = async () => {
+      const rawName = window.prompt ? window.prompt('Name this Council Table (max 26 chars):', '') : '';
+      const name = String(rawName || '').trim();
+      if (!name) return;
+      if (typeof callMcpTool === 'function') {
+        const res = await callMcpTool('council_teams', { op: 'save', name, seats: state.seats });
+        if (res?.ok && res.result?.structuredContent?.teams) {
+          state.teams = res.result.structuredContent.teams;
+          state.activeTeamId = res.result.structuredContent.team?.id || state.activeTeamId;
+          const titleEl = document.getElementById('councilTableTitle');
+          if (titleEl) titleEl.textContent = name;
+          renderAll();
+          if (typeof setToast === 'function') setToast('Saved table "' + name + '".');
+        } else if (typeof setToast === 'function') {
+          setToast(res?.error || 'Could not save table.');
+        }
+      }
+    };
+    teamsBar.appendChild(saveBtn);
+  }
+
+  // Toggle center surface between Input Bar and Live Table Playback Card
+  const playCard = document.getElementById('tablePlaybackCard');
+  const compCard = document.getElementById('composerCard');
+  const inPlayback = Boolean(state.tablePlayback && state.review && state.view === 'start');
+  if (playCard && compCard) {
+    playCard.classList.toggle('hidden', !inPlayback);
+    compCard.classList.toggle('hidden', inPlayback);
+    if (inPlayback) {
+      const r = state.review;
+      const cert = r.decisionBrief?.certainty || { pct: 75, band: 'medium', label: 'Consensus' };
+      const cp = document.getElementById('playbackCertPill');
+      if (cp) {
+        cp.className = 'certainty-pill ' + (cert.band || 'medium');
+        cp.textContent = cert.pct + '% Certainty · ' + cert.label;
+      }
+      const actEl = document.getElementById('playbackActionText');
+      if (actEl) actEl.textContent = r.doFirst || 'Inspect the table voices around you.';
+      const rawSeats = Array.isArray(r.rawSeats) ? r.rawSeats : [];
+      const curSeat = rawSeats.length > 0 ? rawSeats[(state.playbackStep || 0) % rawSeats.length] : null;
+      const vn = document.getElementById('playbackVoiceNote');
+      const askSeatBtn = document.getElementById('playbackAskSeatBtn');
+      if (curSeat && vn) {
+        const who = curSeat.provider || curSeat.id || 'Expert';
+        const line = curSeat.parsed?.conclusion || curSeat.parsed?.summary || (Array.isArray(curSeat.parsed?.key_points) ? curSeat.parsed.key_points[0] : '') || 'Shared its perspective on this review.';
+        vn.textContent = who + ': “' + line + '”';
+        if (askSeatBtn) {
+          askSeatBtn.textContent = 'Ask ' + who + ' 1-on-1';
+          askSeatBtn.dataset.speaker = who;
+          askSeatBtn.dataset.line = line;
+        }
+      } else if (vn) {
+        vn.textContent = 'Click any seated expert around the table to hear their take.';
+      }
+    }
+  }
+
   for (let i = 0; i < 7; i++) {
     const slot = document.getElementById('tableChairSlot' + i);
     if (!slot) continue;
@@ -5015,6 +5156,72 @@ if (typeof window !== 'undefined' && !window.__COUNCIL_BANTER_STARTED__) {
       syncPulseGridVisibility();
     });
   }
+  const showPlaybackBubble = () => {
+    if (!state.tablePlayback || !state.review) return;
+    const raw = Array.isArray(state.review.rawSeats) ? state.review.rawSeats : [];
+    if (raw.length === 0) return;
+    const step = (state.playbackStep || 0) % raw.length;
+    const cur = raw[step];
+    const line = cur?.parsed?.conclusion || cur?.parsed?.summary || (Array.isArray(cur?.parsed?.key_points) ? cur.parsed.key_points[0] : '') || 'Ready to discuss.';
+    const shortLine = String(line).slice(0, 96) + (String(line).length > 96 ? '…' : '');
+    const stage = document.getElementById('councilTableStage');
+    if (!stage) return;
+    clearTableBubbles();
+    const provLow = String(cur?.provider || cur?.id || '').toLowerCase();
+    let idx = (state.seats || []).findIndex((s) => provLow.includes(String(s.provider || '').toLowerCase()));
+    if (idx < 0) idx = step % Math.max(1, (state.seats || []).length);
+    const bubble = stage.querySelector('.chair-bubble[data-chair-idx="' + idx + '"]');
+    if (bubble) {
+      bubble.textContent = shortLine;
+      bubble.classList.add('visible');
+    }
+  };
+  document.getElementById('playReviewAtTableBtn')?.addEventListener('click', () => {
+    if (!state.review) return;
+    state.tablePlayback = true;
+    state.playbackStep = 0;
+    state.view = 'start';
+    renderAll();
+    window.scrollTo?.({ top: 0, behavior: 'smooth' });
+    setTimeout(showPlaybackBubble, 80);
+  });
+  document.getElementById('playbackNextBtn')?.addEventListener('click', () => {
+    state.playbackStep = (state.playbackStep || 0) + 1;
+    renderCouncilTable();
+    setTimeout(showPlaybackBubble, 40);
+  });
+  document.getElementById('playbackToBriefBtn')?.addEventListener('click', () => {
+    state.tablePlayback = false;
+    clearTableBubbles();
+    state.view = 'review';
+    renderAll();
+  });
+  document.getElementById('playbackCloseBtn')?.addEventListener('click', () => {
+    state.tablePlayback = false;
+    clearTableBubbles();
+    renderAll();
+  });
+  document.getElementById('playbackSendBtn')?.addEventListener('click', () => {
+    document.getElementById('sendNextActionBtn')?.click();
+  });
+  document.getElementById('playbackFollowUpBtn')?.addEventListener('click', () => {
+    state.tablePlayback = false;
+    clearTableBubbles();
+    document.getElementById('followUpFromReviewBtn')?.click();
+  });
+  document.getElementById('playbackAskSeatBtn')?.addEventListener('click', (e) => {
+    const who = e.currentTarget?.dataset?.speaker || 'this expert';
+    const prevLine = e.currentTarget?.dataset?.line || '';
+    state.tablePlayback = false;
+    clearTableBubbles();
+    state.parentRunId = state.review?.runId || '';
+    state.parentRunTitle = who + ' follow-up';
+    state.objective = '@' + who + ': Explain your point more clearly and show the exact next step — "' + prevLine.slice(0, 80) + '"';
+    state.view = 'start';
+    renderAll();
+    const f = document.getElementById('northStar');
+    if (f) { f.value = state.objective; f.focus(); }
+  });
   const calmBtn = document.getElementById('calmModeToggleBtn');
   const syncCalmModeUi = () => {
     const isCalm = Boolean(state.calmMode);

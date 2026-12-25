@@ -39,6 +39,7 @@ import {
   savePrompt,
   togglePromptFavorite,
 } from './prompts.mjs';
+import { deleteTeam, listTeams, saveTeam } from './teams.mjs';
 import {
   captureIdea,
   loadIdeasInbox,
@@ -940,6 +941,24 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       return { structuredContent: { meta: loadJournalMeta(councilHome) } };
     }
 
+    if (name === 'council_teams') {
+      const op = args.op || 'list';
+      if (op === 'save') {
+        const team = saveTeam({
+          id: args.id || '',
+          name: args.name,
+          line: args.line || '',
+          seats: args.seats,
+        }, councilHome);
+        return { structuredContent: { team, teams: listTeams(councilHome) } };
+      }
+      if (op === 'delete') {
+        const res = deleteTeam(args.id, councilHome);
+        return { structuredContent: { ...res, teams: listTeams(councilHome) } };
+      }
+      return { structuredContent: { teams: listTeams(councilHome) } };
+    }
+
     if (name === 'council_prompts') {
       const op = args.op || 'list';
       if (op === 'save') {
@@ -1194,6 +1213,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           lastActiveSession: getLastActiveSession(councilHome),
           usage: getUsageSummary(councilHome),
           prompts: listPrompts({ councilHome }),
+          teams: listTeams(councilHome),
           journalMeta: loadJournalMeta(councilHome),
           recentRuns: listRecentRuns({ limit: 15 }),
         },

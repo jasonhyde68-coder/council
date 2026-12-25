@@ -532,11 +532,11 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.8); } }
 
   /* Centered Reading Column */
-  .stage { width: 100%; max-width: 880px; margin: 0 auto; padding: clamp(20px, 5vh, 56px) 20px 36px; flex: 1; }
-  .intro { text-align: center; margin-bottom: 24px; }
-  .intro svg.mark-hero { width: 58px; height: 50px; color: var(--accent); }
-  .intro h1 { font-family: Georgia, "Times New Roman", serif; font-weight: 400; font-size: clamp(26px, 3vw, 38px); letter-spacing: -.03em; margin: 8px 0 4px; line-height: 1.15; }
-  .intro p { margin: 0; color: var(--muted); font-size: 13.5px; }
+  .stage { width: 100%; max-width: 880px; margin: 0 auto; padding: 12px 20px 18px; flex: 1; }
+  .intro { text-align: center; margin-bottom: 8px; }
+  .intro svg.mark-hero { width: 38px; height: 32px; color: var(--accent); }
+  .intro h1 { font-family: Georgia, "Times New Roman", serif; font-weight: 400; font-size: clamp(22px, 2.3vw, 28px); letter-spacing: -.03em; margin: 3px 0 2px; line-height: 1.12; }
+  .intro p { margin: 0; color: var(--muted); font-size: 12.5px; }
 
   /* Calm Single Composer Card with signature Copper -> Verdigris focus rim */
   .composer {
@@ -956,11 +956,11 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .companion-recent-meta { display:inline-flex; align-items:center; gap:6px; font-size:11px; color:var(--muted); flex-shrink:0; }
   .companion-recent-open { color:var(--accent); font-weight:600; }
   /* 7-CHAIR COUNCIL TABLE (signature living chamber) */
-  .council-table-wrap { margin:6px 0 8px; padding:12px 10px; border-radius:18px; background:radial-gradient(ellipse at 50% 50%, rgba(217,119,6,.06), transparent 70%); overflow:visible; }
-  .council-table-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; padding:0 6px; flex-wrap:wrap; }
+  .council-table-wrap { margin:2px 0 4px; padding:6px 8px; border-radius:18px; background:radial-gradient(ellipse at 50% 50%, rgba(217,119,6,.06), transparent 70%); overflow:visible; }
+  .council-table-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px; padding:0 6px; flex-wrap:wrap; }
   .council-table-title { font-size:11.5px; font-weight:600; text-transform:uppercase; letter-spacing:.07em; color:var(--muted); }
   .council-table-sub { font-size:11.5px; color:var(--muted); }
-  .council-table-stage { display:grid; grid-template-columns:108px minmax(0,1fr) minmax(0,1fr) 108px; grid-template-rows:auto auto auto; grid-template-areas:"c7 c1 c1 c2" "c6 tbl tbl c3" ". c5 c4 ."; gap:12px; align-items:center; justify-items:center; width:100%; }
+  .council-table-stage { display:grid; grid-template-columns:108px minmax(0,1fr) minmax(0,1fr) 108px; grid-template-rows:auto auto auto; grid-template-areas:"c7 c1 c1 c2" "c6 tbl tbl c3" ". c5 c4 ."; gap:8px; align-items:center; justify-items:center; width:100%; }
   .table-slot { display:flex; align-items:center; justify-content:center; width:100%; }
   .table-slot-0 { grid-area:c1; }
   .table-slot-1 { grid-area:c2; }
@@ -1070,7 +1070,16 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .silence-pill { border-radius:999px !important; border:1px solid rgba(255,255,255,.22) !important; background:var(--card) !important; color:var(--fg) !important; padding:4px 11px !important; font-size:11.5px !important; font-weight:600 !important; letter-spacing:.01em; }
   .silence-pill:hover { border-color:var(--accent) !important; background:var(--soft) !important; }
   body.calm-mode .silence-pill { border-color:rgba(217,119,6,.65) !important; background:rgba(217,119,6,.16) !important; color:#fef3c7 !important; }
+  .health-pill { display:inline-flex; align-items:center; gap:6px; border-radius:999px !important; border:1px solid rgba(255,255,255,.18) !important; background:var(--card) !important; color:var(--fg) !important; padding:4px 11px !important; font-size:11.5px !important; font-weight:600 !important; cursor:pointer; }
+  .health-pill:hover { border-color:var(--accent) !important; }
+  .health-pill-dot { width:7px; height:7px; border-radius:999px; background:var(--green); }
+  .health-pill.warn { border-color:rgba(245,158,11,.6) !important; background:rgba(245,158,11,.14) !important; color:#fde68a !important; }
+  .health-pill.warn .health-pill-dot { background:#f59e0b; }
+  .health-pill.alert { border-color:rgba(244,63,94,.65) !important; background:rgba(244,63,94,.14) !important; color:#fecdd3 !important; }
+  .health-pill.alert .health-pill-dot { background:var(--rose); }
   .seat-card.just-added { border-color:var(--accent) !important; box-shadow:0 0 0 2px rgba(217,119,6,.35), 0 0 20px rgba(217,119,6,.18) !important; }
+  #advancedPanel, #viewReview, #viewDirect, #viewShip { scroll-margin-top:68px; }
+  dialog { max-height:calc(100vh - 48px); overflow-y:auto; margin:auto; }
   /* SPATIAL 7-CHAIR TABLE MAP INSIDE MODELS & SEATS */
   .seat-grid.table-map { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); grid-template-areas:"s7 s1 s2" "s6 mid s3" "s5 mid s4"; gap:10px; align-items:stretch; }
   .seat-slot-0 { grid-area:s1; }
@@ -1102,7 +1111,10 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   @keyframes mascotGrump { 0%,78%,100% { transform:translateX(0); } 82% { transform:translateX(-2px) rotate(-3deg); } 88% { transform:translateX(2px) rotate(3deg); } 94% { transform:translateX(-1.5px); } }
   @keyframes mascotTilt { 0%,100% { transform:rotate(0deg); } 50% { transform:rotate(-5deg); } }
   .mind-mascot-mini { width:24px; height:24px; display:inline-block; vertical-align:middle; margin-right:4px; }
-  .chair-mascot { width:48px; height:52px; overflow:visible; display:block; margin-bottom:2px; }
+  .chair-mascot { width:40px; height:44px; overflow:visible; display:block; margin-bottom:1px; }
+  .scroll-more-cue { position:fixed; right:22px; bottom:46px; z-index:35; padding:5px 11px; border-radius:999px; border:1px solid rgba(255,255,255,.22); background:rgba(24,26,32,.92); color:var(--fg); font-size:11.5px; font-weight:600; cursor:pointer; box-shadow:0 6px 18px rgba(0,0,0,.38); backdrop-filter:blur(6px); transition:opacity .2s ease, transform .2s ease; }
+  .scroll-more-cue:hover { border-color:var(--accent); transform:translateY(1px); }
+  .scroll-more-cue.hidden { opacity:0; pointer-events:none; }
   /* SHAKE & CONFESS MINI-SCENE (when a seat drops out or hits a limit) */
   .confess-scene { display:flex; align-items:center; gap:10px; margin-top:6px; padding:8px 10px; border-radius:11px; background:rgba(20,21,24,.55); border:1px solid rgba(244,63,94,.28); flex-wrap:wrap; }
   .confess-stage { display:inline-flex; align-items:center; gap:2px; flex-shrink:0; }
@@ -1173,8 +1185,8 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .activity-item { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; padding:6px 8px; border-radius:8px; background:var(--side); border:1px solid var(--line); margin-bottom:5px; font-size:12px; }
   .activity-item.persistent { border-left:3px solid var(--accent); }
   .activity-badge { display:inline-flex; align-items:center; justify-content:center; min-width:16px; height:16px; padding:0 4px; border-radius:999px; background:var(--accent); color:#fff; font-size:10px; font-weight:700; margin-left:4px; }
-  .member-pulse-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(195px, 1fr)); gap:10px; margin-top:16px; }
-  .pulse-card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:11px 12px; text-align:left; cursor:pointer; transition:.15s; display:flex; flex-direction:column; gap:6px; width:100%; }
+  .member-pulse-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(195px, 1fr)); gap:8px; margin-top:8px; }
+  .pulse-card { background:var(--card); border:1px solid var(--line); border-radius:11px; padding:8px 10px; text-align:left; cursor:pointer; transition:.15s; display:flex; flex-direction:column; gap:4px; width:100%; }
   .pulse-card:hover { border-color:var(--accent); }
   .pulse-card.warn { border-color:var(--amber, #d97706); }
   .pulse-card.cooldown { border-color:var(--rose); }
@@ -1416,6 +1428,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
 
     <!-- VIEW 1: CALM OPENING COMPOSER -->
     <div id="viewStart" class="stage">
+      <button id="scrollMoreCue" type="button" class="scroll-more-cue hidden" aria-label="Scroll down for more">↓ More below</button>
       <div id="driftSection" style="display:${driftAlerts.length > 0 ? 'block' : 'none'};">
         <div id="driftBox" class="drift"></div>
       </div>
@@ -1484,6 +1497,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
           <span class="council-table-title">The Council Table</span>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <span id="councilTableSub" class="council-table-sub">Write on the table · drag any model to rearrange (Seat 1 = Orchestrator)</span>
+            <button id="healthTogglePill" type="button" class="btn health-pill" aria-expanded="false" title="View usage health and cooldown status for seated models"><span class="health-pill-dot"></span><span id="healthPillLabel">Health · All ready</span></button>
             <button id="calmModeToggleBtn" type="button" class="btn silence-pill" title="Silence all table animations and idle speech bubbles for distraction-free focus">Silence table</button>
           </div>
         </div>
@@ -2113,8 +2127,23 @@ function askCostLabel(packetTokens) {
 }
 
 function renderAskCost() {
+  const el = document.getElementById('estMeta');
+  if (!el) return;
+  const provs = state.providers || {};
+  const anyApiSeat = (state.seats || []).some((s) => {
+    const p = String(s.provider || '').toLowerCase();
+    const info = provs[p] || {};
+    const isPlan = String(s.model || '').includes('-cli') || info.billingType === 'plan' || (p === 'codex' && /cli/i.test(String(info.transport || '')));
+    return !isPlan;
+  });
+  if (!anyApiSeat) {
+    el.textContent = 'All seats in your plan · Read-only';
+    el.style.color = 'var(--muted)';
+    return;
+  }
   const ensemble = computeEnsembleDepth();
-  document.getElementById('estMeta').textContent = '~' + ensemble.estSec + 's · ' + ensemble.costLabel + ' · Read-only';
+  el.textContent = 'API credits: ' + ensemble.costLabel + ' · Read-only';
+  el.style.color = '#fbbf24';
 }
 
 function pickModelsForConnectedProviders(tierName) {
@@ -3786,14 +3815,17 @@ function syncPrompt() {
   if (invokeEl) invokeEl.textContent = buildInvokeCommand();
 }
 
-function openModelsConfigurator(focusProvider = '') {
+function openModelsConfigurator(focusProvider = '', opts = {}) {
   const panel = document.getElementById('advancedPanel');
   const providerKey = typeof focusProvider === 'string' ? focusProvider.toLowerCase() : '';
-  if (!providerKey && panel && state.view === 'start' && !state.proseMode && !state.paused && panel.open) {
-    panel.open = false;
-    document.getElementById('modeBadge')?.setAttribute('aria-expanded', 'false');
-    syncPulseGridVisibility();
-    return;
+  const forceOpen = Boolean(opts && opts.forceOpen);
+  if (!forceOpen) {
+    if (!providerKey && panel && state.view === 'start' && !state.proseMode && !state.paused && panel.open) {
+      panel.open = false;
+      document.getElementById('modeBadge')?.setAttribute('aria-expanded', 'false');
+      syncPulseGridVisibility();
+      return;
+    }
   }
   if (state.paused) toggleCouncilPaused(false);
   state.proseMode = false;
@@ -3804,12 +3836,12 @@ function openModelsConfigurator(focusProvider = '') {
     panel.open = true;
     document.getElementById('modeBadge')?.setAttribute('aria-expanded', 'true');
     syncPulseGridVisibility();
-    panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
     if (providerKey) {
       const idx = (state.seats || []).findIndex((s) => String(s.provider || '').toLowerCase() === providerKey);
-      const seatCards = document.querySelectorAll('#seatList .seat-card');
+      const seatCards = document.querySelectorAll('#seatList .seat-card:not(.vacant-slot)');
       if (idx >= 0 && seatCards[idx]) {
-        seatCards[idx].querySelector('select')?.focus();
+        seatCards[idx].querySelector('select')?.focus({ preventScroll: true });
       }
     }
   }
@@ -4195,12 +4227,13 @@ document.getElementById('addSeatBtn').onclick = () => {
   state.lastAddedSeatIdx = state.seats.length - 1;
   renderAll();
   setTimeout(() => {
-    const cards = document.querySelectorAll('#seatList .seat-card');
+    const panel = document.getElementById('advancedPanel');
+    if (panel) panel.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    const cards = document.querySelectorAll('#seatList .seat-card:not(.vacant-slot)');
     const target = cards[state.lastAddedSeatIdx];
     if (target) {
       target.classList.add('just-added');
-      target.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
-      target.querySelector('select')?.focus();
+      target.querySelector('select')?.focus({ preventScroll: true });
       setTimeout(() => target.classList.remove('just-added'), 3200);
     }
   }, 40);
@@ -4323,7 +4356,7 @@ function presentAnswer(payload, submitted, parent) {
     applyStructuredPayload({...payload, view:'review', activity:'idle'}, {autoSwitchView:true});
     const answer = document.getElementById('reviewDoFirst');
     answer.focus({preventScroll:true});
-    document.getElementById('reviewQuestion').scrollIntoView({block:'center'});
+    document.getElementById('viewReview')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     setToast(parent ? 'Follow-up answered.' : 'Review complete.');
   } else {
     if (payload.review) {
@@ -4451,8 +4484,35 @@ function syncPulseGridVisibility() {
   const grid = document.getElementById('memberPulseGrid');
   const panel = document.getElementById('advancedPanel');
   if (!grid) return;
-  const hide = Boolean(panel && panel.open);
-  grid.classList.toggle('hidden', hide);
+  const provs = state.providers || {};
+  const byProv = state.usage?.today?.byProvider || {};
+  const softCapUsd = Number(state.usage?.softDailyCapUsd || 5);
+  let alertCount = 0;
+  let warnCount = 0;
+  (state.seats || []).forEach((seat) => {
+    const id = String(seat.provider || '').toLowerCase();
+    const info = provs[id] || {};
+    const u = byProv[id] || {};
+    const isPlan = String(seat.model || '').includes('-cli') || info.billingType === 'plan' || (id === 'codex' && /cli/i.test(String(info.transport || '')));
+    const spendPct = !isPlan && softCapUsd > 0 ? Math.round(((u.costUsd || 0) / softCapUsd) * 100) : 0;
+    const rl = u.rateLimit && typeof u.rateLimit.pctRemaining === 'number' ? u.rateLimit.pctRemaining : null;
+    if (info.cooldownUntil || info.ready === false) alertCount += 1;
+    else if ((rl !== null && rl <= 25) || spendPct >= 75) warnCount += 1;
+  });
+  const hasAttention = alertCount > 0 || warnCount > 0;
+  const pill = document.getElementById('healthTogglePill');
+  const pillLbl = document.getElementById('healthPillLabel');
+  if (pill && pillLbl) {
+    pill.classList.toggle('alert', alertCount > 0);
+    pill.classList.toggle('warn', alertCount === 0 && warnCount > 0);
+    const issueN = alertCount + warnCount;
+    pillLbl.textContent = issueN > 0
+      ? 'Health · ' + issueN + ' needs attention'
+      : (state.healthExpanded ? 'Health · Hide' : 'Health · All ready');
+  }
+  const shouldShow = !(panel && panel.open) && (Boolean(state.healthExpanded) || hasAttention);
+  grid.classList.toggle('hidden', !shouldShow);
+  if (pill) pill.setAttribute('aria-expanded', shouldShow ? 'true' : 'false');
 }
 
 function replaceUnavailableSeat(providerId) {
@@ -4770,9 +4830,13 @@ function renderCouncilTable() {
         if (Number.isInteger(from) && from !== i) swapTableChairs(from, i);
       };
       btn.onclick = () => {
-        if (typeof openModelsConfigurator === 'function') openModelsConfigurator(id);
-        const seatCards = document.querySelectorAll('#seatList .seat-card');
-        if (seatCards[i]) seatCards[i].querySelector('select')?.focus();
+        if (typeof openModelsConfigurator === 'function') openModelsConfigurator(id, { forceOpen: true });
+        const seatCards = document.querySelectorAll('#seatList .seat-card:not(.vacant-slot)');
+        if (seatCards[i]) {
+          seatCards[i].classList.add('just-added');
+          seatCards[i].querySelector('select')?.focus({ preventScroll: true });
+          setTimeout(() => seatCards[i]?.classList.remove('just-added'), 1800);
+        }
       };
 
       if (i === 0) {
@@ -4810,9 +4874,9 @@ function renderCouncilTable() {
       btn.className = 'table-chair vacant';
       btn.title = 'Empty chair ' + (i + 1) + ' — click to add a member';
       btn.onclick = () => {
+        if (typeof openModelsConfigurator === 'function') openModelsConfigurator('', { forceOpen: true });
         const addBtn = document.getElementById('addSeatBtn');
         if (addBtn && state.seats.length < 7) addBtn.click();
-        if (typeof openModelsConfigurator === 'function') openModelsConfigurator();
       };
       const plus = document.createElement('span');
       plus.className = 'chair-name';
@@ -4899,6 +4963,26 @@ function tickTableBanter() {
 }
 if (typeof window !== 'undefined' && !window.__COUNCIL_BANTER_STARTED__) {
   window.__COUNCIL_BANTER_STARTED__ = true;
+  try {
+    if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+    window.scrollTo(0, 0);
+  } catch {}
+  const cueBtn = document.getElementById('scrollMoreCue');
+  const updateScrollCue = () => {
+    if (!cueBtn) return;
+    const scroller = document.scrollingElement || document.documentElement;
+    const remaining = (scroller.scrollHeight || 0) - (window.innerHeight || 0) - (window.scrollY || 0);
+    cueBtn.classList.toggle('hidden', state.view !== 'start' || remaining < 48);
+  };
+  if (cueBtn) {
+    cueBtn.addEventListener('click', () => {
+      window.scrollBy({ top: Math.round(window.innerHeight * 0.65), behavior: 'smooth' });
+    });
+    window.addEventListener('scroll', updateScrollCue, { passive: true });
+    window.addEventListener('resize', updateScrollCue, { passive: true });
+    setTimeout(updateScrollCue, 150);
+    setInterval(updateScrollCue, 1200);
+  }
   setInterval(tickTableBanter, 6800);
   setTimeout(tickTableBanter, 2600);
   const nsEl = document.getElementById('northStar');
@@ -4917,6 +5001,13 @@ if (typeof window !== 'undefined' && !window.__COUNCIL_BANTER_STARTED__) {
         clearTimeout(tableTypingTimer);
         tableTypingTimer = setTimeout(() => st.classList.remove('user-typing'), 1200);
       }
+    });
+  }
+  const healthPillBtn = document.getElementById('healthTogglePill');
+  if (healthPillBtn) {
+    healthPillBtn.addEventListener('click', () => {
+      state.healthExpanded = !state.healthExpanded;
+      syncPulseGridVisibility();
     });
   }
   const calmBtn = document.getElementById('calmModeToggleBtn');
@@ -4979,13 +5070,15 @@ function renderMemberPulseGrid() {
     const info = provs[id] || {};
     const u = byProv[id] || { calls: 0, totalTokens: 0, costUsd: 0, billing: id === 'codex' ? 'subscription' : 'api', rateLimit: null };
     const catalogMatch = (state.catalog || []).find((c) => c.value === seat.model);
-    const displayName = catalogMatch
-      ? catalogMatch.label.replace(/\s*\([^)]*\)\s*$/, '')
-      : (seat.label || (id[0].toUpperCase() + id.slice(1)));
+    const rawName = catalogMatch
+      ? catalogMatch.label.replace(/\s*\([^)]*\)\s*$/, '').trim()
+      : String(seat.label || '').trim();
+    const displayName = rawName || (id[0].toUpperCase() + id.slice(1));
     const inCooldown = Boolean(info.cooldownUntil);
     const isUnavailable = inCooldown || info.ready === false;
     const rl = u.rateLimit && typeof u.rateLimit.pctRemaining === 'number' ? u.rateLimit : null;
-    const isApi = u.billing === 'api' || (id !== 'codex' && u.billing !== 'subscription');
+    const isPlanSeat = String(seat.model || '').includes('-cli') || info.billingType === 'plan' || (id === 'codex' && /cli/i.test(String(info.transport || '')));
+    const isApi = !isPlanSeat && (u.billing === 'api' || (id !== 'codex' && u.billing !== 'subscription'));
     const spendPct = isApi && softCapUsd > 0 ? Math.min(100, Math.round(((u.costUsd || 0) / softCapUsd) * 100)) : null;
 
     let cardClass = 'pulse-card';
@@ -5009,9 +5102,13 @@ function renderMemberPulseGrid() {
     card.setAttribute('tabindex', '0');
     card.title = 'Click to configure Seat ' + (idx + 1) + ' (' + displayName + ')';
     const openForSeat = () => {
-      openModelsConfigurator(id);
-      const seatCards = document.querySelectorAll('#seatList .seat-card');
-      if (seatCards[idx]) seatCards[idx].querySelector('select')?.focus();
+      openModelsConfigurator(id, { forceOpen: true });
+      const seatCards = document.querySelectorAll('#seatList .seat-card:not(.vacant-slot)');
+      if (seatCards[idx]) {
+        seatCards[idx].classList.add('just-added');
+        seatCards[idx].querySelector('select')?.focus({ preventScroll: true });
+        setTimeout(() => seatCards[idx]?.classList.remove('just-added'), 1800);
+      }
     };
     card.onclick = openForSeat;
     card.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openForSeat(); } };

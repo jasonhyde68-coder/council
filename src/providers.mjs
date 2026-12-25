@@ -321,17 +321,25 @@ export function getUnannouncedReturns(nowMs = Date.now(), { consume = false } = 
   const map = readCooldowns();
   const returns = map._returns || {};
   const list = [];
+  let dirty = false;
   for (const [id, info] of Object.entries(returns)) {
     if (info && !info.announced) {
+      const returnedMs = info.returnedAtIso ? Date.parse(info.returnedAtIso) : NaN;
+      if (Number.isFinite(returnedMs) && nowMs - returnedMs > 15 * 60 * 1000) {
+        info.announced = true;
+        dirty = true;
+        continue;
+      }
       list.push({
         id,
         name: id[0].toUpperCase() + id.slice(1),
         previousResetLabel: info.previousResetLabel,
         returnedAtIso: info.returnedAtIso,
       });
-      if (consume) info.announced = true;
+      if (consume) { info.announced = true; dirty = true; }
     }
   }
+  if (dirty) writeCooldowns(map);
   if (consume && list.length > 0) {
     map._returns = returns;
     writeCooldowns(map);

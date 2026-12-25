@@ -4,7 +4,7 @@ import path from 'node:path';
 import { renderInteractiveFlightCard } from './card-ui.mjs';
 import { startStandaloneWebApp } from './web-app.mjs';
 import { startRemoteMcpGateway } from './remote-mcp.mjs';
-import { buildContextPacket, formatPreviewManifest } from './context.mjs';
+import { buildContextPacket, findWork, formatPreviewManifest } from './context.mjs';
 import { checkProviderStatus, describeAskCost, fanOutBlind } from './providers.mjs';
 import { runInit } from './setup.mjs';
 import { describeTeams, listTeams, seatTeam, suggestTeam, withTeam } from './teams.mjs';
@@ -34,6 +34,7 @@ import {
   setTaskPaused,
   startWorkspaceTask,
 } from './workspace.mjs';
+import { aboutMyCode, workFor } from './your-work.mjs';
 
 const [cmd, ...args] = process.argv.slice(2);
 
@@ -52,17 +53,30 @@ Usage:
   node src/cli.mjs off [--repo path]
   node src/cli.mjs on [--repo path]
   node src/cli.mjs handoff --by <agent> --summary "<summary>" [--repo path] [--task <id>] [--directive <id>] [--scope "..."] [--file path] [--test-cmd "..."] [--test-exit 0] [--test-out "..."] [--origin agent_supplied|independently_reproduced] [--redact]
-  node src/cli.mjs ask "<question>" [--diff unstaged|staged|head] [--file path[:start-end]] [--team "Red team" | --models claude,codex,gemini] [--repo path] [--mode quick|deep] [--preview] [--redact]
+  node src/cli.mjs ask "<question>" [--diff head|staged|unstaged|branch|<branch or commit>] [--file path[:start-end]] [--team "Red team" | --models claude,codex,gemini] [--repo path] [--mode quick|deep] [--preview] [--redact]
   node src/cli.mjs teams ["<what you need>"]
   node src/cli.mjs direct <run_id> [--repo path] [--executor Claude|Codex|Gemini] [--constraint "..."] [--redact]
-  node src/cli.mjs verify [--repo path] [--diff unstaged|staged|head] [--file path] [--models claude,codex,gemini] [--redact]
-  node src/cli.mjs inspect <run_id> [--repo path]`);
+  node src/cli.mjs verify [--repo path] [--diff head|staged|unstaged|branch|<branch or commit>] [--file path] [--models claude,codex,gemini] [--redact]
+  node src/cli.mjs inspect <run_id> [--repo path]
+
+What --diff shows the members: head = every change since the last commit, branch = everything on this branch that the
+main branch does not have, or name a branch or commit to compare with (develop, HEAD~3).`);
   process.exit(0);
 }
 
 function getFlag(list, flag, fallback = '') {
   const idx = list.indexOf(flag);
   return idx !== -1 && list[idx + 1] ? list[idx + 1] : fallback;
+}
+
+/** What will be sent, or one clear line saying why it cannot be put together. */
+function packOrStop(options) {
+  try {
+    return buildContextPacket(options);
+  } catch (err) {
+    console.error(err.message);
+    process.exit(1);
+  }
 }
 
 function getAllFlags(list, flag) {
@@ -355,7 +369,7 @@ if (cmd === 'verify') {
     state.task.allowedProviders
   );
   const preSnapshot = captureRepoSnapshot(authorizedRepo);
-  const packet = buildContextPacket({
+  const packet = packOrStop({
     question: `VERIFICATION AUDIT: Evaluate changes against objective: ${state.task.objective}`,
     contextSummary: state.effectiveConstraints.join('\n'),
     repoPath: authorizedRepo,
@@ -443,15 +457,20 @@ if (cmd === 'ask') {
   }
   const { selectedModels, activeSeats, totalSeats } = preflight;
   const mode = getFlag(args, '--mode', 'quick');
+  const files = getAllFlags(args, '--file');
 
-  const packet = buildContextPacket({
+  const packet = packOrStop({
     question,
     repoPath: authorizedRepo,
     diffMode: getFlag(args, '--diff', 'none'),
-    files: getAllFlags(args, '--file'),
+    files,
     mode,
     allowRedact: args.includes('--redact'),
   });
+  if (!args.includes('--diff') && !files.length && aboutMyCode(question)) {
+    const fits = workFor(question, await findWork(authorizedRepo));
+    if (fits !== 'none') console.error(`Note: this goes out without your code, and members cannot open the project themselves. To show them your changes, add: --diff ${fits}`);
+  }
 
   if (args.includes('--preview')) {
     const costLine = describeAskCost({ seats: activeSeats, selectedModels, packetTokens: packet.manifest.estimatedTokens });

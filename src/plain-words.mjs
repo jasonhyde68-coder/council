@@ -132,7 +132,6 @@ export const PLAIN_WORDS = {
   'Choose an authorized repository to preview.': 'Pick a project first.',
   'Git changes unavailable here. Choose a repository or send the question alone.': "Council can't see changes in this folder. Pick a project, or send only your question.",
   'Your changes since the last commit': 'My latest changes',
-  'New files are separate. Select any to include.': 'These files are new. Tick any you want members to see.',
   'Includes the previous recommendation and your new question.': 'Members see the last answer and your new question.',
   'Back to draft': 'Go back',
   'No tracked changes available. Uncheck changes to continue.': 'Nothing has changed since the last saved version. Untick your changes to go on.',

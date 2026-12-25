@@ -535,7 +535,7 @@ server.registerTool(
     description: 'App-only 0ms dry-run preview showing exact files, diff hunks, exclusions, tokens, and secret findings before sending.',
     inputSchema: {
       repo_path: z.string().optional(),
-      diff_mode: z.enum(['none', 'unstaged', 'staged', 'head']).optional().default('head'),
+      diff_mode: z.string().optional().default('head'),
       files: z.array(z.string()).optional().default([]),
       question: z.string().optional().default('Preview context'),
     },
@@ -916,7 +916,7 @@ server.registerTool(
   'council_ask',
   {
     description:
-      'One-shot blind review across 2-7 seats (multi-vendor, multi-lens, or same-model blind variance) without hijacking the session. Optionally attaches git diff or specific files.',
+      'One-shot blind review across 2-7 seats (multi-vendor, multi-lens, or same-model blind variance) without hijacking the session. Members cannot open the project themselves, so when the question is about code, attach it: diff_mode "head" for unsaved changes, "branch" for a whole branch, or specific files.',
     inputSchema: {
       question: z.string().min(3).describe('The exact question or decision for the models to evaluate blind.'),
       context_summary: z.string().optional().describe('Optional 2-4 sentence summary of active context.'),
@@ -924,7 +924,7 @@ server.registerTool(
       workstream_id: z.string().optional().describe('Optional explicit workstream/task ID to attach this review to.'),
       session_id: z.string().optional().describe('Optional client session ID for isolated per-session routing.'),
       parent_run_id: z.string().optional().describe('Optional parent run_id when asking a follow-up on an existing review.'),
-      diff_mode: z.enum(['none', 'unstaged', 'staged', 'head']).optional().default('none'),
+      diff_mode: z.string().optional().default('none').describe('What code they get to see: none, head (every change since the last commit), staged, unstaged, branch (everything on this branch that the main branch does not have, finished or not), or the name of a branch or commit to compare with, such as develop or HEAD~3.'),
       files: z.array(z.string()).optional().default([]),
       mode: z.enum(['quick', 'deep']).optional().default('quick'),
       team: z
@@ -1239,7 +1239,7 @@ server.registerTool(
       workstream_id: z.string().optional().describe('Optional explicit workstream/task ID to attach this review to.'),
       session_id: z.string().optional().describe('Optional client session ID for isolated per-session routing.'),
       parent_run_id: z.string().optional().describe('Optional parent run_id when asking a follow-up on an existing review.'),
-      diff_mode: z.enum(['unstaged', 'staged', 'head', 'none']).optional().default('head'),
+      diff_mode: z.string().optional().default('head').describe('What code they get to see: none, head (every change since the last commit), staged, unstaged, branch (everything on this branch that the main branch does not have, finished or not), or the name of a branch or commit to compare with, such as develop or HEAD~3.'),
       files: z.array(z.string()).optional().default([]),
       models: z.array(PROVIDER_ENUM).optional(),
       allow_redact: z.boolean().optional().default(false),

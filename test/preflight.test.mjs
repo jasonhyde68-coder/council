@@ -65,7 +65,7 @@ test('loopback preview and saved review lookup are local and scoped',async t=>{
     const call=async(name,args={})=>(await fetch(app.url+'/api/tool',{method:'POST',headers:{'x-council-token':app.sessionToken},body:JSON.stringify({name,arguments:{repo_path:repo,...args}})})).json();
     const preview=async files=>(await call('council_preview',{check_context:true,question:'inspect repo',files,diff_mode:'none'})).result.structuredContent;
     const empty=await preview([]);
-    assert.deepEqual(empty.untracked,['fresh.mjs']);
+    assert.deepEqual((await call('council_preview',{work_only:true})).result.structuredContent.work.fresh,['fresh.mjs']);
     assert.equal(empty.includedFiles.length,0);
     const full=await preview(['fresh.mjs']);
     assert.deepEqual(full.includedFiles,['fresh.mjs']);

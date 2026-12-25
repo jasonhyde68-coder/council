@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 
 const EXCLUDED_BASENAMES = new Set([
   'package-lock.json',
@@ -85,24 +85,93 @@ function parseFileSpec(spec) {
   return { filePath: spec, startLine: null, endLine: null };
 }
 
-function readGitDiff(repoPath, diffMode) {
-  if (!diffMode || diffMode === 'none') return '';
-  const args =
-    diffMode === 'staged'
-      ? ['diff', '--cached', '--no-color']
-      : diffMode === 'head'
-        ? ['diff', 'HEAD', '--no-color']
-        : ['diff', '--no-color'];
-  try {
-    return execFileSync('git', args, {
-      cwd: repoPath,
-      encoding: 'utf8',
-      maxBuffer: 4 * 1024 * 1024,
-      windowsHide: true,
-    });
-  } catch (err) {
-    return `[git diff unavailable: ${err?.message?.split('\n')[0] ?? 'not a git repo'}]`;
+const gitOptions = (cwd) => ({ cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true });
+function git(repoPath, args) {
+  return execFileSync('git', args, { ...gitOptions(repoPath), stdio: ['ignore', 'pipe', 'pipe'] });
+}
+function tryGit(repoPath, args) {
+  try { return git(repoPath, args); } catch { return ''; }
+}
+/** The same without waiting, so several can run at once. Null when Git says no. */
+function askGit(repoPath, args) {
+  return new Promise((done) => execFile('git', args, gitOptions(repoPath), (err, out) => done(err ? null : out)));
+}
+
+const UNSAVED = new Map([['unstaged', []], ['staged', ['--cached']], ['head', ['HEAD']]]);
+
+/**
+ * Where the work on this branch began: the last point it shares with `named`, or with the main branch when nothing is
+ * named. Of several main branches (here and on the server) the nearest one is the right one to compare with.
+ */
+export function findBase(repoPath, named = '') {
+  const ahead = (sha) => Number(tryGit(repoPath, ['rev-list', '--count', `${sha}..HEAD`])) || 0;
+  const startAt = (name, tip, commits) => {
+    const sha = tryGit(repoPath, ['merge-base', tip, 'HEAD']).trim();
+    return sha ? { name, sha, commits } : null;
+  };
+  if (named) {
+    if (/^-|\s/.test(named)) return null;
+    const tip = tryGit(repoPath, ['rev-parse', '--verify', '--quiet', `${named}^{commit}`]).trim();
+    return tip ? startAt(named, tip, ahead(tip)) : null;
   }
+  const seen = new Set();
+  const found = [];
+  const refs = ['remotes/origin/HEAD', 'heads/main', 'heads/master', 'remotes/origin/main', 'remotes/origin/master'].map((r) => `refs/${r}`);
+  for (const line of tryGit(repoPath, ['for-each-ref', '--format=%(HEAD)%(refname) %(objectname) %(symref)', ...refs]).split('\n')) {
+    const [ref, tip, leadsTo] = line.trim().split(' ');
+    if (!tip || ref.startsWith('*') || seen.has(tip)) continue; // a branch is never compared with itself
+    seen.add(tip);
+    found.push({ name: (leadsTo || ref).replace(/^refs\/(?:heads|remotes\/origin)\//, ''), tip, commits: ahead(tip) });
+  }
+  const [near] = found.sort((a, b) => a.commits - b.commits);
+  return near ? startAt(near.name, near.tip, near.commits) : null;
+}
+
+/** `diffMode` is none, unstaged, staged, head, branch, or the name of a branch or commit to compare with. */
+function readGitDiff(repoPath, diffMode) {
+  if (!diffMode || diffMode === 'none') return { raw: '' };
+  let base = null;
+  if (!UNSAVED.has(diffMode)) {
+    base = findBase(repoPath, diffMode === 'branch' ? '' : diffMode);
+    if (!base) {
+      throw new Error(diffMode === 'branch'
+        ? 'Council could not find a main branch to compare this one with. Give the name of the branch or commit to compare with instead of "branch".'
+        : `There is no branch or commit called "${diffMode}" here. Use head, staged, unstaged, branch, or the name of a branch or commit to compare with.`);
+    }
+  }
+  try {
+    return { base, raw: git(repoPath, ['diff', '--no-color', ...(base ? [base.sha] : UNSAVED.get(diffMode)), '--', '.']) };
+  } catch (err) {
+    return { base, raw: `[git diff unavailable: ${err?.message?.split('\n')[0] ?? 'not a git repo'}]` };
+  }
+}
+
+const TEST_RE = /(?:^|\/)(?:tests?|specs?|__tests__)\/|[._-](?:test|spec)\.|(?:^|\/)test_/i;
+
+/**
+ * Too much to send? Keeps whole files, code before tests and notes, and says which files were left out,
+ * instead of stopping wherever the limit happens to fall.
+ */
+export function fitDiff(diff, maxChars) {
+  if (diff.length <= maxChars) return { text: diff, leftOut: [] };
+  const files = diff.split(/(?=^diff --git )/m).filter((text) => text.trim()).map((text, at) => {
+    const name = text.match(/^diff --git .+? "?b\/(.+?)"?\r?$/m)?.[1] || '';
+    return { text, at, name, rank: DOCS_RE.test(name) ? 2 : TEST_RE.test(name) ? 1 : 0 };
+  });
+  let left = maxChars;
+  const kept = [];
+  const missed = [];
+  for (const f of [...files].sort((a, b) => a.rank - b.rank || a.at - b.at)) {
+    const fits = f.text.length <= left;
+    (fits ? kept : missed).push(f);
+    if (fits) left -= f.text.length;
+  }
+  if (missed.length && left > 2000) {
+    const [f] = missed;
+    kept.push({ ...f, text: `${f.text.slice(0, f.text.lastIndexOf('\n', left) + 1)}... [the rest of this file did not fit]\n` });
+    f.name += ' (in part)';
+  }
+  return { text: kept.sort((a, b) => a.at - b.at).map((f) => f.text).join(''), leftOut: missed.map((f) => f.name) };
 }
 
 export function filterGitDiff(rawDiff, ignorePatterns) {
@@ -145,6 +214,55 @@ function stem(word) {
 function wordsIn(text) {
   const plain = String(text || '').replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').toLowerCase();
   return new Set((plain.match(/[\p{L}\p{N}]{3,}/gu) || []).map(stem).filter((w) => !EVERYDAY.has(w) && !/^\d+$/.test(w)));
+}
+
+const SOURCE_RE = /\.(?:[cm]?[jt]sx?|py|rs|go|swift|java|kt|rb|php|cs|cpp|c|h|css|html|vue|svelte)$/i;
+
+/** The new files that go along by themselves: small enough to fit, and nothing that looks private. */
+function newFilesToSend(repoPath, files, maxChars = 20000) {
+  let left = maxChars;
+  return files.filter((f) => {
+    if (SOUNDS_PRIVATE_RE.test(f)) return false;
+    try {
+      const file = path.join(repoPath, f);
+      if (!fs.lstatSync(file).isFile() || fs.statSync(file).size > left) return false;
+      const text = fs.readFileSync(file, 'utf8');
+      if (scanSecrets(text).findings.length) return false;
+      left -= text.length;
+      return true;
+    } catch {
+      return false;
+    }
+  });
+}
+
+/**
+ * The work there is to look at in a project: files edited since the last commit, new files, and finished work the
+ * main branch does not have yet. Read on this computer, and nothing is sent.
+ */
+export async function findWork(repoPath) {
+  const ignore = loadCouncilIgnore(repoPath);
+  const names = (out) => String(out || '').split('\0').filter((f) => f && !/[\x00-\x1f]/.test(f) && !isExcludedPath(f, ignore));
+  const changedSince = async (sha) => names(await askGit(repoPath, ['diff', '--name-only', '-z', sha, '--', '.']));
+  const waiting = [
+    askGit(repoPath, ['ls-files', '--others', '--exclude-standard', '-z', '--', '.']),
+    changedSince('HEAD'),
+    askGit(repoPath, ['log', '--first-parent', '--max-count=51', '--decorate=short', '--format=%D', 'HEAD']),
+  ];
+  const base = findBase(repoPath);
+  const [others, edited, log] = await Promise.all(waiting);
+  if (others === null) return null; // no Git here
+  const fresh = names(others).filter((f) => SOURCE_RE.test(f));
+  return {
+    branch: log?.match(/^HEAD -> ([^,\n]+)/)?.[1] || '',
+    edited: edited.slice(0, 500),
+    fresh: fresh.slice(0, 500),
+    freshToSend: newFilesToSend(repoPath, fresh),
+    base: base?.name || '',
+    commits: base?.commits || 0,
+    branchFiles: base?.commits ? (await changedSince(base.sha)).length : 0,
+    back: Math.max(0, String(log || '').split('\n').length - 2), // how many commits one can go back
+  };
 }
 
 /** The project's own text files, as Git knows them. Ignored, private and installed files are left out. */
@@ -257,7 +375,8 @@ export function buildContextPacket({
   allowRedact = false,
 }) {
   const resolvedRepo = fs.existsSync(repoPath) ? fs.realpathSync(path.resolve(repoPath)) : path.resolve(repoPath);
-  const maxTokens = mode === 'deep' ? 28000 : 16000;
+  const wholeBranch = Boolean(diffMode) && diffMode !== 'none' && !UNSAVED.has(diffMode);
+  const maxTokens = mode === 'deep' || wholeBranch ? 28000 : 16000;
   const ignorePatterns = loadCouncilIgnore(resolvedRepo);
 
   const includedFiles = [];
@@ -276,20 +395,26 @@ export function buildContextPacket({
 
   // 1. Optional Git Diff (filtered through default exclusions + .councilignore)
   let diffHunks = 0;
+  let diffBase = '';
+  let diffLeftOut = [];
   if (diffMode && diffMode !== 'none') {
-    const rawDiff = readGitDiff(resolvedRepo, diffMode);
-    const { filtered, excludedFromDiff } = filterGitDiff(rawDiff, ignorePatterns);
+    const { raw, base } = readGitDiff(resolvedRepo, diffMode);
+    diffBase = base?.name || '';
+    const { filtered, excludedFromDiff } = filterGitDiff(raw, ignorePatterns);
     excludedFiles.push(...excludedFromDiff);
     if (filtered.trim()) {
       diffHunks = (filtered.match(/^@@ /gm) || []).length;
-      const diffBudget = Math.floor(maxTokens * 0.55);
-      let diffText = filtered;
-      if (estimateTokens(diffText) > diffBudget) {
-        diffText = diffText.slice(0, diffBudget * 4) + '\n... [diff truncated to fit shared token budget]';
+      // A whole branch with no files beside it may use nearly all the room
+      const diffBudget = Math.floor(maxTokens * (wholeBranch && !files.length ? 0.9 : 0.55));
+      const fits = fitDiff(filtered, diffBudget * 4);
+      let diffText = fits.text;
+      if (fits.leftOut.length) {
+        diffLeftOut = fits.leftOut;
+        diffText += `\n... [diff truncated to fit shared token budget. Not shown: ${diffLeftOut.join(', ')}]`;
         truncated = true;
       }
       sentCode.push({ kind: 'diff', text: diffText });
-      sections.push(`# GIT DIFF (${diffMode})\n\`\`\`diff\n${diffText.trim()}\n\`\`\``);
+      sections.push(`# GIT DIFF (${diffBase ? `everything since ${diffBase}` : diffMode})\n\`\`\`diff\n${diffText.trim()}\n\`\`\``);
       usedTokens += estimateTokens(diffText);
     }
   }
@@ -364,6 +489,8 @@ export function buildContextPacket({
       repoPath: resolvedRepo,
       diffMode,
       diffHunks,
+      diffBase,
+      diffLeftOut,
       includedFiles,
       excludedFiles,
       droppedFiles,
@@ -381,12 +508,15 @@ export function formatPreviewManifest(manifest, providers, costLine = '') {
     `### Council Context Preview (Dry Run — Nothing Sent)`,
     `- **Providers:** ${providers.join(', ')}`,
     `- **Estimated Input:** ~${manifest.estimatedTokens.toLocaleString()} tokens / provider (cap: ${manifest.maxTokens.toLocaleString()})`,
-    `- **Git Diff:** ${manifest.diffMode} (${manifest.diffHunks} hunk${manifest.diffHunks === 1 ? '' : 's'})`,
+    `- **Git Diff:** ${manifest.diffBase ? `everything since ${manifest.diffBase}` : manifest.diffMode} (${manifest.diffHunks} hunk${manifest.diffHunks === 1 ? '' : 's'})`,
     `- **Files Included (${manifest.includedFiles.length}):** ${manifest.includedFiles.length ? manifest.includedFiles.join(', ') : 'none'}`,
   ];
   if (costLine) lines.push(`- **Cost:** ${costLine}`);
   if (manifest.excludedFiles.length) {
     lines.push(`- **Excluded:** ${manifest.excludedFiles.join(', ')}`);
+  }
+  if (manifest.diffLeftOut?.length) {
+    lines.push(`- **Left out of the diff (too big):** ${manifest.diffLeftOut.join(', ')}`);
   }
   if (manifest.droppedFiles.length) {
     lines.push(`- **Dropped (Budget):** ${manifest.droppedFiles.join(', ')}`);

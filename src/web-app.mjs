@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import http from 'node:http';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { MODEL_CATALOG, renderInteractiveFlightCard } from './card-ui.mjs';
-import { buildContextPacket, filterGitDiff, isExcludedPath, listProjectFiles, loadCouncilIgnore, suggestFiles } from './context.mjs';
+import { buildContextPacket, filterGitDiff, findBase, findWork, isExcludedPath, listProjectFiles, loadCouncilIgnore, suggestFiles } from './context.mjs';
 import {
   buildVarianceSeats,
   checkImageCompatibility,
@@ -207,15 +207,6 @@ document.getElementById('pairForm').onsubmit = async (e) => {
   // Bind confirmation to the exact local packet and repository shown in the preview.
   const previewKey = packet => crypto.createHash('sha256')
     .update(JSON.stringify([packet.manifest.repoPath, packet.text])).digest('hex');
-  function untrackedSources(repo) {
-    try {
-      const ignore = loadCouncilIgnore(repo);
-      const output = execFileSync('git', ['ls-files', '--others', '--exclude-standard', '-z', '--', '.'],
-        { cwd: repo, encoding: 'utf8', windowsHide: true, maxBuffer: 1048576, stdio: ['ignore','pipe','ignore'] });
-      return output.split('\0').filter(file => /\.(?:[cm]?[jt]sx?|py|rs|go|swift|java|kt|rb|php|cs|cpp|c|h|css|html|vue|svelte)$/i.test(file)
-        && !/[\x00-\x1f]/.test(file) && !isExcludedPath(file, ignore));
-    } catch { return null; }
-  }
   const hasChanges = (repo) => {
     try {
       return Boolean(execFileSync('git', ['status', '--porcelain', '--untracked-files=no', '--', '.'],
@@ -229,8 +220,11 @@ document.getElementById('pairForm').onsubmit = async (e) => {
     const { files, missingContext, originalQuestion } = action.payload;
     const real = files.filter((f) => onDisk(repo, f));
     action.payload.files = real.length ? real : suggestFiles(repo, [originalQuestion, action.headline, ...missingContext].join('\n'));
+    // Finished work is not in the latest changes any more, so show what this branch adds instead
+    if (action.payload.diffMode === 'head' && !hasChanges(repo) && findBase(repo)?.commits) action.payload.diffMode = 'branch';
+    const latest = action.payload.diffMode === 'head';
     if (action.payload.files.length) {
-      action.steps[0] = `Show the members these files: ${action.payload.files.join(', ')}${hasChanges(repo) ? ', and your latest changes' : ''}.`;
+      action.steps[0] = `Show the members these files: ${action.payload.files.join(', ')}${!latest ? ', and your work on this branch' : hasChanges(repo) ? ', and your latest changes' : ''}.`;
     }
     return action;
   };
@@ -481,6 +475,8 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       if (repo === '__general__') {
         return { structuredContent: { isGeneral: true, diffHunks: 0, includedFiles: [], excludedFiles: [], estimatedTokens: 0, secretCount: 0 } };
       }
+      if (args.work_only) return { structuredContent: { work: await findWork(repo) } };
+      const work = args.suggest ? await findWork(repo) : null;
       const suggested = args.suggest ? suggestFiles(repo, [args.question, args.context_summary].filter(Boolean).join('\n')) : null;
       const packet = buildContextPacket({
         question: args.question || 'Preview context',
@@ -493,10 +489,9 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       });
       return {
         structuredContent: {
-          ...(suggested ? { suggested, projectFiles: listProjectFiles(repo).slice(0, 2000), hasChanges: hasChanges(repo) } : {}),
+          ...(suggested ? { work, suggested, projectFiles: listProjectFiles(repo).slice(0, 2000) } : {}),
           ...(args.check_context ? {
             previewKey: previewKey(packet),
-            untracked: untrackedSources(repo),
             diffFiles: [...packet.text.slice(('# QUESTION\n' + packet.safeQuestion).length)
               .split('\n# FILE: ')[0].matchAll(/^diff --git .+? b\/(.+)$/gm)].map(m => m[1]),
           } : {}),
@@ -506,6 +501,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           excludedFiles: packet.manifest.excludedFiles,
           droppedFiles: packet.manifest.droppedFiles,
           estimatedTokens: packet.manifest.estimatedTokens,
+          leftOut: packet.manifest.diffLeftOut,
           truncated: packet.manifest.truncated,
           secretCount: packet.secretFindings.reduce((sum, f) => sum + f.count, 0),
           secretFindings: packet.secretFindings,
@@ -1144,7 +1140,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           parent_run_id: runId,
           question: action.payload?.originalQuestion || savedRun.question || 'Complete the review with the attached source evidence.',
           files: filesList,
-          diff_mode: commitDiffBlock ? 'unstaged' : 'head',
+          diff_mode: commitDiffBlock ? 'unstaged' : action.payload?.diffMode || 'head',
           context_summary: carryForward,
           seats: Array.isArray(args.seats) && args.seats.length ? args.seats : undefined,
           models: Array.isArray(args.models) && args.models.length ? args.models : undefined,
@@ -1649,9 +1645,12 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       } catch {
         // default general state
       }
+      const project = state.snapshot?.repoPath;
+      const work = project && project !== '__general__' ? await findWork(project) : undefined;
       const rawHtml = renderInteractiveFlightCard(
         {
           ...state,
+          work,
           task: null,
           driftAlerts: [],
           layoutMode: devMem.layoutMode || 'inline',

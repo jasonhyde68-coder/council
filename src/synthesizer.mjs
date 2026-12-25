@@ -857,7 +857,8 @@ export function prepareNextAction(run, context = {}) {
         runId: run?.runId || '',
         commitSha,
         files: extractedFiles,
-        diffMode: commitSha ? 'commit' : 'head',
+        // The same changes they were shown the first time, or the latest ones
+        diffMode: commitSha ? 'commit' : run?.manifest?.diffMode && run.manifest.diffMode !== 'none' ? run.manifest.diffMode : 'head',
         missingContext: missing,
         originalQuestion: question,
       },

@@ -9,6 +9,7 @@ import { PLAIN_WORDS } from './plain-words.mjs';
 import { defaultModels } from './providers.mjs';
 import { ideaCast, soundsLikeReview } from './ideas.mjs';
 import { currentPricing, estimateAskCost, formatUsageOneLiner } from './usage.mjs';
+import { aboutMyCode, CODE_WORDS, workFor } from './your-work.mjs';
 
 function esc(str) {
   return String(str ?? '')
@@ -84,13 +85,28 @@ function reviewTarget(question, workspaces, current) {
 async function checkReviewContext(q) {
   const repo = state.repoPath;
   const target = reviewTarget(q, state.knownWorkspaces || [], repo);
-  const codeQuestion = Boolean(state.parentRunId) || /\b(?:repo(?:sitory)?|codebase|source files?|diff|regression|implementation|git|unit tests?|offline tests?|worktree|debug|refactor|code review|review (?:my |the )?(?:code|changes)|fix (?:this|the|a) bug)\b|\.(?:[cm]?[jt]sx?|py|go|rs)\b/i.test(q);
+  const codeQuestion = Boolean(state.parentRunId) || aboutMyCode(q);
   const preview = (more) => callMcpTool('council_preview', {repo_path:repo, question:q, context_summary:[previousRecommendation(), state.vibeSteering || ''].filter(Boolean).join('\n\n'), check_context:true, ...more});
-  let diff = Boolean(state.attachDiff);
+  const wanted = state.attachDiff || state.workAlong;
+  /** Questions about the work take the work along: finished on this branch, not committed yet, or both. */
+  const pickWork = (work, files = []) => {
+    if (!work || (state.workAlong === false && !state.attachDiff)) return null;
+    if (typeof state.workAlong === 'string' && !state.attachDiff) return state.workAlong;
+    if (state.attachDiff && work.edited.length) return 'head';
+    const changed = files.some(f => work.edited.includes(f.replace(/:\d+-\d+$/, '')));
+    return wanted || aboutMyCode(q) || changed ? workFor(q, work) : null;
+  };
   // Council looks for the files the question is about, on this computer. Nothing is sent until the names have been seen.
-  let first = await preview({suggest:true, diff_mode:diff ? 'head' : 'none'});
+  const guess = pickWork(state.work) || 'none';
+  let first = await preview({suggest:true, diff_mode:guess});
+  if (!first.ok && guess !== 'none') first = await preview({suggest:true, diff_mode:'none'});
   const found = first.result?.structuredContent || {};
-  if (!target && !diff && !codeQuestion && !state.pickFiles && !found.suggested?.length) return {};
+  if (!target && !wanted && !codeQuestion && !state.pickFiles && !found.suggested?.length) return {};
+  const work = found.work;
+  const along = pickWork(work, found.suggested);
+  // One press on "Review them" means the changes, not files that happen to share a word with it
+  const fits = typeof state.workAlong === 'string' && along ? [] : found.suggested || [];
+  let mode = along || 'none';
   const dialog = document.createElement('dialog');
   dialog.className = 'context-check';
   dialog.setAttribute('aria-labelledby', 'checkHeading');
@@ -128,10 +144,13 @@ async function checkReviewContext(q) {
   const footer = add('footer','');
   action(say('Back to draft'), () => dialog.close(), false, footer);
   let key, version = 0;
-  const selected = new Set(found.suggested);
+  const selected = new Set(fits);
+  // New files are in no list of changes, so they come along by name
+  if (along && !along.startsWith('HEAD~')) work.freshToSend.forEach(f => selected.add(f));
+  if (mode !== found.diffMode || [...selected].join() !== (found.suggested || []).join()) first = null;
   const send = action('Checking…', () => {
     if (!key || send.disabled) return;
-    result = { diff_mode: diff ? 'head' : 'none', files: [...selected], preview_key: key };
+    result = { diff_mode: mode, files: [...selected], preview_key: key };
     dialog.close();
   }, true, footer);
   send.disabled = true;
@@ -144,7 +163,11 @@ async function checkReviewContext(q) {
     box.onchange = () => { change(box.checked); refresh(); };
     return label;
   }
-  const fileChoice = (file,checked) => choice(file,checked,v => v ? selected.add(file) : selected.delete(file));
+  const fileChoice = (file,checked,note='') => {
+    const row = choice(file + note,checked,v => v ? selected.add(file) : selected.delete(file));
+    row.dataset.file = file;
+    return row;
+  };
   function filePicker(files) {
     const list = add('datalist','',options);
     list.id = 'projectFileNames';
@@ -158,18 +181,36 @@ async function checkReviewContext(q) {
       const file = pick.value.trim();
       if (!files.includes(file)) return;
       pick.value = '';
-      if ([...options.querySelectorAll('label')].some(l => l.textContent === file)) return;
+      if ([...options.querySelectorAll('label')].some(l => l.dataset.file === file)) return;
       selected.add(file);
       pick.before(fileChoice(file,true));
       refresh();
     };
+  }
+  /** One tick at most: everything on the branch already holds what is not committed yet. */
+  function workChoices() {
+    const count = (n, one, many=one + 's') => n + ' ' + (n === 1 ? one : many);
+    const back = Number(mode.split('~')[1]) || 1;
+    const unsaved = work.edited.length ? say(', and what is not committed yet', ', and my latest changes') : '';
+    const offers = [
+      work.edited.length && ['head', say('Your changes since the last commit') + ' · ' + count(work.edited.length, 'file')],
+      work.commits && ['branch', say('Everything on this branch that ' + work.base + ' does not have · ' + count(work.commits, 'commit') + ', ' + count(work.branchFiles, 'file'),
+        'All my work that is not in the main project yet · ' + count(work.branchFiles, 'file'))],
+      work.back && (mode.startsWith('HEAD~') || (!work.edited.length && !work.commits)) && ['HEAD~' + back, back === 1
+        ? say('Your last commit') + unsaved : say('Your last ' + back + ' commits', 'The last ' + back + ' versions I saved') + unsaved],
+    ].filter(Boolean);
+    if (!['none', ...offers.map(o => o[0])].includes(mode)) offers.push([mode, mode]);
+    const rows = offers.map(([value, label]) => choice(label, mode === value, on => {
+      mode = on ? value : 'none';
+      rows.forEach((row, i) => { row.firstChild.checked = offers[i][0] === mode; });
+    }));
   }
   async function refresh() {
     const seq = ++version;
     send.disabled = true;
     key = null;
     manifest.textContent = say('Checking locally…');
-    const res = first || await preview({diff_mode:diff ? 'head' : 'none', files:[...selected]});
+    const res = first || await preview({diff_mode:mode, files:[...selected]});
     first = null;
     if (seq !== version || !dialog.open) return;
     const m = res.result?.structuredContent;
@@ -179,24 +220,23 @@ async function checkReviewContext(q) {
       return;
     }
     if (!options.children.length) {
-      add('p',selected.size ? 'Files from ' + name + ' that fit your question. Untick any to keep back.'
+      const fresh = codeQuestion || wanted || along ? (work?.fresh || []).filter(f => !fits.includes(f)) : [];
+      add('p',along ? 'This goes along with your question. Untick anything you want to keep back.'
+        : selected.size ? 'Files from ' + name + ' that fit your question. Untick any to keep back.'
         : 'Members cannot open ' + name + ' themselves. If this is about your code, add the file.',options);
-      for (const file of selected) fileChoice(file,true);
-      if (m.untracked === null) add('p',say('Git changes unavailable here. Choose a repository or send the question alone.'),options);
-      if (m.projectFiles?.length) filePicker(m.projectFiles);
-      if (m.hasChanges || diff) choice(say('Your changes since the last commit'),diff,v => diff=v);
-      const fresh = codeQuestion || diff ? (m.untracked || []).filter(f => !selected.has(f)) : [];
-      if (fresh.length) {
-        add('p',say('New files are separate. Select any to include.'),options);
-        for (const file of fresh) fileChoice(file,false);
-      }
+      if (work) workChoices();
+      else add('p',say('Git changes unavailable here. Choose a repository or send the question alone.'),options);
+      for (const file of fits) fileChoice(file,true);
+      for (const file of fresh.slice(0,40)) fileChoice(file,selected.has(file),' · new');
+      if (found.projectFiles?.length) filePicker(found.projectFiles);
     }
     const hasCode = m.diffFiles.length || m.includedFiles.length;
-    const blocked = m.secretCount || (diff && !m.diffFiles.length) || m.droppedFiles.length || selected.size !== m.includedFiles.length;
+    const blocked = m.secretCount || (mode !== 'none' && !m.diffFiles.length) || m.droppedFiles.length || selected.size !== m.includedFiles.length;
     add('strong',hasCode ? 'Members will read' : say('Only your question. No code is sent.'),manifest);
-    if (hasCode) add('p',m.diffFiles.concat(m.includedFiles).join(' · '),manifest);
-    if (diff && !m.diffFiles.length) add('p',say('No tracked changes available. Uncheck changes to continue.'),manifest);
-    if (m.truncated) add('p',say('Only part of the code fits. Narrow the selection for full coverage.'),manifest);
+    if (hasCode) add('p',[...new Set(m.diffFiles.concat(m.includedFiles))].join(' · '),manifest);
+    if (mode !== 'none' && !m.diffFiles.length) add('p',say('No tracked changes available. Uncheck changes to continue.'),manifest);
+    if (m.leftOut?.length) add('p','Too much to send in one go. Not included · '+m.leftOut.join(' · '),manifest);
+    else if (m.truncated) add('p',say('Only part of the code fits. Narrow the selection for full coverage.'),manifest);
     if (m.excludedFiles.length || m.droppedFiles.length) add('p','Skipped · '+m.excludedFiles.concat(m.droppedFiles).join(' · '),manifest);
     if (m.secretCount) add('p',say('Possible secret detected. Remove it before sending.'),manifest);
     add('small','Cost if you send it: '+askCostLabel(m.estimatedTokens),manifest);
@@ -309,6 +349,8 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     hostIde: state.hostIde || null,
     surface,
     attachDiff: false,
+    workAlong: null,
+    work: state.work,
     attachedImages: [],
     activityLog: [],
     activityUnread: 0,
@@ -1738,12 +1780,23 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
 .one-screen #viewReview:is([data-page="findings"],[data-page="raw"]) .verdict-card,
 .one-screen #viewReview:not([data-page="findings"]):not([data-page="raw"]) #reviewFullDetails{display:none!important}
 
+/* Starts from your work. Its height never changes, so the box below does not jump while someone types */
+.one-screen .work-start{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 16px;width:min(720px,100%);min-height:50px;box-sizing:border-box;margin:2px auto 8px;padding:7px 9px 7px 16px;border:1px solid var(--line);border-radius:13px;background:var(--card)}
+.one-screen .work-start.hidden{display:none}
+.one-screen .work-start.quiet{visibility:hidden}
+.one-screen .work-words{flex:1 1 200px;min-width:0;font-size:13.5px;line-height:1.35}
+.one-screen .work-words strong{display:block;font-weight:650}
+.one-screen .work-words span{display:block;overflow:hidden;color:var(--muted);font-size:12px;text-overflow:ellipsis;white-space:nowrap}
+.one-screen .work-do{display:flex;flex:none;gap:6px}
+.one-screen .work-do .btn{padding:6px 14px;font-size:13px;white-space:nowrap}
+.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5):has(>.work-start:not(.hidden,.quiet)) .intro{display:none}
+
 /* Ideas */
 .one-screen .ask-modes{display:flex;justify-content:center;gap:4px;width:max-content;margin:2px auto 6px;padding:3px;border:1px solid var(--line);border-radius:999px;background:var(--card)}
 .one-screen .ask-modes .btn{padding:4px 18px;border-color:transparent;border-radius:999px;background:transparent;color:var(--muted);font-weight:600}
 .one-screen .ask-modes .btn[aria-pressed="true"]{background:var(--accent);color:#fff}
 .one-screen #viewStart.ideas-mode :is(.ctx-wrap,#depthSelect,#craftPromptBtn,#trackSessionBtn,#diffManifestChip,#contextChipsBar,#imageCompatNotice,#resumeInline,.intro p),
-.one-screen #viewStart.ideas-mode>:is(#followUpPill,#priorContext,#firstRunBanner,#expectBox,#availNote){display:none!important}
+.one-screen #viewStart.ideas-mode>:is(#followUpPill,#priorContext,#workStart,#firstRunBanner,#expectBox,#availNote){display:none!important}
 .one-screen .idea-cast:not(.hidden){display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 10px;margin:6px auto 0;padding:0 16px;font-size:13px;text-align:center}
 .one-screen .idea-cast.problem{color:var(--rose)}
 .one-screen .idea-cast .btn{padding:3px 10px;font-size:12px}
@@ -1771,6 +1824,9 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
 .one-screen #ideaPages.stacked .idea-card .pick{grid-area:1/2;margin:0;align-self:center}
 .one-screen.guided #ideaPages.stacked .idea-card .pick{grid-area:auto;grid-column:1/-1}
 @media (max-width:500px){
+.one-screen .work-start{padding:7px 10px}
+.one-screen .work-do{flex:1 1 100%}
+.one-screen .work-do .btn{flex:1 1 auto;padding:6px 4px;font-size:12px}
   /* On a phone the plain words are longer, so the count steps aside and the menu uses the whole width. */
   .one-screen.guided #councilTableSub.count{display:none}
   .one-screen.guided .prefs-wrap{position:static}
@@ -2042,6 +2098,12 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
       <div id="askModes" class="ask-modes hidden" role="group" aria-label="What do you need?">
         <button type="button" class="btn" data-ask-mode="review" aria-pressed="true">Review</button>
         <button type="button" class="btn" data-ask-mode="ideas" aria-pressed="false">Ideas</button>
+      </div>
+
+      <!-- STARTS FROM YOUR WORK: what changed here, one button to have it reviewed, and what goes along with a question -->
+      <div id="workStart" class="work-start hidden" role="group" aria-label="Where to start">
+        <div class="work-words"><strong></strong><span></span></div>
+        <div class="work-do"></div>
       </div>
 
       <div id="firstRunBanner" class="first-run-banner hidden" role="region" aria-label="Getting started with Council">
@@ -3195,6 +3257,9 @@ function computeEnsembleDepth() {
 // The same estimate the server uses, so the panel, the preview and the CLI never disagree
 ${ideaCast.toString()}
 ${soundsLikeReview.toString()}
+const CODE_WORDS = ${CODE_WORDS};
+${aboutMyCode.toString()}
+${workFor.toString()}
 ${estimateAskCost.toString()}
 
 function askCostLabel(packetTokens) {
@@ -3380,7 +3445,7 @@ async function selectFolder(path, runId='', transferDraft=false) {
   const empty = { parkedDraft:'', objective:'', view:'start', review:null, directive:null, verification:null,
     parentRunId:'', parentRunTitle:'', proseMarkdown:'', proseMode:false, chamberReady:false,
     unreadReview:false, unreadDirect:false, unreadShip:false, activeRawSeatIdx:0, showFullDetails:false,
-    diffManifest:null, attachDiff:false, pickFiles:false, dismissedResume:false, scroll:0, ideaBoard:null, ideaProblem:'' };
+    diffManifest:null, attachDiff:false, workAlong:null, pickFiles:false, dismissedResume:false, scroll:0, ideaBoard:null, ideaProblem:'' };
   if (!folderLoading && currentFolder()) {
     const saved = {};
     for (const k of Object.keys(empty)) saved[k] = state[k];
@@ -3396,7 +3461,7 @@ async function selectFolder(path, runId='', transferDraft=false) {
   if (!general) lastRepo = path;
   const repoName = general ? 'General' : state.knownWorkspaces.find(w=>folderKey(w.path)===dest)?.name || path;
   Object.assign(state,empty,{repoPath:general?'':path,repoName,scope:general?'general':'repo',
-    activity:'idle',activityMessage:'',liveProgress:null,branch:'',boundaries:[],driftAlerts:[],lastActiveSession:null,savedObjective:''});
+    activity:'idle',activityMessage:'',liveProgress:null,branch:'',boundaries:[],driftAlerts:[],lastActiveSession:null,savedObjective:'',work:undefined});
   field.value = '';
   folderLoading = true;
   field.disabled = true;
@@ -3427,6 +3492,7 @@ async function selectFolder(path, runId='', transferDraft=false) {
   if (state.askMode === 'ideas' && !state.ideaBoard) loadIdeaBoard();
   if (typeof persistTabState === 'function') persistTabState();
   renderAll();
+  if (typeof refreshWork === 'function') refreshWork();
   if (typeof waiting !== 'undefined') for (const job of waiting.values()) showJob(job);
 }
 
@@ -3736,7 +3802,7 @@ function renderConvergenceChamber() {
       right.textContent = say('Status unavailable');
     } else {
       right.className += ' working';
-      right.textContent = forIdeas ? 'Thinking' : state.attachDiff ? say('Reviewing changes') : say('Reviewing');
+      right.textContent = forIdeas ? 'Thinking' : state.attachDiff || state.workAlong ? say('Reviewing changes') : say('Reviewing');
     }
     row.append(left, right);
     listEl.appendChild(row);
@@ -4690,6 +4756,7 @@ function renderAll() {
   if (typeof renderPromptLibrary === 'function') renderPromptLibrary();
   if (typeof renderIdeas === 'function') renderIdeas();
   if (typeof renderFirstRunBanner === 'function') renderFirstRunBanner();
+  if (typeof renderWorkStart === 'function') renderWorkStart();
   if (typeof renderSessionBrief === 'function') renderSessionBrief();
   if (typeof renderDevInspector === 'function') renderDevInspector();
   if (typeof persistTabState === 'function') persistTabState();
@@ -5121,7 +5188,7 @@ function renderAll() {
   if (askBtn) {
     const busy = state.activity && state.activity !== 'idle';
     const forIdeas = state.askMode === 'ideas';
-    const hasInput = state.objective.trim().length >= 3 || (state.scope === 'repo' && state.attachDiff && !forIdeas);
+    const hasInput = hasQuestion() || (state.scope === 'repo' && state.attachDiff && !forIdeas);
     askBtn.disabled = busy || !hasInput || Boolean(state.paused);
     if (!busy) {
       document.getElementById('askBtnText').textContent = forIdeas ? 'Get ideas' : state.parentRunId ? 'Send follow-up' : 'Ask Council';
@@ -5262,6 +5329,7 @@ function beginFollowUp(withCode=false) {
     if (state.objective && state.objective.trim() !== state.review.question?.trim()) state.parkedDraft = state.objective;
     state.objective = '';
     state.attachDiff = false;
+    state.workAlong = null;
     state.diffManifest = null;
   }
   state.parentRunId = state.review.runId;
@@ -5637,11 +5705,13 @@ document.getElementById('northStar').oninput = (e) => {
   state.objective = e.target.value;
   const askBtn = document.getElementById('copyPrompt');
   if (askBtn && (!state.activity || state.activity === 'idle')) {
-    askBtn.disabled = Boolean(state.paused) || !(state.objective.trim().length >= 3 || (state.scope === 'repo' && state.attachDiff && state.askMode !== 'ideas'));
+    askBtn.disabled = Boolean(state.paused) || !(hasQuestion() || (state.scope === 'repo' && state.attachDiff && state.askMode !== 'ideas'));
   }
   state.ideaProblem = '';
+  if (!state.objective.trim()) state.workAlong = null;
   syncPrompt();
   renderAskCost();
+  renderWorkStart();
 };
 
 async function toggleCouncilPaused(nextPaused) {
@@ -5665,6 +5735,7 @@ async function restartCouncilPanel() {
   state.parentRunId = '';
   state.parentRunTitle = '';
   state.attachDiff = false;
+  state.workAlong = null;
   state.diffManifest = null;
   state.objective = '';
   state.view = 'start';
@@ -5771,6 +5842,7 @@ function presentAnswer(payload, submitted, parent) {
     state.parkedDraft = '';
     document.getElementById('northStar').value = state.objective;
     state.attachDiff = false;
+    state.workAlong = null;
     state.diffManifest = null;
     state.showFullDetails = false;
     state.chamberReady = false;
@@ -5930,6 +6002,7 @@ async function followJob(ticket, job, answer) {
   if (here && JOBS[job.kind].word) Object.assign(state, { activity: 'idle', activityMessage: '', liveProgress: null });
   JOBS[job.kind].done(res, job, here);
   renderAll();
+  refreshWork();
 }
 
 let checkingContext = false;
@@ -8084,7 +8157,7 @@ function showIdeas(res, { more, cameFrom, folder }, here) {
 
 /** Puts a question in the box, ready to send. Nothing is sent until the person presses Ask Council. */
 function askAbout(question) {
-  Object.assign(state, { askMode: 'review', view: 'start', tablePlayback: false, proseMode: false, objective: question, parentRunId: '', parentRunTitle: '', attachDiff: false, diffManifest: null });
+  Object.assign(state, { askMode: 'review', view: 'start', tablePlayback: false, proseMode: false, objective: question, parentRunId: '', parentRunTitle: '', attachDiff: false, workAlong: null, diffManifest: null });
   const field = document.getElementById('northStar');
   field.value = question;
   renderAll();
@@ -8833,6 +8906,7 @@ async function restoreTabState() {
   } finally {
     tabRestoring = false;
     renderAll();
+    refreshWork();
     for (const [ticket, job] of [...waiting]) followJob(ticket, job, callMcpTool('council_collect', {}, ticket));
   }
 }
@@ -8987,12 +9061,119 @@ function renderFirstRunBanner() {
   const shouldShow =
     !dismissed &&
     !hasHistory &&
+    !standaloneCfg &&
     state.surface !== 'companion' &&
     state.view === 'start' &&
     !state.tablePlayback &&
     !state.review &&
     state.activity === 'idle';
   banner.classList.toggle('hidden', !shouldShow);
+}
+
+/** For people who are not here about code. Each one starts the question, so nobody faces an empty box. */
+const STARTERS = [
+  { label: 'Check something', text: 'I want this checked:\\n\\n' },
+  { label: 'Help me decide', text: 'Help me decide: should I ' },
+  { label: 'Give me ideas' },
+];
+function hasQuestion() {
+  const q = state.objective.trim();
+  return q.length >= 3 && !STARTERS.some((s) => s.text && s.text.trim() === q);
+}
+function startWith(text, along = null) {
+  Object.assign(state, { objective: text, workAlong: along });
+  const field = document.getElementById('northStar');
+  field.value = text;
+  renderAll();
+  field.focus();
+  field.setSelectionRange(text.length, text.length);
+  if (along) document.getElementById('copyPrompt').click();
+}
+
+/** Reads what changed in this project, on this computer. */
+let workAsked = 0;
+async function refreshWork() {
+  if (!standaloneCfg || folderLoading) return;
+  const asked = ++workAsked;
+  const folder = currentFolder();
+  const res = state.scope === 'repo' && state.repoPath ? await callMcpTool('council_preview', { repo_path: state.repoPath, work_only: true }) : {};
+  if (asked !== workAsked || folder !== currentFolder()) return;
+  const work = res.result?.structuredContent?.work || null;
+  if (JSON.stringify(work) === JSON.stringify(state.work)) return;
+  state.work = work;
+  renderWorkStart();
+  if (typeof fitStart === 'function') fitStart();
+}
+window.addEventListener('focus', () => { if (state.view === 'start') refreshWork(); });
+
+/** The names of a few files, without their folders. */
+function fewNames(files) {
+  const names = files.map((f) => f.split('/').pop());
+  return names.slice(0, 3).join(', ') + (names.length > 3 ? ' and ' + (names.length - 3) + ' more' : '');
+}
+
+let workShown = '';
+let workView = '';
+function renderWorkStart() {
+  const box = document.getElementById('workStart');
+  if (!box || !standaloneCfg) return;
+  if (state.view !== workView) {
+    workView = state.view;
+    if (workView === 'start' && !tabRestoring) refreshWork(); // work may have been kept or undone since
+  }
+  const w = state.scope === 'repo' ? state.work : null;
+  const known = state.scope !== 'repo' || state.work !== undefined;
+  const on = known && state.askMode !== 'ideas' && !state.attachDiff && !state.paused && !state.tablePlayback && (!state.activity || state.activity === 'idle');
+  box.classList.toggle('hidden', !on);
+  if (!on) return;
+  const files = w ? [...w.edited, ...w.fresh] : [];
+  const n = files.length;
+  const typed = Boolean(state.objective.trim());
+  const work = n > 0 || Boolean(w?.commits);
+  const commits = (k) => k + (k === 1 ? ' commit' : ' commits');
+  // Nothing to say while someone types, but the box they type in stays where it is
+  const rest = !work && (typed || Boolean(state.parentRunId));
+  box.classList.toggle('quiet', rest);
+  if (rest) return;
+  let words, small, buttons;
+  if (typed || state.parentRunId) {
+    const along = state.workAlong ?? aboutMyCode(state.objective);
+    const mode = typeof along === 'string' ? along : workFor(state.objective, w);
+    const back = Number(mode.split('~')[1]);
+    const mine = back ? (back === 1 ? say('last commit', 'last saved version') : say('last ' + commits(back), 'last ' + back + ' saved versions'))
+      : mode === 'branch' ? say('work on ' + (w?.branch || 'this branch'), 'finished work') : n === 1 ? 'changed file' : n + ' changed files';
+    const many = back > 1 || (!back && mode !== 'branch' && n !== 1);
+    words = along ? 'Your ' + mine + (many ? ' go' : ' goes') + ' along with this question' : 'Is this about your ' + mine + '?';
+    small = along ? 'You see the names before anything is sent' : 'Members only see what you send them';
+    buttons = [along ? ['Leave out', () => { state.workAlong = false; renderWorkStart(); }] : ['Send along', () => { state.workAlong = true; renderWorkStart(); }]];
+  } else if (n) {
+    words = 'You have ' + n + (n === 1 ? ' changed file' : ' changed files');
+    small = fewNames(files) + (w.branch ? say(' · on ' + w.branch, '') : '');
+    buttons = [[n === 1 ? 'Review it' : 'Review them', () => startWith(say('Review my changes. What is wrong, and what should I fix first?', 'Check my latest changes. What is wrong, and what should I fix first?'), w.edited.length ? 'head' : true), 'primary']];
+    if (w.commits) buttons.push([say('Review the whole branch', 'Check all my work'), reviewBranch]);
+  } else if (w?.commits) {
+    words = say(commits(w.commits) + ' on ' + (w.branch || 'this branch') + (w.commits === 1 ? ' is' : ' are') + ' not in ' + w.base + ' yet', 'You have finished work that is not in the main project yet');
+    small = w.branchFiles + (w.branchFiles === 1 ? ' changed file' : ' changed files');
+    buttons = [[say('Review this branch', 'Check it'), reviewBranch, 'primary']];
+  } else {
+    words = 'Where do you want to start?';
+    small = w ? say('No changes to review in this project', 'Nothing new in this project since you last saved it') : 'Pick one, or type your question';
+    buttons = STARTERS.map((s) => [s.label, () => (s.text ? startWith(s.text) : setAskMode('ideas'))]);
+    if (w?.back) buttons[0] = [say('Review my last commit', 'Check my last change'), () => startWith(say('Review my last commit. What is wrong, and what should I fix first?', 'Check the last change I saved. What is wrong, and what should I fix first?'), 'HEAD~1')];
+  }
+  const showing = JSON.stringify([words, small, buttons.map((b) => b[0]), w?.edited.length]);
+  if (showing === workShown) return;
+  workShown = showing;
+  box.querySelector('strong').textContent = words;
+  box.querySelector('span').textContent = small;
+  box.querySelector('.work-do').replaceChildren(...buttons.map(([label, go, look = '']) => {
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'btn ' + look, textContent: label });
+    b.onclick = go;
+    return b;
+  }));
+}
+function reviewBranch() {
+  startWith(say('Review this branch. Is it safe to merge, and what should I fix first?', 'Check all the work I have not added to the main project yet. Is it ready, and what should I fix first?'), 'branch');
 }
 
 function selectGuideTab(tabName) {
@@ -9032,6 +9213,7 @@ function tryGuideExample() {
   const sample = say('What are the 3 biggest risks of launching a local-first developer tool without automated state backups, and what is the simplest safeguard to ship first?', 'I want to open a small café. What are the 3 biggest risks, and what should I do first?');
   state.tablePlayback = false;
   state.askMode = 'review';
+  state.workAlong = null;
   state.view = 'start';
   state.objective = sample;
   const ns = document.getElementById('northStar');
@@ -9973,7 +10155,7 @@ document.getElementById('challengeDecisionBtn')?.addEventListener('click', () =>
 });
 
 let devInspectorTab = 'seats';
-let devInspectorDismissed = false;
+let devInspectorDismissed = null; // null until someone opens or closes it
 
 function selectDevInspectorTab(tab) {
   devInspectorTab = tab || 'seats';
@@ -9993,7 +10175,9 @@ function renderDevInspector() {
   if (!pane) return;
   const isDev = state.detailLevel === 'technical' && state.surface !== 'companion';
   if (toggleBtn) toggleBtn.classList.toggle('hidden', !isDev);
-  const shouldOpen = isDev && !devInspectorDismissed;
+  // On a smaller window it lies over the page, so it never covers the first screen unasked
+  const covers = state.view === 'start' && window.matchMedia?.('(max-width:1179px)').matches;
+  const shouldOpen = isDev && !(devInspectorDismissed ?? covers);
   pane.classList.toggle('hidden', !shouldOpen);
   document.body?.classList.toggle('dev-inspector-open', shouldOpen);
   if (!shouldOpen) return;
@@ -10177,7 +10361,7 @@ function renderDevInspector() {
 }
 
 document.getElementById('devInspectorToggleBtn')?.addEventListener('click', () => {
-  devInspectorDismissed = !devInspectorDismissed;
+  devInspectorDismissed = document.body.classList.contains('dev-inspector-open');
   renderDevInspector();
 });
 document.getElementById('closeDevInspectorBtn')?.addEventListener('click', () => {

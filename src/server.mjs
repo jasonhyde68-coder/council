@@ -1132,11 +1132,14 @@ server.registerTool(
     });
     const mergedConstraints = [...new Set([...state.effectiveConstraints, ...(constraints || [])])];
 
+    const failedVerifyCount = Number(state.verification?.summary?.failed || 0) + Number(state.verification?.summary?.demonstratedRegressions || 0);
     const out = await generateDirective({
       runId: run_id,
       workspacePath: repo,
       taskId: state.task?.taskId || '',
       taskProviderCeiling: state.task?.allowedProviders || null,
+      protectedPaths: state.task?.protectedPaths || [],
+      failedVerifyCount,
       constraints: mergedConstraints,
       targetExecutor: target_executor || '',
       allowRedact: Boolean(allow_redact),

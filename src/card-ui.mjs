@@ -1092,7 +1092,10 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .table-chair.finished { box-shadow:0 0 0 1.5px rgba(16,185,129,.55); }
   .table-chair.cooldown { border-color:var(--rose); opacity:.82; }
   @keyframes chairSpeak { 0%,100% { box-shadow:0 0 0 2px rgba(217,119,6,.25), 0 0 12px rgba(217,119,6,.18); } 50% { box-shadow:0 0 0 4px rgba(217,119,6,.45), 0 0 22px rgba(217,119,6,.34); } }
-  .chair-name { font-size:11.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:104px; display:inline-flex; align-items:center; gap:4px; }
+  .chair-name { font-size:11.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:116px; display:inline-flex; align-items:center; gap:4px; }
+  .chair-model { font-size:10.5px; font-weight:600; color:#f3c892; line-height:1.2; max-width:116px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  body:not(.dark) .chair-model { color:#ffd9a8; }
+  body[data-surface="companion"] .chair-model { font-size:9.5px; max-width:90px; }
   .chair-status { font-size:10px; color:var(--muted); white-space:nowrap; }
   .table-chair.speaking .chair-status { color:var(--accent); font-weight:600; }
   .table-chair.finished .chair-status { color:var(--green); font-weight:600; }
@@ -1360,7 +1363,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
 #councilTableStage[data-count="6"]{grid-template-areas:"c6 c1 c1 c5" "c3 tbl tbl c2" "c4 c4 c4 c4"}
 #councilTableStage[data-count="7"]{grid-template-areas:"c7 c1 c1 c6" "c3 tbl tbl c2" ". c5 c4 ."}
 #councilTableStage .table-slot:has(.vacant){display:none}
-.table-chair.occupied{width:108px;min-height:114px;justify-content:center;gap:3px;border-radius:15px;background:linear-gradient(165deg,#191c21,#0e1013);box-shadow:0 6px 16px #0004}
+.table-chair.occupied{width:124px;min-height:122px;justify-content:center;gap:3px;border-radius:15px;background:linear-gradient(165deg,#191c21,#0e1013);box-shadow:0 6px 16px #0004}
 .table-chair.orchestrator-chair{border-color:#b77c34;box-shadow:0 0 22px #d9913220}
 .chair-crown{font-size:9px;letter-spacing:.06em}
 .chair-name{font-size:13px}
@@ -1412,6 +1415,49 @@ linear-gradient(#43bb9c,#43bb9c) right center/10px 1px;background-repeat:no-repe
 .member-picker button:hover{border-color:#ee9350}
 #cancel{color:#ccc;background:none;text-align:center;border:none}
 .member-picker button small{display:block;color:#bdc6d5;margin-top:3px}.member-picker input{width:100%;padding:10px}.member-picker p{overflow-wrap:anywhere}body[data-surface="companion"] main.workspace{margin-left:0}#vacantChairs .table-slot{transform:none} @container(max-width:530px){#vacantChairs:not([hidden]){gap:5px}#vacantChairs .vacant{width:100%;padding:4px;gap:4px}#vacantChairs .table-slot{flex:1 1 125px}}
+.first-run-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 auto 14px;padding:11px 14px;max-width:720px;border-radius:13px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:12.5px;line-height:1.45;box-shadow:0 4px 16px rgba(0,0,0,.12)}
+.first-run-banner.hidden{display:none}
+.first-run-copy{flex:1 1 280px;min-width:0}
+.first-run-copy strong{color:var(--ink);font-weight:600}
+.first-run-copy span{color:var(--muted)}
+.first-run-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.guide-dialog{width:min(660px,94vw);max-height:86dvh;padding:0;border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--ink);box-shadow:0 24px 72px rgba(0,0,0,.45);overflow:hidden}
+.guide-dialog::backdrop{background:rgba(6,8,12,.68);backdrop-filter:blur(4px)}
+.guide-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:18px 20px 14px;border-bottom:1px solid var(--line);background:var(--side)}
+.guide-head h2{margin:0;font-size:17px;font-weight:650;color:var(--ink)}
+.guide-head p{margin:3px 0 0;font-size:12.5px;color:var(--muted)}
+.guide-tabs{display:flex;gap:6px;padding:10px 20px;border-bottom:1px solid var(--line);background:var(--side);flex-wrap:wrap}
+.guide-tab{padding:5px 11px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--muted);font-size:12.5px;font-weight:500;cursor:pointer}
+.guide-tab:hover{color:var(--ink);background:var(--panel)}
+.guide-tab.active{color:var(--ink);background:var(--panel);border-color:var(--line);font-weight:600}
+.guide-body{padding:18px 20px 20px;overflow-y:auto;max-height:calc(86dvh - 165px);font-size:13px;line-height:1.55;color:var(--ink)}
+.guide-pane.hidden{display:none}
+.guide-step{padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--side);margin-bottom:10px}
+.guide-step:last-child{margin-bottom:0}
+.guide-step h3{margin:0 0 6px;font-size:13.5px;font-weight:650;color:var(--ink)}
+.guide-step ul{margin:0;padding-left:18px;color:var(--muted)}
+.guide-step li{margin:4px 0}
+.guide-step strong{color:var(--ink)}
+.guide-cmd-list{display:flex;flex-direction:column;gap:8px}
+.guide-cmd-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--side);flex-wrap:wrap}
+.guide-cmd-meta{flex:1 1 260px;min-width:0}
+.guide-cmd-code{display:inline-block;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;padding:2px 7px;border-radius:6px;background:var(--panel);border:1px solid var(--line);color:var(--ink);word-break:break-word}
+.guide-cmd-desc{margin-top:4px;font-size:12px;color:var(--muted)}
+.guide-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 20px;border-top:1px solid var(--line);background:var(--side);flex-wrap:wrap}
+.exec-rec-strip{display:flex;flex-direction:column;gap:5px;margin:0 0 10px;padding:11px 13px;border-radius:11px;border:1px solid var(--line);background:var(--side);font-size:12.5px;line-height:1.45;color:var(--ink)}
+.exec-rec-strip.hidden{display:none}
+.exec-rec-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.exec-rec-badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.02em;text-transform:uppercase}
+.exec-rec-badge.fast{background:rgba(34,197,94,.16);color:#4ade80;border:1px solid rgba(34,197,94,.35)}
+.exec-rec-badge.balanced{background:rgba(245,158,11,.16);color:#fbbf24;border:1px solid rgba(245,158,11,.35)}
+.exec-rec-badge.flagship{background:rgba(244,63,94,.16);color:#fb7185;border:1px solid rgba(244,63,94,.35)}
+body:not(.dark) .exec-rec-badge.fast{color:#15803d}
+body:not(.dark) .exec-rec-badge.balanced{color:#b45309}
+body:not(.dark) .exec-rec-badge.flagship{color:#be123c}
+.exec-rec-models{font-weight:600;color:var(--ink);font-size:12.5px}
+.exec-rec-plan{font-size:11.5px;color:var(--green);font-weight:500}
+.exec-rec-reason{color:var(--muted);font-size:12px}
+.exec-rec-supervision{color:var(--muted);font-size:11.5px;opacity:.88}
 </style>
 </head>
 <body class="dark" data-surface="${surface}">
@@ -1473,6 +1519,10 @@ linear-gradient(#43bb9c,#43bb9c) right center/10px 1px;background-repeat:no-repe
 
     <div class="rail-spacer"></div>
     <div class="rail-footer">
+      <button id="railGuideBtn" class="rail-btn">
+        <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
+        <span>Quick Guide</span>
+      </button>
       <button id="railModelsBtn" class="rail-btn">
         <svg class="ico" viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>
         <span>Models &amp; Seats</span>
@@ -1517,6 +1567,9 @@ linear-gradient(#43bb9c,#43bb9c) right center/10px 1px;background-repeat:no-repe
         <button id="activityBtn" class="btn ghost" aria-label="Activity notifications" aria-expanded="false" title="Activity log &amp; notifications" style="padding:5px 8px;font-size:12px;">
           <span>Activity</span>
           <span id="activityBadge" class="activity-badge hidden">0</span>
+        </button>
+        <button id="guideBtn" class="btn ghost" aria-label="Quick start guide" title="How Council &amp; /council work (30-sec guide)" style="padding:5px 8px;font-size:12px;">
+          <span>? Guide</span>
         </button>
         <div class="prefs-wrap">
           <button id="prefsBtn" class="btn ghost" aria-label="Preferences" title="Preferences (Theme, Prose, Pause)" style="padding:5px 8px;">
@@ -1624,6 +1677,18 @@ linear-gradient(#43bb9c,#43bb9c) right center/10px 1px;background-repeat:no-repe
         <svg class="mark-hero" aria-hidden="true"><use href="#mark"/></svg>
         <h1>What should we review?</h1>
         <p>One invocation. Multiple minds. One direction.</p>
+      </div>
+
+      <div id="firstRunBanner" class="first-run-banner hidden" role="region" aria-label="Getting started with Council">
+        <div class="first-run-copy">
+          <strong>First time in Council?</strong>
+          <span>Ask one question, get blind answers from multiple AI models, and see where they agree or clash.</span>
+        </div>
+        <div class="first-run-actions">
+          <button id="firstRunGuideBtn" type="button" class="btn" style="padding:4px 10px;font-size:12px;">30-sec guide</button>
+          <button id="firstRunExampleBtn" type="button" class="btn primary" style="padding:4px 10px;font-size:12px;">Try an example</button>
+          <button id="dismissFirstRunBtn" type="button" class="btn ghost" style="padding:3px 7px;font-size:14px;" aria-label="Dismiss getting started banner" title="Dismiss">×</button>
+        </div>
       </div>
 
       <!-- EMBEDDED COMPANION SIDEBAR OVERVIEW (complements host chat without duplicating standalone app) -->
@@ -1957,6 +2022,7 @@ linear-gradient(#43bb9c,#43bb9c) right center/10px 1px;background-repeat:no-repe
         <span id="directExecutor" style="text-transform:none;font-weight:400;"></span>
       </div>
       <div id="directWithheld" class="drift hidden"></div>
+      <div id="directExecRec" class="exec-rec-strip hidden" role="status" aria-label="Recommended execution model"></div>
       <textarea id="directBody" rows="8" style="width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;" placeholder="Editable directive..."></textarea>
       <div id="directConstraints" class="chips" style="margin-top:8px;"></div>
       <div style="display:flex;gap:8px;margin-top:12px;">
@@ -2084,6 +2150,128 @@ linear-gradient(#43bb9c,#43bb9c) right center/10px 1px;background-repeat:no-repe
     </div>
   </div>
 </div>
+
+<dialog id="guideDialog" class="guide-dialog" aria-labelledby="guideDialogTitle">
+  <div class="guide-head">
+    <div>
+      <h2 id="guideDialogTitle">How Council Works</h2>
+      <p>One question. Multiple independent minds. One clear next step.</p>
+    </div>
+    <button id="closeGuideBtn" type="button" class="btn ghost" style="padding:4px 8px;font-size:15px;" aria-label="Close guide">×</button>
+  </div>
+  <div class="guide-tabs" role="tablist" aria-label="Guide sections">
+    <button type="button" class="guide-tab active" data-guide-tab="quickstart" role="tab" aria-selected="true">Quick Start</button>
+    <button type="button" class="guide-tab" data-guide-tab="ide" role="tab" aria-selected="false">IDE /council Commands</button>
+    <button type="button" class="guide-tab" data-guide-tab="safety" role="tab" aria-selected="false">Privacy &amp; Billing</button>
+  </div>
+  <div class="guide-body">
+    <div class="guide-pane" data-guide-pane="quickstart">
+      <div class="guide-step">
+        <h3>1. Ask the table</h3>
+        <ul>
+          <li>Type any question, architecture decision, or bug in the box on the Council Table.</li>
+          <li>Click <strong>Add context</strong> to attach <strong>Current code changes</strong> (git diff), specific files, or <strong>screenshots</strong> (paste or drag-and-drop).</li>
+          <li>Pick a <strong>Team</strong> in the left rail: <strong>Everyday</strong> (balanced second opinion), <strong>Bug hunt</strong> (root-cause focus), or <strong>Red team</strong> (stress-test before shipping).</li>
+        </ul>
+      </div>
+      <div class="guide-step">
+        <h3>2. Watch the blind review</h3>
+        <ul>
+          <li>Every seated model answers <strong>blind</strong> — without seeing what the other models said, eliminating groupthink.</li>
+          <li>Council synthesizes <strong>Do First</strong> (one clear next step), <strong>Where they agree</strong>, <strong>Where they clash</strong>, and the strongest <strong>Case Against</strong>.</li>
+          <li>Expand <strong>Inspect raw answers</strong> anytime to verify each model's exact words.</li>
+        </ul>
+      </div>
+      <div class="guide-step">
+        <h3>3. Act or dig deeper</h3>
+        <ul>
+          <li><strong>Ask follow-up</strong> to refine with the whole table or a single expert.</li>
+          <li><strong>Create directive</strong> to turn the review into one copyable execution plan for your coding agent.</li>
+          <li>Toggle <strong>Guided</strong> (plain English) and <strong>Developer</strong> (file paths, lines, dissent, cost) anytime with zero extra model calls.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="guide-pane hidden" data-guide-pane="ide">
+      <p style="margin:0 0 10px;color:var(--muted);font-size:12.5px;">Copy any command straight into Antigravity, Claude Code, or Codex:</p>
+      <div class="guide-cmd-list">
+        <div class="guide-cmd-row">
+          <div class="guide-cmd-meta">
+            <code class="guide-cmd-code">/council Is this migration safe?</code>
+            <div class="guide-cmd-desc">One-shot blind review. Doesn't hijack your session or create a branch.</div>
+          </div>
+          <button type="button" class="btn guide-copy-btn" data-copy-cmd="/council Is this migration safe?" style="padding:4px 10px;font-size:11.5px;">Copy</button>
+        </div>
+        <div class="guide-cmd-row">
+          <div class="guide-cmd-meta">
+            <code class="guide-cmd-code">/council start Fix checkout race</code>
+            <div class="guide-cmd-desc">Starts a tracked session on a safe task branch (keeps <code>main</code> untouched).</div>
+          </div>
+          <button type="button" class="btn guide-copy-btn" data-copy-cmd="/council start Fix checkout race" style="padding:4px 10px;font-size:11.5px;">Copy</button>
+        </div>
+        <div class="guide-cmd-row">
+          <div class="guide-cmd-meta">
+            <code class="guide-cmd-code">/council off</code>
+            <div class="guide-cmd-desc">Instant Solo Mode — zero Council interruptions until you type <code>/council on</code>.</div>
+          </div>
+          <button type="button" class="btn guide-copy-btn" data-copy-cmd="/council off" style="padding:4px 10px;font-size:11.5px;">Copy</button>
+        </div>
+        <div class="guide-cmd-row">
+          <div class="guide-cmd-meta">
+            <code class="guide-cmd-code">/council on</code>
+            <div class="guide-cmd-desc">Wakes Council back up right where you left off.</div>
+          </div>
+          <button type="button" class="btn guide-copy-btn" data-copy-cmd="/council on" style="padding:4px 10px;font-size:11.5px;">Copy</button>
+        </div>
+        <div class="guide-cmd-row">
+          <div class="guide-cmd-meta">
+            <code class="guide-cmd-code">/council 3x claude on this lock</code>
+            <div class="guide-cmd-desc">Same-model blind variance — runs one model 3 times blind to catch flaky reasoning.</div>
+          </div>
+          <button type="button" class="btn guide-copy-btn" data-copy-cmd="/council 3x claude on this lock" style="padding:4px 10px;font-size:11.5px;">Copy</button>
+        </div>
+        <div class="guide-cmd-row">
+          <div class="guide-cmd-meta">
+            <code class="guide-cmd-code">show me the evidence</code>
+            <div class="guide-cmd-desc">Switch between Guided (<code>keep it simple</code>) and Developer view with 0 extra calls.</div>
+          </div>
+          <button type="button" class="btn guide-copy-btn" data-copy-cmd="show me the evidence" style="padding:4px 10px;font-size:11.5px;">Copy</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="guide-pane hidden" data-guide-pane="safety">
+      <div class="guide-step">
+        <h3>Works with 1 account or many</h3>
+        <ul>
+          <li>Have Claude, Codex, and Gemini connected? All 3 review blind side-by-side.</li>
+          <li>Only have 1 provider connected? Council automatically seats 3 blind lenses (<strong>Architect</strong>, <strong>Red-Team Skeptic</strong>, <strong>Minimalist</strong>).</li>
+        </ul>
+      </div>
+      <div class="guide-step">
+        <h3>Plan CLI ($0) vs. API keys</h3>
+        <ul>
+          <li>Signed-in CLI plans (Claude Code, Codex CLI, Antigravity/Gemini CLI) use your existing subscription at <strong>$0 extra cost</strong>.</li>
+          <li>API keys show a pre-flight cost estimate before you send, and you can switch seats anytime in <strong>Models &amp; Seats</strong>.</li>
+        </ul>
+      </div>
+      <div class="guide-step">
+        <h3>Secret Gate &amp; merge safety</h3>
+        <ul>
+          <li>Before anything leaves your machine, Council scans for API keys, tokens, and private keys. If something looks like a secret, it <strong>stops and asks you</strong> — it never silently uploads or auto-redacts behind your back.</li>
+          <li>Verified merges back to <code>main</code> always require your explicit confirmation.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="guide-foot">
+    <span class="sub" style="font-size:12px;">Tip: press <strong>?</strong> anytime for keyboard shortcuts.</span>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <button id="guideTryExampleBtn" type="button" class="btn" style="font-size:12px;">Try an example</button>
+      <button id="guideDoneBtn" type="button" class="btn primary" style="font-size:12px;">Got it</button>
+    </div>
+  </div>
+</dialog>
 
 <script>
 const state = ${initialPayload};
@@ -2942,6 +3130,49 @@ function renderDirectView() {
   } else {
     withheldEl.classList.add('hidden');
   }
+  const execRecEl = document.getElementById('directExecRec');
+  const rec = d.execution_recommendation;
+  if (execRecEl) {
+    execRecEl.innerHTML = '';
+    if (rec && rec.label) {
+      execRecEl.classList.remove('hidden');
+      const topRow = document.createElement('div');
+      topRow.className = 'exec-rec-top';
+      const badge = document.createElement('span');
+      badge.className = 'exec-rec-badge ' + (rec.tier === 'fast' || rec.tier === 'balanced' || rec.tier === 'flagship' ? rec.tier : 'balanced');
+      badge.textContent = 'Executor: ' + rec.label;
+      topRow.appendChild(badge);
+
+      const modelsSpan = document.createElement('span');
+      modelsSpan.className = 'exec-rec-models';
+      modelsSpan.textContent = Array.isArray(rec.models) ? rec.models.join(' · ') : '';
+      topRow.appendChild(modelsSpan);
+
+      const hasPlanCli = Object.values(state.providers || {}).some((p) => p && p.ready && p.billingType === 'plan');
+      if (hasPlanCli && rec.tier !== 'flagship') {
+        const planSpan = document.createElement('span');
+        planSpan.className = 'exec-rec-plan';
+        planSpan.textContent = '· Or run on your Plan CLI ($0)';
+        topRow.appendChild(planSpan);
+      }
+      execRecEl.appendChild(topRow);
+
+      if (rec.reason) {
+        const reasonEl = document.createElement('div');
+        reasonEl.className = 'exec-rec-reason';
+        reasonEl.textContent = rec.reason;
+        execRecEl.appendChild(reasonEl);
+      }
+      if (rec.supervision) {
+        const supEl = document.createElement('div');
+        supEl.className = 'exec-rec-supervision';
+        supEl.textContent = rec.supervision;
+        execRecEl.appendChild(supEl);
+      }
+    } else {
+      execRecEl.classList.add('hidden');
+    }
+  }
   document.getElementById('directBody').value = d.directive_body || '';
   const chips = document.getElementById('directConstraints');
   chips.innerHTML = '';
@@ -3761,6 +3992,7 @@ function renderAll() {
   if (typeof renderTrackingStatusStrip === 'function') renderTrackingStatusStrip();
   if (typeof renderMemberPulseGrid === 'function') renderMemberPulseGrid();
   if (typeof renderPromptLibrary === 'function') renderPromptLibrary();
+  if (typeof renderFirstRunBanner === 'function') renderFirstRunBanner();
   if (typeof persistTabState === 'function') persistTabState();
 
   const maxQ = Math.max(2, Math.min(7, state.seats.length));
@@ -5219,7 +5451,9 @@ function swapTableChairs(fromIdx, toIdx) {
   }
   if (typeof renderAll === 'function') renderAll();
   if (typeof setToast === 'function') {
-    const chairName = (state.seats[0]?.label || state.seats[0]?.provider || 'Seat 1');
+    const s0 = state.seats[0];
+    const s0Info = s0 && typeof formatChairLabels === 'function' ? formatChairLabels(s0) : null;
+    const chairName = s0Info ? (s0Info.providerLabel + ' · ' + s0Info.modelLabel) : (s0?.label || s0?.provider || 'Seat 1');
     setToast(toIdx === 0 || fromIdx === 0
       ? 'Seat 1 Orchestrator is now ' + chairName + '.'
       : 'Swapped chairs ' + (fromIdx + 1) + ' and ' + (toIdx + 1) + '.');
@@ -5399,6 +5633,47 @@ function chooseChair(index) {
   dialog.showModal();
 }
 
+function formatChairLabels(seat) {
+  const id = String(seat?.provider || 'seat').toLowerCase();
+  const rawModel = String(seat?.model || '').trim();
+  const provMap = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', cursor: 'Cursor', openrouter: 'OpenRouter', custom: 'Custom', ollama: 'Local' };
+  const providerLabel = provMap[id] || (id ? id[0].toUpperCase() + id.slice(1) : 'Seat');
+  const catalogMatch = (state.catalog || []).find((c) => c.value === rawModel);
+
+  let modelLabel = '';
+  if (catalogMatch) {
+    const lbl = String(catalogMatch.label || '');
+    const parts = lbl.split('·').map((p) => p.trim()).filter(Boolean);
+    if (parts.length >= 2 && /Plan$/i.test(parts[0])) {
+      modelLabel = parts.slice(1).join(' · ')
+        .replace(/\s*\((?:Flagship|Balanced|Fast)\)\s*$/i, '')
+        .replace(/^Gemini\s+(?=\d|Helium|Orchestrator)/i, '')
+        .trim();
+    } else if (id === 'cursor' && rawModel === 'cursor:auto') {
+      modelLabel = 'Auto (Default)';
+    } else {
+      modelLabel = lbl
+        .replace(/\s*\([^)]*\)\s*$/, '')
+        .replace(new RegExp('^' + providerLabel + '\\s+', 'i'), '')
+        .trim();
+    }
+  } else if (rawModel) {
+    modelLabel = rawModel
+      .replace(/^(?:claude|codex|gemini)-cli:?/i, '')
+      .replace(/^(?:cursor|ollama):/i, '')
+      .split('/').pop()
+      .trim();
+    if (!modelLabel) modelLabel = 'Auto (CLI default)';
+  } else {
+    modelLabel = 'Default';
+  }
+  return {
+    providerLabel,
+    modelLabel: modelLabel || 'Default',
+    fullLabel: providerLabel + ' · ' + (modelLabel || 'Default'),
+  };
+}
+
 function renderCouncilTable() {
   const stage = document.getElementById('councilTableStage');
   if (!stage) return;
@@ -5573,11 +5848,8 @@ function renderCouncilTable() {
       const inCooldown = Boolean(info.cooldownUntil || liveMatch?.status === 'cooldown');
       const isDone = liveMatch?.status === 'complete';
       const isSpeaking = isLive && !isDone && !inCooldown;
-      const catalogMatch = (state.catalog || []).find((c) => c.value === seat.model);
-      const rawShort = catalogMatch
-        ? catalogMatch.label.replace(/\s*\([^)]*\)\s*$/, '').split('·')[0].trim()
-        : (seat.label || (id[0].toUpperCase() + id.slice(1)));
-      const shortName = rawShort || (id[0].toUpperCase() + id.slice(1));
+      const chairLabels = formatChairLabels(seat);
+      const shortName = chairLabels.fullLabel;
 
       const effort = String(seat.reasoningEffort || (state.tier === 'heavy' ? 'high' : state.tier === 'light' ? 'low' : 'medium')).toLowerCase();
       const isNewArrival = !hadPrev || prevTableSeatSigs[i] !== nextSigs[i];
@@ -5659,9 +5931,13 @@ function renderCouncilTable() {
 
       const nameEl = document.createElement('span');
       nameEl.className = 'chair-name';
-      nameEl.textContent = id === 'custom' || id === 'openrouter' || id === 'cursor'
-        ? (seat.model === 'cursor:auto' ? 'Cursor' : seat.model.split('/').pop().replace(/^cursor:/,'')) : shortName;
-      nameEl.title = seat.model;
+      nameEl.textContent = chairLabels.providerLabel;
+      nameEl.title = chairLabels.fullLabel + (seat.model ? ' (' + seat.model + ')' : '');
+
+      const modelEl = document.createElement('span');
+      modelEl.className = 'chair-model';
+      modelEl.textContent = chairLabels.modelLabel;
+      modelEl.title = seat.model || chairLabels.modelLabel;
 
       const stEl = document.createElement('span');
       stEl.className = 'chair-status';
@@ -5752,7 +6028,7 @@ function renderCouncilTable() {
         fuelWrap.appendChild(lbl);
       }
 
-      btn.append(bubbleEl, mascotWrap, nameEl, stEl, billEl, ...(fuelText ? [fuelWrap] : []));
+      btn.append(bubbleEl, mascotWrap, nameEl, modelEl, stEl, billEl, ...(fuelText ? [fuelWrap] : []));
       if (state.tablePlayback && state.review) {
         const provLow = id.toLowerCase();
         const participated = (state.review.rawSeats || []).some((rs) => String(rs.provider || rs.id || '').toLowerCase().includes(provLow));
@@ -7557,6 +7833,117 @@ async function restoreTabState() {
     renderAll();
   }
 }
+
+function renderFirstRunBanner() {
+  const banner = document.getElementById('firstRunBanner');
+  if (!banner) return;
+  let dismissed = false;
+  try { dismissed = localStorage.getItem('council_guide_dismissed') === '1'; } catch {}
+  const hasHistory = Array.isArray(state.recentRuns) && state.recentRuns.length > 0;
+  const shouldShow =
+    !dismissed &&
+    !hasHistory &&
+    state.surface !== 'companion' &&
+    state.view === 'start' &&
+    !state.tablePlayback &&
+    !state.review &&
+    state.activity === 'idle';
+  banner.classList.toggle('hidden', !shouldShow);
+}
+
+function selectGuideTab(tabName) {
+  const target = tabName || 'quickstart';
+  document.querySelectorAll('#guideDialog [data-guide-tab]').forEach((btn) => {
+    const active = btn.dataset.guideTab === target;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-selected', active ? 'true' : 'false');
+  });
+  document.querySelectorAll('#guideDialog [data-guide-pane]').forEach((pane) => {
+    pane.classList.toggle('hidden', pane.dataset.guidePane !== target);
+  });
+}
+
+function openGuideDialog(tabName = 'quickstart') {
+  const dlg = document.getElementById('guideDialog');
+  if (!dlg) return;
+  selectGuideTab(tabName);
+  if (typeof closeRail === 'function') closeRail();
+  if (typeof dlg.showModal === 'function') {
+    if (!dlg.open) dlg.showModal();
+  } else {
+    dlg.setAttribute('open', '');
+  }
+}
+
+function closeGuideDialog() {
+  const dlg = document.getElementById('guideDialog');
+  if (!dlg) return;
+  if (typeof dlg.close === 'function' && dlg.open) dlg.close();
+  else dlg.removeAttribute('open');
+}
+
+function tryGuideExample() {
+  try { localStorage.setItem('council_guide_dismissed', '1'); } catch {}
+  closeGuideDialog();
+  const sample = 'What are the 3 biggest risks of launching a local-first developer tool without automated state backups, and what is the simplest safeguard to ship first?';
+  state.tablePlayback = false;
+  state.view = 'start';
+  state.objective = sample;
+  const ns = document.getElementById('northStar');
+  if (ns) {
+    ns.value = sample;
+    ns.focus();
+  }
+  if (typeof syncPrompt === 'function') syncPrompt();
+  if (typeof renderAskCost === 'function') renderAskCost();
+  renderAll();
+}
+
+document.getElementById('guideBtn')?.addEventListener('click', () => openGuideDialog('quickstart'));
+document.getElementById('railGuideBtn')?.addEventListener('click', () => openGuideDialog('quickstart'));
+document.getElementById('firstRunGuideBtn')?.addEventListener('click', () => openGuideDialog('quickstart'));
+document.getElementById('firstRunExampleBtn')?.addEventListener('click', tryGuideExample);
+document.getElementById('guideTryExampleBtn')?.addEventListener('click', tryGuideExample);
+document.getElementById('dismissFirstRunBtn')?.addEventListener('click', () => {
+  try { localStorage.setItem('council_guide_dismissed', '1'); } catch {}
+  renderFirstRunBanner();
+});
+document.getElementById('closeGuideBtn')?.addEventListener('click', closeGuideDialog);
+document.getElementById('guideDoneBtn')?.addEventListener('click', closeGuideDialog);
+document.getElementById('guideDialog')?.addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) closeGuideDialog();
+});
+document.querySelectorAll('#guideDialog [data-guide-tab]').forEach((btn) => {
+  btn.addEventListener('click', () => selectGuideTab(btn.dataset.guideTab));
+});
+document.querySelectorAll('#guideDialog .guide-copy-btn').forEach((btn) => {
+  btn.addEventListener('click', async () => {
+    const cmd = btn.dataset.copyCmd || '';
+    if (!cmd) return;
+    let ok = false;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(cmd);
+        ok = true;
+      }
+    } catch {}
+    if (!ok) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = cmd;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        ok = document.execCommand('copy');
+        ta.remove();
+      } catch {}
+    }
+    const prev = btn.textContent;
+    btn.textContent = ok ? 'Copied' : 'Copy failed';
+    setTimeout(() => { btn.textContent = prev; }, 1400);
+  });
+});
 
 renderAll();
 restoreTabState();

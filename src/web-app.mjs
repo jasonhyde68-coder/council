@@ -824,11 +824,14 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         councilHome,
       });
       const mergedConstraints = [...new Set([...state.effectiveConstraints, ...(args.constraints || [])])];
+      const failedVerifyCount = Number(state.verification?.summary?.failed || 0) + Number(state.verification?.summary?.demonstratedRegressions || 0);
       const out = await generateDirective({
         runId: args.run_id,
         workspacePath: repo,
         taskId: state.task?.taskId || '',
         taskProviderCeiling: state.task?.allowedProviders || null,
+        protectedPaths: state.task?.protectedPaths || [],
+        failedVerifyCount,
         constraints: mergedConstraints,
         targetExecutor: args.target_executor || '',
         allowRedact: Boolean(args.allow_redact),

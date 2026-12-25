@@ -1446,6 +1446,116 @@ export function loadSavedRun(runId, { runsDir = getDefaultRunsDir(), workspacePa
   return run;
 }
 
+const EXECUTION_TIERS = {
+  fast: {
+    tier: 'fast',
+    label: 'Fast & Cheap',
+    models: ['Haiku 4.5', 'Gemini Flash', 'o4-mini'],
+  },
+  balanced: {
+    tier: 'balanced',
+    label: 'Balanced',
+    models: ['Sonnet 5.6', 'Gemini Neon Medium', 'GPT-5.2 Codex'],
+  },
+  flagship: {
+    tier: 'flagship',
+    label: 'Keep Flagship',
+    models: ['Opus 5.6', 'Gemini 4 Neon High', 'GPT-6.3 Astra'],
+  },
+};
+
+const HIGH_RISK_EXEC_RULES = [
+  { re: /\b(?:security|auth(?:entication|orization)?|csrf|xss|injection|traversal|secret|token|credential|permission|sandbox)\b/i, label: 'security/auth scope' },
+  { re: /\b(?:billing|payment|stripe|charge|invoice|quota|pricing)\b/i, label: 'billing/payment impact' },
+  { re: /\b(?:race condition|concurren(?:t|cy)|deadlock|atomic|file lock|mutex)\b/i, label: 'concurrency/locking risk' },
+  { re: /\b(?:migration|schema|drop table|rollback|data loss)\b/i, label: 'schema/migration risk' },
+];
+
+const STATEFUL_EXEC_RE = /\b(?:refactor|state machine|orchestrat|lifecycle|persistence|worktree|sync|protocol|multi-file)\b/i;
+
+/**
+ * 0ms deterministic execution-model recommendation for a generated Directive.
+ * Advises when a cheaper/faster model can safely execute the bounded fix under
+ * Council's Drift Detection + Verification gate, vs. when to keep a flagship model.
+ */
+export function recommendExecutionModel(directive = {}, context = {}) {
+  const body = String(directive.directive_body || '');
+  const findings = Array.isArray(directive.verified_findings) ? directive.verified_findings : [];
+  const unresolved = Array.isArray(directive.unresolved_concerns) ? directive.unresolved_concerns : [];
+  const conflicts = Array.isArray(context.synthesis?.conflicts) ? context.synthesis.conflicts : [];
+  const protectedPaths = Array.isArray(context.protectedPaths) ? context.protectedPaths : [];
+  const failedVerifyCount = Math.max(0, Number(context.failedVerifyCount || 0));
+  const certaintyBand = String(context.certaintyBand || '').toLowerCase();
+
+  const combinedText = [body, ...findings, ...unresolved].join('\n');
+  const fileMatches = combinedText.match(/\b[\w./-]+\.(?:mjs|cjs|js|ts|tsx|jsx|py|go|rs|java|cs|sql|json|ya?ml|css|html|sh|ps1)\b/gi) || [];
+  const uniqueFiles = [...new Set(fileMatches.map((f) => f.replace(/^\.\//, '').toLowerCase()))];
+  const fileCount = uniqueFiles.length;
+
+  const highRiskReasons = [];
+  for (const rule of HIGH_RISK_EXEC_RULES) {
+    if (rule.re.test(combinedText)) highRiskReasons.push(rule.label);
+  }
+  const touchesProtected = protectedPaths.length > 0 && uniqueFiles.some((f) =>
+    protectedPaths.some((p) => {
+      const norm = String(p || '').replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase();
+      return norm && (f === norm || f.startsWith(norm.endsWith('/') ? norm : `${norm}/`));
+    })
+  );
+  if (touchesProtected) highRiskReasons.push('touches protected paths');
+  if (directive.authorization_withheld) highRiskReasons.push('authorization withheld');
+  if (directive.scope_expansion_detected) highRiskReasons.push('scope expansion detected');
+
+  const unresolvedCount = Math.max(unresolved.length, conflicts.length);
+  if (unresolvedCount > 0) highRiskReasons.push(`${unresolvedCount} unresolved disagreement${unresolvedCount === 1 ? '' : 's'}`);
+  if (certaintyBand === 'low') highRiskReasons.push('low review certainty');
+
+  let tier = 'fast';
+  let reason = '';
+
+  if (highRiskReasons.length > 0 || findings.length >= 3 || fileCount >= 7) {
+    tier = 'flagship';
+    const why = highRiskReasons.length > 0
+      ? highRiskReasons.slice(0, 2).join(' + ')
+      : findings.length >= 3
+        ? `${findings.length} high-severity findings`
+        : `wide scope (${fileCount} files)`;
+    reason = `Do not downgrade (${why}) — cheaper models risk subtle regressions here.`;
+  } else if (fileCount >= 3 || certaintyBand === 'medium' || findings.length >= 1 || STATEFUL_EXEC_RE.test(combinedText)) {
+    tier = 'balanced';
+    const why = fileCount >= 3
+      ? `${fileCount} files involved`
+      : findings.length >= 1
+        ? `${findings.length} high-severity finding to fix cleanly`
+        : certaintyBand === 'medium'
+          ? 'medium consensus certainty'
+          : 'stateful/logic changes';
+    reason = `Well-bounded fix (${why}) — balanced tier handles multi-step coherence without flagship burn.`;
+  } else {
+    tier = 'fast';
+    const scopeNote = fileCount > 0 ? `${fileCount} file${fileCount === 1 ? '' : 's'}` : 'narrow scope';
+    reason = `Safe, well-scoped fix (${scopeNote}, high consensus, no security paths) — save flagship inference.`;
+  }
+
+  let bumpedFromFailure = false;
+  if (failedVerifyCount > 0 && tier !== 'flagship') {
+    tier = tier === 'fast' ? 'balanced' : 'flagship';
+    bumpedFromFailure = true;
+    reason = `Bumped to ${EXECUTION_TIERS[tier].label} after ${failedVerifyCount} prior verification failure${failedVerifyCount === 1 ? '' : 's'} to avoid a retry loop.`;
+  }
+
+  const preset = EXECUTION_TIERS[tier];
+  return {
+    tier: preset.tier,
+    label: preset.label,
+    models: [...preset.models],
+    reason,
+    supervision: 'Council will check the diff with Drift Detection + Verify before merge.',
+    bumpedFromFailure,
+    signals: { fileCount, highRiskReasons, unresolvedCount, failedVerifyCount },
+  };
+}
+
 export async function generateDirective({
   runId,
   constraints = [],
@@ -1453,6 +1563,8 @@ export async function generateDirective({
   workspacePath = '',
   taskId = '',
   taskProviderCeiling = null,
+  protectedPaths = [],
+  failedVerifyCount = 0,
   allowRedact = false,
   runsDir = getDefaultRunsDir(),
   customCallers = null,
@@ -1570,12 +1682,21 @@ export async function generateDirective({
   });
   directive.scope_expansion_detected = scopeAudit.scopeExpansionDetected;
   directive.untraced_scope_items = scopeAudit.untracedScopeItems;
+  directive.execution_recommendation = recommendExecutionModel(directive, {
+    synthesis: run.synthesis,
+    protectedPaths,
+    failedVerifyCount,
+    certaintyBand: run.decisionBrief?.certainty?.band || '',
+  });
 
+  const execRec = directive.execution_recommendation;
   const mdLines = [
     `### Council Directive — \`${directive.directive_type.toUpperCase()}\``,
     `*From run \`${runId}\` | Executor: **${safeExecutor || directive.recommended_executor}** | Authored via ${authoredBy}*`,
     '',
     `> ${directive.rationale}`,
+    '',
+    `- **Recommended execution model:** **${execRec.label}** (${execRec.models.join(' · ')}) — ${execRec.reason} *${execRec.supervision}*`,
   ];
 
   if (directive.authorization_withheld) {

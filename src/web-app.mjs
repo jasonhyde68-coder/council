@@ -23,11 +23,13 @@ import {
   listRecentRuns,
   loadSavedRun,
   prepareNextAction,
+  recommendWorker,
   renderDecisionBrief,
   searchSavedRuns,
   synthesizeAndSave,
 } from './synthesizer.mjs';
 import { computeNextAction } from './orchestrator.mjs';
+import { attachWork, readWork, startApprovedWork, workerReady } from './do-work.mjs';
 import {
   exportRunJournal,
   loadJournalMeta,
@@ -426,6 +428,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           parsed: r.parsed || {},
         })),
       };
+      attachWork(reviewPayload, run);
       if (!args.folder) {
         publishLive({
           owner: args.session_id || null,
@@ -803,6 +806,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           parsed: r.parsed || {},
         })),
       };
+      attachWork(reviewPayload, loadSavedRun(saved.runId));
       publishLive({
         owner: args.session_id || null,
         workspacePath: repo,
@@ -840,6 +844,12 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       return { structuredContent: { modelIntel: result } };
     }
 
+    if (name === 'council_work_status') {
+      const run = loadSavedRun(args.run_id);
+      if (run.workspacePath && run.workspacePath !== '__general__') resolveRepo(run.workspacePath);
+      return { structuredContent: { work: readWork(run.runId) } };
+    }
+
     if (name === 'council_authorize_next_action') {
       const repo = args.scope === 'general' ? '__general__' : resolveRepo(args.repo_path);
       const effectiveScope = repo === '__general__' ? 'general' : args.scope || 'repo';
@@ -857,6 +867,49 @@ document.getElementById('pairForm').onsubmit = async (e) => {
             nextAction: action,
           },
         };
+      }
+
+      if (action.type === 'do_work') {
+        const run = loadSavedRun(runId, { workspacePath: repo });
+        const worker = recommendWorker(run, { ready: workerReady });
+        if (!worker || worker.id !== args.worker_id) {
+          const { decisionBrief } = attachWork({ runId, decisionBrief: { nextAction: action } }, run);
+          return {
+            structuredContent: {
+              blocked: true,
+              blocker: worker
+                ? `${worker.name} is the one who can do this now. Approve again if that's fine.`
+                : decisionBrief.nextAction.blocker,
+              nextAction: decisionBrief.nextAction,
+            },
+          };
+        }
+        const state = resumeWorkspaceTask({
+          repoPath: repo,
+          sessionId: args.session_id || '',
+          workstreamId: args.workstream_id || '',
+          readOnly: true,
+          councilHome,
+        });
+        const preflight = resolveAskPreflight({ state, requestedModels: [worker.provider] });
+        if (preflight.blocked) throw new Error(preflight.reason);
+        const { work } = startApprovedWork({
+          run,
+          repoPath: repo,
+          worker,
+          constraints: state.effectiveConstraints || [],
+          protectedPaths: state.task?.protectedPaths || [],
+          onDone: (w) => {
+            if (!state.task?.taskId) return;
+            appendTaskDecision(repo, state.task.taskId, {
+              type: 'work',
+              runId,
+              branch: w.details?.branch || '',
+              summary: w.summary ? `${w.worker}: ${w.summary.changed} ${w.summary.proof}` : w.problem,
+            }, councilHome);
+          },
+        });
+        return { structuredContent: { work } };
       }
 
       if (action.type === 'create_directive') {
@@ -878,6 +931,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           scope: effectiveScope,
           session_id: args.session_id || '',
           workstream_id: args.workstream_id || '',
+          approved: true, // the click on this button is the approval
         });
       }
 
@@ -1136,6 +1190,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
             parsed: r.parsed || {},
           })),
         };
+        attachWork(reviewPayload, loadSavedRun(out.runId));
         return {
           structuredContent: {
             view: 'review',

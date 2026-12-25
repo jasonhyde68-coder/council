@@ -105,13 +105,17 @@ test('UI renders 7-chair Council Table, consensus-first hero, clickable Send, an
   assert.ok(companionHtml.includes('companion-recent-btn'));
 });
 
-test('MCP server registers only one global sidebar entrypoint', () => {
+test('MCP server registers only one global sidebar entrypoint and renders chat tools inline', () => {
   const src = fs.readFileSync(path.resolve('src/server.mjs'), 'utf8');
   const globalRefs = (src.match(/GLOBAL_AND_AUX_PANE_META/g) || []).length;
   // 1 definition + 1 usage on council_status
   assert.equal(globalRefs, 2);
   const rawGlobal = (src.match(/type:\s*'global'/g) || []).length;
   assert.equal(rawGlobal, 1);
+  // Chat tools use inline-only AUX_PANE_META (no aux_pane auto-hijack on council_ask)
+  const rawAux = (src.match(/type:\s*'aux_pane'/g) || []).length;
+  assert.equal(rawAux, 1);
+  assert.ok(src.includes('scrollable: false'));
 });
 
 test('standalone web app hardens malformed cookies, one-time pairing expiry, and oversized pair payloads', async () => {

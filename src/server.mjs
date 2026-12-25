@@ -99,14 +99,11 @@ function publishLiveUi(patch = {}) {
 }
 
 const COUNCIL_APP_URI = 'ui://council/app.html';
+// Chat-invoked tools render INLINE in the conversation (no aux_pane auto-hijack)
 const AUX_PANE_META = {
   ui: { resourceUri: COUNCIL_APP_URI },
-  'com.google.antigravity/ui': {
-    entrypoints: [
-      { type: 'aux_pane', title: 'Council', hideFloatingComposer: true },
-    ],
-  },
 };
+// Single sidebar & side-pane entrypoint on council_status for full-view access anytime
 const GLOBAL_AND_AUX_PANE_META = {
   ui: { resourceUri: COUNCIL_APP_URI },
   'com.google.antigravity/ui': {
@@ -172,6 +169,7 @@ function buildAppStructuredContent(state, providers, extra = {}) {
     providers,
     usage: getUsageSummary(),
     usageOneLiner: formatUsageOneLiner(getUsageSummary()),
+    teams: listTeams(),
     recentRuns: filterRunsForWorkspace(listRecentRuns({ limit: 40 }), isGeneral ? '__general__' : state.snapshot?.repoPath, isGeneral).slice(0, 15),
     review: extra.review !== undefined ? extra.review : liveUiState.review,
     directive: extra.directive !== undefined ? extra.directive : liveUiState.directive,
@@ -235,9 +233,13 @@ server.registerResource(
   'council-flight-card',
   COUNCIL_APP_URI,
   {
-    title: 'Council Live Sidebar Panel',
-    description: 'Always-on Council sidebar with On/Off switch, Plain English/Technical tone, One-Shot consult, 2-7 seats, and Same-Model Blind Variance.',
+    title: 'Council Live Table & Companion',
+    description: 'Interactive 7-chair Council Table rendered inline in chat (or full-view from the sidebar) with Guided/Developer mode, Saved Teams, and Live Playback.',
     mimeType: 'text/html;profile=mcp-app',
+    _meta: {
+      ui: { prefersBorder: false },
+      'com.google.antigravity/ui': { scrollable: false },
+    },
   },
   async () => {
     const providers = checkProviderStatus();
@@ -280,6 +282,7 @@ server.registerResource(
               proseMarkdown: liveUiState.proseMarkdown,
               lastActiveSession: getLastActiveSession(),
               usage: getUsageSummary(),
+              teams: listTeams(),
               recentRuns: filterRunsForWorkspace(
                 listRecentRuns({ limit: 40 }),
                 state.snapshot?.repoPath === '__general__' ? '__general__' : state.snapshot?.repoPath,

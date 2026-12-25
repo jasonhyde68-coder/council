@@ -1995,6 +1995,16 @@ function sendHostMessage(text) {
 }
 
 if (window.parent && window.parent !== window) {
+  const sendInlineSize = () => {
+    try {
+      const h = Math.max(260, Math.min(2400, Math.ceil(document.documentElement.scrollHeight || document.body.scrollHeight || 480)));
+      postToHost({ jsonrpc: '2.0', method: 'ui/notifications/size-changed', params: { height: h } });
+    } catch {}
+  };
+  if (typeof ResizeObserver === 'function' && document.body) {
+    new ResizeObserver(() => sendInlineSize()).observe(document.body);
+  }
+  setTimeout(sendInlineSize, 120);
   const initId = rpcId++;
   pendingRpc.set(initId, (res) => {
     mcpHostReady = true;
@@ -6490,6 +6500,12 @@ window.addEventListener('message', (event) => {
     mcpHostReady = true;
     const payload = msg.params?.structuredContent || msg.params;
     applyStructuredPayload(payload, { autoSwitchView: true });
+    if (state.surface === 'companion' && state.review && !state.calmMode) {
+      state.tablePlayback = true;
+      state.playbackStep = 0;
+      state.view = 'start';
+      renderAll();
+    }
     return;
   }
   const payload = msg.structuredContent;

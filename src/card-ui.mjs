@@ -1144,7 +1144,10 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .table-chair.dragging { opacity:.45; }
   .chair-crown { font-size:8.5px; font-weight:700; letter-spacing:.03em; text-transform:uppercase; color:var(--on-blaze); background:var(--blaze); border:1px solid var(--blaze); border-radius:999px; padding:1px 5px; margin-bottom:1px; white-space:nowrap; }
   .chair-billing { font-size:8.5px; font-weight:600; border-radius:999px; padding:1px 5px; margin-top:1px; white-space:nowrap; }
-  .chair-billing.plan { color:var(--green); background:rgba(95,227,184,.12); border:1px solid rgba(95,227,184,.3); }
+  .chair-name > span:first-child { overflow:hidden; text-overflow:ellipsis; }
+  .chair-pay { flex:none; padding:0 5px; border:1px solid; border-radius:999px; font-size:10px; font-weight:700; line-height:1.4; }
+  .chair-pay.plan { color:var(--green); background:color-mix(in srgb, var(--green) 6%, transparent); border-color:color-mix(in srgb, var(--green) 40%, transparent); }
+  .chair-pay.api { color:var(--amber); background:color-mix(in srgb, var(--amber) 6%, transparent); border-color:color-mix(in srgb, var(--amber) 45%, transparent); }
   .chair-billing.api { color:#ffc44d; background:rgba(255,196,77,.12); border:1px solid rgba(255,196,77,.3); }
   .chair-billing.signin { color:#fecdd3; background:rgba(255,95,115,.16); border:1px solid rgba(255,95,115,.5); animation:actionRadiateRose 2.1s ease-in-out infinite; }
   .chair-fuel { width:100%; box-sizing:border-box; padding:0 5px; margin-top:2px; display:flex; flex-direction:column; align-items:center; gap:3px; }
@@ -1776,10 +1779,11 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
 .one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) .table-chair.occupied:has(.chair-crown){padding-top:10px}
 .one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) .chair-fuel{padding:0;align-items:flex-start}
 @container(min-width:681px){.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) #councilTableStage{grid-template-columns:152px repeat(2,minmax(0,1fr)) 152px}.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) #councilTableStage .table-chair.occupied{width:152px}}
+@container(max-width:680px){.one-screen #councilTableStage .chair-name{gap:3px;font-size:12px}.one-screen .chair-pay{padding:0 3px;font-size:9px}}
 @container(max-width:680px){.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) .table-chair.occupied{grid-template-columns:24px minmax(0,1fr);gap:1px 6px;padding:5px 7px}.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) .chair-face{grid-row:1}.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) #councilTableStage .chair-mascot{width:24px;height:26px}.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) .chair-name{align-self:center}.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) .table-chair.occupied>:not(.chair-bubble,.chair-crown,.chair-face,.chair-name){grid-column:1/-1}}
-.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) :is(.chair-status,.intro svg.mark-hero,.chair-billing.plan){display:none}
+.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) :is(.chair-status,.intro svg.mark-hero){display:none}
 .one-screen #viewStart:is(.fit-3,.fit-4,.fit-5) :is(.intro,#expectBox){display:none}
-.one-screen #viewStart:is(.fit-4,.fit-5) :is(.chair-billing,.meta-row,.fuel-word){display:none}
+.one-screen #viewStart:is(.fit-4,.fit-5) :is(.chair-billing.api,.meta-row,.fuel-word){display:none}
 .one-screen #viewStart:is(.fit-4,.fit-5) .chair-fuel{flex-flow:row wrap;justify-content:flex-start;gap:2px 9px;margin-top:0}
 .one-screen #viewStart:is(.fit-4,.fit-5) .fuel-row{width:auto;flex:1 1 0}
 .one-screen #viewStart:is(.fit-4,.fit-5) .fuel-top{gap:4px;font-size:10px}
@@ -6947,7 +6951,12 @@ function renderCouncilTable() {
 
       const nameEl = document.createElement('span');
       nameEl.className = 'chair-name';
-      nameEl.textContent = chairLabels.providerLabel;
+      nameEl.innerHTML = '<span></span><span class="chair-pay"></span>';
+      nameEl.firstChild.textContent = chairLabels.providerLabel;
+      const paidByPlan = isPlanSeat || id === 'cursor';
+      nameEl.lastChild.classList.add(paidByPlan ? 'plan' : 'api');
+      nameEl.lastChild.textContent = paidByPlan ? 'Plan' : 'API';
+      nameEl.lastChild.title = paidByPlan ? say('Included in your subscription plan ($0 extra API cost)', 'Covered by the plan you already pay for') : say('Pay-per-question API key', 'You pay a little for each question');
       nameEl.title = chairLabels.fullLabel + (seat.model ? say(' (' + seat.model + ')', '') : '');
 
       const modelEl = document.createElement('span');
@@ -6974,17 +6983,11 @@ function renderCouncilTable() {
                     ? say('Seat ' + number + ' · Fast', 'Thinks quickly')
                     : say('Seat ' + number + ' · Filled', 'Ready');
 
+      // The tag by the name says who pays. This line only adds what to do about it, or what API means.
       const billEl = document.createElement('span');
-      billEl.className = 'chair-billing ' + (needsSignIn ? 'signin' : isPlanSeat ? 'plan' : 'api');
-      billEl.textContent = needsSignIn ? say('Sign in needed ↗') : isPlanSeat ? say('In plan · $0') : say('Pay/question');
-      if (['cursor','openrouter','custom'].includes(id)) {
-        billEl.textContent = id === 'cursor' ? say('Cursor usage') : id === 'custom' ? say('Custom') : 'OpenRouter';
-      }
-      billEl.title = needsSignIn
-        ? say('Click this chair to sign into your plan before asking')
-        : isPlanSeat
-          ? say(info.billingLabel || 'Included in your subscription plan ($0 extra API cost)', 'Covered by the plan you already pay for')
-          : say(info.billingLabel || 'Pay-per-question API key', 'You pay a little for each question');
+      billEl.className = 'chair-billing ' + (needsSignIn ? 'signin' : 'api');
+      billEl.textContent = needsSignIn ? say('Sign in needed ↗') : paidByPlan ? '' : say('', 'Pay per question');
+      if (needsSignIn) billEl.title = say('Click this chair to sign into your plan before asking');
 
       const bubbleEl = document.createElement('span');
       bubbleEl.className = 'chair-bubble';
@@ -7031,7 +7034,7 @@ function renderCouncilTable() {
         fuelNote('Today: $' + Number(uToday.costUsd || 0).toFixed(2));
       }
 
-      btn.append(bubbleEl, mascotWrap, nameEl, modelEl, stEl, billEl, ...(fuelWrap.childElementCount ? [fuelWrap] : []));
+      btn.append(bubbleEl, mascotWrap, nameEl, modelEl, stEl, ...(billEl.textContent ? [billEl] : []), ...(fuelWrap.childElementCount ? [fuelWrap] : []));
       if (state.tablePlayback && state.review) {
         const provLow = id.toLowerCase();
         const participated = (state.review.rawSeats || []).some((rs) => String(rs.provider || rs.id || '').toLowerCase().includes(provLow));

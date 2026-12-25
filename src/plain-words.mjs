@@ -133,15 +133,12 @@ export const PLAIN_WORDS = {
 
   // Chairs
   '★ Orchestrator': '★ Lead',
-  'In plan · $0': 'In your plan · $0',
-  'Pay/question': 'Pay per question',
   'At limit': 'Reached its limit',
   '⚠ Usage warning': '⚠ Near its limit',
   '⚠ Session warning': '⚠ Near its limit',
   'Session: Ready': 'Ready',
   'Sign in needed ↗': 'Sign in ↗',
   'Custom': 'Your own model',
-  'Cursor usage': 'Uses your Cursor plan',
   'Default': 'Default model',
   'Auto (Default)': 'Default model',
   'Click this chair to sign into your plan before asking': 'Click here to sign in first',

@@ -1013,10 +1013,18 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     .table-slot { width:auto; }
     .table-chair { width:92px; }
   }
-  body[data-surface="companion"] .council-table-stage { display:flex; flex-wrap:wrap; justify-content:center; gap:7px; }
-  body[data-surface="companion"] .table-center-surface { order:10; width:100%; }
-  body[data-surface="companion"] .table-slot { width:auto; }
-  body[data-surface="companion"] .table-chair { width:86px; padding:5px 4px; }
+  body[data-surface="companion"] .council-table-stage { display:grid; grid-template-columns:86px minmax(0,1fr) minmax(0,1fr) 86px; grid-template-rows:auto auto auto; grid-template-areas:"c7 c1 c1 c2" "c6 tbl tbl c3" ". c5 c4 ."; gap:6px; align-items:center; justify-items:center; }
+  body[data-surface="companion"] .table-chair { width:84px; padding:4px 4px; }
+  body[data-surface="companion"] .chair-mascot { width:32px; height:36px; }
+  body[data-surface="companion"] .chair-name { font-size:10.5px; max-width:78px; }
+  body[data-surface="companion"] .chair-status, body[data-surface="companion"] .chair-billing { font-size:9px; }
+  body[data-surface="companion"] .table-center-surface .composer textarea { min-height:54px; font-size:12.5px; }
+  body[data-surface="companion"] #composerCard.companion-collapsed { display:block; }
+  @media (max-width: 500px) {
+    body[data-surface="companion"] .council-table-stage { display:flex; flex-wrap:wrap; justify-content:center; gap:6px; }
+    body[data-surface="companion"] .table-center-surface { order:10; width:100%; }
+    body[data-surface="companion"] .table-slot { width:auto; }
+  }
   .table-chair.occupied.tone-claude { border-color:rgba(217,119,6,.55); }
   .table-chair.occupied.tone-codex { border-color:rgba(16,185,129,.55); }
   .table-chair.occupied.tone-gemini { border-color:rgba(139,92,246,.55); }

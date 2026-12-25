@@ -959,6 +959,8 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .council-table-wrap { margin:2px 0 4px; padding:6px 8px; border-radius:18px; background:radial-gradient(ellipse at 50% 50%, rgba(217,119,6,.06), transparent 70%); overflow:visible; }
   .council-table-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px; padding:0 6px; flex-wrap:wrap; }
   .council-table-title { font-size:11.5px; font-weight:600; text-transform:uppercase; letter-spacing:.07em; color:var(--muted); }
+  .table-tip-btn { display:inline-flex; align-items:center; justify-content:center; width:19px; height:19px; border-radius:999px; border:1px solid var(--line); background:var(--card); color:var(--muted); font-size:11px; font-weight:700; cursor:help; padding:0; }
+  .table-tip-btn:hover { border-color:var(--accent); color:var(--fg); }
   .council-table-sub { font-size:11.5px; color:var(--muted); }
   .council-table-stage { display:grid; grid-template-columns:108px minmax(0,1fr) minmax(0,1fr) 108px; grid-template-rows:auto auto auto; grid-template-areas:"c7 c1 c1 c2" "c6 tbl tbl c3" ". c5 c4 ."; gap:8px; align-items:center; justify-items:center; width:100%; }
   .table-slot { display:flex; align-items:center; justify-content:center; width:100%; }
@@ -1494,9 +1496,12 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
       <!-- THE COUNCIL TABLE: The chat window IS the table surface, surrounded evenly by 7 chairs -->
       <section id="councilTableWrap" class="council-table-wrap" aria-label="Council table with 7 chairs surrounding the chat composer">
         <div class="council-table-head">
-          <span class="council-table-title">The Council Table</span>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <span id="councilTableSub" class="council-table-sub">Write on the table · drag any model to rearrange (Seat 1 = Orchestrator)</span>
+            <span id="councilTableTitle" class="council-table-title">The Council Table</span>
+            <span id="councilTableSub" class="sub" style="font-size:11.5px;"></span>
+            <button type="button" class="table-tip-btn" title="Drag any seated model onto another chair to rearrange. Seat 1 is your Session Orchestrator. Click any vacant chair to invite up to 7 seats." aria-label="Council table tips">?</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <button id="healthTogglePill" type="button" class="btn health-pill" aria-expanded="false" title="View usage health and cooldown status for seated models"><span class="health-pill-dot"></span><span id="healthPillLabel">Health · All ready</span></button>
             <button id="calmModeToggleBtn" type="button" class="btn silence-pill" title="Silence all table animations and idle speech bubbles for distraction-free focus">Silence table</button>
           </div>
@@ -4740,8 +4745,8 @@ function renderCouncilTable() {
   const subEl = document.getElementById('councilTableSub');
   if (subEl) {
     subEl.textContent = isLive
-      ? activeSeats.length + ' seated · deliberating around the table'
-      : activeSeats.length + ' of 7 chairs · write on the table or drag any model to rearrange (Seat 1 = Orchestrator)';
+      ? activeSeats.length + ' deliberating…'
+      : activeSeats.length + '/7 seated';
   }
 
   for (let i = 0; i < 7; i++) {

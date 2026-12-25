@@ -1,6 +1,11 @@
 /** Things people call their code. Any of these means the question is about it. */
 export const CODE_WORDS = /\b(?:repo(?:sitory)?|codebase|source files?|code|coding|diffs?|git|branch(?:es)?|commits?|committed|merg(?:e|ed|ing)|rebase|pull request|prs?|worktree|bugs?|buggy|debug\w*|refactor\w*|regressions?|implement\w*|functions?|methods?|endpoints?|api|sql|inject\w*|xss|csrf|auth(?:entication|orization)?|vulnerabilit\w*|security (?:holes?|issues?|risks?|problems?|flaws?)|race conditions?|memory leaks?|null pointers?|stack ?traces?|exceptions?|compil\w+|lint\w*|typescript|javascript|python|(?:unit|offline|integration|failing|broken) tests?|tests? (?:\w+ )?(?:fail\w*|pass\w*|break\w*|cover\w*)|edge cases?|migrations?|deploy\w*|backwards? compatible|lgtm)\b|\.(?:[cm]?[jt]sx?|py|go|rs|rb|php|java|cs|css|html|vue|svelte|sql)\b/i;
 
+/** Whether a question is about what is in the folder, without naming a file. */
+export function aboutMyFiles(question = '') {
+  return /\b(?:this|the|my|our|these|that) (?:[\w-]+ )?(?:folder|files?|documents?|docs|notes)\b/i.test(question);
+}
+
 /** "Is this ready to ship?", "what did I break?": about the work, without naming it. Never "is this contract safe?". */
 export function aboutMyCode(question = '', codeWords = CODE_WORDS) {
   const q = String(question).trim().toLowerCase().replace(/[’‘]/g, "'");

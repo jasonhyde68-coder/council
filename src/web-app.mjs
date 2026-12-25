@@ -65,8 +65,11 @@ import {
   whereWereWe,
 } from './shiplist.mjs';
 import { currentPricing, formatUsageOneLiner, getUsageSummary } from './usage.mjs';
+import { canPickFolder, pickFolder } from './pick-folder.mjs';
+import { aboutMyFiles } from './your-work.mjs';
 import { getOpenRouterModels, openRouterPrices } from './plan-models.mjs';
 import {
+  addTrustedWorkspace,
   appendTaskDecision,
   captureRepoSnapshot,
   detectChildGitRepos,
@@ -75,6 +78,7 @@ import {
   getCouncilHome,
   getLastActiveSession,
   isAppInstallDir,
+  isOverbroadRoot,
   listKnownWorkspaces,
   loadDeveloperMemory,
   loadTrustedWorkspaces,
@@ -112,7 +116,13 @@ export function startStandaloneWebApp({
   councilHome = getCouncilHome(),
   openBrowser = false,
   remoteAuth = false,
+  chooseFolder = canPickFolder() ? pickFolder : null, // tests stand in for the person here
 } = {}) {
+  // The folder window opens on this computer, so only a page on this computer offers it. A Council that was started for
+  // certain folders keeps to those.
+  const canBrowse = (req) =>
+    Boolean(chooseFolder) && !allowedWorkspaces?.length && !process.env.COUNCIL_ALLOWED_WORKSPACES &&
+    /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(req.headers.host || '');
   const sessionToken = crypto.randomBytes(16).toString('hex');
   const initialPairingCode = remoteAuth
     ? `${crypto.randomBytes(2).toString('hex').toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`
@@ -476,9 +486,15 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       if (repo === '__general__') {
         return { structuredContent: { isGeneral: true, diffHunks: 0, includedFiles: [], excludedFiles: [], estimatedTokens: 0, secretCount: 0 } };
       }
-      if (args.work_only) return { structuredContent: { work: await findWork(repo) } };
+      if (args.work_only) {
+        const work = await findWork(repo);
+        // Without Git there are no changes to show, so the page says how much there is to read instead.
+        return { structuredContent: { work, ...(work ? {} : { readable: listProjectFiles(repo).length }) } };
+      }
       const work = args.suggest ? await findWork(repo) : null;
-      const suggested = args.suggest ? suggestFiles(repo, [args.question, args.context_summary].filter(Boolean).join('\n')) : null;
+      let suggested = args.suggest ? suggestFiles(repo, [args.question, args.context_summary].filter(Boolean).join('\n')) : null;
+      // "What is in this folder?" shares no word with any file, so the first few are offered
+      if (suggested && !suggested.length && !work && aboutMyFiles(args.question)) suggested = suggestFiles(repo, listProjectFiles(repo).slice(0, 4).join('\n'));
       const packet = buildContextPacket({
         question: args.question || 'Preview context',
         contextSummary: args.context_summary || '',
@@ -877,6 +893,16 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         preset: state.task?.preset || '',
       });
       return { structuredContent: { modelIntel: result } };
+    }
+
+    if (name === 'council_browse_folder') {
+      // Takes no address on purpose: only a folder a person picked in the window is added.
+      const picked = await chooseFolder();
+      if (!picked) return { structuredContent: { cancelled: true } };
+      if (isOverbroadRoot(picked)) throw new Error('That is a whole drive or a whole user folder. Pick a folder inside it.');
+      const repo = addTrustedWorkspace(picked, councilHome);
+      opened.add(repo);
+      return { structuredContent: { path: repo, knownWorkspaces: listProjects() } };
     }
 
     if (name === 'council_models') {
@@ -1681,7 +1707,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         providers,
         listProjects()
       );
-      const bootstrap = `<script>window.__COUNCIL_STANDALONE__ = { token: ${JSON.stringify(sessionToken)} };</script>`;
+      const bootstrap = `<script>window.__COUNCIL_STANDALONE__ = { token: ${JSON.stringify(sessionToken)}, browse: ${canBrowse(req)} };</script>`;
       const html = rawHtml.replace('<script>', `${bootstrap}\n<script>`);
       res.writeHead(200, {
         'content-type': 'text/html; charset=utf-8',
@@ -1712,7 +1738,9 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         return;
       }
       try {
-        const answer = await answerCall(JSON.parse(body || '{}'));
+        const call = JSON.parse(body || '{}');
+        if (call.name === 'council_browse_folder' && !canBrowse(req)) throw new Error('The folder window only opens on the computer Council runs on.');
+        const answer = await answerCall(call);
         res.writeHead(answer.ok ? 200 : 400, { 'content-type': 'application/json' });
         res.end(JSON.stringify(answer));
       } catch (err) {

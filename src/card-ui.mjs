@@ -225,9 +225,9 @@ async function checkReviewContext(q) {
       const fresh = codeQuestion || wanted || along ? (work?.fresh || []).filter(f => !fits.includes(f)) : [];
       add('p',along ? 'This goes along with your question. Untick anything you want to keep back.'
         : selected.size ? 'Files from ' + name + ' that fit your question. Untick any to keep back.'
-        : 'Members cannot open ' + name + ' themselves. If this is about your code, add the file.',options);
+        : 'Members cannot open ' + name + ' themselves. If this is about ' + (work ? 'your code' : 'something in it') + ', add the file.',options);
       if (work) workChoices();
-      else add('p',say('Git changes unavailable here. Choose a repository or send the question alone.'),options);
+      else if (!found.projectFiles?.length) add('p',say('Git changes unavailable here. Choose a repository or send the question alone.'),options);
       for (const file of fits) fileChoice(file,true);
       for (const file of fresh.slice(0,40)) fileChoice(file,selected.has(file),' · new');
       if (found.projectFiles?.length) filePicker(found.projectFiles);
@@ -1766,13 +1766,17 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
 .one-screen .rail-spacer{display:none}
 .one-screen .rail-brand{padding-bottom:10px}
 .one-screen .rail-section{padding:9px 9px 3px}
+.one-screen .rail-projects{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.one-screen .rail-add{padding:2px 7px;border:0;border-radius:7px;background:transparent;color:var(--accent);font:inherit;font-size:12px;text-transform:none;letter-spacing:0;cursor:pointer}
+.one-screen .rail-add:hover{background:var(--soft)}
+.one-screen .rail-add:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .one-screen .rail-footer{display:flex;flex-wrap:wrap;gap:2px;margin-top:6px;padding-top:6px}
 .one-screen .rail-footer .rail-btn{width:auto;flex:1 1 auto;gap:5px;padding:5px 6px;font-size:11.5px;margin:0;justify-content:center}
 .one-screen .rail-footer .rail-btn .ico{width:13px;height:13px}
 .one-screen #railUsage{flex:1 0 100%;padding:3px 9px 0!important}
 .one-screen #railWorkspaces .rail-btn>span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
-.one-screen aside.rail:is(.snug-1,.snug-2) :is(.rail-section,#railUsage){display:none}
+.one-screen aside.rail:is(.snug-1,.snug-2) :is(.rail-section:not(.rail-projects),#railUsage){display:none}
 .one-screen aside.rail:is(.snug-1,.snug-2) .rail-btn{padding-top:4px;padding-bottom:4px}
 .one-screen aside.rail:is(.snug-1,.snug-2) .teams-bar{margin-top:6px}
 .one-screen aside.rail.snug-2 :is(#railGuideBtn,#railModelsBtn){display:none}
@@ -2019,7 +2023,7 @@ ${styleCss()}
     <div class="rail-section">Table teams</div>
     <div id="tableTeamsBar" class="teams-bar" style="padding:2px 4px 6px;"></div>
 
-    <div class="rail-section">Workspaces</div>
+    <div class="rail-section rail-projects"><span>Workspaces</span><button id="addFolderBtn" type="button" class="rail-add hidden">+ Add folder</button></div>
     <div id="railWorkspaces"></div>
 
     <button id="sessionBriefBar" type="button" class="rail-chronicle-bar" title="Open chronological summary of your session, where you left off, and Chief of Staff audit">
@@ -3659,9 +3663,27 @@ function sessionForFolder(folderOverride = '') {
   }
   return folderSessions.get(key);
 }
+let browsing = false;
+/** Opens the normal Windows folder window. The folder picked there is one Council may read from then on. */
+async function browseFolder() {
+  if (browsing) return setToast('The folder window is already open.');
+  browsing = true;
+  renderRepoSelector();
+  setToast('Pick a folder in the window that opens.');
+  const res = await callMcpTool('council_browse_folder', {});
+  browsing = false;
+  renderRepoSelector();
+  const picked = res.result?.structuredContent;
+  if (!res.ok || !picked) return setToast(res.error || "The folder window couldn't be opened.", ['Browse again', browseFolder]);
+  if (picked.cancelled) return setToast('No folder picked. Nothing has changed.');
+  state.knownWorkspaces = picked.knownWorkspaces;
+  // A question that is already typed was meant for this folder, so it comes along
+  return selectFolder(picked.path, '', state.view === 'start' && Boolean(state.objective.trim()));
+}
 async function selectFolder(path, runId='', transferDraft=false) {
   const dest = folderKey(path);
   if (!dest) return;
+  const cameFrom = state.scope === 'general' ? '__general__' : state.repoPath;
   toggleRail(false);
   if (dest === currentFolder() && !runId && !folderLoading && state.review && !transferDraft) {
     state.view = 'review';
@@ -3695,7 +3717,7 @@ async function selectFolder(path, runId='', transferDraft=false) {
   if (!general) lastRepo = path;
   const repoName = general ? 'General' : state.knownWorkspaces.find(w=>folderKey(w.path)===dest)?.name || path;
   Object.assign(state,empty,{repoPath:general?'':path,repoName,scope:general?'general':'repo',
-    activity:'idle',activityMessage:'',liveProgress:null,branch:'',boundaries:[],driftAlerts:[],lastActiveSession:null,savedObjective:'',work:undefined});
+    activity:'idle',activityMessage:'',liveProgress:null,branch:'',boundaries:[],driftAlerts:[],lastActiveSession:null,savedObjective:'',work:undefined,readable:undefined});
   field.value = '';
   folderLoading = true;
   field.disabled = true;
@@ -3706,6 +3728,11 @@ async function selectFolder(path, runId='', transferDraft=false) {
   folderLoading = false;
   field.disabled = false;
   const data = res.result?.structuredContent;
+  if (/authorization denied/.test(res.error || '') && standaloneCfg?.browse && folderKey(cameFrom) !== dest) {
+    lastRepo = cameFrom === '__general__' ? '' : cameFrom;
+    await selectFolder(cameFrom || '__general__');
+    return setToast(say('Not allowed yet: ' + path, 'Council may not read that folder yet. Pick it yourself to allow it.'), ['Browse', browseFolder]);
+  }
   if (!res.ok || !data) {
     setToast(res.error || 'Could not open workspace.');
     if (saved) Object.assign(state,saved);
@@ -4956,9 +4983,20 @@ function renderRepoSelector() {
   });
   const customOpt = document.createElement('option');
   customOpt.value = '__custom__';
-  customOpt.textContent = say('+ Other folder...');
+  customOpt.textContent = standaloneCfg?.browse ? say('+ Browse for a folder…') : say('+ Other folder...');
   if (!list.some(w => folderKey(w.path) === currentFolder())) { customOpt.selected = true; customOpt.textContent = state.repoName || customOpt.textContent; }
   sel.appendChild(customOpt);
+  if (standaloneCfg?.browse && !isGuided()) {
+    const typeOpt = document.createElement('option');
+    typeOpt.value = '__typed__';
+    typeOpt.textContent = '+ Type a path…';
+    sel.appendChild(typeOpt);
+  }
+  const add = document.getElementById('addFolderBtn');
+  if (!add) return;
+  add.classList.toggle('hidden', !standaloneCfg?.browse);
+  add.disabled = browsing;
+  add.textContent = browsing ? say('Waiting for you…') : say('+ Add folder');
 }
 
 function renderAll() {
@@ -5676,7 +5714,8 @@ document.getElementById('continueLastBtn').onclick = async () => {
 };
 
 document.getElementById('dismissLastBtn').onclick = () => { state.dismissedResume = true; renderAll(); };
-document.getElementById('scopeRepoBtn').onclick = () => { if (standaloneCfg && lastRepo) return selectFolder(lastRepo); state.scope = 'repo'; renderAll(); };
+document.getElementById('addFolderBtn')?.addEventListener('click', () => browseFolder());
+document.getElementById('scopeRepoBtn').onclick = () => { if (standaloneCfg && lastRepo) return selectFolder(lastRepo); if (standaloneCfg?.browse && !state.knownWorkspaces?.length) return browseFolder(); state.scope = 'repo'; renderAll(); };
 document.getElementById('scopeGeneralBtn').onclick = () => { if (standaloneCfg) return selectFolder('__general__'); state.scope = 'general'; state.attachDiff = false; renderAll(); };
 document.getElementById('attachDiffBtn').onclick = (e) => {
   e.stopPropagation();
@@ -5877,7 +5916,12 @@ document.getElementById('variancePresetBtn').onclick = () => applyDepthTier('var
 
 document.getElementById('repoSelect').onchange = (e) => {
   const customInput = document.getElementById('customRepoInput');
-  if (e.target.value === '__custom__') {
+  if (e.target.value === '__custom__' && standaloneCfg?.browse) {
+    customInput.style.display = 'none';
+    renderRepoSelector(); // the list goes on showing the project that is open
+    return browseFolder();
+  }
+  if (['__custom__', '__typed__'].includes(e.target.value)) {
     customInput.style.display = 'block';
     customInput.focus();
   } else {
@@ -9541,6 +9585,7 @@ function renderFirstRunBanner() {
 
 /** For people who are not here about code. Each one starts the question, so nobody faces an empty box. */
 const STARTERS = [
+  { label: 'Ask about these files', text: 'Look at the files in this folder and tell me ', files: true },
   { label: 'Check something', text: 'I want this checked:\\n\\n' },
   { label: 'Help me decide', text: 'Help me decide: should I ' },
   { label: 'Give me ideas' },
@@ -9568,8 +9613,9 @@ async function refreshWork() {
   const res = state.scope === 'repo' && state.repoPath ? await callMcpTool('council_preview', { repo_path: state.repoPath, work_only: true }) : {};
   if (asked !== workAsked || folder !== currentFolder()) return;
   const work = res.result?.structuredContent?.work || null;
-  if (JSON.stringify(work) === JSON.stringify(state.work)) return;
-  state.work = work;
+  const readable = res.result?.structuredContent?.readable;
+  if (JSON.stringify([work, readable]) === JSON.stringify([state.work, state.readable])) return;
+  Object.assign(state, { work, readable });
   renderWorkStart();
   renderAskCost();
   if (typeof fitStart === 'function') fitStart();
@@ -9656,7 +9702,15 @@ function renderWorkStart() {
   } else {
     words = 'Where do you want to start?';
     small = w ? say('No changes to review in this project', 'Nothing new in this project since you last saved it') : 'Pick one, or type your question';
-    buttons = STARTERS.map((s) => [s.label, () => (s.text ? startWith(s.text) : setAskMode('ideas'))]);
+    const starters = STARTERS.filter((s) => !s.files || state.readable > 0).slice(0, 3);
+    buttons = starters.map((s) => [s.label, () => (s.text ? startWith(s.text) : setAskMode('ideas'))]);
+    if (!w && state.scope === 'repo' && state.readable > 0) {
+      small = say(state.readable + (state.readable === 1 ? ' readable file' : ' readable files') + ' · not a Git repo', 'Council can read ' + state.readable + (state.readable === 1 ? ' file' : ' files') + ' in this folder');
+    } else if (!w && state.scope === 'repo' && state.readable === 0) {
+      words = 'There is nothing here Council can read';
+      small = 'It reads text and code files, not Word or PDF';
+      if (standaloneCfg.browse) buttons = [['Pick another folder', browseFolder, 'primary'], ...buttons.slice(-1)];
+    }
     if (w?.back) buttons[0] = [say('Review my last commit', 'Check my last change'), () => startWith(say('Review my last commit. What is wrong, and what should I fix first?', 'Check the last change I saved. What is wrong, and what should I fix first?'), 'HEAD~1')];
   }
   const showing = JSON.stringify([words, small, buttons.map((b) => b[0]), w?.edited.length]);

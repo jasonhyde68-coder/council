@@ -285,13 +285,59 @@ export async function findWork(repoPath) {
   };
 }
 
-/** The project's own text files, as Git knows them. Ignored, private and installed files are left out. */
+const SKIP_FOLDER_RE = /^(?:\.|node_modules$|dist$|build$|coverage$|vendor$|__pycache__$|venv$|appdata$|\$)/i;
+
+/**
+ * The text files of an ordinary folder, the nearest ones first. Hidden and installed folders are left out, and so are
+ * projects inside it: those have their own rules about what is private, and can be opened by themselves.
+ */
+function listPlainFiles(root, { most = 3000, maxSeen = 30_000, maxDeep = 8 } = {}) {
+  const found = [];
+  let seen = 0;
+  let level = [''];
+  for (let deep = 0; level.length && deep <= maxDeep; deep++) {
+    const next = [];
+    for (const dir of level) {
+      let entries;
+      try {
+        entries = fs.readdirSync(path.join(root, dir), { withFileTypes: true });
+      } catch {
+        continue; // not ours to read
+      }
+      if (dir && entries.some((e) => e.name === '.git')) continue;
+      for (const e of entries) {
+        if (++seen > maxSeen || found.length >= most) return found;
+        const rel = dir ? `${dir}/${e.name}` : e.name;
+        if (e.isDirectory()) {
+          if (!SKIP_FOLDER_RE.test(e.name)) next.push(rel);
+        } else if (e.isFile() && READABLE_RE.test(e.name) && !e.name.startsWith('.')) found.push(rel); // links are not followed
+      }
+    }
+    level = next;
+  }
+  return found;
+}
+
+function hasGitAbove(dir) {
+  for (let cur = path.resolve(dir); ; cur = path.dirname(cur)) {
+    if (fs.existsSync(path.join(cur, '.git'))) return true;
+    if (path.dirname(cur) === cur) return false;
+  }
+}
+
+/**
+ * The project's own text files, as Git knows them, or simply the ones in the folder when Git is not used there.
+ * Ignored, private and installed files are left out.
+ */
 export function listProjectFiles(repoPath) {
+  const ignore = loadCouncilIgnore(repoPath);
+  const offered = (files) => files.filter((f) => READABLE_RE.test(f) && !/[\x00-\x1f]/.test(f) && !isExcludedPath(f, ignore));
+  // Where Git is used, only Git knows which files are meant to stay out. If it can't say, nothing is offered.
+  if (!hasGitAbove(repoPath)) return offered(listPlainFiles(repoPath));
   try {
-    const ignore = loadCouncilIgnore(repoPath);
     const out = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', '.'],
       { cwd: repoPath, encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
-    return [...new Set(out.split('\0'))].filter((f) => READABLE_RE.test(f) && !/[\x00-\x1f]/.test(f) && !isExcludedPath(f, ignore));
+    return offered([...new Set(out.split('\0'))]);
   } catch {
     return [];
   }

@@ -54,13 +54,8 @@ export function isOverbroadRoot(dirPath) {
   const norm = canonicalPath(dirPath);
   const parsed = path.parse(norm);
   if (norm === parsed.root) return true;
-  const home = canonicalPath(os.homedir());
-  if (process.platform === 'win32') {
-    if (norm.toLowerCase() === home.toLowerCase()) return true;
-  } else if (norm === home) {
-    return true;
-  }
-  return false;
+  // The home folder, and every folder that holds it (C:\Users holds everyone's)
+  return isPathWithinRoot(os.homedir(), norm);
 }
 
 function configFilePath(councilHome = getCouncilHome()) {
@@ -77,7 +72,8 @@ export function loadTrustedWorkspaces(councilHome = getCouncilHome()) {
 }
 
 /**
- * Human-only workspace trust grant (CLI `council trust <path>` / `council init`).
+ * Human-only workspace trust grant (CLI `council trust <path>` / `council init`, or a folder picked in the Windows
+ * folder window, see pick-folder.mjs).
  * NEVER expose this as a model-callable MCP tool.
  */
 export function addTrustedWorkspace(dirPath, councilHome = getCouncilHome()) {
@@ -93,7 +89,9 @@ export function addTrustedWorkspace(dirPath, councilHome = getCouncilHome()) {
   }
   fs.mkdirSync(councilHome, { recursive: true });
   const cfgPath = configFilePath(councilHome);
-  const cfg = readJsonSafe(cfgPath, {});
+  const cfg = readJsonSafe(cfgPath, null) ?? {};
+  // The same file can hold keys. One that can't be read is left alone instead of being replaced.
+  if (fs.existsSync(cfgPath) && !readJsonSafe(cfgPath, null)) throw new Error(`Council's settings file can't be read: ${cfgPath}`);
   const existing = Array.isArray(cfg.trustedWorkspaces) ? cfg.trustedWorkspaces : [];
   const normKey = (p) => (process.platform === 'win32' ? canonicalPath(p).toLowerCase() : canonicalPath(p));
   if (!existing.some((p) => normKey(p) === normKey(resolved))) {
@@ -320,13 +318,17 @@ export function listKnownWorkspaces(
     }
     try {
       const entries = fs.readdirSync(resolvedRoot, { withFileTypes: true });
+      let projects = 0;
       for (const ent of entries) {
         if (!ent.isDirectory() || ent.name.startsWith('.') || ent.name === 'node_modules') continue;
         const child = path.join(resolvedRoot, ent.name);
         if (fs.existsSync(path.join(child, '.git'))) {
+          projects++;
           addRepo(child);
         }
       }
+      // An ordinary folder, picked for what is in it. One that only holds projects is shown as those projects.
+      if (!projects || entries.some((ent) => ent.isFile() && !ent.name.startsWith('.'))) addRepo(resolvedRoot);
     } catch {
       // ignore unreadable directories
     }

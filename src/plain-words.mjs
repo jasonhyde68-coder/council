@@ -33,6 +33,7 @@ export const PLAIN_WORDS = {
   'Repository selector': 'Choose a project',
   'Repo path...': 'Folder of your project…',
   '+ Other folder...': '+ Another folder…',
+  '+ Browse for a folder…': '+ Add a folder…',
   'Plain language outcome, why it matters, and one next action': 'Everyday words: the answer, why, and what to do next',
   'Paths, lines, evidence, dissent, and cost up front': 'For people who write code: files, lines and evidence',
   'Activity log': 'Messages from Council',

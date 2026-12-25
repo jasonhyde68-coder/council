@@ -12,12 +12,20 @@ function constantTimeMatch(a, b) {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
+const DEFAULT_ALLOWED_ORIGINS = new Set([
+  'https://chatgpt.com',
+  'https://chat.openai.com',
+  'https://claude.ai',
+]);
+
 function extractBearerToken(req) {
-  const auth = String(req.headers.authorization || '').trim();
+  const rawAuth = req.headers.authorization;
+  const auth = typeof rawAuth === 'string' ? rawAuth.trim() : '';
   if (/^Bearer\s+/i.test(auth)) {
     return auth.replace(/^Bearer\s+/i, '').trim();
   }
-  const alt = String(req.headers['x-council-token'] || '').trim();
+  const rawAlt = req.headers['x-council-token'];
+  const alt = typeof rawAlt === 'string' ? rawAlt.trim() : '';
   return alt || '';
 }
 
@@ -61,9 +69,9 @@ function readJsonBody(req) {
   });
 }
 
-function setCorsHeaders(req, res) {
-  const origin = req.headers.origin;
-  if (origin) {
+function setCorsHeaders(req, res, allowedOrigins = DEFAULT_ALLOWED_ORIGINS) {
+  const origin = typeof req.headers.origin === 'string' ? req.headers.origin : '';
+  if (origin && (allowedOrigins.has(origin) || /^https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?$/i.test(origin))) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
   }
@@ -84,11 +92,21 @@ export async function startRemoteMcpGateway({
   token = process.env.COUNCIL_REMOTE_TOKEN || '',
   allowWrites = false,
   allowedWorkspaces = null,
+  allowedOrigins = null,
 } = {}) {
-  const authToken = String(token || '').trim() || crypto.randomBytes(32).toString('hex');
+  const trimmedToken = typeof token === 'string' ? token.trim() : '';
+  const isLoopback = host === '127.0.0.1' || host === '::1' || host === 'localhost';
+  if (!isLoopback && trimmedToken.length < 16) {
+    throw new Error('Refusing to bind Remote MCP gateway to a non-loopback address without an explicit token (>= 16 chars).');
+  }
+  const authToken = trimmedToken || crypto.randomBytes(32).toString('hex');
+  const originSet = Array.isArray(allowedOrigins) && allowedOrigins.length
+    ? new Set([...DEFAULT_ALLOWED_ORIGINS, ...allowedOrigins])
+    : DEFAULT_ALLOWED_ORIGINS;
+  const hasExplicitWorkspaces = Array.isArray(allowedWorkspaces) && allowedWorkspaces.length > 0;
 
   const httpServer = http.createServer(async (req, res) => {
-    setCorsHeaders(req, res);
+    setCorsHeaders(req, res, originSet);
 
     const urlObj = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`);
     const pathname = urlObj.pathname;
@@ -154,8 +172,9 @@ export async function startRemoteMcpGateway({
     }
 
     const mcpServer = createCouncilMcpServer({
-      allowedWorkspaces,
+      allowedWorkspaces: hasExplicitWorkspaces ? allowedWorkspaces : null,
       readOnlyRemote: !allowWrites,
+      remoteDefaultGeneral: !hasExplicitWorkspaces,
     });
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,

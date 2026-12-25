@@ -136,3 +136,26 @@ test('Guided-mode Governance Decision Card renders single Authorize & proceed co
   assert.match(script, /council_authorize_next_action/);
   assert.match(script, /function renderGuidedGovernance\(/);
 });
+
+test('prepareNextAction advances to create_directive instead of looping collect_and_reconvene after evidence was already collected', () => {
+  const followUpRun = {
+    runId: 'run-r2',
+    parentRunId: 'run-r1',
+    question: 'Audit the Remote MCP gateway',
+    manifest: { files: [{ path: 'src/remote-mcp.mjs' }, { path: 'src/server.mjs' }], diffHunks: 4 },
+    results: [
+      { provider: 'Claude #1', parsed: {} },
+      { provider: 'Claude #2', parsed: {} },
+      { provider: 'Gemini', parsed: {} },
+    ],
+    failures: [],
+    synthesis: {
+      do_first: 'Withhold launch; inspect cut-off src/server.mjs and fix the open tool list and default folder access.',
+      conflicts: [],
+      missing_context: ['Full code for src/server.mjs was cut off'],
+    },
+  };
+  const action = prepareNextAction(followUpRun);
+  assert.equal(action.type, 'create_directive');
+  assert.equal(action.executable, true);
+});

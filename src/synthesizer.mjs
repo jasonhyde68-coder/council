@@ -773,10 +773,13 @@ export function prepareNextAction(run, context = {}) {
     (combinedEvidenceText.match(FILE_PATH_EXTRACT_RE) || []).map((f) => f.replace(/^\.\//, ''))
   )].slice(0, 12);
 
+  const alreadyCollectedFollowUp = Boolean(run?.parentRunId) && !prov.summaryOnly;
   const asksForSource =
-    NEEDS_SOURCE_EVIDENCE_RE.test(doFirst) ||
-    missing.some((m) => NEEDS_SOURCE_EVIDENCE_RE.test(String(m))) ||
-    (prov.summaryOnly && missing.length > 0);
+    !alreadyCollectedFollowUp && (
+      NEEDS_SOURCE_EVIDENCE_RE.test(doFirst) ||
+      missing.some((m) => NEEDS_SOURCE_EVIDENCE_RE.test(String(m))) ||
+      (prov.summaryOnly && missing.length > 0)
+    );
 
   // 1. No reviewers answered — cannot proceed; declare exact blocker
   if (responded === 0) {

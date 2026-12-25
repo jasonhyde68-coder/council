@@ -8306,7 +8306,11 @@ document.getElementById('authorizeProceedBtn')?.addEventListener('click', async 
       return;
     }
     if (revAtStart !== folderRevision) return;
+    const prevSeats = Array.isArray(state.seats) ? state.seats : [];
     Object.assign(state, data);
+    if (!Array.isArray(state.seats) || state.seats.length === 0) {
+      state.seats = prevSeats;
+    }
     if (data.directive && action.type === 'create_directive') {
       state.view = 'direct';
     } else if (data.review) {

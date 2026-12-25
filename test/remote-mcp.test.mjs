@@ -53,18 +53,31 @@ test('Remote MCP gateway enforces Bearer auth, read-only default tool ceiling, a
     const badAuth = await mcpPost(gw.url, 'wrong-token', { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} });
     assert.equal(badAuth.status, 401);
 
-    // 3. Authenticated tools/list exposes review/read tools and blocks write tools
+    // 3. Authenticated tools/list uses strict fail-closed read-only allowlist
     const listRes = await mcpPost(gw.url, gw.token, { jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} });
     assert.equal(listRes.status, 200);
     const toolNames = (listRes.data?.result?.tools || []).map((t) => t.name);
     assert.ok(toolNames.includes('council_ask'), 'expected council_ask');
     assert.ok(toolNames.includes('council_status'), 'expected council_status');
-    assert.ok(toolNames.includes('council_teams'), 'expected council_teams');
-    assert.ok(!toolNames.includes('council_merge'), 'council_merge must be blocked in read-only mode');
-    assert.ok(!toolNames.includes('council_start'), 'council_start must be blocked in read-only mode');
-    assert.ok(!toolNames.includes('council_handoff'), 'council_handoff must be blocked in read-only mode');
+    assert.ok(toolNames.includes('council_inspect'), 'expected council_inspect');
+    for (const blocked of ['council_merge', 'council_start', 'council_handoff', 'council_teams', 'council_resume', 'council_direct', 'council_verify', 'council_open_panel']) {
+      assert.ok(!toolNames.includes(blocked), `${blocked} must be excluded by strict read-only allowlist`);
+    }
 
-    // 4. Authenticated tools/call executes council_status cleanly
+    // 4. Default folder isolation: local repo_path rejected when --workspace was not explicitly granted
+    const folderProbe = await mcpPost(gw.url, gw.token, {
+      jsonrpc: '2.0',
+      id: 4,
+      method: 'tools/call',
+      params: { name: 'council_status', arguments: { repo_path: process.cwd() } },
+    });
+    assert.equal(folderProbe.status, 200);
+    assert.ok(
+      folderProbe.data?.result?.isError || /no local workspace authorized/i.test(JSON.stringify(folderProbe.data)),
+      'expected remote gateway to reject arbitrary local repo_path by default'
+    );
+
+    // 5. Authenticated tools/call executes council_status cleanly in General mode
     const statusRes = await mcpPost(gw.url, gw.token, {
       jsonrpc: '2.0',
       id: 3,

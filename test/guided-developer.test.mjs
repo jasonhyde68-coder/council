@@ -149,6 +149,7 @@ test('Guided and Developer render one canonical review with zero provider calls,
     mcpHostReady: false,
     hostCapabilities: null,
     seatToneClass: (x) => String(x || '').toLowerCase(),
+    addFix: () => false, offerTicked() {},
     document: {
       getElementById: (id) => (els[id] ??= makeEl('div')),
       createElement: (tag) => makeEl(tag),

@@ -7,9 +7,13 @@ export const LEAD_HTML = {
   buttons: `<span class="ask-pair" id="askPair">
                 <button id="askLeadBtn" type="button" class="btn hidden"><span id="askLeadText">Ask your Lead</span></button>`,
   work: `<div id="yourWork" class="your-work">
-      <div class="rail-section" id="workHead">What gets this shipped</div>
+      <div class="rail-section" id="workHead">Now</div>
+      <div id="workNow"></div>
+      <div class="rail-section" id="queueHead">In the queue</div>
       <div id="workWaiting"></div>
-      <div class="rail-section" id="earlierHead">Everything so far</div>
+      <div class="rail-section" id="doneHead">Done this session</div>
+      <div id="workDone"></div>
+      <div class="rail-section" id="earlierHead">Earlier</div>
     </div>`,
   railNeeded: `<button id="railNeededBtn" class="rail-btn hidden">
       <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
@@ -19,6 +23,7 @@ export const LEAD_HTML = {
   needed: `<div id="viewNeeded" class="stage hidden">
       <div class="needed-top">
         <div><h2 id="neededTitle"></h2><div class="sub" id="neededSub"></div></div>
+        <button id="neededFixBtn" class="btn primary hidden" type="button"></button>
         <button id="neededLeadBtn" class="btn primary" type="button"></button>
         <button id="neededBackBtn" class="btn ghost" type="button">Back</button>
       </div>
@@ -44,20 +49,18 @@ export const LEAD_CSS = String.raw`
 .one-screen #railToggleBtn b{min-width:18px;padding:0 5px;border-radius:999px;background:var(--blaze);color:var(--on-blaze);font-size:11.5px;line-height:18px;text-align:center}
 .one-screen #activityDrawer{top:40px}
 @media (max-width:899px){
-.one-screen aside.rail{grid-area:2/1/3/-1;position:absolute;inset:0 auto 0 0;width:min(300px,86vw)}
+.one-screen aside.rail{grid-area:2/1/3/-1;position:absolute;inset:0 auto 0 0;z-index:31;width:min(300px,86vw)}
 .one-screen main.workspace{grid-column:1/-1}
 }
 @media (max-width:640px){.one-screen #railWord{display:none}.one-screen #railToggleBtn{padding:0 8px}}
 
 /* Your work: what waits for its owner first, everything else under it. Projects, colors and members are in the header. */
 .one-screen .your-work{display:contents}
-.one-screen:not(.guided) .your-work{display:none}
-.one-screen.guided aside.rail :is(.rail-section:not(#workHead,#earlierHead),#tableTeamsBar,#railWorkspaces,#sessionBriefBar,.rail-footer){display:none}
-.one-screen.guided aside.rail #workHead,.one-screen.guided aside.rail #earlierHead{display:block;padding:14px 9px 5px}
-.one-screen .rail-extras{display:contents}
-.one-screen.guided .rail-extras{display:flex;order:9;gap:4px;margin-top:6px;padding-top:6px;border-top:1px solid var(--line)}
-.one-screen.guided .rail-extras .rail-btn{flex:1 1 auto;width:auto;margin:0;padding:6px 7px;gap:6px;font-size:12px;white-space:nowrap}
-.one-screen.guided .rail-extras kbd{display:none}
+.one-screen aside.rail :is(.rail-section:not(#workHead,#queueHead,#doneHead,#earlierHead),#tableTeamsBar,#railWorkspaces,#sessionBriefBar,.rail-footer){display:none}
+.one-screen aside.rail :is(#workHead,#queueHead,#doneHead,#earlierHead):not(.hidden){display:block;padding:12px 9px 5px}
+.one-screen .rail-extras{display:flex;order:9;gap:4px;margin-top:6px;padding-top:6px;border-top:1px solid var(--line)}
+.one-screen .rail-extras .rail-btn{flex:1 1 auto;width:auto;margin:0;padding:6px 5px;gap:5px;font-size:12px;white-space:nowrap}
+.one-screen .rail-extras kbd{display:none}
 /* With little height, what waits takes one line each, so the list under it keeps its room */
 .one-screen aside.rail:is(.snug-1,.snug-2) .work-item span{-webkit-line-clamp:1}
 .one-screen aside.rail:is(.snug-1,.snug-2) .work-item .work-open{padding-top:5px;padding-bottom:6px}
@@ -70,13 +73,34 @@ export const LEAD_CSS = String.raw`
 .one-screen .work-item .work-done:hover{background:var(--side);color:var(--green)}
 .one-screen .work-none{padding:2px 9px 4px;color:var(--muted);font-size:12.5px;line-height:1.4}
 .one-screen .work-more{border-style:dashed;background:none}
-.one-screen .work-more .work-open{padding-right:10px}
-.one-screen.guided #railNeededBtn{display:none}
+.one-screen .work-more .work-open{padding:5px 10px}
+.one-screen .work-more .work-open span{-webkit-line-clamp:1}
+.one-screen #workNow .work-item{border-color:rgb(var(--glow) / .5)}
+.one-screen #railNeededBtn{display:none}
+.one-screen .done-row{display:flex;align-items:baseline;gap:7px;width:100%;padding:3px 9px;border:0;border-radius:7px;background:none;color:var(--ink);font-size:12.5px;line-height:1.35;text-align:left}
+.one-screen .done-row:hover{background:var(--side);color:var(--accent)}
+.one-screen .done-row span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.one-screen .hash{flex:none;padding:0;border:0;background:none;color:var(--accent);font:600 11.5px/1.3 ui-monospace,Consolas,monospace}
+.one-screen button.hash:hover{text-decoration:underline}
+.one-screen .done-row b{flex:none;color:var(--green);font-weight:700}
+.one-screen .needed-row>input{flex:none;width:16px;height:16px;margin:0 -2px 0 -3px;accent-color:var(--accent)}
+.one-screen .needed-row>span>button{display:block;width:100%;padding:0;border:0;background:none;color:var(--ink);font:inherit;text-align:left}
+.one-screen .needed-row>span>button:hover{color:var(--accent)}
+.one-screen .needed-row em{display:block;color:var(--muted);font-size:12px;font-style:normal}
+.one-screen .needed-row.here{border-color:var(--blaze)}
+.one-screen .needed-row .later{color:var(--muted)}
+.one-screen #viewSession>.idea-page-top h2{flex:1;margin:0;font-size:20px}
+.one-screen .kept-thing{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:13.5px}
+.one-screen .kept-thing p{margin:0 0 8px}
+.one-screen .kept-thing div{display:flex;flex-wrap:wrap;gap:8px}
+@media (max-width:640px){.one-screen .needed-row{flex-wrap:wrap}.one-screen .needed-row>span{flex:1 1 240px}.one-screen #viewSession>.idea-page-top{flex-wrap:wrap}.one-screen #viewSession>.idea-page-top .sub{order:3;flex-basis:100%}}
 .one-screen .needed-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px}
 .one-screen .needed-top>div{flex:1 1 260px}
 .one-screen .needed-top h2{margin:0 0 2px;font-size:20px}
 .one-screen #neededPages.paged{display:block}
-.one-screen .needed-group{margin-bottom:16px;break-inside:avoid}
+.one-screen .needed-group{margin-bottom:16px}
+.one-screen .needed-group h3{break-after:avoid}
+.one-screen :is(.needed-row,.done-row){break-inside:avoid}
 .one-screen .needed-group h3{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 9px;margin:0 0 6px;font-size:13.5px;font-weight:650}
 .one-screen .needed-group h3 button{padding:0;border:0;background:none;color:var(--ink);font:inherit;text-align:left}
 .one-screen .needed-group h3 button:hover{color:var(--accent);text-decoration:underline}
@@ -539,9 +563,26 @@ function openWork(item) {
   if (item.chatId) return openChat(item.chatId);
   if (item.goalId) return openIdeaPath(item.goalId);
   reviewPage = 'decision'; // the step and its button, also when another part of this answer was open last
+  if (!folderLoading && currentFolder() && isIdle()) return openHere(item);
   const opening = selectFolder(state.scope === 'general' ? '__general__' : state.repoPath, item.runId);
   if (item.ideaId) opening?.then?.(() => { state.activeGoalId = item.ideaId; renderAll(); });
   return opening;
+}
+/** An answer from this same project: only that answer is fetched, and the page they came from stays until it is there. */
+async function openHere(item) {
+  const folder = currentFolder(), revision = folderRevision;
+  toggleRail(false);
+  const res = await callMcpTool('council_open_run', { run_id: item.runId, folder: state.scope === 'general' ? '__general__' : state.repoPath });
+  if (revision !== folderRevision || folder !== currentFolder()) return;
+  const review = res.result?.structuredContent?.review;
+  if (!review) return setToast(res.error || 'That answer could not be opened.');
+  const typed = state.objective && state.objective !== state.review?.question ? state.objective : '';
+  Object.assign(state, { review, view: 'review', objective: typed || review.question || '', activeGoalId: item.ideaId || goalOfRun(review.runId), tablePlayback: false, chamberReady: false,
+    directive: null, verification: null, proseMode: false, proseMarkdown: '', parentRunId: '', parentRunTitle: '' });
+  document.getElementById('northStar').value = state.objective;
+  persistTabState();
+  renderAll();
+  refreshWork();
 }
 const IDEA_STAGE_WORDS = {
   observed: ['Observed', 'Spark'],
@@ -726,15 +767,17 @@ async function openChanges(r) {
 function renderChangesPage() {
   const host = document.getElementById('viewChanges');
   if (!host || state.view !== 'changes') return;
-  if (!changesOf || changesOf.r.runId !== state.review?.runId) { state.view = 'review'; return renderAll(); }
-  const { r, files } = changesOf;
-  if (host.dataset.shown === r.runId + isGuided()) return;
-  host.dataset.shown = r.runId + isGuided();
+  if (!changesOf || (!changesOf.commit && changesOf.r.runId !== state.review?.runId)) { state.view = changesOf?.commit ? 'start' : 'review'; return renderAll(); }
+  const { r, files, commit } = changesOf;
+  const name = (commit?.hash || r.runId) + isGuided();
+  if (host.dataset.shown === name) return;
+  host.dataset.shown = name;
   const button = (text, look, go) => { const b = el('button', 'btn' + look, text); b.type = 'button'; b.onclick = go; return b; };
-  const back = () => { host.dataset.shown = ''; state.view = 'review'; renderAll(); };
+  const back = () => { host.dataset.shown = ''; state.view = commit ? changesOf.back : 'review'; renderAll(); };
   const top = el('div', 'idea-page-top');
-  top.append(button('‹ Back', ' ghost', back), el('span', 'sub', files.length + (files.length === 1 ? ' file' : ' files')));
+  top.append(button('‹ Back', ' ghost', back), el('span', 'sub', (commit ? commit.hash + ' · ' + dayOf(commit.at) + ', ' + hourOf(commit.at) + ' · ' : '') + plural(files.length + (commit?.more || 0), 'file')));
   const body = el('div', 'idea-page-body');
+  if (commit?.body) body.append(el('p', 'sub', commit.body));
   const lines = (n, word) => (n ? n + (n === 1 ? ' line ' : ' lines ') + word : '');
   files.forEach((f) => {
     const part = el('div', 'change-file');
@@ -747,12 +790,14 @@ function renderChangesPage() {
   });
   const foot = el('div', 'idea-foot');
   const row = el('div', 'idea-actions');
-  if (r.work?.status === 'done' && !r.work.canRetry && !r.work.kept) row.append(button('Keep it', ' primary', () => { back(); finishWork(r, 'keep', document.createElement('div')); }));
-  row.append(button('Go back', ' ghost', back));
+  if (commit?.more) body.append(el('small', 'sub', 'And ' + commit.more + ' more files.'));
+  if (!commit && r.work?.status === 'done' && !r.work.canRetry && !r.work.kept) row.append(button('Keep it', ' primary', () => { back(); finishWork(r, 'keep', document.createElement('div')); }));
+  if (!commit) row.append(button('Go back', ' ghost', back));
   foot.append(row);
-  host.replaceChildren(el('h2', 'change-title', r.work?.step || ''), body, foot);
+  foot.classList.toggle('hidden', !row.children.length);
+  host.replaceChildren(el('h2', 'change-title', commit ? commit.subject : r.work?.step || ''), body, foot);
   host.prepend(top);
-  pageArea(body, () => r.runId);
+  pageArea(body, () => name);
 }
 /** The work is in. The Lead knows the chat it came from and what is still open, so it says what follows. */
 async function whatIsNext(r) {
@@ -762,65 +807,138 @@ async function whatIsNext(r) {
   askLead(from ? 'That is done and in my project now. What comes next?' : 'This is done and in my project now: "' + String(r.work?.step || r.doFirst).slice(0, 300) + '". What comes next?', { whole: true });
 }
 async function markWork(item, op = 'done') {
-  const res = await callMcpTool('council_left', { op, run_id: item.key ? undefined : item.runId, goal_id: item.goalId, point: item.key, want: item.want, note: item.note, ...ideaFolder() });
+  const res = await callMcpTool('council_left', { op, run_id: item.key ? undefined : item.runId, goal_id: item.goalId, point: item.key, why: item.why, want: item.want, note: item.note, ...ideaFolder() });
   if (!res.ok) return setToast(res.error || 'Could not change that.');
   state.left = res.result.structuredContent.left;
   state.takenOff = op === 'done' && (item.runId || item.key) ? item : null;
   renderAll();
 }
+let looksAgain = 0;
 async function refreshLeft() {
   if (!standaloneCfg || folderLoading) return;
   const folder = currentFolder();
   const res = await callMcpTool('council_left', ideaFolder());
   const left = res.result?.structuredContent?.left;
+  clearTimeout(looksAgain);
+  if (left?.checking?.busy) looksAgain = setTimeout(refreshLeft, 4000);
   if (!left || folder !== currentFolder() || JSON.stringify(left) === JSON.stringify(state.left)) return;
   state.left = left;
   renderRailAndRecent();
   renderYourWork();
   renderNeeded();
+  renderSessionPage();
   renderWorkStart();
   renderLeadChat(); // a step from the chat says there how it is going
 }
+const NOW_STATES = ['working', 'keep', 'stuck', 'fix'];
+const allOpen = () => (state.left?.needed || []).flatMap((s) => s.points.map((p) => ({ ...p, from: s })));
+const byRank = (a, b) => a.rank - b.rank || Date.parse(b.createdAt || 0) - Date.parse(a.createdAt || 0);
+const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many || one + 's');
+const dayOf = (at, more = {}) => new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...more });
+const hourOf = (at) => new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+/** What a saved version says it did: as it was written for a developer, without the shorthand for everyone else. */
+const didWhat = (c) => say(c.subject, c.what);
+/** The left side is for a look: what is going on now, what is in the queue, what was done. A press opens it in the middle. */
 function renderYourWork() {
   const box = document.getElementById('workWaiting');
   if (!box || !standaloneCfg) return;
   const waitingNow = state.left?.waiting || [];
-  const needed = countNeeded();
-  const shown = JSON.stringify([waitingNow, isGuided(), state.takenOff?.key || state.takenOff?.runId, needed, state.left?.needed?.length, state.left?.wants?.length]);
+  const now = waitingNow.filter((w) => NOW_STATES.includes(w.state));
+  const next = waitingNow.filter((w) => !NOW_STATES.includes(w.state));
+  const open = allOpen().filter((p) => !p.fixing).sort(byRank);
+  const checking = state.left?.checking?.busy ? state.left.checking : null;
+  const last = state.left?.sessions?.[0] || null;
+  const shown = JSON.stringify([waitingNow, open.map((p) => p.key), isGuided(), state.takenOff?.key || state.takenOff?.runId, checking, last, state.left?.away?.length, state.left?.wants?.length]);
   if (box.dataset.shown !== shown) {
     box.dataset.shown = shown;
-    box.replaceChildren(...waitingNow.slice(0, 5).map((item) => {
+    const place = (id, headId, words, rows) => {
+      const head = document.getElementById(headId);
+      head.textContent = words;
+      head.classList.toggle('hidden', !rows.length);
+      document.getElementById(id).replaceChildren(...rows);
+    };
+    const item = (small, text, go, title, take) => {
       const row = el('div', 'work-item');
-      const open = el('button', 'work-open');
-      open.type = 'button';
-      open.title = item.title || item.step;
-      open.append(el('small', '', workWords(item)), el('span', '', item.step || item.title));
-      open.onclick = () => openWork(item);
-      row.append(open);
-      if (!['keep', 'working'].includes(item.state)) {
+      const button = el('button', 'work-open');
+      button.type = 'button';
+      button.title = title || text;
+      if (small) button.append(el('small', '', small));
+      button.append(el('span', '', text));
+      button.onclick = go;
+      row.append(button);
+      if (take) {
         const done = el('button', 'work-done', '✓');
         done.type = 'button';
         done.title = 'Take it off this list';
-        done.setAttribute('aria-label', 'Take it off this list: ' + (item.step || item.title));
-        done.onclick = () => markWork(item);
+        done.setAttribute('aria-label', 'Take it off this list: ' + text);
+        done.onclick = take;
         row.append(done);
       }
       return row;
-    }));
-    if (needed || state.left?.wants?.length) {
-      const row = el('div', 'work-item work-more');
-      const open = el('button', 'work-open');
-      open.type = 'button';
-      open.append(el('small', '', 'Still needed'), el('span', '', needed ? needed + (needed === 1 ? ' thing' : ' things') + ' from earlier sessions' : 'What you want this to be'));
-      open.onclick = openNeeded;
-      row.append(open);
-      box.append(row);
-    }
-    if (!waitingNow.length && !needed) box.append(el('div', 'work-none', 'Nothing is holding this up. Finished work, next steps, disagreements to settle and goals you set land here, ready to act on.'));
-    if (state.takenOff && !state.takenOff.key) box.append(undoLine());
+    };
+    const more = (text, go) => { const row = item('', text, go); row.classList.add('work-more'); return row; };
+    const ofWork = (w) => item(workWords(w), w.step || w.title, () => openWork(w), w.title || w.step, ['keep', 'working'].includes(w.state) ? null : () => markWork(w));
+
+    const nowRows = now.slice(0, 3).map(ofWork);
+    if (checking) nowRows.unshift(item(say('Checking', 'Being checked now'), checking.by + ' is looking which of ' + plural(checking.n, 'thing') + ' are already solved', openNeeded));
+    if (now.length > 3) nowRows.push(more(now.length - 3 + ' more', openNeeded));
+    place('workNow', 'workHead', say('In progress', 'Now'), nowRows);
+
+    const queue = next.slice(0, open.length ? 2 : 4).map(ofWork);
+    open.slice(0, 3 - Math.min(queue.length, 2)).forEach((p) => queue.push(item(POINT_WORDS[p.kind](p), p.what, () => openPoint(p.key))));
+    const rest = next.length + open.length - queue.length;
+    if (rest > 0) queue.push(more(say('All open points · ', 'Everything still open · ') + (next.length + open.length), openNeeded));
+    else if (!queue.length && state.left?.wants?.length) queue.push(more('What you want this to be', openNeeded));
+    if (!queue.length && !nowRows.length) queue.push(el('div', 'work-none', 'Nothing is waiting. Next steps, warnings nobody got to and ideas you moved on from land here, ready to act on.'));
+    if (state.takenOff && !state.takenOff.key) queue.push(undoLine());
+    place('workWaiting', 'queueHead', say('Queue', 'In the queue'), queue);
+
+    const done = last ? doneIn(last) : [];
+    const doneRows = done.slice(0, 3).map((d) => {
+      const row = el('button', 'done-row');
+      row.type = 'button';
+      row.title = d.text;
+      row.append(d.hash ? el('code', 'hash', d.hash) : el('b', '', '✓'), el('span', '', d.text));
+      row.onclick = d.hash ? () => openCommit(d.hash) : () => openSession(last.id);
+      return row;
+    });
+    if (done.length > 3) { const row = more('All ' + done.length + ', with what is still open', () => openSession(last.id)); doneRows.push(row); }
+    place('workDone', 'doneHead', !last || last.now ? 'Done this session' : 'Done last time · ' + dayOf(last.from), doneRows);
+    document.getElementById('earlierHead').textContent = say('Earlier sessions', 'Earlier');
   }
-  document.getElementById('railNeededCount').textContent = needed;
+  document.getElementById('railNeededCount').textContent = open.length;
   wordRailButton();
+}
+/** What got done in one session, newest first: saved versions, and what was solved or ticked off without one. */
+function doneIn(s) {
+  const hashes = s.commits.map((c) => c.hash);
+  const until = s.now ? Infinity : Date.parse(s.to) + 60000;
+  const solved = (state.left?.away || []).filter((p) => ['fixed', 'checked', 'solved', 'done'].includes(p.why) && !hashes.includes(p.hash) && Date.parse(p.at) >= Date.parse(s.from) && Date.parse(p.at) <= until);
+  return [...s.commits.map((c) => ({ at: c.at, hash: c.hash, text: didWhat(c), by: c.by, files: c.files })), ...solved.map((p) => ({ at: p.at, text: p.what, point: p }))].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+}
+const openFrom = (s) => allOpen().filter((p) => s.asked.some((a) => (a.runId ? a.runId === p.from.runId : a.chatId === p.from.chatId)));
+const sessionName = (s) => (s.now ? 'This session' : dayOf(s.from, { weekday: 'long' }) + ', ' + hourOf(s.from));
+function sessionSays(s) {
+  const open = openFrom(s).length;
+  const asked = s.asked.filter((a) => !a.fix).length;
+  return [asked && plural(asked, say('review', 'question')), s.commits.length && plural(s.commits.length, 'commit'), open && open + ' still open'].filter(Boolean).join(' · ');
+}
+/** Earlier sessions in the list on the left, each by the first thing that was asked in it, in their own words. */
+function drawSessions(list) {
+  const all = (state.left?.sessions || []).slice(1);
+  if (!all.length) return list.append(el('div', 'work-none', 'Your sessions are kept here, with what you asked and what was done.'));
+  all.forEach((s) => {
+    const row = el('button', 'rail-btn' + (state.view === 'session' && state.sessionId === s.id ? ' active' : ''));
+    row.type = 'button';
+    const wrap = el('div', 'rail-run');
+    const first = s.asked.find((a) => !a.fix)?.title || (s.commits[0] ? didWhat(s.commits[0]) : s.asked[0]?.title || '');
+    const title = el('span', 'rail-run-title', first);
+    title.title = first;
+    wrap.append(title, el('span', 'rail-run-meta', [dayOf(s.from), sessionSays(s)].filter(Boolean).join(' · ')));
+    row.append(wrap);
+    row.onclick = () => openSession(s.id);
+    list.append(row);
+  });
 }
 function undoLine() {
   const line = el('div', 'work-none', 'Taken off this list. ');
@@ -841,9 +959,191 @@ const POINT_WORDS = {
 };
 function openNeeded() {
   toggleRail(false);
-  Object.assign(state, { proseMode: false, view: 'needed' });
+  Object.assign(state, { proseMode: false, view: 'needed', focusPoint: '' });
   renderAll();
   refreshLeft();
+}
+function openPoint(key) {
+  toggleRail(false);
+  Object.assign(state, { proseMode: false, view: 'needed', focusPoint: key });
+  renderAll();
+}
+function openSession(id) {
+  toggleRail(false);
+  Object.assign(state, { proseMode: false, view: 'session', sessionId: id });
+  renderAll();
+}
+/** One saved version, line by line, and back to where someone came from. */
+async function openCommit(hash) {
+  const back = ['session', 'needed'].includes(state.view) ? state.view : 'start';
+  const res = await callMcpTool('council_commit', { hash, ...ideaFolder() });
+  const c = res.result?.structuredContent;
+  if (!c?.files) return setToast(res.error || 'That version could not be opened.');
+  toggleRail(false);
+  changesOf = { commit: c, files: c.files, back };
+  Object.assign(state, { proseMode: false, view: 'changes' });
+  renderAll();
+}
+
+// ---- "Fix it": one press on something that was found, and a member fixes that one thing on a separate copy ----
+const nowFixes = {}; // who can do it now, when that is someone else than the list said
+const fixerOf = (p) => nowFixes[p.key] || p.worker || null;
+const canFix = (p) => !p.fixing && Boolean(fixerOf(p)) && (p.kind === 'agreed' || p.kind === 'warned');
+const ticked = new Set();
+async function fixPoints(keys, worker, button, brought = false) {
+  const label = button?.textContent;
+  if (button) Object.assign(button, { disabled: true, textContent: 'Starting…' });
+  const res = await callMcpTool('council_left', { op: 'fix', points: keys, worker_id: worker?.id || '', brought, visit: thisVisit(), ...ideaFolder() });
+  const out = res.result?.structuredContent || {};
+  if (out.left) state.left = out.left;
+  if (button) Object.assign(button, { disabled: false, textContent: label });
+  if (out.runId) {
+    keys.forEach((key) => ticked.delete(key));
+    watchWork(out.runId);
+  } else if (out.worker) keys.forEach((key) => { nowFixes[key] = out.worker; });
+  redrawLists();
+  renderAll();
+  if (!out.runId) setToast(out.blocker || res.error || "The work couldn't be started.");
+  else if (out.notLinked) setToast(out.notLinked);
+}
+/** A step from an answer is started the way "Approve" on that answer does it. */
+async function startStep(p, button) {
+  const label = button.textContent;
+  Object.assign(button, { disabled: true, textContent: 'Starting…' });
+  const res = await callMcpTool('council_authorize_next_action', { run_id: p.key, action_type: 'do_work', worker_id: fixerOf(p)?.id, ...ideaFolder() });
+  const out = res.result?.structuredContent || {};
+  Object.assign(button, { disabled: false, textContent: label });
+  if (out.work) watchWork(p.key);
+  else {
+    if (out.nextAction?.worker) nowFixes[p.key] = out.nextAction.worker;
+    setToast(out.blocker || res.error || "The work couldn't be started.");
+    redrawLists();
+  }
+  await refreshLeft();
+  renderAll();
+}
+function redrawLists() { ['neededPages', 'viewSession'].forEach((id) => { const box = document.getElementById(id); if (box) box.dataset.shown = ''; }); }
+async function checkOpen(button) {
+  button.disabled = true;
+  const res = await callMcpTool('council_left', { op: 'check', ...ideaFolder() });
+  if (!res.ok) { button.disabled = false; return setToast(res.error || 'The check could not be started.'); }
+  state.left = res.result.structuredContent.left;
+  renderAll();
+  refreshLeft();
+}
+/** What became of something that was found, wherever it is shown. Null while it is simply open. */
+function pointNow(key) {
+  const p = allOpen().find((x) => x.key === key);
+  if (p?.fixing) return { words: fixingWords(p), runId: p.fixing.runId };
+  const a = (state.left?.away || []).find((x) => x.key === key);
+  return a ? { words: AWAY_WORDS[a.why]?.(a) || 'Put away', hash: a.hash } : null;
+}
+const fixingWords = (p) => ({ working: p.fixing.by + ' is on it now', keep: 'Fixed on a copy, and waiting for your yes', stuck: 'The fix did not finish', fix: 'One thing left to fix' }[p.fixing.state] || 'Being fixed');
+const AWAY_WORDS = {
+  fixed: (p) => 'Fixed by ' + p.by,
+  checked: (p) => p.by + ' looked: already solved',
+  solved: (p) => 'Solved in ' + p.by,
+  changed: () => say('The quoted line has changed', 'That part of the code has changed since'),
+  commit: () => say('A commit says the same', 'A saved version says it did this'),
+  done: () => 'You ticked it off',
+  dropped: (p) => (!p.by || p.by === 'you' ? 'You said it is not needed' : 'Not needed, said in ' + p.by),
+  dropped_idea: () => 'You dropped that idea',
+  moved_on: () => 'You asked on from there',
+  old: () => 'More than a month old',
+};
+const seenBy = (s) => el('em', '', s.by + (s.unclear ? ' could not tell' : ' looked, and it is still open') + (s.note ? ': ' + s.note : '.'));
+/** One thing that is still open, with what can be done about it right there. */
+function pointRow(p, tick) {
+  const row = el('div', 'needed-row' + (state.focusPoint === p.key ? ' here' : ''));
+  row.dataset.key = p.key;
+  const small = (text, name, go) => { const b = el('button', 'work-done', text); b.type = 'button'; b.title = name; b.setAttribute('aria-label', name); b.onclick = go; return b; };
+  const button = (text, go, title = '') => { const b = el('button', 'btn', text); b.type = 'button'; b.title = title; b.onclick = () => go(b); return b; };
+  const who = fixerOf(p);
+  const start = p.kind === 'step' && p.canStart && who;
+  if (tick && canFix(p)) {
+    const box = el('input'); box.type = 'checkbox'; box.checked = ticked.has(p.key);
+    box.setAttribute('aria-label', 'Fix this together with others: ' + p.what);
+    box.onchange = () => { if (box.checked) ticked.add(p.key); else ticked.delete(p.key); nameFixButton(); };
+    row.append(box);
+  }
+  const words = el('span');
+  words.append(el('small', '', [POINT_WORDS[p.kind](p), p.createdAt && dayOf(p.createdAt), !p.fixing && (canFix(p) || start) && who.name + (start ? ' can do this' : ' can fix this')].filter(Boolean).join(' · ')));
+  const said = el('button', '', !isGuided() && p.where ? p.where + ' · ' + p.what : p.what);
+  said.type = 'button';
+  said.title = p.from?.runId ? 'Open the answer it comes from' : p.from?.chatId ? 'Open the chat it comes from' : '';
+  said.onclick = () => (p.from?.runId || p.from?.chatId ? openWork({ runId: p.from.runId, chatId: p.from.chatId }) : takeUp(p, p.from || {}));
+  words.append(said);
+  if (p.fixing) words.append(el('em', '', fixingWords(p)));
+  else if (p.seen) words.append(seenBy(p.seen));
+  row.append(words);
+  if (p.fixing) { row.append(button(p.fixing.state === 'working' ? 'See how it goes' : 'Look at it', () => openWork({ runId: p.fixing.runId }))); return row; }
+  if (canFix(p)) row.append(button('Fix it', (b) => fixPoints([p.key], who, b), who.name + ' does it on a separate copy. You decide whether to keep it.'));
+  else if (start) row.append(button('Do it', (b) => startStep(p, b), who.name + ' does it on a separate copy. You decide whether to keep it.'));
+  else row.append(button(p.kind === 'step' ? 'Open it' : say('Follow up', 'Take it up'), () => (p.kind === 'step' && p.from?.runId ? openWork(p.from) : takeUp(p, p.from || {}))));
+  row.append(small('✓', 'Already done', () => markWork({ key: p.key, why: 'done' })), small('×', 'Not needed any more', () => markWork({ key: p.key, why: 'dropped' })));
+  return row;
+}
+function awayRow(p) {
+  const row = el('div', 'needed-row');
+  const words = el('span');
+  const why = el('small', '', [(AWAY_WORDS[p.why] || (() => 'Put away'))(p), p.at && dayOf(p.at)].filter(Boolean).join(' · ') + (p.hash ? ' · ' : ''));
+  if (p.hash) { const h = el('button', 'hash', p.hash); h.type = 'button'; h.title = 'See what changed'; h.onclick = () => openCommit(p.hash); h.style.cssText = 'display:inline;width:auto'; why.append(h); }
+  words.append(why, p.what);
+  if (p.note) words.append(el('em', '', p.note));
+  const back = el('button', 'btn ghost later', 'Put back');
+  back.type = 'button';
+  back.onclick = () => markWork({ key: p.key }, 'undo');
+  row.append(words, back);
+  return row;
+}
+function nameFixButton() {
+  const open = allOpen().filter(canFix);
+  [...ticked].forEach((key) => { if (!open.some((p) => p.key === key)) ticked.delete(key); });
+  const fix = document.getElementById('neededFixBtn');
+  const picked = open.filter((p) => ticked.has(p.key));
+  fix.classList.toggle('hidden', !picked.length);
+  fix.textContent = picked.length > 8 ? 'At most 8 at once' : picked.length > 1 ? 'Fix these ' + picked.length : 'Fix it';
+  fix.disabled = picked.length > 8;
+  // The stronger one when any of them asks for it
+  fix.onclick = () => fixPoints(picked.map((p) => p.key), picked.map(fixerOf).find((w) => w.id === 'opus') || fixerOf(picked[0]), fix);
+  document.getElementById('neededLeadBtn').classList.toggle('primary', !picked.length);
+}
+
+// ---- One kept thing at a time, when someone pauses: coming back to a project, or work that was just kept ----
+function keptWhen(at) {
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86400000);
+  return days < 1 ? 'earlier today' : days === 1 ? 'yesterday' : days < 7 ? new Date(at).toLocaleDateString(undefined, { weekday: 'long' }) : dayOf(at, { month: 'long' });
+}
+/** What to bring up now, as words and buttons, or null. Never something from the session they are in the middle of. */
+function bringUp() {
+  const p = state.left?.bring;
+  if (!p || state.left.answeredIn === thisVisit()) return null;
+  const s = state.left.sessions?.[0];
+  if (s?.now && s.asked.some((a) => a.runId === p.runId)) return null;
+  const who = fixerOf(p);
+  const answer = (op, why) => async () => {
+    const res = await callMcpTool('council_left', { op, why, point: p.key, brought: true, visit: thisVisit(), ...ideaFolder() });
+    if (!res.ok) return setToast(res.error || 'Could not change that.');
+    state.left = res.result.structuredContent.left;
+    state.takenOff = null;
+    renderAll();
+  };
+  return ['Kept from ' + keptWhen(p.createdAt) + ': ' + p.what,
+    POINT_WORDS[p.kind](p) + (p.where ? ' · ' + p.where : '') + (who ? '. ' + who.name + ' can fix it on a separate copy.' : '.'), [
+      who ? ['Fix it', (e) => fixPoints([p.key], who, e?.currentTarget, true), 'primary'] : [say('Follow up', 'Take it up'), () => takeUp(p, p), 'primary'],
+      ['Later', answer('later'), 'ghost'],
+      ['Not needed', answer('done', 'dropped'), 'ghost'],
+    ]];
+}
+/** The same, quietly under work that was just kept. */
+function keptThing() {
+  const up = bringUp();
+  if (!up) return null;
+  const box = el('div', 'kept-thing');
+  const row = el('div');
+  up[2].forEach(([text, go, look]) => { const b = el('button', 'btn' + (look === 'ghost' ? ' ghost' : ''), text); b.type = 'button'; b.onclick = go; row.append(b); });
+  box.append(el('p', '', up[0]), row);
+  return box;
 }
 /** Puts one point in the question box, linked to where it came from. Nothing is sent yet. */
 async function takeUp(p, s) {
@@ -862,15 +1162,20 @@ function renderNeeded() {
   if (!box || state.view !== 'needed') return;
   const lead = leadNow();
   const groups = state.left?.needed || [];
+  const open = allOpen().sort(byRank);
+  const away = state.left?.away || [];
+  const checking = state.left?.checking;
   const wants = state.left?.wants || [];
   const you = state.left?.you || [];
-  document.getElementById('neededTitle').textContent = say('Open points', 'Still needed');
-  document.getElementById('neededSub').textContent = say('Serious findings, untaken next steps and passed-over ideas from every session in this workspace. Findings whose quoted line has changed are left out.', 'What came up in this project and was never done, session by session. Council keeps this list, so the long answers can stay closed.');
+  document.getElementById('neededTitle').textContent = say('Open points', 'Still open');
+  document.getElementById('neededSub').textContent = say('Serious findings, untaken next steps and passed-over ideas from every session in this workspace, most serious first. What a commit or a changed line settled is put away.', 'What came up in this project and was never done, the most serious first. What you solve in your editor goes off by itself.');
+  nameFixButton();
   const ask = document.getElementById('neededLeadBtn');
   ask.textContent = say('Ask Orchestrator to rank these', 'Ask your Lead what comes first');
   ask.classList.toggle('hidden', !lead || !groups.length);
   ask.disabled = !isIdle() || Boolean(state.paused);
-  const shown = JSON.stringify([groups, wants, you, isGuided(), state.takenOff?.key]);
+  const waitingHere = (state.left?.waiting || []).filter((w) => !w.fix);
+  const shown = JSON.stringify([waitingHere, groups, away, checking, wants, you, isGuided(), state.takenOff?.key, state.showAway, state.focusPoint, nowFixes]);
   if (box.dataset.shown === shown) return;
   box.dataset.shown = shown;
   const parts = [];
@@ -891,26 +1196,51 @@ function renderNeeded() {
     g.append(h, ...wants.map((w) => row('', w.what, small('×', 'Remove this line', () => markWork({ want: w.what }, 'forget')))));
     parts.push(g);
   }
-  groups.forEach((s) => {
+  const group = (title, note, rows, button) => {
     const g = el('section', 'needed-group');
-    const h = el('h3');
-    if (s.title) {
-      const title = el('button', '', s.title.length > 96 ? s.title.slice(0, 96).replace(/\s+\S*$/, '') + '…' : s.title);
-      title.type = 'button';
-      title.title = 'Open this session';
-      title.onclick = () => openWork(s);
-      h.append(title, el('small', '', (s.chatId ? say('Orchestrator chat', 'With your Lead') : 'Council') + ' · ' + new Date(s.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })));
-    } else h.append(say('Saved ideas', 'Ideas you saved'));
-    g.append(h, ...s.points.map((p) => {
-      const go = el('button', 'btn', p.kind === 'step' ? 'Open it' : say('Follow up', 'Take it up'));
-      go.type = 'button';
-      go.onclick = () => (p.kind === 'step' && s.runId ? openWork(s) : takeUp(p, s));
-      const text = !isGuided() && p.where ? p.where + ' · ' + p.what : p.what;
-      return row(POINT_WORDS[p.kind](p), text, go, small('✓', 'Take it off this list', () => markWork({ key: p.key })));
-    }));
+    const h = el('h3', '', title);
+    if (note) h.append(el('small', '', note));
+    if (button) h.append(button);
+    g.append(h, ...rows);
     parts.push(g);
-  });
-  if (!groups.length) parts.push(el('p', 'work-none', say('Nothing open. New findings, next steps and passed-over ideas are added here on their own.', 'Nothing is left over from earlier. Ideas you move on from, next steps and warnings are added here on their own.')));
+  };
+  // One member can look what is already solved, for someone who works fast and in more places than here
+  const checkable = [...open.filter((p) => !p.fixing && fixerOf(p)), ...waitingHere.filter((w) => w.state === 'yes' && w.worker)];
+  if (checking?.busy) parts.push(el('p', 'work-none', checking.by + ' is looking which of these ' + checking.n + ' are already solved. You can keep using Council.'));
+  else if (checkable.length > 2 || checking) {
+    const line = el('div', 'needed-row');
+    const words = el('span', '', checking?.problem ? checking.problem + ' Nothing was changed.'
+      : checking ? checking.by + ' looked at ' + plural(checking.n, 'thing') + '. ' + (checking.solved ? checking.solved + ' already solved, and put away below.' : 'None of them is solved yet.')
+      : say('Verify these against the code: one member, read-only.', 'Some of these may be solved by now. One member can look in your code.'));
+    const who = fixerOf(checkable[0] || {});
+    if (who) {
+      words.append(el('em', '', 'Up to ' + Math.min(checkable.length, 30) + ' at once. Takes a few minutes and uses a little of your ' + (AIS[who.provider] || who.name) + ' plan.'));
+      const b = el('button', 'btn', checking ? 'Look again' : say('Verify', 'Look what is solved')); b.type = 'button'; b.onclick = () => checkOpen(b);
+      line.append(words, b);
+    } else line.append(words);
+    parts.push(line);
+  }
+  const rows = (is) => open.filter(is).map((p) => pointRow(p, true));
+  const serious = (p) => p.kind === 'agreed' || p.kind === 'warned';
+  const firstRows = rows((p) => serious(p) && p.rank < 2);
+  if (firstRows.length) group(say('Serious', 'Look at these first'), String(firstRows.length), firstRows);
+  if (waitingHere.length) group(say('Queue', 'Your next steps'), String(waitingHere.length), waitingHere.map((w) => {
+    const b = el('button', 'btn', WORK_WORDS[w.state][2]); b.type = 'button'; b.onclick = () => openWork(w);
+    const r = row(workWords(w) + (w.createdAt ? ' · ' + dayOf(w.createdAt) : ''), w.step || w.title, b, ...(['keep', 'working'].includes(w.state) ? [] : [small('✓', 'Take it off this list', () => markWork(w))]));
+    if (w.seen) r.children[0].append(seenBy(w.seen));
+    return r;
+  }));
+  [
+    [say('Raised by one member', 'One member warned about these'), rows((p) => serious(p) && p.rank >= 2)],
+    [say('Next steps not started', 'Next steps you did not take'), rows((p) => p.kind === 'step')],
+    [say('Ideas', 'Ideas you moved on from'), rows((p) => !serious(p) && p.kind !== 'step')],
+  ].forEach(([title, list]) => { if (list.length) group(title, String(list.length), list); });
+  if (away.length) {
+    const show = el('button', '', state.showAway ? 'Hide' : 'Show'); show.type = 'button'; show.onclick = () => { state.showAway = !state.showAway; renderNeeded(); layoutScreen(); };
+    show.style.color = 'var(--accent)';
+    group('Put away', plural(away.length, 'thing') + ' solved, not needed, or left behind by a newer idea', state.showAway ? away.slice(0, 60).map(awayRow) : [], show);
+  }
+  if (!groups.length && !waitingHere.length) parts.push(el('p', 'work-none', say('Nothing open. New findings, next steps and passed-over ideas are added here on their own.', 'Nothing is left over from earlier. Ideas you move on from, next steps and warnings are added here on their own.')));
   if (!wants.length) parts.push(el('p', 'work-none', say('Say in a chat what this project has to be or must never become. That line is kept here, word for word.', 'Tell your Lead what this project has to be, or must never become. That line is kept here, word for word, and new ideas are held up against it.')));
   if (you.length) {
     const g = el('section', 'needed-group');
@@ -920,6 +1250,65 @@ function renderNeeded() {
     parts.push(g);
   }
   box.replaceChildren(...parts);
+}
+/** One session: what was asked, what was done with every saved version, and what it left open. */
+function renderSessionPage() {
+  const host = document.getElementById('viewSession');
+  if (!host || state.view !== 'session') return;
+  const s = (state.left?.sessions || []).find((x) => x.id === state.sessionId);
+  if (!s) { if (state.left) { state.view = 'start'; renderAll(); } return; }
+  const open = openFrom(s).sort(byRank);
+  const done = doneIn(s);
+  const shown = JSON.stringify([s, open, done, isGuided(), nowFixes]);
+  if (host.dataset.shown === shown) return;
+  host.dataset.shown = shown;
+  const button = (text, look, go) => { const b = el('button', 'btn' + look, text); b.type = 'button'; b.onclick = go; return b; };
+  const top = el('div', 'idea-page-top');
+  top.append(el('h2', '', sessionName(s)), el('span', 'sub', sessionSays(s)), button('Back', ' ghost', () => { state.view = 'start'; renderAll(); }));
+  const body = el('div', 'idea-page-body');
+  const group = (title, note, rows) => {
+    if (!rows.length) return;
+    const g = el('section', 'needed-group');
+    const h = el('h3', '', title);
+    if (note) h.append(el('small', '', note));
+    g.append(h, ...rows);
+    body.append(g);
+  };
+  const line = (mark, text, note, go) => {
+    const row = el('button', 'done-row');
+    row.type = 'button';
+    row.title = text;
+    if (mark) row.append(mark);
+    row.append(el('span', '', text), el('small', 'sub', note));
+    row.onclick = go;
+    return row;
+  };
+  group(say('Still open', 'Still open from this session'), open.length ? String(open.length) : '', open.map((p) => pointRow(p)));
+  group(say('Commits', 'Saved in your project'), s.commits.length ? plural(s.commits.length, 'commit') : '',
+    done.filter((d) => d.hash).map((d) => line(el('code', 'hash', d.hash), d.text, [d.by, plural(d.files, 'file'), hourOf(d.at)].filter(Boolean).join(' · '), () => openCommit(d.hash))));
+  group('Also taken care of', '', done.filter((d) => !d.hash).map((d) => line(el('b', '', '✓'), d.text, (AWAY_WORDS[d.point.why] || (() => ''))(d.point), () => openWork({ runId: d.point.runId, chatId: d.point.chatId }))));
+  const asked = s.asked.filter((a) => !a.fix);
+  group(say('Reviews and chats', 'What you asked'), '', asked.map((a) => line(null, a.title, (a.chatId ? say('Orchestrator', 'With your Lead') : 'Council') + ' · ' + hourOf(a.at), () => openWork(a))));
+  const foot = el('div', 'idea-foot');
+  const row = el('div', 'idea-actions');
+  const last = asked.at(-1);
+  if (last) row.append(button(s.now ? 'Back to your last question →' : 'Go on from here →', ' primary', () => openWork(last)));
+  if (done.length || asked.length > 1) row.append(button(say('Audit this session', 'Ask Council to look it over'), '', () => lookOver(s, open, done)));
+  if (row.children.length) foot.append(row);
+  host.replaceChildren(top, body, foot);
+  pageArea(body, () => s.id);
+}
+/** Puts what happened in one session in the question box. Nothing is sent yet. */
+function lookOver(s, open, done) {
+  const list = (head, rows) => (rows.length ? '\n\n' + head + '\n' + rows.slice(0, 20).map((r) => '- ' + String(r).slice(0, 180)).join('\n') : '');
+  newChat();
+  state.activeGoalId = '';
+  state.objective = say('Audit this session: what is really finished, what drifted, and what is the single best next move?', 'Look over what I did here. What is really finished, where did I drift, and what is the best next step?')
+    + list('What I asked:', s.asked.filter((a) => !a.fix).map((a) => a.title)) + list('What was done:', done.map((d) => (d.hash ? d.hash + ' ' : '') + d.text)) + list('Still open:', open.map((p) => p.what));
+  Object.assign(state, { view: 'start', askMode: 'review', tablePlayback: false, attachDiff: false, workAlong: null });
+  document.getElementById('northStar').value = state.objective;
+  renderAll();
+  document.getElementById('northStar').focus();
 }
 /** The button at the far left of the header. It opens this side and closes it again, always in the same place. */
 function wordRailButton() {
@@ -1084,12 +1473,16 @@ function setUpLead() {
   byId('neededBackBtn').onclick = () => { state.view = 'start'; renderAll(); };
   const ideaView = el('section', 'stage hidden'); ideaView.id = 'viewIdea';
   const changesView = el('section', 'stage hidden'); changesView.id = 'viewChanges';
-  byId('viewNeeded')?.after(ideaView, changesView);
+  const sessionView = el('section', 'stage hidden'); sessionView.id = 'viewSession';
+  byId('viewNeeded')?.after(ideaView, changesView, sessionView);
+  // Work also goes on in an editor beside this window, where coming back to it is never noticed
+  setInterval(() => { if (document.visibilityState === 'visible' && isIdle()) refreshLeft(); }, 20000);
   byId('neededLeadBtn').onclick = () => {
     newChat();
     askLead(say('Rank everything still open in this project. What comes first, what can be dropped, and why?', 'Out of everything still open in this project, what comes first, and what can I let go of?'), { whole: true });
   };
-  pageArea(byId('neededPages'), () => currentFolder());
+  pageArea(byId('neededPages'), () => [currentFolder(), state.view === 'needed', state.focusPoint].join());
+  pagedAreas.at(-1).startAt = (area) => pageWith(area, area.el.querySelector('.needed-row.here'));
   // The Lead, and what it says or the chat with it
   const row = el('div'); row.id = 'leadRow';
   const side = el('div', 'lead-side');
@@ -1133,13 +1526,12 @@ function setUpLead() {
   pick.append(el('h1', '', 'How do you like to work?'), cards, el('small', 'sub', 'Same members and same prices either way. You can switch any time.'));
   byId('composerCard').before(pick);
 }
-/** The ready-made groups are about who sits at the table. In Guided they are with the members, in Developer on the left. */
+/** The ready-made groups are about who sits at the table, so they are with the members. */
 function placeTeams() {
   const bar = document.getElementById('tableTeamsBar');
   const members = document.getElementById('teamsInMembers');
   if (!bar || !members) return;
-  if (isGuided()) { if (bar.parentElement !== members) members.append(bar); }
-  else if (bar.parentElement === members) document.querySelector('.rail-projects').before(bar);
+  if (bar.parentElement !== members) members.append(bar);
 }
 function renderLead() {
   if (!standaloneCfg) return;
@@ -1150,6 +1542,7 @@ function renderLead() {
   renderAskPair();
   renderYourWork();
   renderNeeded();
+  renderSessionPage();
   renderIdeaPage();
   renderChangesPage();
   placeTeams();

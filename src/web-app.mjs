@@ -25,6 +25,7 @@ import {
   loadSavedRun,
   prepareNextAction,
   renderDecisionBrief,
+  saveFix,
   saveLeadStep,
   searchSavedRuns,
   synthesizeAndSave,
@@ -34,7 +35,13 @@ import { appToOffer } from './desktop-app.mjs';
 import { appsHere, connectApps } from './setup.mjs';
 import { askAgain, isGeneral as isGeneralRun, rememberAsk } from './ask-again.mjs';
 import { askForIdeas, ideaCast } from './ideas.mjs';
-import { attachWork, canCopy, discardWork, keepWork, showWork, startApprovedWork, readWork, workChanges, workerFor } from './do-work.mjs';
+import { attachWork, canCopy, checkPoints, commitChanges, discardWork, keepWork, showWork, startApprovedWork, readWork, workChanges, workerFor, workerReady } from './do-work.mjs';
+import { changeNotes, putAway, putBack } from './sessions.mjs';
+import { splitPoint } from './still-needed.mjs';
+
+/** So many things at most in one "Fix these", and in one check of what is still open. */
+const MOST_AT_ONCE = 8;
+const MOST_CHECKED = 30;
 import {
   exportRunJournal,
   loadJournalMeta,
@@ -286,10 +293,48 @@ document.getElementById('pairForm').onsubmit = async (e) => {
     if (repo !== '__general__') opened.add(repo);
     return repo;
   };
-  const whatIsWaiting = (repo) => ({
-    ...leftToDo({ repo, councilHome, mine: (folder) => sameFolder(folder || '__general__', repo) }),
-    you: loadYou(councilHome).notes,
-  });
+  /** Checks of what is still open that are going on now, or how the last one went wrong, by project. */
+  const checks = new Map();
+  /** Whether an AI can work here, for showing a name. It is looked at again when "Fix it" is pressed. */
+  const able = new Map();
+  const whatIsWaiting = (repo) => {
+    const left = leftToDo({ repo, councilHome, mine: (folder) => sameFolder(folder || '__general__', repo) });
+    // Who would take each one is known before anyone presses "Fix it": an AI that already saw the answer it came from
+    const ready = (provider) => {
+      const known = able.get(provider);
+      if (known && Date.now() - known.at < 20_000) return known.is;
+      const is = (canWork.ready || workerReady)(provider);
+      able.set(provider, { is, at: Date.now() });
+      return is;
+    };
+    const points = repo === '__general__' ? [] : left.needed.flatMap((s) => (s.runId ? s.points : [])).filter((p) => p.kind === 'agreed' || p.kind === 'warned' || p.canStart);
+    // A next step that waits for a yes can be solved by now too, so it can be looked up like the rest
+    const steps = repo === '__general__' ? [] : left.waiting.filter((w) => w.state === 'yes' && w.runId);
+    if ((points.length || steps.length) && (left.sessions.some((s) => s.commits.length) || canCopy(repo))) {
+      const seen = new Map(left.allowed);
+      for (const w of steps) {
+        const worker = workerFor({ allowedProviders: seen.get(w.runId) || [], synthesis: {} }, w.step, ready);
+        if (worker) w.worker = { id: worker.id, name: worker.name, provider: worker.provider };
+      }
+      for (const p of points) {
+        const worker = workerFor({ allowedProviders: seen.get(p.key.split('#')[0]) || [], synthesis: {} }, p.what, ready);
+        if (worker) p.worker = { id: worker.id, name: worker.name, provider: worker.provider };
+      }
+    }
+    if (left.bring) left.bring.worker = points.find((p) => p.key === left.bring.key)?.worker;
+    const { allowed, ...rest } = left;
+    return { ...rest, checking: checks.get(repo) || null, you: loadYou(councilHome).notes };
+  };
+  /** One thing found in a saved answer, as it was said there. The page only names it. */
+  const foundPoint = (key, repo) => {
+    const [, runId, kind, i] = String(key).match(/^([\w.-]+)#(agreed|warned)(\d+)$/) || [];
+    const run = runId && loadSavedRun(runId);
+    if (!run || !sameFolder(run.workspacePath || '__general__', repo)) throw new Error('That belongs to another project.');
+    const item = run.synthesis?.[kind === 'agreed' ? 'agree' : 'only_one']?.[Number(i)];
+    if (!item?.point) throw new Error('That is not in this answer any more.');
+    const { where, what } = splitPoint(item.point);
+    return { key, kind, what, where: item.codeCheck?.where || where, by: (item.reviewers || []).join(', ') || item.reviewer || '', runId, question: run.question || '', allowed: run.allowedProviders || [] };
+  };
   /**
    * Adds what just happened to the ideas it belongs to: the one someone came from, and the ones that already hold the
    * answer it follows from. `change` says what is new for one idea. What went wrong comes back in words for the page,
@@ -511,6 +556,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         runId: run.runId,
         parentRunId: run.parentRunId || null,
         fromLead: run.from === 'lead' || undefined,
+        foundIn: run.foundIn || undefined,
         chatId: run.chatId || undefined,
         createdAt: run.createdAt || '',
         workspacePath: run.workspacePath || '',
@@ -1085,6 +1131,10 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       };
     }
 
+    if (name === 'council_commit') {
+      return { structuredContent: commitChanges({ repoPath: resolveRepo(args.repo_path), hash: args.hash }) };
+    }
+
     if (name === 'council_work_changes') {
       const run = loadSavedRun(args.run_id);
       return { structuredContent: { files: workChanges({ runId: run.runId, repoPath: resolveRepo(run.workspacePath) }) } };
@@ -1605,8 +1655,10 @@ document.getElementById('pairForm').onsubmit = async (e) => {
     }
 
     if (name === 'council_left') {
-      // What still waits for someone in one project, and marking one of them as dealt with
+      // What still waits for someone in one project, marking one of them as dealt with, or having it fixed
       const repo = args.scope === 'general' ? '__general__' : resolveRepo(args.repo_path);
+      // One thing was brought up in this visit, and it got its answer
+      const noteVisit = () => { if (args.brought && visitOf(args)) changeNotes(repo, councilHome, (n) => { n.answeredIn = visitOf(args); }); };
       if (args.op === 'done' && args.goal_id) {
         const scope = repo === '__general__' ? 'general' : 'repo';
         const goal = loadShiplist(repo, councilHome, scope).items.find((g) => g.id === args.goal_id);
@@ -1615,15 +1667,67 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         const run = loadSavedRun(args.run_id);
         if (!sameFolder(run.workspacePath || '__general__', repo)) throw new Error('That question belongs to another project.');
         markDone({ key: args.run_id, done: args.op === 'done', councilHome });
-      } else if ((args.op === 'done' || args.op === 'undo') && args.point) {
-        const known = args.op === 'undo' || whatIsWaiting(repo).needed.some((s) => s.points.some((p) => p.key === args.point));
-        if (!known) throw new Error('That is not on the list any more.');
-        markDone({ key: String(args.point).slice(0, 400), done: args.op === 'done', councilHome });
+      } else if (args.op === 'undo' && args.point) {
+        markDone({ key: String(args.point).slice(0, 400), done: false, councilHome });
+        putBack({ repo, councilHome, key: String(args.point).slice(0, 400) });
+      } else if ((args.op === 'done' || args.op === 'later') && args.point) {
+        const point = whatIsWaiting(repo).needed.flatMap((s) => s.points).find((p) => p.key === args.point);
+        if (!point) throw new Error('That is not on the list any more.');
+        if (args.op === 'done') {
+          putAway({ repo, councilHome, points: [point], why: args.why === 'dropped' ? 'dropped' : 'done' });
+          markDone({ key: point.key.slice(0, 400), councilHome });
+        } else {
+          changeNotes(repo, councilHome, (n) => { n.later[point.key] = { times: (Number(n.later[point.key]?.times) || 0) + 1, at: new Date().toISOString() }; });
+        }
+      } else if (args.op === 'fix') {
+        // One press is the yes to it. What to fix comes from the saved answers, never from the page.
+        const keys = [...new Set([args.points].flat().filter(Boolean).map(String))];
+        if (!keys.length || keys.length > MOST_AT_ONCE) throw new Error(`Pick one to ${MOST_AT_ONCE} things to fix at once.`);
+        if (repo === '__general__' || !canCopy(repo)) throw new Error('Council can only do this in a project that uses Git.');
+        const going = whatIsWaiting(repo).needed.flatMap((s) => s.points).find((p) => keys.includes(p.key) && p.fixing);
+        if (going) return { structuredContent: { runId: going.fixing.runId, left: whatIsWaiting(repo) } };
+        const points = keys.map((key) => foundPoint(key, repo));
+        const allowedProviders = points.map((p) => p.allowed).reduce((all, some) => all.filter((x) => some.includes(x)));
+        const worker = workerFor({ allowedProviders, synthesis: {} }, points.map((p) => p.what).join(' '), canWork.ready);
+        if (!worker || worker.id !== args.worker_id) {
+          return { structuredContent: { worker, blocker: worker ? `${worker.name} is the one who can do this now. Press it again if that is fine.` : 'Nobody who saw this answer can do the work right now.', left: whatIsWaiting(repo) } };
+        }
+        const { run, undo } = saveFix({ points, workspacePath: repo, allowedProviders });
+        let started;
+        try { started = startWork({ run, repo, worker, args }); } catch (err) { undo(); throw err; }
+        noteVisit();
+        return { structuredContent: { ...started, runId: run.runId, worker, left: whatIsWaiting(repo) } };
+      } else if (args.op === 'check') {
+        const now = whatIsWaiting(repo);
+        const steps = now.waiting.filter((w) => w.state === 'yes' && w.worker).map((w) => ({ key: w.runId, kind: 'step', what: w.step, worker: w.worker }));
+        const points = [...now.needed.flatMap((s) => s.points), ...steps].filter((p) => p.worker && !p.fixing);
+        const worker = points[0]?.worker;
+        if (!worker) throw new Error('There is nothing here a member can check in the code right now.');
+        if (checks.get(repo)?.busy) return { structuredContent: { left: now } };
+        // One member does it, so only what that AI was allowed to see goes along
+        const mine = points.filter((p) => p.worker.provider === worker.provider).slice(0, MOST_CHECKED);
+        const who = workerFor({ allowedProviders: [worker.provider], synthesis: {} }, 'check', canWork.ready) || worker;
+        const state = resumeWorkspaceTask({ repoPath: repo, sessionId: args.session_id || '', readOnly: true, councilHome });
+        const preflight = resolveAskPreflight({ state, requestedModels: [who.provider] });
+        if (preflight.blocked) throw new Error(preflight.reason);
+        checks.set(repo, { busy: true, by: who.name, n: mine.length, at: new Date().toISOString() });
+        checkPoints({ repoPath: repo, points: mine, worker: who, ...(standIns?.doWork ? { doWork: standIns.doWork } : {}) }).then((said) => {
+          const at = new Date().toISOString();
+          changeNotes(repo, councilHome, (n) => {
+            for (const s of said) {
+              const p = mine.find((x) => x.key === s.key);
+              if (s.now === 'solved') n.closed[s.key] = { why: 'checked', by: who.name, at, kind: p.kind, what: p.what, note: s.note };
+              else n.seen[s.key] = { by: who.name, at, note: s.note, ...(s.now === 'unclear' ? { unclear: true } : {}) };
+            }
+          });
+          checks.set(repo, { by: who.name, n: mine.length, at, solved: said.filter((s) => s.now === 'solved').length, open: said.filter((s) => s.now === 'open').length });
+        }).catch((err) => checks.set(repo, { by: who.name, at: new Date().toISOString(), problem: String(err?.message || err) }));
       } else if (args.op === 'forget' && args.want) {
         dropWant({ repo, councilHome, what: String(args.want) });
       } else if (args.op === 'forget' && args.note) {
         changeYou({ councilHome, remove: String(args.note) });
       }
+      noteVisit();
       return { structuredContent: { left: whatIsWaiting(repo) } };
     }
 

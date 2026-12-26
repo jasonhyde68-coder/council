@@ -3968,6 +3968,45 @@ async function openHistoricalRun(runId, searchMatch = null) {
   }
 }
 
+/** What is ticked in an answer, fixed together in one go. Only what a member can fix and nobody has dealt with since. */
+function offerTicked(label, r, picked) {
+  label.parentElement?.querySelector('.fix-ticked')?.remove();
+  if (typeof standaloneCfg === 'undefined' || !standaloneCfg || typeof pointNow !== 'function') return;
+  const keyOf = (i) => r.runId + '#warned' + i;
+  const able = picked.filter((i) => r.fixers?.warned?.[i] && !pointNow(keyOf(i)));
+  if (able.length < 2 || able.length > 8) return;
+  const who = able.map((i) => nowFixes[keyOf(i)] || r.fixers.warned[i]);
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'finding-act-btn fix-now fix-ticked';
+  b.textContent = 'Fix these ' + able.length;
+  const worker = who.find((w) => w.id === 'opus') || who[0];
+  b.title = worker.name + ' does them together, on a separate copy. You decide whether to keep it.';
+  b.onclick = () => fixPoints(able.map(keyOf), worker, b);
+  label.after(b);
+}
+/** "Fix it" on one thing that was found, or what became of it since. False when nobody can fix it from here. */
+function addFix(bar, r, kind, i) {
+  if (typeof standaloneCfg === 'undefined' || !standaloneCfg || typeof pointNow !== 'function') return false;
+  const key = (r.runId || '') + '#' + kind + i;
+  const now = pointNow(key);
+  const who = nowFixes[key] || r.fixers?.[kind]?.[i];
+  if (!now && !who) return false;
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'finding-act-btn fix-now';
+  b.textContent = now ? now.words + (now.hash ? ' · ' + now.hash : '') : 'Fix it';
+  b.title = now ? '' : who.name + ' does it on a separate copy. You decide whether to keep it.';
+  b.disabled = Boolean(now && !now.runId && !now.hash);
+  b.onclick = (e) => {
+    e.preventDefault(); e.stopPropagation();
+    if (now?.runId) openWork({ runId: now.runId });
+    else if (now?.hash) openCommit(now.hash);
+    else fixPoints([key], who, b);
+  };
+  bar.prepend(b);
+  return true;
+}
 function renderRailAndRecent() {
   // Workspaces in left rail
   const wsEl = document.getElementById('railWorkspaces');
@@ -4021,13 +4060,14 @@ function renderRailAndRecent() {
   let runs = isSearching && Array.isArray(state.searchMatches)
     ? state.searchMatches
     : (Array.isArray(state.recentRuns) ? state.recentRuns : []);
-  // In Guided the list is this project's own, with what still waits above it. A search looks everywhere.
-  const mine = typeof standaloneCfg !== 'undefined' && standaloneCfg && isGuided() && state.left;
+  // In the app the list is this project's own sessions, with what still waits above it. A search looks everywhere.
+  const mine = typeof standaloneCfg !== 'undefined' && standaloneCfg && state.left;
   if (mine) runs = isSearching ? [...state.left.earlier.filter((r) => r.chatId && r.question.toLowerCase().includes(q.toLowerCase())), ...runs] : state.left.earlier;
   const railHist = document.getElementById('railHistory');
   if (railHist) {
     railHist.innerHTML = '';
-    if (runs.length === 0) {
+    if (mine && !isSearching) drawSessions(railHist);
+    else if (runs.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'sub';
       empty.style.padding = '4px 9px';
@@ -4231,6 +4271,7 @@ function renderViewSwitch() {
   document.getElementById('viewNeeded')?.classList.toggle('hidden', pausedOn || proseOn || state.view !== 'needed');
   document.getElementById('viewIdea')?.classList.toggle('hidden', pausedOn || proseOn || state.view !== 'idea');
   document.getElementById('viewChanges')?.classList.toggle('hidden', pausedOn || proseOn || state.view !== 'changes');
+  document.getElementById('viewSession')?.classList.toggle('hidden', pausedOn || proseOn || state.view !== 'session');
   document.getElementById('railNeededBtn')?.classList.toggle('active', state.view === 'needed');
   document.getElementById('railPromptsBtn')?.classList.toggle('active', state.view === 'prompts');
   document.getElementById('railShiplistBtn')?.classList.toggle('active', state.view === 'shiplist');
@@ -4914,6 +4955,7 @@ function renderReviewView() {
     const checked = boxes.filter((b) => b.checked);
     const lbl = document.getElementById('selectedCountLabel');
     if (lbl) lbl.textContent = say(checked.length + ' of ' + boxes.length + ' kept (uncheck to skip)', checked.length + ' of ' + boxes.length + ' ticked');
+    if (lbl) offerTicked(lbl, r, checked.map((b) => Number(b.dataset.idx)));
     const sendBtn = document.getElementById('sendSelectedBtn');
     if (sendBtn) {
       const canSendToChat = !standaloneCfg && mcpHostReady && hostCapabilities && hostCapabilities.message;
@@ -4966,9 +5008,11 @@ function renderReviewView() {
       b.type = 'button';
       b.className = 'finding-act-btn';
       b.textContent = label;
-      b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); fn(); };
+      b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); fn(b); };
       actBar.appendChild(b);
+      return b;
     };
+    const fixable = addFix(actBar, r, 'warned', idx);
     const fileMatch = (c.file ? [c.file + (c.line ? ':' + c.line : ''), c.file, c.line || ''] : null)
       || String(c.point || '').match(/([A-Za-z0-9_./-]+\.(?:mjs|cjs|js|ts|tsx|jsx|py|go|rs|java|cs|sql|json|ya?ml|css|html|md)):(\d+)/);
     if (fileMatch && standaloneCfg && r.workspacePath && r.workspacePath !== '__general__') {
@@ -5020,7 +5064,7 @@ function renderReviewView() {
       if (f) { f.value = state.objective; f.focus(); }
       renderAll();
     });
-    mkAct(say('Prepare fix'), () => {
+    if (!fixable) mkAct(say('Prepare fix'), () => {
       document.getElementById('fixSelectedBtn')?.click();
     });
     mkAct(say('Defer to Ideas'), async () => {
@@ -5063,11 +5107,14 @@ function renderReviewView() {
   document.getElementById('reviewAgreeWrap').style.display = agree.length ? 'block' : 'none';
   const agreeEl = document.getElementById('reviewAgree');
   agreeEl.innerHTML = '';
-  agree.forEach((a) => {
+  agree.forEach((a, i) => {
     const row = document.createElement('div');
     row.className = 'signal-row';
     const said = document.createElement('span');
-    said.append(document.createTextNode(a.point || a), checkMark(a));
+    said.append(document.createTextNode(isGuided() ? String(a.point || a).replace(/^\\s*\\[[^\\]]{1,160}\\]\\s*/, '') : a.point || a), checkMark(a));
+    const acts = document.createElement('div');
+    acts.className = 'finding-actions';
+    if (addFix(acts, r, 'agreed', i)) said.append(acts);
     row.appendChild(said);
     agreeEl.appendChild(row);
   });
@@ -10292,6 +10339,8 @@ function renderWorkStart() {
     [words, small, buttons] = waitingFirst(['stuck', 'keep', 'fix']);
   } else if (typeof checkInNow === 'function' && checkInNow()) {
     [words, small, buttons] = checkInNow();
+  } else if (typeof bringUp === 'function' && bringUp()) {
+    [words, small, buttons] = bringUp();
   } else if (n) {
     words = 'You have ' + n + (n === 1 ? ' changed file' : ' changed files');
     small = fewNames(files) + (w.branch ? say(' · on ' + w.branch, '') : '');
@@ -10847,6 +10896,8 @@ function renderWork(r) {
     const next = add(add(box, 'div', '', 'guided-auth-row'), 'button', say('Ask the Orchestrator what is next', 'Ask your Lead what comes next'), 'btn primary');
     next.type = 'button';
     next.onclick = () => whatIsNext(r);
+    const kept = keptThing();
+    if (kept) box.appendChild(kept);
   }
   const d = w.details || {};
   const facts = [
@@ -10878,6 +10929,7 @@ async function finishWork(r, choice, row) {
   const res = await callMcpTool('council_finish_work', { ...args, choice, visit: thisVisit() });
   const now = res.ok ? res : await callMcpTool('council_work_status', args);
   if (now.ok) r.work = now.result?.structuredContent?.work || null;
+  if (res.result?.structuredContent?.left) state.left = res.result.structuredContent.left; // what this solved is off the list at once
   if (res.ok && choice === 'keep') state.activeGoalId = ''; // that idea is built now
   r.workProblem = res.ok ? '' : res.error || "That didn't work. Your project was not changed.";
   setToast(!res.ok

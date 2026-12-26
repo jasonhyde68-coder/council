@@ -245,7 +245,7 @@ test('the screen shows three lines, with everything technical under Details', as
   const box = make();
   const finished = { status: 'done', worker: 'Sonnet', summary: {}, copies: [{}] };
   const page = (standaloneCfg) => runInNewContext(`${src};({ renderWork, workMessage })`, { document: { getElementById: () => box, createElement: make }, standaloneCfg, Set, setTimeout() {},
-    ...pageWords(), state: {}, setToast() {}, renderAll() {}, currentFolder() {}, sessionForFolder() {}, thisVisit: () => 'visit-1', leadNow: () => ({ name: 'Sonnet' }), openChanges() {}, whatIsNext() {},
+    ...pageWords(), state: {}, setToast() {}, renderAll() {}, currentFolder() {}, sessionForFolder() {}, thisVisit: () => 'visit-1', leadNow: () => ({ name: 'Sonnet' }), openChanges() {}, keptThing: () => null, whatIsNext() {},
     callMcpTool: async (_, args) => (args.choice ? { ok: false, error: 'Not now.' } : { ok: true, result: { structuredContent: { work: finished } } }) });
   const { renderWork, workMessage } = page(null);
   const text = (n) => [n.textContent, ...n.children.map(text)].filter(Boolean).join(' | ');

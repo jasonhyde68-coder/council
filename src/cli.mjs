@@ -139,7 +139,24 @@ if (cmd === 'trust') {
 }
 
 const requestedRepo = getFlag(args, '--repo', '');
-const authorizedRepo = resolveAuthorizedWorkspace(requestedRepo);
+const stop = (message) => {
+  console.error(message);
+  process.exit(1);
+};
+let authorizedRepo = '';
+try {
+  authorizedRepo = resolveAuthorizedWorkspace(requestedRepo);
+} catch (err) {
+  stop(err.message);
+}
+const noProject = authorizedRepo === '__general__';
+const needsProject =
+  ['merge', 'verify'].includes(cmd) ||
+  (cmd === 'ask' && (args.includes('--file') || getFlag(args, '--diff', 'none') !== 'none')) ||
+  (cmd === 'start' && (args.includes('--branch') || args.includes('--worktree') || ['branch', 'worktree'].includes(getFlag(args, '--tracking-mode'))));
+if (noProject && needsProject) {
+  stop('This needs a project, and there is none here: Council does not read a whole user folder or drive. Run it inside the project folder, or add the folder with: council trust "<folder>"');
+}
 
 if (cmd === 'status') {
   const state = resumeWorkspaceTask({ repoPath: authorizedRepo, readOnly: true });
@@ -162,7 +179,7 @@ if (cmd === 'card') {
     fallbackToLastActive: true,
   });
   const html = renderInteractiveFlightCard(state, checkProviderStatus());
-  const outPath = getFlag(args, '--out', path.join(authorizedRepo, 'council-card.html'));
+  const outPath = getFlag(args, '--out', path.join(noProject ? process.cwd() : authorizedRepo, 'council-card.html'));
   fs.writeFileSync(outPath, html);
   console.log(`Interactive Council Flight Card written to: ${outPath}`);
   process.exit(0);

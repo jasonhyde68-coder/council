@@ -117,6 +117,8 @@ export function isPathWithinRoot(targetPath, rootPath) {
  * Trusted workspace boundary enforcement shared by MCP and CLI.
  * Uses explicit startup allowlist (COUNCIL_ALLOWED_WORKSPACES or passed allowedWorkspaces),
  * or combines MCP host roots + human-only ~/.council/config.json trustedWorkspaces + safe cwd.
+ * With none of those, there is no project ('__general__'): a start folder that is a whole drive, a whole user folder or
+ * an app's own folder never counts as one, and nothing inside it can be asked for.
  * Never silently disables isolation when repo_path is omitted.
  */
 export function resolveAuthorizedWorkspace(
@@ -139,7 +141,15 @@ export function resolveAuthorizedWorkspace(
     if (!isAppInstallDir(cwd) && !isOverbroadRoot(cwd)) {
       combined.unshift(cwd);
     }
-    rawList = combined.length > 0 ? combined : [cwd];
+    if (combined.length === 0) {
+      if (!requestedRepoPath || requestedRepoPath === '__general__') return '__general__';
+      const asked = canonicalPath(requestedRepoPath);
+      const next = isOverbroadRoot(asked)
+        ? 'is a whole user folder or drive. Add a folder inside it with `council trust "<folder>"`.'
+        : `has not been added to Council. Run \`council trust "${asked}"\` in your terminal to add it.`;
+      throw new Error(`Workspace authorization denied: "${asked}" ${next}`);
+    }
+    rawList = combined;
   }
 
   const allowed = [...new Set(rawList.map((p) => canonicalPath(p)))];

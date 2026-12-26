@@ -28,10 +28,8 @@ import {
   enforceProviderCeiling,
   getLastActiveSession,
   getProgressiveSummary,
-  isAppInstallDir,
   listKnownWorkspaces,
   loadDeveloperMemory,
-  loadTrustedWorkspaces,
   mergeVerifiedTask,
   renderSessionBanner,
   resolveAskPreflight,
@@ -71,12 +69,6 @@ function uriToLocalPath(uri) {
 
 function authorizedRepo(repoPath) {
   const explicitAllow = startupAllowedWorkspaces.length ? startupAllowedWorkspaces : null;
-  if (!repoPath && !explicitAllow && !process.env.COUNCIL_ALLOWED_WORKSPACES) {
-    const trusted = loadTrustedWorkspaces();
-    if (mcpClientRoots.length === 0 && trusted.length === 0 && isAppInstallDir(process.cwd())) {
-      return '__general__';
-    }
-  }
   return resolveAuthorizedWorkspace(repoPath || '', explicitAllow, {
     mcpRoots: mcpClientRoots,
   });
@@ -232,12 +224,6 @@ export function createCouncilMcpServer({ allowedWorkspaces = null, readOnlyRemot
       return '__general__';
     }
     const explicitAllow = effectiveAllowedWorkspaces.length ? effectiveAllowedWorkspaces : null;
-    if (!repoPath && !explicitAllow && !process.env.COUNCIL_ALLOWED_WORKSPACES) {
-      const trusted = loadTrustedWorkspaces();
-      if (mcpClientRoots.length === 0 && trusted.length === 0 && isAppInstallDir(process.cwd())) {
-        return '__general__';
-      }
-    }
     return resolveAuthorizedWorkspace(repoPath || '', explicitAllow, {
       mcpRoots: mcpClientRoots,
     });
@@ -966,6 +952,9 @@ server.registerTool(
       readOnly: true,
     });
     const failed = (text) => ({ isError: true, content: [{ type: 'text', text }] });
+    if (isGeneral && (args.files?.length || (args.diff_mode || 'none') !== 'none')) {
+      return failed('Nothing was sent: there is no project here, so members would not see the files or changes. Name the project with repo_path. A folder new to Council is added with: council trust "<folder>"');
+    }
     if (args.team && (args.models?.length || args.seats || args.variance)) {
       return failed('Choose a team, or choose the models yourself, not both.');
     }

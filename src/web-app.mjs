@@ -80,7 +80,6 @@ import {
   enforceProviderCeiling,
   getCouncilHome,
   getLastActiveSession,
-  isAppInstallDir,
   isOverbroadRoot,
   listKnownWorkspaces,
   loadDeveloperMemory,
@@ -274,12 +273,6 @@ document.getElementById('pairForm').onsubmit = async (e) => {
 
   const resolveRepo = (repoPath) => {
     const explicit = Array.isArray(allowedWorkspaces) && allowedWorkspaces.length ? allowedWorkspaces : null;
-    if (!repoPath && !explicit && !process.env.COUNCIL_ALLOWED_WORKSPACES) {
-      const trusted = loadTrustedWorkspaces(councilHome);
-      if (trusted.length === 0 && isAppInstallDir(process.cwd())) {
-        return '__general__';
-      }
-    }
     const repo = resolveAuthorizedWorkspace(repoPath || '', explicit, { councilHome });
     if (repo !== '__general__') opened.add(repo);
     return repo;

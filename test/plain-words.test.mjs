@@ -40,6 +40,7 @@ test('it says plainly how sure Council is', () => {
   assert.equal(howSure({ label: 'No response' }, {}), 'Nobody could answer');
   assert.equal(howSure({ singleVoice: true }, { respondedCount: 1 }), 'Only one member answered');
   assert.equal(howSure({}, { respondedCount: 2, conflicts: [{}] }), "They don't all agree");
+  assert.equal(howSure({}, { respondedCount: 2, conflicts: [{}], decisionBrief: { comparison: 'not_compared' } }), 'Answers not compared', 'nobody compared them, so nobody knows whether they agree');
   assert.equal(howSure({}, { respondedCount: 2, conflicts: [] }), 'Council has an answer');
 });
 

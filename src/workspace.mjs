@@ -172,7 +172,17 @@ export function writeJsonAtomic(filePath, data) {
   fs.renameSync(tmp, filePath);
 }
 
+/** Asking Git takes a tenth of a second, and one page asks for the same project several times in a row. */
+const commonDirs = new Map();
 function resolveGitCommonDir(repoPath) {
+  const known = commonDirs.get(repoPath);
+  if (known && Date.now() - known.at < 2000) return known.dir;
+  const dir = askGitCommonDir(repoPath);
+  // Only a yes is remembered: a folder can become a Git project at any moment
+  if (dir) commonDirs.set(repoPath, { dir, at: Date.now() });
+  return dir;
+}
+function askGitCommonDir(repoPath) {
   try {
     const resolved = canonicalPath(repoPath);
     if (!fs.existsSync(resolved)) return '';
@@ -567,7 +577,7 @@ export function detectSessionDrift(state) {
   return alerts;
 }
 
-function readJsonSafe(filePath, fallback) {
+export function readJsonSafe(filePath, fallback) {
   if (!fs.existsSync(filePath)) return fallback;
   try {
     return JSON.parse(fs.readFileSync(filePath, 'utf8'));

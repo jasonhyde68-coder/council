@@ -299,7 +299,7 @@ export function extractTraceableHighFindings(results) {
 }
 
 const COMMON_WORDS = new Set(['that', 'this', 'with', 'from', 'when', 'then', 'than', 'even', 'only', 'into', 'could', 'would', 'should', 'there', 'their', 'which', 'without', 'after', 'before', 'have', 'been', 'does', 'will', 'your', 'code', 'line', 'file']);
-const wordStems = (text) =>
+export const wordStems = (text) =>
   new Set((String(text || '').toLowerCase().match(/\p{L}{4,}/gu) || []).filter((w) => !COMMON_WORDS.has(w)).map((w) => w.slice(0, 5)));
 
 /**
@@ -598,7 +598,8 @@ const answersOf = (results) =>
 /** Without a comparison, the recommendation is one model's own. Says whose, so it is never read as Council's. */
 function soleAdviser(run) {
   if (comparisonState(run) === 'compared') return '';
-  return run?.results?.[0]?.seatLabel || run?.results?.[0]?.provider || '';
+  const from = run?.results?.find((r) => r.parsed?.recommended_action) || run?.results?.[0];
+  return from?.seatLabel || from?.provider || '';
 }
 
 function listDisagreements(run) {
@@ -1246,7 +1247,7 @@ async function callAuthorizedSynthesizer(
 
 function deterministicFallbackSynthesis(results, highFindings) {
   const base = SynthesisSchema.parse({
-    do_first: results[0]?.parsed?.recommended_action || 'Inspect individual verdicts below.',
+    do_first: results.map((r) => r.parsed?.recommended_action).find(Boolean) || 'Inspect individual verdicts below.',
     agree: [],
     conflicts: results.map((r) => ({
       topic: `${r.seatLabel || r.provider} verdict`,

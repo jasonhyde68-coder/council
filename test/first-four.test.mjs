@@ -179,6 +179,7 @@ test('fix 3: the estimate uses real prices, counts the comparison, and never inv
   assert.ok(big.usd > 0.22 && big.usd < 0.35, 'a real one this size cost $0.35, with one model thinking far longer than usual');
   assert.match(small.label, /^about \$0\.\d\d · Codex uses your plan$/);
   assert.ok(small.usd > estimateAskCost({ seats, pricing }).usd, 'the comparison step is counted');
+  for (const s of seats) for (const packetTokens of [0, 5000]) assert.ok(estimateAskCost({ seats: [s], pricing, packetTokens, chat: true }).usd <= estimateAskCost({ seats, pricing, packetTokens }).usd, 'a chat with one member never looks dearer than asking everyone');
   assert.ok(estimateAskCost({ seats, pricing, compareModels, blocked: ['claude'] }).usd < small.usd, 'a blocked model costs nothing');
   assert.match(estimateAskCost({ seats: [{ provider: 'grok', model: 'x-ai/grok-4' }], pricing }).label, /price not known for x-ai\/grok-4/);
   assert.equal(estimateAskCost({ seats: [seats[1], seats[1]], pricing, compareModels }).label, 'Codex uses your plan, no extra charge');

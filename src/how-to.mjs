@@ -11,22 +11,24 @@ export const HOW_TO = [
   { id: 'start', ask: 'What do I do here?', say: ['Ask a question, weigh up a choice, or have something checked. Several AIs answer on their own, and you get one clear next step.', 'Nothing in your files changes until you say yes.'], go: ['Show me around', 'tour'] },
   { id: 'tour', ask: 'How do I use this properly?', say: ['Council earns its keep where a second opinion could change what you do: a decision, a plan, work you are about to share. Members can look at your files too.', 'You get one clear next step. Say yes to it, ask a follow-up, or leave it.'], go: ['Show me around', 'tour'] },
   { id: 'why', ask: 'What does this do that my AI plan does not?', say: ['With one AI you get one opinion. Council asks several AIs, and none of them sees what the others say. Then it shows you where they agree, where they do not, and one clear next step.', 'It uses the plans you already have. Some members can cost a little extra, and you see that before you ask.', 'For a quick, simple question, one AI on its own is fine.'], go: ['Show me around', 'tour'] },
-  { id: 'folder', ask: 'How do I add a folder?', say: ['{+ Add folder} is next to {Your projects|Workspaces} on the left.', 'Council reads the text and code files in a folder, not Word or PDF. You see the names before anything is sent.'], go: ['Add a folder', 'folder'] },
+  { id: 'folder', ask: 'How do I add a folder?', say: ['{+ Add folder} is at the end of the project list at the top.', 'Council reads the text and code files in a folder, not Word or PDF. You see the names before anything is sent.'], go: ['Add a folder', 'folder'] },
   { id: 'files', ask: 'How do I add a file or a picture?', say: ['{Add files or pictures|Add context} is under the question. Pictures can also be pasted straight into the box.', 'Council reads text, code and pictures, not Word or PDF. Text copied out of those works.', 'Members only see what you choose.'], go: ['Add files or pictures', 'files'] },
   { id: 'members', ask: 'How do I change who answers?', say: ['Each card is a place at the table, and any AI or model you have can take it.', 'Up to 7 can answer. More members means more views, and more of your plans used.'], go: ['Choose members', 'members'] },
   { id: 'cost', ask: 'What does it cost?', say: ['Members marked {Plan} use a plan you already pay for. That costs nothing extra, but it counts toward the limits of that plan.', 'Members marked {API} or {Credits} cost a little for each question. You see about how much under the question before you ask.'], go: ['See who costs extra', 'members'] },
   { id: 'left', ask: 'How much of my plan is left?', say: ["Each member's card shows how much of its plan is left, for now and for the week.", 'When one runs low, Council tells you and offers another AI.'], go: ['See what is left', 'health'] },
   { id: 'connect', ask: 'How do I connect my AI?', say: ['Council works with the AI plans you already have, such as Claude, ChatGPT or Gemini, and with a key from OpenRouter.', 'You sign in under {Choose members|Models & Seats}. One AI is enough to start.'], go: ['Choose members', 'members'] },
-  { id: 'private', ask: 'Who sees my questions and files?', say: ['Your question, and only the files you choose, go to the companies behind the members at your table.', 'Your questions and answers are saved on this computer. If something looks like a password or a secret key, Council stops and asks you.'], go: ['Read more', 'privacy'] },
+  { id: 'private', ask: 'Who sees my questions and files?', say: ['Your question, and only the files you choose, go to the companies behind the members at your table.', 'Your Lead also gets your chat with it, what is still open in the project, and its own short notes on how you like to work. What you said a project has to be goes along with every question. All of it is on the {Still needed|Open points} page, where you can remove any line.', 'Your questions and answers are saved on this computer. If something looks like a password or a secret key, Council stops and asks you.'], go: ['Read more', 'privacy'] },
   { id: 'safe', ask: 'Can it change my files?', say: ['Asking never changes your files.', 'Work you say yes to is done on a separate copy. Only {Keep it} adds it to your project.'], go: ['Read more', 'privacy'] },
   { id: 'work', ask: 'Can Council do the work for me?', say: ['Yes, in a project that uses Git. {Go ahead →} on an answer hands its next step to one of your AIs.', 'The work is done on a separate copy, and you decide: {Keep it} or {Discard}.'], go: ['Ask a question', 'ask'] },
-  { id: 'past', ask: 'Where are my old answers?', say: ['Every answer is on the left, under {What you have done|Session Chronicle}, with a search.', 'Each project has its own list.'], go: ['Find an old answer', 'past'] },
+  { id: 'past', ask: 'Where are my old answers?', say: ['Every answer and chat is on the left, under {Everything so far|Session Chronicle}, with a search.', 'Each project has its own list.'], go: ['Find an old answer', 'past'] },
+  { id: 'needed', ask: 'What did I leave unfinished?', say: ['Council keeps that list for you, project by project: next steps not taken, warnings nobody dealt with, and ideas you moved on from.', 'What you said a project has to be is kept there too, in your own words, so new ideas can be held up against it.'], go: ['See what is still needed', 'needed'] },
+  { id: 'talk', ask: 'When do I ask my Lead, and when the Council?', say: ['{Ask your Lead|Ask Orchestrator} is a chat with one member: quick, and easy on your plans. It takes a position, and says so when a plan has a weak spot.', '{Ask Council} puts the question to everyone at once. That is worth it when a decision is expensive or hard to undo.'], go: ['Ask a question', 'ask'] },
   { id: 'ideas', ask: 'How do I get ideas?', say: ['{Ideas} is above the question. You say what you want ideas for and get a few side by side.', 'Council picks how many members to ask, and keeps the cost down.'], go: ['Open Ideas', 'ideas'] },
-  { id: 'colors', ask: 'How do I change the colors?', say: ['{Colors} is at the bottom left: dark, light, and a few more.'], go: ['Pick colors', 'colors'] },
-  { id: 'views', ask: 'What are Guided and Developer?', say: ['{Guided} says everything in everyday words. {Developer} also shows file names, branches, timing and who disagreed.', 'It is the same answer either way. Switching costs nothing.'], go: ['Switch the view', 'view'] },
+  { id: 'colors', ask: 'How do I change the colors?', say: ['They are in Settings at the top right: dark, light, and a few more.'], go: ['Pick colors', 'colors'] },
+  { id: 'views', ask: 'What are Guided and Developer?', say: ['In {Guided} your Lead talks things through with you and leaves you with the next step, in everyday words.', 'In {Developer} you drive: questions go straight to the whole Council, with file names, branches, timing and who disagreed.', 'Same members and same prices either way.'], go: ['Switch the view', 'view'] },
   { id: 'who', ask: 'Who are these members?', say: ['Each card is an AI, such as Claude, Codex or Gemini. They all get your question and answer on their own.', 'The one marked {★ Lead|★ Orchestrator} also compares the answers for you.'], go: ['Choose members', 'members'] },
   { id: 'time', ask: 'How long does it take?', say: ['Most answers take a minute or two. The list next to {Add files or pictures|Add context} sets how hard members think, and shows how long that can take.', 'You can keep using Council while you wait.'], go: ['Ask a question', 'ask'] },
-  { id: 'again', ask: 'How do I ask something new?', say: ['{New question|New review} is at the top left. What you asked before stays saved.'], go: ['New question', 'new'] },
+  { id: 'again', ask: 'How do I ask something new?', say: ['{New question|New review} is at the top of the left side. What you asked before stays saved.'], go: ['New question', 'new'] },
   { id: 'elsewhere', ask: 'Can I use it in Claude Code or Codex?', say: ['Yes. {/council} followed by your question works in Claude Code, Codex and Antigravity.'], go: ['See how', 'ide'] },
   { id: 'pause', ask: 'How do I turn Council off?', say: ['The switch is in Settings at the top right, next to {Turn Council off or on|Council status}.', 'Your other AI apps go on as usual.'], go: ['Open Settings', 'settings'] },
 ];
@@ -73,6 +75,8 @@ export function findHowTo(question = '', { attached = false, project = false } =
   const elsewhere = [...q.replace(/\b(sign|log) in\b/g, '$1').matchAll(/\b(?:in|into|to|on|with|using|for|from|via|inside|of)(?: (?:my|the|a|an|your|our))? (\w+)/g)].some((m) => !OURS.test(m[1]));
   const how = is('^' + HOW + '\\b') && (named || !elsewhere);
 
+  if (words.length <= 16 && is('\\b(?:lead|orchestrator)\\b.*\\b(?:council|everyone|everybody)\\b|\\b(?:council|everyone|everybody)\\b.*\\b(?:lead|orchestrator)\\b') && is('\\b(?:when|which|difference|or|vs|versus|instead)\\b')) return 'talk';
+  if (words.length <= 12 && is('^(?:what|whats|which|show me|did i|have i)\\b.*\\b(?:(?:i|we) (?:leave|left|forget|forgot|forgotten|miss|missed)|unfinished|undone|still needed|never (?:did|finished))\\b') && !elsewhere) return 'needed';
   if (is('\\b(?:whats|what is|what are|explain|whats the)\\b.*\\b(?:guided|developer)\\b') || (how && is('\\b(?:guided|developer|simple|technical) (?:view|mode)\\b'))) return 'views';
   if (is('\\b(?:tutorial|tour|walkthrough|walk through)\\b') && (named || words.length <= 5) && !is('\\b(?:write|make|create|script|video|about|on)\\b')) return 'tour';
   if (is('^(?:(?:can|could|will|would) you )?(?:show me around|show me how|walk me through|teach me)(?: (?:how )?(?:to )?(?:use )?' + IT + '(?: works?)?)?$')) return 'tour';
@@ -138,6 +142,12 @@ export function aboutCouncil(question = '') {
 /** The one member who speaks for Council: the Lead, or the next one who can answer. A light model is plenty for this. */
 export function leadFor({ seats = [], ...rest }) {
   return ideaCast({ ...rest, seats: seats.slice(0, 1) }).cast[0] || ideaCast({ ...rest, seats }).cast[0] || null;
+}
+
+/** The Lead as it sits at the table, with the model on its card. When it cannot answer, the next member who can. */
+export function leadSeat({ seats = [], ...rest }) {
+  const lead = leadFor({ seats, ...rest });
+  return lead && { ...seats[lead.chair], provider: lead.provider, name: lead.name.replace(/ Sonnet$/, ''), chair: lead.chair };
 }
 
 const LEAD_PROMPT = `You speak for Council, the app this person is using right now. They may be new to AI.

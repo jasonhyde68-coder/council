@@ -10,16 +10,17 @@ function journalMetaPath(councilHome = getCouncilHome()) {
 
 export function loadJournalMeta(councilHome = getCouncilHome()) {
   const file = journalMetaPath(councilHome);
-  if (!fs.existsSync(file)) return { starred: {}, pinned: {}, updatedAt: null };
+  if (!fs.existsSync(file)) return { starred: {}, pinned: {}, done: {}, updatedAt: null };
   try {
     const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
     return {
       starred: parsed?.starred && typeof parsed.starred === 'object' ? parsed.starred : {},
       pinned: parsed?.pinned && typeof parsed.pinned === 'object' ? parsed.pinned : {},
+      done: parsed?.done && typeof parsed.done === 'object' ? parsed.done : {},
       updatedAt: parsed?.updatedAt || null,
     };
   } catch {
-    return { starred: {}, pinned: {}, updatedAt: null };
+    return { starred: {}, pinned: {}, done: {}, updatedAt: null };
   }
 }
 
@@ -41,6 +42,16 @@ export function toggleRunPin({ runId, councilHome = getCouncilHome() }) {
   meta.updatedAt = new Date().toISOString();
   writeJsonAtomic(journalMetaPath(councilHome), meta);
   return { runId, pinned: Boolean(meta.pinned[runId]), meta };
+}
+
+/** Marks a question, or one point from it, as dealt with, or puts it back. Nothing is deleted either way. */
+export function markDone({ key, done = true, councilHome = getCouncilHome() }) {
+  if (!key) throw new Error('key is required.');
+  const meta = loadJournalMeta(councilHome);
+  if (done) meta.done[key] = new Date().toISOString();
+  else delete meta.done[key];
+  meta.updatedAt = new Date().toISOString();
+  writeJsonAtomic(journalMetaPath(councilHome), meta);
 }
 
 function escHtml(str) {

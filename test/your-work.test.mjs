@@ -175,7 +175,7 @@ async function sendingWindow(t, repo, question, over = {}) {
   const body = makeEl('body');
   const document = { body, createElement: makeEl, createTextNode: (t) => Object.assign(makeEl('#text'), { own: t }) };
   const { checkReviewContext } = runInNewContext(`${pageCheck}\n${slice('function reviewTarget(', '\nfunction presentAnswer(')}\n({ checkReviewContext })`, {
-    state, document, callMcpTool, previousRecommendation: () => '', askCostLabel: () => 'nothing extra', selectFolder() {}, ...pageWords(state), RegExp, String, Number, Math, Promise, Set, Object, Boolean,
+    state, document, callMcpTool, askContext: () => '', previousRecommendation: () => '', askCostLabel: () => 'nothing extra', selectFolder() {}, ...pageWords(state), RegExp, String, Number, Math, Promise, Set, Object, Boolean,
   });
   const answer = checkReviewContext(question);
   let look;
@@ -272,10 +272,10 @@ test('without changes, or without code, it offers simple ways to start', () => {
   assert.equal(firstScreen({ work: WORK, activity: 'reviewing' }).show(), '');
 });
 
-test('someone new is shown around first, and a question about Council says who answers it', () => {
+test('someone new can start right away or be shown around, and a question about Council says who answers it', () => {
   const newcomer = firstScreen({ scope: 'general', work: null }, { isNew: true });
-  assert.equal(newcomer.show(), 'Where do you want to start? [Show me around] [Check something] [Help me decide]');
-  newcomer.press(0);
+  assert.equal(newcomer.show(), 'Where do you want to start? [Check something] [Help me decide] [Show me around]');
+  newcomer.press(2);
   assert.deepEqual(newcomer.pressed, ['tour']);
   assert.doesNotMatch(firstScreen({ scope: 'general', work: null, recentRuns: [{}] }, { isNew: true }).show(), /around/, 'not once they have asked something');
   assert.match(firstScreen({ work: { ...WORK, edited: ['a.mjs'] } }, { isNew: true }).show(), /Review it/, 'their own work comes first');

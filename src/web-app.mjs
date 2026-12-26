@@ -36,6 +36,7 @@ import { attachWork, discardWork, keepWork, readWork, showWork, startApprovedWor
 import {
   exportRunJournal,
   loadJournalMeta,
+  markDone,
   toggleRunPin,
   toggleRunStar,
 } from './journal.mjs';
@@ -68,7 +69,9 @@ import {
 } from './shiplist.mjs';
 import { currentPricing, formatUsageOneLiner, getUsageSummary } from './usage.mjs';
 import { canPickFolder, pickFolder } from './pick-folder.mjs';
-import { askLead, leadFor } from './how-to.mjs';
+import { askLead, leadFor, leadSeat } from './how-to.mjs';
+import { addToChat, changeYou, dropWant, loadChats, loadWants, loadYou, talkToLead, WANTS_HEAD } from './lead-chat.mjs';
+import { leftToDo } from './left-to-do.mjs';
 import { aboutMyFiles } from './your-work.mjs';
 import { getOpenRouterModels, openRouterPrices } from './plan-models.mjs';
 import {
@@ -277,6 +280,10 @@ document.getElementById('pairForm').onsubmit = async (e) => {
     if (repo !== '__general__') opened.add(repo);
     return repo;
   };
+  const whatIsWaiting = (repo) => ({
+    ...leftToDo({ repo, councilHome, mine: (folder) => sameFolder(folder || '__general__', repo) }),
+    you: loadYou(councilHome).notes,
+  });
   /** Every project Council remembers, plus the ones opened since it started, which may be new here. */
   const opened = new Set();
   const listProjects = () => {
@@ -385,6 +392,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           driftAlerts: local.driftAlerts || [],
           boundaries: local.effectiveConstraints || [],
           review,
+          left: whatIsWaiting(repo),
           savedObjective: local.task?.objective || '',
           lastActiveSession: local.task
             ? { scope, workspacePath: repo, taskId: local.task.taskId, objective: local.task.objective }
@@ -494,7 +502,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         return { structuredContent: { work, ...(work ? {} : { readable: listProjectFiles(repo).length }) } };
       }
       const work = args.suggest ? await findWork(repo) : null;
-      let suggested = args.suggest ? suggestFiles(repo, [args.question, args.context_summary].filter(Boolean).join('\n')) : null;
+      let suggested = args.suggest ? suggestFiles(repo, [args.question, String(args.context_summary || '').split(WANTS_HEAD)[0]].filter(Boolean).join('\n')) : null;
       // "What is in this folder?" shares no word with any file, so the first few are offered
       if (suggested && !suggested.length && !work && aboutMyFiles(args.question)) suggested = suggestFiles(repo, listProjectFiles(repo).slice(0, 4).join('\n'));
       const packet = buildContextPacket({
@@ -860,6 +868,9 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       };
       attachWork(reviewPayload, loadSavedRun(saved.runId));
       nameSources(reviewPayload.decisionBrief?.nextAction, repo);
+      // The Lead knows what the Council said when the question came out of a chat
+      const chat = args.chat_id && loadChats(repo, councilHome).some((c) => c.id === args.chat_id)
+        ? addToChat({ repo, councilHome, chatId: args.chat_id, turn: { runId: saved.runId, ask: packet.safeQuestion, step: reviewPayload.doFirst } }) : undefined;
       publishLive({
         owner: args.session_id || null,
         workspacePath: repo,
@@ -871,12 +882,16 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         proseMarkdown: saved.card,
       });
       return {
-        structuredContent: buildStructured(state, checkProviderStatus(), {
-          sessionId: args.session_id || '',
-          view: 'review',
-          review: reviewPayload,
-          proseMarkdown: saved.card,
-        }),
+        structuredContent: {
+          ...buildStructured(state, checkProviderStatus(), {
+            sessionId: args.session_id || '',
+            view: 'review',
+            review: reviewPayload,
+            proseMarkdown: saved.card,
+          }),
+          chat,
+          left: whatIsWaiting(repo),
+        },
       };
     }
 
@@ -1043,6 +1058,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           repoPath: repo,
           worker,
           constraints: state.effectiveConstraints || [],
+          wants: loadWants(repo, councilHome).map((w) => w.what),
           protectedPaths: state.task?.protectedPaths || [],
           goOn: Boolean(next),
           onDone: (w) => {
@@ -1454,6 +1470,98 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       return { structuredContent: await askLead({ question: args.question, member, guided: args.guided !== false }) };
     }
 
+    if (name === 'council_left') {
+      // What still waits for someone in one project, and marking one of them as dealt with
+      const repo = args.scope === 'general' ? '__general__' : resolveRepo(args.repo_path);
+      if (args.op === 'done' && args.goal_id) {
+        const scope = repo === '__general__' ? 'general' : 'repo';
+        const goal = loadShiplist(repo, councilHome, scope).items.find((g) => g.id === args.goal_id);
+        if (goal) upsertShiplistItem({ id: goal.id, stage: 'performed', blockers: goal.blockers, repoPath: repo, scope, councilHome });
+      } else if ((args.op === 'done' || args.op === 'undo') && args.run_id) {
+        const run = loadSavedRun(args.run_id);
+        if (!sameFolder(run.workspacePath || '__general__', repo)) throw new Error('That question belongs to another project.');
+        markDone({ key: args.run_id, done: args.op === 'done', councilHome });
+      } else if ((args.op === 'done' || args.op === 'undo') && args.point) {
+        const known = args.op === 'undo' || whatIsWaiting(repo).needed.some((s) => s.points.some((p) => p.key === args.point));
+        if (!known) throw new Error('That is not on the list any more.');
+        markDone({ key: String(args.point).slice(0, 400), done: args.op === 'done', councilHome });
+      } else if (args.op === 'forget' && args.want) {
+        dropWant({ repo, councilHome, what: String(args.want) });
+      } else if (args.op === 'forget' && args.note) {
+        changeYou({ councilHome, remove: String(args.note) });
+      }
+      return { structuredContent: { left: whatIsWaiting(repo) } };
+    }
+
+    if (name === 'council_lead') {
+      const repo = args.scope === 'general' ? '__general__' : resolveRepo(args.repo_path);
+      const isGeneral = repo === '__general__';
+      const chat = args.chat_id ? loadChats(repo, councilHome).find((c) => c.id === args.chat_id) : null;
+      if (args.op === 'open') return { structuredContent: { chat: chat || null } };
+
+      const state = resumeWorkspaceTask({ repoPath: repo, scope: isGeneral ? 'general' : 'repo', sessionId: args.session_id || '', readOnly: true, councilHome });
+      const providers = checkProviderStatus();
+      const preflight = resolveAskPreflight({ state, requestedSeats: args.seats, providers });
+      if (preflight.blocked) throw new Error(preflight.reason);
+      const seats = preflight.activeSeats || preflight.selectedModels.map((provider) => ({ provider }));
+      const seat = leadSeat({ seats, providers, catalog: MODEL_CATALOG, pricing: { ...openRouterPrices(seats.map((s) => s.model)), ...currentPricing() } });
+      if (!seat) throw new Error('Nobody at your table can answer right now.');
+      const images = validateImages(args.images || []);
+      if (images.length && !checkImageCompatibility([seat], providers).allSupported) throw new Error(`${seat.name} cannot look at pictures. Take the picture out, or ask the whole Council.`);
+      if (args.parent_run_id) {
+        const parent = loadSavedRun(args.parent_run_id);
+        if (!sameFolder(repo, parent.workspacePath)) throw new Error('Open the original workspace or start a new question.');
+        if (parent.allowedProviders?.length) enforceProviderCeiling([seat.provider], parent.allowedProviders);
+      }
+
+      // Files stay with the chat once their names were seen. New names have to be seen first.
+      const fresh = args.diff_mode || args.files;
+      const context = isGeneral ? null : fresh ? { diffMode: args.diff_mode || 'none', files: args.files || [] } : chat?.context || null;
+      const namesIn = (packet) => [...new Set([...packet.manifest.includedFiles, ...[...packet.text.matchAll(/^diff --git .+? b\/(.+)$/gm)].map((m) => m[1])])];
+      let look = false;
+      const check = (packet) => {
+        if (!context) return;
+        const names = namesIn(packet);
+        look = !fresh && names.some((n) => !context.names.includes(n));
+        if (look) throw new Error('look');
+        context.names = names;
+      };
+      // What is waiting here, as long as this AI was one of those who saw it
+      const saw = (id) => {
+        try {
+          const { allowedProviders: allowed } = loadSavedRun(id);
+          return !allowed?.length || allowed.includes(seat.provider);
+        } catch {
+          return false;
+        }
+      };
+      const now = whatIsWaiting(repo);
+      // Unfinished points go along too, from sessions this same AI already took part in
+      const chats = loadChats(repo, councilHome);
+      const heard = (s) => (s.runId ? saw(s.runId) : s.chatId ? s.chatId !== chat?.id && chats.find((c) => c.id === s.chatId)?.turns.every((t) => t.runId || t.provider === seat.provider) : true);
+      const RAISED = { said: 'Their own idea, never picked up: ', idea: 'An idea they saved: ', step: 'A next step never taken: ', agreed: 'Several members warned, not dealt with as far as Council knows: ' };
+      const left = now.needed.filter(heard).flatMap((s) => s.points.map((p) => (RAISED[p.kind] || 'One member warned, not dealt with as far as Council knows: ') + p.what.slice(0, 220))).slice(0, args.whole ? 40 : 10);
+      const standing = now.waiting.filter((w) => w.goalId || saw(w.runId)).slice(0, 6)
+        .map((w) => ({ goal: 'A goal they set: ', keep: 'Work is finished and waits for them to keep it or not: ', working: 'Being worked on now: ', stuck: 'Work that did not finish: ', fix: 'Left to fix: ' }[w.state] || 'Not acted on yet, from a Council answer: ') + String(w.step).slice(0, 300)).concat(left);
+      const dropped = Object.keys(loadJournalMeta(councilHome).done).filter((k) => chat && k.startsWith(`${chat.id}#`)).map((k) => k.slice(chat.id.length + 1)).slice(-12);
+      const live = (patch) => publishLive({ owner: args.session_id || null, workspacePath: repo, ...patch });
+      live({ activity: 'reviewing', activityMessage: `${seat.name} is answering...` });
+      try {
+        const { turn, open, wants, you } = await talkToLead({
+          question: args.question, seat, turns: chat?.turns.filter((t) => !t.runId || saw(t.runId)), open: chat?.open, wants: now.wants, you: now.you, dropped, standing, about: args.context_summary || '', images, check,
+          repoPath: isGeneral ? process.cwd() : repo, diffMode: context?.diffMode || 'none', files: context?.files || [], guided: args.guided !== false,
+          onProgress: (liveProgress) => live({ activity: 'reviewing', liveProgress }),
+        });
+        changeYou({ councilHome, ...you });
+        return { structuredContent: { chat: addToChat({ repo, councilHome, chatId: args.chat_id, turn, context, open, wants }), left: whatIsWaiting(repo), providers: checkProviderStatus() } };
+      } catch (err) {
+        if (look) return { structuredContent: { look: true } };
+        throw err;
+      } finally {
+        live({ activity: 'idle', activityMessage: '', liveProgress: null });
+      }
+    }
+
     if (name === 'council_ideas') {
       const repo = args.scope === 'general' ? '__general__' : resolveRepo(args.repo_path);
       const scope = repo === '__general__' ? 'general' : 'repo';
@@ -1730,6 +1838,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           teams: listTeams(councilHome),
           journalMeta: loadJournalMeta(councilHome),
           recentRuns: listRecentRuns({ limit: 15 }),
+          left: whatIsWaiting(inProject && state.snapshot?.repoPath ? state.snapshot.repoPath : '__general__'),
         },
         providers,
         listProjects()

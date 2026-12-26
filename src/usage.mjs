@@ -133,9 +133,10 @@ const money = (usd) => (usd < 0.01 ? 'under $0.01' : `about $${usd.toFixed(2)}`)
  * Seats say with `onPlan` whether a plan pays for them, and with `onCredits` whether its paid credits do (see whoPays).
  * Self-contained on purpose: the panel runs this same function in the browser.
  */
-export function estimateAskCost({ seats = [], packetTokens = 0, pricing = {}, compareModels = {}, blocked = [] } = {}) {
+export function estimateAskCost({ seats = [], packetTokens = 0, pricing = {}, compareModels = {}, blocked = [], chat = false } = {}) {
   const P = Math.max(0, Number(packetTokens) || 0);
   const shape = (model) => {
+    if (chat) return { input: 1900 + P, output: 900 }; // one short message back from the Lead, not a full review
     if (/claude/i.test(model)) return { input: 600 + 1.75 * P, output: Math.min(7500, 1300 + 0.25 * P) };
     if (/flash/i.test(model)) return { input: 500 + 1.2 * P, output: Math.min(4200, 700 + 0.2 * P) };
     return { input: 500 + 1.25 * P, output: Math.min(7500, 1800 + 0.5 * P) };

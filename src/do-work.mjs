@@ -78,7 +78,7 @@ async function runWorker(worker, { cwd, prompt }) {
  * One clear job: the step that was approved, with what the reviewers said as background only.
  * `earlier` is a check that was done first, when the approved step is the fix it led to.
  */
-export function buildWorkPrompt(run, constraints = [], { step = run.synthesis?.do_first, earlier = null } = {}) {
+export function buildWorkPrompt(run, constraints = [], { step = run.synthesis?.do_first, earlier = null, wants = [] } = {}) {
   const syn = run.synthesis || {};
   const list = (items) => items.filter(Boolean).map((x) => `- ${x}`).join('\n') || '- (none)';
   return scanSecrets([
@@ -95,6 +95,7 @@ export function buildWorkPrompt(run, constraints = [], { step = run.synthesis?.d
     '',
     `RULES FROM THE OWNER (always keep these):\n${list(constraints)}`,
     '',
+    ...(wants.length ? [`WHAT THE OWNER WANTS THIS PROJECT TO BE, in their own words (if the step goes against one of these, say so in "decide"):\n${list(wants)}`, ''] : []),
     'HOW TO WORK:',
     '- Read the code first. Make the smallest change that fully does the step, and add or update a test when the project has tests.',
     '- You cannot run commands. Council runs the tests after you finish and reports on them, so leave tests out of your reply.',
@@ -217,7 +218,7 @@ export function attachWork(review, run, { ready = workerReady, runsDir } = {}) {
  * With `goOn`, the step is the fix that an approved check found. It comes from the saved record, never from the page.
  */
 export function startApprovedWork({
-  run, repoPath, worker, constraints = [], protectedPaths = [], runsDir = getDefaultRunsDir(), doWork = runWorker, onDone = () => {}, goOn = false,
+  run, repoPath, worker, constraints = [], wants = [], protectedPaths = [], runsDir = getDefaultRunsDir(), doWork = runWorker, onDone = () => {}, goOn = false,
 }) {
   if (!deriveAuthorizationPolicy(constraints).allowCodeEdits) {
     throw new Error('This work is marked read-only, so nothing was handed over. Remove that rule first if you want changes made.');
@@ -251,7 +252,7 @@ export function startApprovedWork({
       const dir = path.join(top, git(repoPath, 'rev-parse', '--show-prefix').trim());
       const leftOut = Boolean(git(repoPath, 'status', '--porcelain').trim());
 
-      const res = await doWork(worker, { cwd: dir, prompt: buildWorkPrompt(run, constraints, { step, earlier: check }) });
+      const res = await doWork(worker, { cwd: dir, prompt: buildWorkPrompt(run, constraints, { step, earlier: check, wants }) });
       if (res.timedOut) throw new Error(`${worker.name} ran out of time.`);
       if (res.code !== 0) throw new Error(`${worker.name} couldn't finish the work.`, { cause: res.err || res.out });
       let reply = {};

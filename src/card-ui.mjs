@@ -7,7 +7,8 @@ import {
 import { CHECK_LEGEND } from './code-check.mjs';
 import { PLAIN_WORDS } from './plain-words.mjs';
 import { defaultModels } from './providers.mjs';
-import { aboutCouncil, findHowTo, HOW_TO, howWords, leadFor } from './how-to.mjs';
+import { aboutCouncil, findHowTo, HOW_TO, howWords, leadFor, leadSeat } from './how-to.mjs';
+import { LEAD_CSS, LEAD_HTML, LEAD_JS } from './lead-page.mjs';
 import { ideaCast, soundsLikeReview } from './ideas.mjs';
 import { askTime, currentPricing, estimateAskCost, formatUsageOneLiner, planPays, whoPays } from './usage.mjs';
 import { openRouterPrices } from './plan-models.mjs';
@@ -85,11 +86,11 @@ function reviewTarget(question, workspaces, current) {
   return matches.length === 1 && matches[0].path !== current ? matches[0] : null;
 }
 
-async function checkReviewContext(q) {
+async function checkReviewContext(q, lead = '') {
   const repo = state.repoPath;
   const target = reviewTarget(q, state.knownWorkspaces || [], repo);
   const codeQuestion = Boolean(state.parentRunId) || aboutMyCode(q);
-  const preview = (more) => callMcpTool('council_preview', {repo_path:repo, question:q, context_summary:[previousRecommendation(), state.vibeSteering || ''].filter(Boolean).join('\n\n'), check_context:true, ...more});
+  const preview = (more) => callMcpTool('council_preview', {repo_path:repo, question:q, context_summary:askContext(), check_context:true, ...more});
   const wanted = state.attachDiff || state.workAlong;
   /** Questions about the work take the work along: finished on this branch, not committed yet, or both. */
   const pickWork = (work, files = []) => {
@@ -104,7 +105,8 @@ async function checkReviewContext(q) {
   let first = await preview({suggest:true, diff_mode:guess});
   if (!first.ok && guess !== 'none') first = await preview({suggest:true, diff_mode:'none'});
   const found = first.result?.structuredContent || {};
-  if (!target && !wanted && !codeQuestion && !state.pickFiles && !found.suggested?.length) return {};
+  // A chat is not stopped for files that only share a word with it
+  if (!target && !wanted && !codeQuestion && !state.pickFiles && (lead || !found.suggested?.length)) return {};
   const work = found.work;
   const along = pickWork(work, found.suggested);
   // One press on "Review them" means the changes, not files that happen to share a word with it
@@ -126,7 +128,7 @@ async function checkReviewContext(q) {
     b.onclick = fn;
     return b;
   }
-  const heading = add('h2', 'What members will see');
+  const heading = add('h2', lead ? 'What ' + lead + ' will see' : 'What members will see');
   heading.id = 'checkHeading';
   const name = state.repoName || repo || 'Selected workspace';
   let result = null;
@@ -140,6 +142,8 @@ async function checkReviewContext(q) {
     }, true);
   }
   if (previousRecommendation()) add('p',say('Includes the previous recommendation and your new question.'));
+  const told = typeof chatNotes === 'function' && !lead && [chatNotes() && 'what you told your Lead', wantsNote() && 'what you said this project has to be'].filter(Boolean).join(' and ');
+  if (told) add('p', 'Also goes along: ' + told + '.');
   const options = add('div','');
   const manifest = add('div','');
   manifest.setAttribute('role','status');
@@ -342,6 +346,9 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     ideaBoard: null,
     ideaChairs: [],
     ideaProblem: '',
+    left: state.left || null,
+    chat: null,
+    chatAsk: '',
     shiplistTab: 'shiplist',
     whereWereWeSummary: null,
     promptFilter: '',
@@ -2004,7 +2011,7 @@ ${styleCss()}
 .one-screen .dev-insp-body{display:block}
 .one-screen .dev-insp-body .dev-insp-card{margin-bottom:10px}
 .one-screen .dev-inspector .pager{border-top:1px solid var(--line);padding:6px 0}
-}
+${LEAD_CSS}}
 
 </style>
 </head>
@@ -2045,6 +2052,7 @@ ${styleCss()}
       <span>New review</span>
       <kbd>Alt N</kbd>
     </button>
+    ${LEAD_HTML.work}
     <button id="railPromptsBtn" class="rail-btn">
       <svg class="ico" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
       <span>Prompt Library</span>
@@ -2054,6 +2062,7 @@ ${styleCss()}
       <svg class="ico" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
       <span>Shiplist &amp; Ideas</span>
     </button>
+    ${LEAD_HTML.railNeeded}
 
     <div class="rail-section">Table teams</div>
     <div id="tableTeamsBar" class="teams-bar" style="padding:2px 4px 6px;"></div>
@@ -2392,10 +2401,12 @@ ${styleCss()}
                 <button id="craftPromptBtn" class="btn ghost" title="Turn a rough idea into an expert prompt — converge on one direction or vary wildly into distinct creative worlds">Craft prompt</button>
                 <button id="trackSessionBtn" class="btn ghost" title="Save goal into a remembered thread across sessions (optionally on its own branch or worktree)">Track work</button>
                 <button id="clearDraftBtn" type="button" class="btn ghost hidden" title="Clear the input box">Clear</button>
+                ${LEAD_HTML.buttons}
                 <button id="copyPrompt" class="btn primary" title="Run a one-shot blind review (Ctrl+Enter)">
                   <span id="askBtnText">Ask Council</span>
                   <svg class="ico" viewBox="0 0 24 24"><path d="M7 17L17 7M9 7h8v8"/></svg>
                 </button>
+                </span>
               </div>
               <div id="diffManifestChip" class="diff-manifest hidden">
                 <span id="diffManifestText"></span>
@@ -2693,6 +2704,7 @@ ${styleCss()}
       </div>
     </div>
 
+    ${LEAD_HTML.needed}
     <div id="viewShiplist" class="stage hidden">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
         <div>
@@ -3386,6 +3398,7 @@ function syncRailButton() {
   button.setAttribute('aria-expanded', String(shown));
   button.title = shown ? 'Close sidebar' : 'Open sidebar';
   button.setAttribute('aria-label', button.title);
+  if (typeof wordRailButton === 'function') wordRailButton();
 }
 /** Closes the sidebar, or brings it back. A wide window remembers the choice; on a narrow one it slides over the page. */
 function pressRailButton() {
@@ -3529,13 +3542,14 @@ ${findHowTo.toString()}
 ${aboutCouncil.toString()}
 ${howWords.toString()}
 ${leadFor.toString()}
+${leadSeat.toString()}
 const CODE_WORDS = ${CODE_WORDS};
 ${aboutMyCode.toString()}
 ${workFor.toString()}
 ${estimateAskCost.toString()}
 
 function askCostLabel(packetTokens) {
-  const typed = String(state.objective || '').length + previousRecommendation().length;
+  const typed = String(state.objective || '').length + (typeof askContext === 'function' ? askContext() : previousRecommendation()).length;
   return sayCost(estimateAskCost({
     seats: askedSeats(),
     packetTokens: packetTokens ?? Math.ceil(typed / 4) + codeTokens(),
@@ -3570,13 +3584,14 @@ function renderAskCost() {
   const how = typeof howToFor === 'function' && howToFor();
   if (how) {
     const lead = leadMember();
-    el.textContent = how === 'lead' ? 'Only ' + lead.name + ' answers · ' + (lead.onPlan ? 'covered by your plan' : estimateAskCost({ seats: [lead], packetTokens: 2000, pricing: state.pricing }).label) : 'Free. No AI is used for this answer';
+    el.textContent = how === 'lead' ? 'Only ' + lead.name + ' answers · ' + (lead.onPlan ? 'covered by your plan' : estimateAskCost({ seats: [lead], packetTokens: 2000, pricing: state.pricing, chat: true }).label) : 'Free. No AI is used for this answer';
     el.style.color = 'var(--muted)';
     return;
   }
   if (state.askMode === 'ideas' && typeof renderIdeaCast === 'function') return renderIdeaCast(el);
+  const both = (words) => (typeof costOfBoth === 'function' ? costOfBoth(words) : words);
   if ((state.seats || []).some(s=>['custom','cursor'].includes(s.provider) || (s.provider === 'openrouter' && !state.pricing?.[s.model]))) {
-    el.textContent = say('Usage or API charges may apply · Read-only');
+    el.textContent = both(say('Usage or API charges may apply · Read-only'));
     el.style.color = 'var(--muted)';
     return;
   }
@@ -3586,7 +3601,7 @@ function renderAskCost() {
     return;
   }
   const ensemble = computeEnsembleDepth();
-  el.textContent = say('API credits: ' + ensemble.costLabel + ' · Read-only', 'Cost: ' + ensemble.costLabel);
+  el.textContent = both(say('API credits: ' + ensemble.costLabel + ' · Read-only', 'Cost: ' + ensemble.costLabel));
   el.style.color = 'var(--amber, #fbbf24)';
 }
 
@@ -3757,12 +3772,12 @@ async function selectFolder(path, runId='', transferDraft=false) {
   const empty = { parkedDraft:'', objective:'', view:'start', review:null, directive:null, verification:null,
     parentRunId:'', parentRunTitle:'', proseMarkdown:'', proseMode:false, chamberReady:false,
     unreadReview:false, unreadDirect:false, unreadShip:false, activeRawSeatIdx:0, showFullDetails:false,
-    diffManifest:null, attachDiff:false, workAlong:null, pickFiles:false, dismissedResume:false, scroll:0, ideaBoard:null, ideaProblem:'' };
+    diffManifest:null, attachDiff:false, workAlong:null, pickFiles:false, dismissedResume:false, scroll:0, ideaBoard:null, ideaProblem:'', chat:null, chatAsk:'' };
   if (!folderLoading && currentFolder()) {
     const saved = {};
     for (const k of Object.keys(empty)) saved[k] = state[k];
     saved.scroll = field.scrollTop;
-    if (draft || saved.review || saved.attachDiff || saved.directive || saved.verification || state.activity !== 'idle') folderViews.set(currentFolder(), saved);
+    if (draft || saved.review || saved.chat || saved.attachDiff || saved.directive || saved.verification || state.activity !== 'idle') folderViews.set(currentFolder(), saved);
   }
   const saved = folderViews.get(dest);
   if (transferDraft && saved?.objective && saved.objective !== draft) {
@@ -3945,9 +3960,12 @@ function renderRailAndRecent() {
   // Real Recent Reviews (or highlighted search results) in left rail
   const q = String(state.searchQuery || '').trim();
   const isSearching = q.length > 0;
-  const runs = isSearching && Array.isArray(state.searchMatches)
+  let runs = isSearching && Array.isArray(state.searchMatches)
     ? state.searchMatches
     : (Array.isArray(state.recentRuns) ? state.recentRuns : []);
+  // In Guided the list is this project's own, with what still waits above it. A search looks everywhere.
+  const mine = typeof standaloneCfg !== 'undefined' && standaloneCfg && isGuided() && state.left;
+  if (mine) runs = isSearching ? [...state.left.earlier.filter((r) => r.chatId && r.question.toLowerCase().includes(q.toLowerCase())), ...runs] : state.left.earlier;
   const railHist = document.getElementById('railHistory');
   if (railHist) {
     railHist.innerHTML = '';
@@ -3958,7 +3976,7 @@ function renderRailAndRecent() {
       empty.textContent = isSearching ? say('No matching reviews for "' + q + '"', 'Nothing found for "' + q + '"') : say('No saved reviews yet');
       railHist.appendChild(empty);
     } else {
-      runs.slice(0, isSearching ? 15 : 8).forEach((r) => {
+      runs.slice(0, mine ? 60 : 15).forEach((r) => {
         const btn = document.createElement('button');
         btn.className = 'rail-btn'
           + (state.view === 'review' && state.review?.runId === r.runId ? ' active' : '')
@@ -3974,6 +3992,10 @@ function renderRailAndRecent() {
         m.className = 'rail-run-meta';
         const isStarred = Boolean(state.journalMeta?.starred?.[r.runId]);
         m.textContent = (isStarred ? '★ ' : '') + say(r.repoName + ' · ' + r.respondedCount + '/' + r.totalSeats, say(r.repoName) + ' · ' + r.respondedCount + (r.respondedCount === 1 ? ' answer' : ' answers'));
+        const day = r.createdAt ? new Date(r.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '';
+        if (r.chatId) m.textContent = 'With your Lead · ' + day;
+        else if (mine && !isSearching) m.textContent = (isStarred ? '★ ' : '') + ({ done: 'Done · ', kept: 'Work kept · ' }[r.state] || 'Council · ') + day;
+        if (mine && r.needs) m.textContent += ' · ' + r.needs + ' still needed';
         wrap.append(t, m);
         if (isSearching && Array.isArray(r.snippets) && r.snippets.length > 0) {
           const sn = document.createElement('div');
@@ -3982,10 +4004,10 @@ function renderRailAndRecent() {
           wrap.appendChild(sn);
         }
         btn.appendChild(wrap);
-        btn.onclick = () => openHistoricalRun(
+        btn.onclick = () => (mine && (r.chatId || !isSearching) ? openWork(r) : openHistoricalRun(
           r.runId,
           isSearching ? { runId: r.runId, query: q, snippets: r.snippets || [] } : null
-        );
+        ));
         railHist.appendChild(btn);
       });
     }
@@ -4148,6 +4170,8 @@ function renderViewSwitch() {
   document.getElementById('viewPrompts')?.classList.toggle('hidden', pausedOn || proseOn || state.view !== 'prompts');
   document.getElementById('viewShiplist')?.classList.toggle('hidden', pausedOn || proseOn || state.view !== 'shiplist');
   document.getElementById('viewIdeas')?.classList.toggle('hidden', pausedOn || proseOn || state.view !== 'ideas');
+  document.getElementById('viewNeeded')?.classList.toggle('hidden', pausedOn || proseOn || state.view !== 'needed');
+  document.getElementById('railNeededBtn')?.classList.toggle('active', state.view === 'needed');
   document.getElementById('railPromptsBtn')?.classList.toggle('active', state.view === 'prompts');
   document.getElementById('railShiplistBtn')?.classList.toggle('active', state.view === 'shiplist');
   document.getElementById('railNewBtn')?.classList.toggle('active', state.view === 'start');
@@ -5085,6 +5109,7 @@ function renderAll() {
   if (typeof renderIdeas === 'function') renderIdeas();
   if (typeof renderFirstRunBanner === 'function') renderFirstRunBanner();
   if (typeof renderWorkStart === 'function') renderWorkStart();
+  if (typeof renderLead === 'function') renderLead();
   if (typeof renderSessionBrief === 'function') renderSessionBrief();
   if (typeof renderDevInspector === 'function') renderDevInspector();
   if (typeof persistTabState === 'function') persistTabState();
@@ -5518,10 +5543,10 @@ function renderAll() {
 
   const askBtn = document.getElementById('copyPrompt');
   if (askBtn) {
-    const busy = state.activity && state.activity !== 'idle';
+    const busy = state.activity && state.activity !== 'idle' && !state.chatAsk;
     const forIdeas = state.askMode === 'ideas';
-    const hasInput = hasQuestion() || (state.scope === 'repo' && state.attachDiff && !forIdeas);
-    askBtn.disabled = busy || !hasInput || Boolean(state.paused);
+    const hasInput = hasQuestion() || (state.scope === 'repo' && state.attachDiff && !forIdeas) || (typeof chatQuestion === 'function' && Boolean(chatQuestion()));
+    askBtn.disabled = busy || Boolean(state.chatAsk) || !hasInput || Boolean(state.paused);
     if (!busy) {
       document.getElementById('askBtnText').textContent = forIdeas ? 'Get ideas' : state.parentRunId ? 'Send follow-up' : 'Ask Council';
     }
@@ -5630,6 +5655,7 @@ document.getElementById('railNewBtn').onclick = () => {
   state.vibeSteering = '';
   if (typeof renderContextAttachments === 'function') renderContextAttachments();
   state.view = 'start';
+  state.chat = null;
   toggleRail(false);
   renderAll();
   document.getElementById('northStar').focus();
@@ -6043,6 +6069,7 @@ document.getElementById('northStar').oninput = (e) => {
   syncPrompt();
   renderAskCost();
   renderWorkStart();
+  if (typeof renderAskPair === 'function') renderAskPair();
 };
 
 async function toggleCouncilPaused(nextPaused) {
@@ -6093,6 +6120,7 @@ document.getElementById('restartCouncilBtn').onclick = () => {
 
 async function setDetailLevel(level) {
   state.detailLevel = level;
+  if (typeof rememberView === 'function') rememberView();
   renderAll();
   const res = await callMcpTool('council_set_prefs', { detail_level: level });
   setToast(res.ok ? (level === 'plain' ? 'Guided view' : 'Developer view') : 'Updated locally.');
@@ -6276,6 +6304,11 @@ const JOBS = {
     },
     done: (res, job, here) => showIdeas(res, job, here),
   },
+  lead: {
+    word: 'Thinking',
+    begin(job) { Object.assign(state, { askMode: 'review', activityMessage: job.members[0].name + ' is answering…', chatAsk: job.question, chamberReady: false, tablePlayback: false }); },
+    done: (res, job, here) => showLeadReply(res, job, here),
+  },
   help: {
     word: 'Answering',
     begin(job) { Object.assign(state, { askMode: 'review', activityMessage: job.members[0].name + ' is answering…', chamberReady: false, tablePlayback: false }); },
@@ -6322,7 +6355,7 @@ function countUp(job) {
   const word = JOBS[job.kind]?.word;
   if (!word || !jobIsHere(job)) return;
   const secs = Math.max(0, Math.round((Date.now() - job.since) / 1000));
-  document.getElementById('askBtnText').textContent = word + ' · ' + secs + 's';
+  document.getElementById(job.kind === 'lead' ? 'askLeadText' : 'askBtnText').textContent = word + ' · ' + secs + 's';
   const el = document.getElementById('chamberElapsed');
   if (el) el.textContent = secs + (secs === 1 ? ' second' : ' seconds') + say(' elapsed', ' so far');
 }
@@ -6358,6 +6391,7 @@ let checkingContext = false;
 document.getElementById('copyPrompt').onclick = async () => {
   const askBtn = document.getElementById('copyPrompt');
   if (folderLoading || checkingContext || askBtn.disabled || state.paused) return;
+  if (!state.objective.trim() && !state.attachDiff && typeof chatQuestion === 'function' && chatQuestion()) fillFromChat();
   const how = howToFor();
   if (how) return how === 'lead' ? askTheLead(state.objective.trim()) : showHowTo(how, { asked: state.objective.trim() });
   if (state.askMode === 'ideas') return getIdeas();
@@ -6388,7 +6422,7 @@ document.getElementById('copyPrompt').onclick = async () => {
       repo_path: state.scope === 'general' ? undefined : state.repoPath || undefined,
       session_id: sessionForFolder(),
       parent_run_id: state.parentRunId || undefined,
-      ...(standaloneCfg ? {context_summary:[previousRecommendation(), state.vibeSteering || ''].filter(Boolean).join('\\n\\n')} : {}),
+      ...(standaloneCfg ? {context_summary:askContext(), chat_id:state.chat?.id} : {}),
       diff_mode: state.scope === 'repo' && state.attachDiff ? 'head' : 'none',
       images: Array.isArray(state.attachedImages) && state.attachedImages.length > 0 ? state.attachedImages : undefined,
       ...(standaloneCfg ? { scope: state.scope, ...context } : {}),
@@ -7234,8 +7268,9 @@ function renderCouncilTable() {
     if (!slot) continue;
     slot.innerHTML = '';
     const number = numbers[i];
-    const parent = i < activeSeats.length ? stage : bench;
-    if (parent && slot.parentElement !== parent) parent.appendChild(slot);
+    // The Lead sits next to what it says
+    const parent = i >= activeSeats.length ? bench : (i === 0 && document.querySelector('.lead-side')) || stage;
+    if (parent && slot.parentElement !== parent) parent[i === 0 ? 'prepend' : 'appendChild'](slot);
     const angle = (-Math.PI / 2) + ((i * 2 * Math.PI) / 7);
     const works = only ? only.find((m) => m.chair === i) : null;
     const seat = works ? { ...activeSeats[i], model: works.model } : activeSeats[i] || null;
@@ -7433,13 +7468,14 @@ function renderCouncilTable() {
         const provLow = id.toLowerCase();
         const participated = (state.review.rawSeats || []).some((rs) => String(rs.provider || rs.id || '').toLowerCase().includes(provLow));
         const failed = !participated || (state.review.failures || []).some((f) => String(f.provider || f.seatLabel || '').toLowerCase().includes(provLow));
-        const objected = participated && (
+        const uncompared = state.review.decisionBrief?.comparison === 'not_compared';
+        const objected = participated && !uncompared && (
           (state.review.conflicts || []).some((c) => (c.positions || []).some((p) => String(p.reviewer || '').toLowerCase().includes(provLow)))
           || (String(state.review.decisionBrief?.caseAgainst?.reviewer || '').toLowerCase().includes(provLow))
         );
         const stanceEl = document.createElement('span');
         stanceEl.className = 'chair-stance ' + (failed ? 'silent' : objected ? 'objects' : 'agrees');
-        stanceEl.textContent = failed ? say('⚠ Silent') : objected ? say('⚡ Objects') : '✓ Agrees';
+        stanceEl.textContent = failed ? say('⚠ Silent') : objected ? say('⚡ Objects') : uncompared ? '✓ Answered' : '✓ Agrees';
         btn.appendChild(stanceEl);
       }
     } else {
@@ -7522,7 +7558,7 @@ function tickTableBanter() {
     const step = String(state.review.doFirst).slice(0, 56) + (String(state.review.doFirst).length > 56 ? '…' : '');
     clues.push('Next step from our last review: "' + step + '"');
   }
-  if (Array.isArray(state.review?.conflicts) && state.review.conflicts.length > 0) {
+  if (Array.isArray(state.review?.conflicts) && state.review.conflicts.length > 0 && state.review.decisionBrief?.comparison !== 'not_compared') {
     const topic = String(state.review.conflicts[0]?.topic || 'an open point').slice(0, 36);
     clues.push(say('We still disagree on "' + topic + '" — want a second round?', "We don't agree about " + '"' + topic + '". Want us to talk it over?'));
   }
@@ -8668,11 +8704,11 @@ const leadMember = () => leadFor({ seats: state.seats, providers: state.provider
 /** What a question about Council needs: a topic in the guide, 'lead' when only a member can answer it, or '' for the table. */
 function howToFor(question = state.objective) {
   const q = String(question || '').trim();
-  if (!standaloneCfg || !q || q === everyone || state.parentRunId || state.workAlong) return '';
+  if (!standaloneCfg || !q || q === everyone || state.parentRunId || state.workAlong || (state.chat && !/\\bcouncil\\b/i.test(q))) return '';
   const attached = state.attachDiff || state.pickFiles || Boolean(state.attachedImages?.length);
   const topic = findHowTo(q, { attached, project: state.scope === 'repo' && Boolean(state.work) });
   if (state.askMode === 'ideas') return topic === 'ideas' ? '' : topic;
-  return topic || (!attached && aboutCouncil(q) && leadMember() ? 'lead' : '');
+  return topic || (!attached && !state.chat && aboutCouncil(q) && leadMember() ? 'lead' : '');
 }
 
 /** Who works on this, when that is not everyone at the table: [{ chair, model }]. */
@@ -8700,6 +8736,8 @@ function whatNow() {
   if (!leadMember()) return { say: ['Council needs at least one AI that can answer. One you already have is enough.'], go: ['Choose members', 'members'] };
   if (state.view === 'review' && state.review) return { say: ['This is your answer, with the next step at the top.', 'You can say yes to it, ask a follow-up, or ask something new.'], go: ['Ask a follow-up', () => beginFollowUp()] };
   if (state.unreadReview && state.review) return { say: ['Your last answer is ready, and you have not opened it yet.'], go: ['Open the answer', () => toAnswer(state.review)[1]()] };
+  const first = typeof waitingFirst === 'function' && waitingFirst(Object.keys(WORK_WORDS));
+  if (first) return { say: [first[0] + ': ' + first[1]], go: first[2][0] };
   if (state.scope === 'repo' && work) return { say: ['You have ' + work + (work === 1 ? ' changed file' : ' changed files') + ' in this project. Council can check ' + (work === 1 ? 'it' : 'them') + ' and tell you what to fix first.', 'Any other question works too.'], go: [work === 1 ? 'Review it' : 'Review them', () => document.querySelector('#workStart .btn.primary')?.click()] };
   if (state.scope === 'repo' && !state.work && state.readable > 0) return { say: ['Council can read ' + state.readable + (state.readable === 1 ? ' file' : ' files') + ' in this folder. Ask something about them, or anything else.', 'You see the names before anything is sent.'], go: ['Ask about these files', () => startWith(STARTERS[0].text)] };
   return null;
@@ -8731,6 +8769,7 @@ const HOW_GO = {
   colors: () => document.getElementById('railThemeBtn').click(),
   settings: () => { document.getElementById('prefsMenu').classList.remove('hidden'); document.getElementById('togglePause').focus(); },
   view: () => setDetailLevel(isGuided() ? 'technical' : 'plain'),
+  needed: () => openNeeded(),
 };
 
 /** Shows one answer about Council, always with the button that takes someone there. */
@@ -8810,7 +8849,7 @@ function renderAppOffer() {
 }
 renderAppOffer();
 
-// ---- The tour: six short steps on the real screen. Nothing is sent, and what someone was writing comes back ----
+// ---- The tour: three short steps on the real screen. Nothing is sent, and what someone was writing comes back ----
 const tourTaken = () => { try { return localStorage.getItem('council_tour') === 'done'; } catch { return true; } };
 function rememberTour() { try { localStorage.setItem('council_tour', 'done'); } catch {} }
 function startTour() {
@@ -8828,12 +8867,9 @@ function startTour() {
   };
   const example = exampleQuestion();
   const steps = [
-    { at: '#composerCard', title: 'Ask here', say: ['Anything you want a second opinion on. This one is an example.'] },
-    { at: '#councilTableStage', title: 'These are your members', say: ['Each card is an AI. They all answer on their own, so they cannot copy each other.', '{Plan} means a plan you already pay for, and you see how much of it is left. {API} and {Credits} cost a little for each question.'] },
-    { at: '#attachDiffBtn', title: 'Your files', say: ['Add them here when the question is about them.' + (standaloneCfg.browse ? ' {+ Add folder}' + (isWide() ? ' on the left' : ' in the menu') + ' takes a whole folder.' : ''), 'You see the names before anything is sent.'] },
-    { at: '#copyPrompt', title: 'The cost comes first', say: [() => 'You see it here before you ask. For this example: "' + document.getElementById('estMeta').textContent + '".', 'The tour itself sends nothing.'] },
-    { title: 'What you get back', example: true, say: ['Say yes to the next step, ask a follow-up, or leave it. Nothing in your files changes until you say yes.'] },
-    { at: '#composerCard', title: 'Your turn', say: ['Ask the example, or write your own question.'] },
+    { at: '#councilTableStage', title: 'Your table', say: [() => (isGuided() ? 'The one marked {★ Lead} is who you talk things through with. It takes a position, points out weak spots, and leaves you with one next step.' : 'Each card is an AI. They all answer on their own, so they cannot copy each other.'), '{Plan} means a plan you already pay for, and you see how much of it is left. {API} and {Credits} cost a little for each question.'] },
+    { at: '#askPair', title: 'Two ways to ask', say: ['{Ask your Lead|Ask Orchestrator} is a quick chat with one member. {Ask Council} asks everyone at once, for what is expensive or hard to undo.', () => 'What it costs is on the page before you ask. For this example: "' + document.getElementById('estMeta').textContent + '".', 'The tour itself sends nothing.'] },
+    { title: 'What you get back', example: true, say: ['Say yes to the next step, ask a follow-up, or move on. Nothing in your files changes until you say yes, and what you leave open is kept for you on the left.'] },
   ];
   toggleRail(false);
   state.view = 'start';
@@ -8908,6 +8944,7 @@ function exampleAnswer(box) {
   line("They don't agree", say('Whether to back up on every change or once a day.', 'How much money to keep aside: three months of costs, or six.'));
 }
 
+${LEAD_JS}
 // ---- Ideas: say what you want ideas for, see a few side by side, save the one you like ----
 const ideaFolder = () => ({ scope: state.scope, repo_path: state.scope === 'general' ? undefined : (state.repoPath || undefined), session_id: sessionForFolder() });
 const castForIdeas = (want, more) => ideaCast({
@@ -9028,7 +9065,7 @@ function renderIdeas() {
   view.classList.toggle('ideas-mode', on);
   view.querySelector('.intro h1').textContent = on ? 'What do you want ideas for?' : say('What should we review?');
   const field = document.getElementById('northStar');
-  field.placeholder = on ? 'A name for my bakery, a birthday surprise, ways to find my first customers…' : say('Write on the Council Table — ask a question, compare approaches, or describe a decision…');
+  field.placeholder = typeof boxHint === 'function' ? boxHint() : say('Write on the Council Table — ask a question, compare approaches, or describe a decision…');
   document.querySelectorAll('[data-ask-mode]').forEach((b) => {
     b.setAttribute('aria-pressed', String(b.dataset.askMode === state.askMode));
     b.disabled = Boolean(state.activity && state.activity !== 'idle');
@@ -9474,6 +9511,7 @@ document.addEventListener('keydown', (e) => {
     state.parentRunId = '';
     state.parentRunTitle = '';
     state.chamberReady = false;
+    state.chat = null;
     state.view = 'start';
     renderAll();
     document.getElementById('northStar').focus();
@@ -9518,6 +9556,8 @@ function applyStructuredPayload(payload, { autoSwitchView = false } = {}) {
   if (typeof payload.ambiguousOwnership === 'boolean') state.ambiguousOwnership = payload.ambiguousOwnership;
   if (Array.isArray(payload.knownWorkspaces)) state.knownWorkspaces = payload.knownWorkspaces;
   if (Array.isArray(payload.recentRuns)) state.recentRuns = payload.recentRuns;
+  if (payload.left) state.left = payload.left;
+  if (payload.chat) state.chat = payload.chat;
   if (payload.providers && Object.keys(payload.providers).length) state.providers = payload.providers;
   if (payload.usage) state.usage = payload.usage;
   if (payload.usageOneLiner) {
@@ -9667,7 +9707,7 @@ window.addEventListener('pagehide', () => { persistTabState(); leavingPage = tru
 window.addEventListener('pageshow', () => { leavingPage = false; });
 function persistTabState() {
   if (!standaloneCfg || folderLoading || tabRestoring || leavingPage) return;
-  const persistableViews = ['start', 'review', 'ideas', 'direct', 'ship', 'prompts', 'shiplist'];
+  const persistableViews = ['start', 'review', 'ideas', 'direct', 'ship', 'prompts', 'shiplist', 'needed'];
   try {
     sessionStorage.setItem('council-tab-state', JSON.stringify({
       scope: state.scope,
@@ -9680,6 +9720,7 @@ function persistTabState() {
       parentRunId: state.parentRunId || '',
       parentRunTitle: state.parentRunTitle || '',
       askMode: state.askMode,
+      chatId: state.chat?.id || '',
       waiting: [...waiting],
     }));
   } catch {}
@@ -9722,6 +9763,7 @@ async function restoreTabState() {
     state.parentRunId = saved.parentRunId || '';
     state.parentRunTitle = saved.parentRunTitle || '';
     if (state.askMode === 'ideas' || saved.view === 'ideas') await loadIdeaBoard();
+    if (saved.chatId && !state.chat) await openChat(saved.chatId, true);
     if (saved.view === 'direct' && (data.directive || saved.directive)) {
       state.directive = data.directive || saved.directive;
       state.view = 'direct';
@@ -9729,7 +9771,7 @@ async function restoreTabState() {
       state.view = 'review';
     } else if (saved.view === 'ship' && data.verification) {
       state.view = 'ship';
-    } else if (saved.view === 'prompts' || saved.view === 'shiplist' || (saved.view === 'ideas' && state.ideaBoard)) {
+    } else if (saved.view === 'prompts' || saved.view === 'shiplist' || saved.view === 'needed' || (saved.view === 'ideas' && state.ideaBoard)) {
       state.view = saved.view;
     } else {
       state.view = 'start';
@@ -9768,7 +9810,7 @@ function renderSessionBrief() {
   const countEl = document.getElementById('sessionBriefCount');
   const runs = getWorkspaceChronicleRuns();
   const latest = runs[0] || null;
-  if (countEl) countEl.textContent = String(runs.length);
+  if (countEl) countEl.textContent = String((state.recentRuns || []).length); // as many as the list under it shows
   if (bar) bar.classList.toggle('hidden', state.surface === 'companion');
 
   const metaEl = document.getElementById('sessionBriefMeta');
@@ -9940,7 +9982,7 @@ async function refreshWork() {
   renderAskCost();
   if (typeof fitStart === 'function') fitStart();
 }
-window.addEventListener('focus', () => { if (state.view === 'start') refreshWork(); });
+window.addEventListener('focus', () => { if (state.view === 'start') refreshWork(); refreshLeft(); });
 
 /**
  * Keeps what is left of each plan up to date: when the page opens or comes back into view, every minute while it is
@@ -9997,7 +10039,8 @@ function renderWorkStart() {
   const commits = (k) => k + (k === 1 ? ' commit' : ' commits');
   // Nothing to say while someone types, but the box they type in stays where it is
   const how = howToFor();
-  const rest = !how && !work && (typed || Boolean(state.parentRunId));
+  const choose = typeof leadNow === 'function' && isGuided() && Boolean(leadNow());
+  const rest = !how && !work && !choose && (typed || Boolean(state.parentRunId));
   box.classList.toggle('quiet', rest);
   if (rest) return;
   let words, small, buttons;
@@ -10006,6 +10049,11 @@ function renderWorkStart() {
     words = lead ? 'Only ' + lead.name + ' answers this' : 'Council can tell you that right away';
     small = lead ? 'It is about Council, so one member is enough' : "It is free, from Council's own guide";
     buttons = [['Ask everyone instead', askEveryone, 'ghost'], ['See the answer', () => document.getElementById('copyPrompt').click()]].slice(0, lead ? 1 : 2);
+  } else if ((typed || state.parentRunId) && !work) {
+    // Only here when there is a Lead to choose
+    words = 'Talk it through with me, or bring in everyone';
+    small = 'A quick answer from me, or every view and one next step from the whole Council';
+    buttons = [];
   } else if (typed || state.parentRunId) {
     const along = state.workAlong ?? aboutMyCode(state.objective);
     const mode = typeof along === 'string' ? along : workFor(state.objective, w);
@@ -10016,6 +10064,8 @@ function renderWorkStart() {
     words = along ? 'Your ' + mine + (many ? ' go' : ' goes') + ' along with this question' : 'Is this about your ' + mine + '?';
     small = along ? 'You see the names before anything is sent' : 'Members only see what you send them';
     buttons = [along ? ['Leave out', () => { state.workAlong = false; renderWorkStart(); renderAskCost(); }] : ['Send along', () => { state.workAlong = true; renderWorkStart(); renderAskCost(); }]];
+  } else if (typeof waitingFirst === 'function' && waitingFirst(['stuck', 'keep', 'fix'])) {
+    [words, small, buttons] = waitingFirst(['stuck', 'keep', 'fix']);
   } else if (n) {
     words = 'You have ' + n + (n === 1 ? ' changed file' : ' changed files');
     small = fewNames(files) + (w.branch ? say(' · on ' + w.branch, '') : '');
@@ -10025,8 +10075,10 @@ function renderWorkStart() {
     words = say(commits(w.commits) + ' on ' + (w.branch || 'this branch') + (w.commits === 1 ? ' is' : ' are') + ' not in ' + w.base + ' yet', 'You have finished work that is not in the main project yet');
     small = w.branchFiles + (w.branchFiles === 1 ? ' changed file' : ' changed files');
     buttons = [[say('Review this branch', 'Check it'), reviewBranch, 'primary']];
+  } else if (typeof waitingFirst === 'function' && waitingFirst(['split', 'files', 'yes', 'blocked', 'goal'])) {
+    [words, small, buttons] = waitingFirst(['split', 'files', 'yes', 'blocked', 'goal']);
   } else {
-    words = 'Where do you want to start?';
+    words = typeof leadNow === 'function' && isGuided() ? 'What are you working on?' : 'Where do you want to start?';
     small = w ? say('No changes to review in this project', 'Nothing new in this project since you last saved it') : 'Pick one, or type your question';
     const starters = STARTERS.filter((s) => !s.files || state.readable > 0).slice(0, 3);
     buttons = starters.map((s) => [s.label, () => (s.text ? startWith(s.text) : setAskMode('ideas'))]);
@@ -10039,8 +10091,7 @@ function renderWorkStart() {
     }
     // Someone new gets shown around first. It goes away once they took the tour or asked something.
     if (!tourTaken() && !state.recentRuns?.length && !(state.scope === 'repo' && state.readable === 0)) {
-      small = 'The tour takes a minute and costs nothing';
-      return showStart(box, words, small, [['Show me around', startTour, 'primary'], ...buttons.slice(0, 2)]);
+      return showStart(box, words, small, [...buttons.slice(0, 2), ['Show me around', startTour, 'ghost']]);
     }
     if (w?.back) buttons[0] = [say('Review my last commit', 'Check my last change'), () => startWith(say('Review my last commit. What is wrong, and what should I fix first?', 'Check the last change I saved. What is wrong, and what should I fix first?'), 'HEAD~1')];
   }
@@ -10349,6 +10400,7 @@ function resolveGuidedNextAction(r) {
 function howSure(cert, r = state.review) {
   if (cert?.label === 'No response' || (r && !r.respondedCount && !(r.rawSeats || []).length)) return 'Nobody could answer';
   if (cert?.singleVoice) return 'Only one member answered';
+  if (r?.decisionBrief?.comparison === 'not_compared') return 'Answers not compared';
   return (r?.conflicts || []).length ? "They don't all agree" : 'Council has an answer';
 }
 
@@ -10536,6 +10588,7 @@ async function finishWork(r, choice, row) {
       : 'Discarded. Your project is as it was.');
   if (state.review?.runId === r.runId) Object.assign(state.review, { work: r.work, workProblem: r.workProblem });
   renderAll();
+  if (typeof refreshLeft === 'function') refreshLeft();
 }
 
 const watchedWork = new Set();
@@ -10552,6 +10605,7 @@ function watchWork(runId) {
       state.review.work = w;
       renderAll();
     }
+    if (typeof refreshLeft === 'function') refreshLeft();
   };
   setTimeout(check, 3000);
 }
@@ -10599,6 +10653,7 @@ async function approveWork(r, action) {
     r.workProblem = data.blocker || res.error || "The work couldn't be started.";
     setToast(r.workProblem, ['Open review', () => openHistoricalRun(r.runId)]);
   }
+  if (typeof refreshLeft === 'function') refreshLeft();
 }
 
 document.getElementById('authorizeProceedBtn')?.addEventListener('click', async () => {
@@ -10887,7 +10942,8 @@ function turnPage(area, by) {
 function countPages(area) {
   const { el, bar } = area;
   const key = area.resetKey();
-  if (key !== area.key) { area.key = key; area.page = 0; }
+  const turned = key !== area.key;
+  if (turned) { area.key = key; area.page = 0; }
   bar.classList.add('hidden');
   const count = () => Math.max(1, Math.round((el.scrollWidth - el.clientWidth) / pageStep(el)) + 1);
   area.pages = el.clientWidth ? count() : 1;
@@ -10895,6 +10951,7 @@ function countPages(area) {
     bar.classList.remove('hidden'); // takes a little room itself, so count again
     area.pages = count();
   }
+  if (turned && area.startAt) area.page = area.startAt(area);
   turnPage(area, 0);
 }
 
@@ -10941,13 +10998,13 @@ function fitRail() {
     try { pick?.showPicker(); } catch { /* the focused list opens with the keyboard */ }
   };
   for (const row of spare) {
-    if (history.clientHeight >= 170) break;
+    if (history.clientHeight >= 195) break; // the page buttons take about 25 of it
     if (!hidden && !more.isConnected) list.appendChild(more);
     more.style.display = '';
     row.style.display = 'none';
     more.textContent = ++hidden + ' more…';
   }
-  for (const step of ['snug-1', 'snug-2']) if (history.clientHeight < 90) rail.classList.add(step);
+  for (const step of ['snug-1', 'snug-2']) if (history.clientHeight < 115) rail.classList.add(step);
 }
 function fitDialogs() {
   const steps = ['tight-1', 'tight-2', 'tight-3'];
@@ -10985,6 +11042,7 @@ if (standaloneCfg) {
   const modeRow = Object.assign(document.createElement('div'), { className: 'mode-row' });
   document.querySelector('.intro').after(modeRow);
   modeRow.append(document.querySelector('.motto'), document.getElementById('askModes'));
+  setUpLead();
   let savedStyle = '';
   try { savedStyle = localStorage.getItem('council_style') || ''; } catch {}
   pickStyle('dark');

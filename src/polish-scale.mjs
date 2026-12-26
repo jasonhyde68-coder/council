@@ -163,4 +163,18 @@ export const POLISH_SCALE_CSS = String.raw`
 .one-screen #viewReview .verdict-title{font-size:var(--t-md)}
 .one-screen #viewReview .certainty-reason{font-size:var(--t-sm)}
 }
+
+/* ---- MEMBERS & SEATS, WAITING, ERROR, TOUR, AND OTHER SCREENS (Step 4: Findings 11 & 14) ---- */
+/* Finding 11: occupied seats 1..N in clean order before vacant slots, with wide unclipped model selects */
+.one-screen #seatList{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))!important;gap:var(--s-3)!important;align-items:stretch}
+.one-screen #seatList .seat-map-center{grid-column:1 / -1!important;grid-area:auto!important;padding:var(--s-2) var(--s-3);border-radius:var(--r-md)}
+.one-screen #seatList .seat-card{grid-area:auto!important;width:auto!important;min-width:0}
+.one-screen #seatList .seat-card select{width:100%;font-size:var(--t-xs)}
+.one-screen #seatList .seat-card-sub{grid-template-columns:1fr;gap:var(--s-1)}
+
+/* Finding 14: Waiting chamber, late-review/error notice, and tour 12px floor & single strong CTA */
+.one-screen :is(.chamber-row,.chamber-status,.chamber-elapsed,.chamber-live-note,.tour-example>span,.prefs-row,.prefs-row .btn){font-size:var(--t-xs)!important}
+.one-screen #viewStart:has(#chamberCard:not(.hidden)) #workStart .btn.primary,
+.one-screen:has(#lateReviewNotice:not(.hidden)) #workStart .btn.primary{background:var(--side);color:var(--ink);border-color:var(--line)}
+.one-screen dialog.tour .tour-card{border-radius:var(--r-lg);box-shadow:var(--sh-2)}
 `;

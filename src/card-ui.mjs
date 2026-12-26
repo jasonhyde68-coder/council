@@ -4526,7 +4526,10 @@ function renderReviewView() {
     const tot = Math.max(Number(r.totalSeats || 0), resp + (r.failures || []).length);
     const single = resp <= 1;
     const summaryOnly = Boolean(r.evidenceProvenance?.summaryOnly || r.decisionBrief?.summaryOnly);
-    const pct = resp === 0 ? 0 : single ? (summaryOnly ? 18 : 25) : Math.min(96, Math.max(15, Math.round((resp / Math.max(1, tot)) * 45) + ((r.conflicts || []).length ? 20 : 38) + (summaryOnly ? 5 : 15)));
+    const conflictCount = (r.conflicts || []).length;
+    const hasOpenDisagreement = conflictCount > 0;
+    const rawPct = resp === 0 ? 0 : single ? (summaryOnly ? 18 : 25) : Math.min(96, Math.max(15, Math.round((resp / Math.max(1, tot)) * 45) + (hasOpenDisagreement ? 20 : 38) + (summaryOnly ? 5 : 15)));
+    const pct = hasOpenDisagreement ? Math.min(rawPct, 72) : rawPct;
     const whyMissing = (r.failures || []).map((f) => {
       const seat = f.seatLabel || f.provider || f.id || 'Seat';
       const raw = String(f.error || f.note || 'Did not respond');
@@ -4559,14 +4562,25 @@ function renderReviewView() {
       }
       return { seat, provider: mk || pKey, reason, actionUrl, actionLabel };
     });
+    const band = single ? 'low' : (!hasOpenDisagreement && pct >= 78) ? 'high' : pct >= 55 ? 'medium' : 'low';
     return {
       pct,
-      band: single ? 'low' : pct >= 78 ? 'high' : pct >= 55 ? 'medium' : 'low',
+      band,
       singleVoice: single,
-      label: resp === 0 ? 'No response' : single ? 'Single voice — no consensus' : pct >= 78 ? 'Strong consensus' : pct >= 55 ? 'Moderate consensus' : 'Low certainty — split or partial',
+      label: resp === 0
+        ? 'No response'
+        : single
+          ? 'Single voice — no consensus'
+          : hasOpenDisagreement
+            ? (band === 'medium' ? 'Moderate consensus — open disagreement' : 'Low certainty — split or partial')
+            : band === 'high'
+              ? 'Strong consensus'
+              : band === 'medium'
+                ? 'Moderate consensus'
+                : 'Low certainty — split or partial',
       shortReason: single
         ? 'Only ' + resp + ' of ' + Math.max(1, tot) + ' seated members responded. Treat this as one opinion, not council consensus.'
-        : resp + ' of ' + Math.max(1, tot) + ' seated members responded' + ((r.conflicts || []).length ? ', with ' + r.conflicts.length + ' open disagreement(s).' : ' with aligned reasoning.'),
+        : resp + ' of ' + Math.max(1, tot) + ' seated members responded' + (conflictCount ? ', ' + conflictCount + ' open ' + (conflictCount === 1 ? 'disagreement remains.' : 'disagreements remain.') : ' with aligned reasoning.'),
       whyMissing,
     };
   })();

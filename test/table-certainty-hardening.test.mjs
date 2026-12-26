@@ -68,6 +68,33 @@ test('computeActionCertainty scores full code-backed consensus highly without fa
   assert.ok(cert.pct >= 80 && cert.pct < 100, `expected 80..99, got ${cert.pct}`);
 });
 
+test('computeActionCertainty and page fallback never call an answer with an open disagreement Strong consensus', () => {
+  const run = {
+    results: [
+      { seatLabel: 'Claude', provider: 'claude', parsed: { conclusion: 'Fix A' } },
+      { seatLabel: 'Codex', provider: 'codex', parsed: { conclusion: 'Fix A' } },
+      { seatLabel: 'Gemini', provider: 'gemini', parsed: { conclusion: 'Fix B' } },
+    ],
+    failures: [],
+    synthesis: {
+      do_first: 'Fix A first',
+      agree: [{ point: 'Fix A first', reviewers: ['Claude', 'Codex'] }],
+      conflicts: [{ topic: 'Retry backoff', positions: [{ reviewer: 'Claude', stance: 'Fixed' }, { reviewer: 'Gemini', stance: 'Exponential' }] }],
+      only_one: [],
+    },
+    evidenceProvenance: { summaryOnly: false, includedFilesCount: 3, diffHunks: 2 },
+  };
+  const cert = computeActionCertainty(run);
+  assert.notEqual(cert.band, 'high', 'open disagreement must not be band=high');
+  assert.ok(!/strong consensus/i.test(cert.label), `must not say Strong consensus, got: ${cert.label}`);
+  assert.ok(cert.pct <= 72, `expected pct <= 72 with open disagreement, got ${cert.pct}`);
+  assert.match(cert.shortReason, /1 open disagreement remains/, 'singular grammar should be "disagreement remains"');
+
+  const html = renderInteractiveFlightCard({ detailLevel: 'technical', snapshot: { repoName: 'council', branch: 'main', repoPath: process.cwd() } }, {}, []);
+  assert.match(html, /const hasOpenDisagreement = conflictCount > 0;/);
+  assert.match(html, /const pct = hasOpenDisagreement \? Math\.min\(rawPct, 72\) : rawPct;/);
+});
+
 test('UI renders 7-chair Council Table, consensus-first hero, clickable Send, and live companion status', () => {
   const state = {
     detailLevel: 'plain',

@@ -181,10 +181,11 @@ export const POLISH_SCALE_CSS = String.raw`
 .one-screen dialog.tour .tour-card{border-radius:var(--r-lg);box-shadow:var(--sh-2)}
 
 /* ---- TRIANGLE FRONT PAGE (Lead apex -> Lead box -> Council box flanked by members) ---- */
+.one-screen #viewStart:not(.chatting) .mode-row{margin-bottom:var(--s-3)}
 .one-screen #viewStart:not(.chatting) #leadRow{flex-direction:column;align-items:center;gap:10px}
 .one-screen #viewStart:not(.chatting) #leadRow .table-slot{display:flex;justify-content:center}
-.one-screen #viewStart:not(.chatting) #leadRow .table-chair.occupied{position:relative;display:grid;grid-template-columns:auto auto auto;grid-template-rows:auto auto;align-items:center;column-gap:var(--s-3);row-gap:1px;width:auto;min-width:260px;max-width:460px;min-height:0;height:auto;padding:10px var(--s-4) 7px;text-align:left;margin-top:6px}
-.one-screen #viewStart:not(.chatting) #leadRow .table-chair.occupied .chair-crown{position:absolute;top:-11px;left:50%;transform:translateX(-50%);margin:0}
+.one-screen #viewStart:not(.chatting) #leadRow .table-chair.occupied{position:relative;display:grid;grid-template-columns:auto auto auto;grid-template-rows:auto auto;align-items:center;column-gap:var(--s-3);row-gap:1px;width:auto;min-width:260px;max-width:460px;min-height:0;height:auto;padding:7px var(--s-4);text-align:left;margin-top:22px}
+.one-screen #viewStart:not(.chatting) #leadRow .table-chair.occupied .chair-crown{position:absolute;top:-24px;left:50%;transform:translateX(-50%);margin:0}
 .one-screen #viewStart:not(.chatting) #leadRow .table-chair.occupied .chair-mascot{grid-column:1;grid-row:1 / span 2;width:30px;height:30px}
 .one-screen #viewStart:not(.chatting) #leadRow .table-chair.occupied .chair-name{grid-column:2;grid-row:1;justify-content:flex-start;max-width:none}
 .one-screen #viewStart:not(.chatting) #leadRow .table-chair.occupied .chair-model{grid-column:2;grid-row:2;text-align:left}

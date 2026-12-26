@@ -11,6 +11,7 @@ import {
 } from '../src/shiplist.mjs';
 import { sortWork } from '../src/left-to-do.mjs';
 import { HOW_TO } from '../src/how-to.mjs';
+import { renderInteractiveFlightCard } from '../src/card-ui.mjs';
 
 function makeTmpHome() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'council-idea-path-'));
@@ -152,4 +153,12 @@ test('how-to explains following an idea from first thought to real use', () => {
   const entry = HOW_TO.find((h) => h.id === 'idea_path');
   assert.ok(entry, 'HOW_TO includes idea_path');
   assert.match(entry.say.join(' '), /first words/i);
+});
+
+test('one-screen Idea page renders first words, stage strip, linked trail, and forwards goal_id', () => {
+  const html = renderInteractiveFlightCard({ detailLevel: 'plain', snapshot: { repoName: 'council', branch: 'main', repoPath: process.cwd() } }, {}, []);
+  assert.ok(html.includes('function openIdeaPath('));
+  assert.ok(html.includes('function renderIdeaPage('));
+  assert.ok(html.includes("ideaView.id = 'viewIdea'"));
+  assert.ok(html.includes('goal_id: state.activeGoalId || undefined'));
 });

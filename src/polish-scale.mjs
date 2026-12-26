@@ -197,4 +197,19 @@ export const POLISH_SCALE_CSS = String.raw`
 @media (max-width:640px){
 .one-screen #viewStart:not(.chatting) #leadRow .table-chair.occupied{min-width:0;max-width:100%;padding:6px var(--s-3);column-gap:var(--s-2)}
 }
+
+/* ---- IDEA PATH ONE-SCREEN PAGE (Step 3) ---- */
+.one-screen #viewIdea{max-width:860px;width:100%;margin:0 auto;padding:var(--s-3) var(--s-4);gap:var(--s-3)}
+.one-screen .idea-page-top{display:flex;align-items:center;justify-content:space-between;gap:var(--s-2)}
+.one-screen .idea-stage-strip{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2)}
+.one-screen .idea-stage-node{padding:3px var(--s-3);border-radius:var(--r-pill);border:1px solid var(--line);font-size:var(--t-xs);color:var(--muted)}
+.one-screen .idea-stage-node.done{border-color:var(--green);color:var(--ink)}
+.one-screen .idea-stage-node.active{border-color:var(--blaze);background:rgb(var(--glow) / .14);color:var(--ink);font-weight:650}
+.one-screen .idea-page-body{display:flex;flex-direction:column;gap:var(--s-3);flex:1;min-height:0}
+.one-screen .idea-section{padding:var(--s-3) var(--s-4);border:1px solid var(--line);border-radius:var(--r-md);background:var(--card);display:flex;flex-direction:column;gap:var(--s-1)}
+.one-screen .idea-kicker{font-size:var(--t-xs);font-weight:650;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.one-screen .idea-first-words{margin:0;font-size:var(--t-md);font-weight:600;line-height:1.4}
+.one-screen .idea-hist-list{margin:0;padding-left:18px;font-size:var(--t-sm);line-height:1.45;display:flex;flex-direction:column;gap:3px}
+.one-screen .idea-checkin-card{padding:var(--s-3) var(--s-4);border:1px solid var(--blaze);border-radius:var(--r-md);background:rgb(var(--glow) / .08);display:flex;flex-direction:column;gap:var(--s-2)}
+.one-screen .idea-links,.one-screen .idea-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2)}
 `;

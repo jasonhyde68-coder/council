@@ -4177,6 +4177,7 @@ function renderViewSwitch() {
   document.getElementById('viewShiplist')?.classList.toggle('hidden', pausedOn || proseOn || state.view !== 'shiplist');
   document.getElementById('viewIdeas')?.classList.toggle('hidden', pausedOn || proseOn || state.view !== 'ideas');
   document.getElementById('viewNeeded')?.classList.toggle('hidden', pausedOn || proseOn || state.view !== 'needed');
+  document.getElementById('viewIdea')?.classList.toggle('hidden', pausedOn || proseOn || state.view !== 'idea');
   document.getElementById('railNeededBtn')?.classList.toggle('active', state.view === 'needed');
   document.getElementById('railPromptsBtn')?.classList.toggle('active', state.view === 'prompts');
   document.getElementById('railShiplistBtn')?.classList.toggle('active', state.view === 'shiplist');
@@ -6490,6 +6491,7 @@ document.getElementById('copyPrompt').onclick = async () => {
       repo_path: state.scope === 'general' ? undefined : state.repoPath || undefined,
       session_id: sessionForFolder(),
       parent_run_id: state.parentRunId || undefined,
+      goal_id: state.activeGoalId || undefined,
       ...(standaloneCfg ? {context_summary:askContext(), chat_id:state.chat?.id} : {}),
       diff_mode: state.scope === 'repo' && state.attachDiff ? 'head' : 'none',
       images: Array.isArray(state.attachedImages) && state.attachedImages.length > 0 ? state.attachedImages : undefined,

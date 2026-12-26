@@ -17,7 +17,7 @@ export function whatIsLeft({ work = null, next = null }) {
   if (work?.status === 'failed' || work?.canRetry) return { state: 'stuck', step: work.step };
   if (work?.next) return { state: 'fix', step: work.next };
   if (work) return work.copies?.length ? { state: 'keep', step: work.summary?.changed || work.step } : null;
-  const state = { do_work: 'yes', create_directive: 'yes', reconvene: 'split', collect_and_reconvene: 'files', human_decision: 'blocked' }[next?.type];
+  const state = { do_work: 'yes', create_directive: 'yes', reconvene: 'split', collect_and_reconvene: 'files', human_decision: 'blocked', your_step: 'yours' }[next?.type];
   return state ? { state, step: next.headline } : null;
 }
 
@@ -34,7 +34,7 @@ export function sortWork({ runs = [], goals = [], chats = [], ideas = [], done =
   const sessions = [];
   for (const { work, next, parentRunId, points, ...run } of runs) {
     const left = whatIsLeft({ work, next });
-    const item = { ...run, ...(left || { state: work?.kept ? 'kept' : 'answered', step: run.doFirst || '' }) };
+    const item = { ...run, ...(left || { state: work?.kept ? 'kept' : 'answered', step: (work?.kept && work.step) || run.doFirst || '' }) };
     if (!left || done[run.runId]) earlier.push(done[run.runId] ? { ...item, state: 'done' } : item);
     else if (work) begun.push(item);
     // A follow-up took over from the question before it

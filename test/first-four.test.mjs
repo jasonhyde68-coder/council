@@ -142,7 +142,7 @@ test('fix 2: every finding is marked, a wrong quote is called out, and a borrowe
     },
   });
   const note = (text) => saved.synthesis.only_one.find((o) => o.point.includes(text)).checkNote;
-  assert.equal(note('bills the card twice'), 'Checked: src/pay.mjs:42');
+  assert.equal(note('bills the card twice'), 'Found at src/pay.mjs:42');
   assert.match(note('Refund may be lost'), /isn't in the code you sent/);
   assert.equal(note('Something else entirely'), 'Not checked', "another model's quote does not count");
   assert.equal(note('No idempotency key'), 'Not checked', 'the restored high-severity finding is marked too');
@@ -318,7 +318,7 @@ test('fix 1: when the models agree, each one\'s answer is still at the top', asy
   const make = () => ({ children: [], className: '', textContent: '', classList: { toggle(c, on) { this[c] = on; } }, appendChild(c) { this.children.push(c); return c; }, set innerHTML(v) { this.children = []; } });
   const script = renderInteractiveFlightCard().split('<script>')[1].split('</script>')[0];
   const src = script.slice(script.indexOf('function renderSides('), script.indexOf('function renderReviewView('));
-  const render = runInNewContext(src + ';renderSides', { document: { getElementById: (id) => (els[id] ??= make()), createElement: make }, seatToneClass: () => '' });
+  const render = runInNewContext(src + ';renderSides', { document: { getElementById: (id) => (els[id] ??= make()), createElement: make }, seatToneClass: () => '', standaloneCfg: null });
   const text = (n) => [n.textContent, ...n.children.map(text)].filter(Boolean).join(' | ');
   render({ decisionBrief: saved.decisionBrief });
   assert.equal(text(els.sidesPanel), 'What each one said | Claude | Keep it open | Gemini | Keep it open, with an alert');

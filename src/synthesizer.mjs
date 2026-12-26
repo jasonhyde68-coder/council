@@ -19,6 +19,8 @@ const RefsSchema = z.array(z.string()).catch([]).default([]);
 
 const SynthesisSchema = z.object({
   do_first: z.string().default(''),
+  step_by: z.enum(['member', 'person']).optional().catch(undefined),
+  against_step: z.array(z.string()).optional().catch(undefined),
   deliverable: z.string().catch('').default(''),
   case_against: z
     .object({ reviewer: z.string().default(''), point: z.string().default('') })
@@ -121,6 +123,7 @@ PLAIN ENGLISH MODE (ACTIVE):
 Write for a smart builder who wants clear, fast decisions WITHOUT engineering jargon.
 - Keep every bullet short (max 18 words), everyday English, and concrete.
 - Explain WHAT it does for the user and WHY it matters so they can decide in 5 seconds whether to keep or skip it.
+- "do_first" is at most 30 words and never holds a command to type.
 - Translate jargon into plain everyday impact (never use phrases like "typed adapter", "optimistic UI state", "abstraction boundary", or "partial-quorum harness" — say what the user actually sees or avoids).
 - Keep "only_one" and "agree" to the top 4-5 highest-impact items so the user is never overwhelmed.`;
 
@@ -141,10 +144,15 @@ Silence from a reviewer does NOT mean disagreement.
 A conflict needs at least two reviewers whose positions cannot both be right. Give one position for each reviewer who took one.
 "refs" lists the "ref" values of the reviewer findings an item came from. Copy them exactly, and use [] when it came from anywhere else.
 "case_against" is the strongest argument any reviewer gave in their own "case_against" field. Keep its force. Never soften it and never add your own.
+Whoever does "do_first" can open every file in the project and look things up. When the user asked for a change, "do_first" is that whole change, done completely. Never only the looking-up that comes before it, and never asking the user to send, open or run something that can be read in the project.
+"step_by" is "person" only when no AI could do "do_first": trying something on a real device, talking to someone, paying, or a choice only they can make. Otherwise it is "member".
+"against_step" lists every reviewer whose own next step cannot go together with "do_first", and is [] when there is none. A different view on a detail is a conflict and does not belong here.
 
 Return ONLY valid JSON matching:
 {
-  "do_first": "single cheapest concrete next step (or if a deliverable was requested, 1 sentence on how to use the deliverable)",
+  "do_first": "the one concrete next step, as a whole job (or if a deliverable was requested, 1 sentence on how to use the deliverable)",
+  "step_by": "member|person",
+  "against_step": ["Reviewer B"],
   "deliverable": "if the user asked for a ready-to-use prompt, script, draft, spec, or copyable artifact, write the SINGLE BEST merged, ready-to-copy deliverable here combining the strongest parts from every reviewer; otherwise \"\"",
   "case_against": { "reviewer": "Reviewer B", "point": "strongest reason the advice could be wrong (max 30 words)" },
   "agree": [{ "point": "crisp consensus claim", "reviewers": ["Reviewer A", "Reviewer B"], "refs": ["A1", "B2"] }],
@@ -602,6 +610,16 @@ function soleAdviser(run) {
   return from?.seatLabel || from?.provider || '';
 }
 
+/**
+ * Who would do something else than the recommended step. Differing on a detail is not the same as being against the step.
+ * Null when the comparison did not say, as in answers from before this was asked.
+ */
+export function againstStep(run) {
+  const said = run?.synthesis?.against_step;
+  if (comparisonState(run) !== 'compared' || !Array.isArray(said)) return null;
+  return namesOf(run?.results).filter((name) => said.includes(name));
+}
+
 function listDisagreements(run) {
   if (comparisonState(run) !== 'compared') return [];
   const names = namesOf(run?.results);
@@ -774,6 +792,8 @@ export function prepareNextAction(run, context = {}) {
   const total = responded + (run?.failures?.length || 0);
   const missing = Array.isArray(syn.missing_context) ? syn.missing_context.filter(Boolean) : [];
   const disagreements = listDisagreements(run);
+  const against = againstStep(run);
+  const canAskAgain = disagreements.length > 0 && Number(run?.influencedRound || 1) < 2;
   const doFirst = String(syn.do_first || '').trim();
   const question = String(run?.question || '').trim();
   const isGeneral = [run?.repoPath, run?.workspacePath].some((p) => path.basename(String(p || '')) === '__general__');
@@ -873,8 +893,8 @@ export function prepareNextAction(run, context = {}) {
     };
   }
 
-  // 3. Unresolved two-sided disagreements — bounded Round-2 reconvene
-  if (disagreements.length > 0 && Number(run?.influencedRound || 1) < 2) {
+  // 3. They do not agree on what to do — bounded Round-2 reconvene
+  if (canAskAgain && (!doFirst || !against || against.length > 0)) {
     return {
       type: 'reconvene',
       executable: true,
@@ -898,7 +918,30 @@ export function prepareNextAction(run, context = {}) {
     };
   }
 
-  // 4. Work that a member can do once it is approved
+  // Everyone is behind the step, and something else is still open between them. That is said, and never stands in the way.
+  const stillOpen = canAskAgain ? { askAgain: true } : {};
+  const behindIt = canAskAgain ? `Everyone who answered is behind this step. They still differ on ${disagreements.length === 1 ? `"${disagreements[0].topic}"` : `${disagreements.length} other points`}.` : '';
+
+  // 4. A step no member can do for them
+  if (doFirst && syn.step_by === 'person') {
+    return {
+      type: 'your_step',
+      executable: true,
+      scope: 'person',
+      modifiesCode: false,
+      headline: doFirst,
+      why: behindIt || 'This one needs you, not an AI.',
+      blocker: null,
+      shortestPath: '',
+      steps: ['Say what you saw or decided, and your Lead turns it into the next step.'],
+      safetyNote: '',
+      buttonLabel: "I've done this →",
+      ...stillOpen,
+      payload: { runId: run?.runId || '', originalQuestion: question },
+    };
+  }
+
+  // 5. Work that a member can do once it is approved
   const worker = scope === 'general' || !doFirst ? null : recommendWorker(run);
   if (worker) {
     return {
@@ -907,9 +950,10 @@ export function prepareNextAction(run, context = {}) {
       scope: 'separate-copy',
       modifiesCode: true,
       headline: doFirst,
-      why: prov.summaryOnly
+      why: behindIt || (prov.summaryOnly
         ? `${responded} of ${total} members answered, but none of them saw your files. The work gets tested before you decide.`
-        : `${responded} of ${total} members looked at what you sent. This is the step they recommend.`,
+        : `${responded} of ${total} members looked at what you sent. This is the step they recommend.`),
+      ...stillOpen,
       blocker: null,
       shortestPath: '',
       worker,
@@ -928,16 +972,17 @@ export function prepareNextAction(run, context = {}) {
     };
   }
 
-  // 5. No repository or no permitted worker: prepare a directive to hand over yourself (no code modified yet)
+  // 6. No repository or no permitted worker: prepare a directive to hand over yourself (no code modified yet)
   return {
     type: 'create_directive',
     executable: true,
     scope: 'directive',
     modifiesCode: false,
     headline: doFirst || 'Turn this answer into clear instructions.',
-    why: prov.summaryOnly
+    why: behindIt || (prov.summaryOnly
       ? `${responded} of ${total} members answered from what you typed. They have not seen any files.`
-      : `${responded} of ${total} members looked at what you sent. This is the step they recommend.`,
+      : `${responded} of ${total} members looked at what you sent. This is the step they recommend.`),
+    ...stillOpen,
     blocker: null,
     shortestPath: '',
     steps: [
@@ -952,6 +997,19 @@ export function prepareNextAction(run, context = {}) {
       originalQuestion: question,
     },
   };
+}
+
+/** What someone chose to send and what could not go along after all, with the reason. Empty when everything went. */
+export function leftOutWords(manifest) {
+  if (!manifest || manifest.filesTotal) return ''; // a check of the whole project says itself how much was read
+  const few = (list) => list.slice(0, 4).join(', ') + (list.length > 4 ? ` and ${list.length - 4} more` : '');
+  const bare = (list) => (list || []).map((f) => String(f).replace(/ \((?:~[^)]*|not found)\)$/, ''));
+  const long = [...bare(manifest.droppedFiles), ...(manifest.diffLeftOut || [])];
+  const gone = bare((manifest.excludedFiles || []).filter((f) => / \(not found\)$/.test(f)));
+  return [
+    long.length ? `Members did not get ${few(long)}: it was too much to send in one go.` : '',
+    gone.length ? `Members did not get ${few(gone)}: not found in the project.` : '',
+  ].filter(Boolean).join(' ');
 }
 
 export function renderDecisionBrief(run, audience = 'founder') {
@@ -994,7 +1052,7 @@ export function renderDecisionBrief(run, audience = 'founder') {
   // Default: Founder / Decision-Maker brief (scannable in 15 seconds)
   const decisionNeeded = comparison === 'not_compared'
     ? 'Council could not compare the answers this time. Read each one before you decide.'
-    : disagreements.length > 0
+    : disagreements.length > 0 && againstStep(run)?.length !== 0
     ? `Choose direction on: ${disagreements[0].topic}`
     : prov.summaryOnly
       ? 'Attach source files or git diff if you want code-level verification before acting.'
@@ -1023,6 +1081,8 @@ export function renderDecisionBrief(run, audience = 'founder') {
     comparison,
     adviceFrom: soleAdviser(run),
     disagreements,
+    againstStep: againstStep(run),
+    leftOut: leftOutWords(run?.manifest),
     answers: answersOf(run?.results),
     caseAgainst: pickCaseAgainst(syn, run?.results || []),
     cost: run?.cost || null,
@@ -1302,12 +1362,14 @@ export function renderCompactCard({
   }
   const adviser = soleAdviser({ results, judgeModel });
   if (synthesis.do_first) lines.push(`**DO FIRST${adviser ? ` (${adviser}'s suggestion only)` : ''}:** ${synthesis.do_first}`, '');
+  const against = againstStep({ results, judgeModel, synthesis });
+  if (against && synthesis.conflicts.length > 0) lines.push(against.length ? `*Would do something else first: ${against.join(', ')}.*` : '*Everyone is behind this step. They differ on the points under CONFLICTS.*', '');
   if (synthesis.deliverable && String(synthesis.deliverable).trim()) {
     lines.push('**READY-TO-USE DELIVERABLE**', '```text', String(synthesis.deliverable).trim(), '```', '');
   }
 
-  const against = pickCaseAgainst(synthesis, results);
-  lines.push(against ? `**CASE AGAINST THIS ADVICE** (${against.reviewer}): ${against.point}` : '**CASE AGAINST THIS ADVICE:** no reviewer gave one', '');
+  const caseAgainst = pickCaseAgainst(synthesis, results);
+  lines.push(caseAgainst ? `**CASE AGAINST THIS ADVICE** (${caseAgainst.reviewer}): ${caseAgainst.point}` : '**CASE AGAINST THIS ADVICE:** no reviewer gave one', '');
 
   if (comparison !== 'compared') {
     lines.push(comparison === 'single' ? '**ONE ANSWER ONLY** (nothing to compare it with)' : '**NOT COMPARED** (the comparison step failed, so these are the separate answers)');
@@ -1503,6 +1565,24 @@ export async function synthesizeAndSave({
   };
 }
 
+/**
+ * A step from the chat with the Lead, saved the way an answer is, so its work can be followed, kept and found again like
+ * any other. It stays plain that one member said it: nothing was compared.
+ */
+export function saveLeadStep({ turn, said, chatId, workspacePath, allowedProviders, runsDir = getDefaultRunsDir() }) {
+  const createdAt = new Date().toISOString();
+  const runId = `${createdAt.slice(0, 16).replace(/[-:T]/g, '')}-${crypto.randomBytes(2).toString('hex')}`;
+  const run = {
+    runId, createdAt, workspacePath, chatId, from: 'lead', question: turn.ask, said, allowedProviders, manifest: null, failures: [], highFindings: [],
+    synthesis: { do_first: turn.next, step_by: 'member', agree: [], conflicts: [], only_one: [], missing_context: [] },
+    results: [{ id: turn.provider, provider: turn.by, seatLabel: turn.by, model: turn.model, parsed: { verdict: turn.answer, recommended_action: turn.next } }],
+  };
+  const dir = path.join(runsDir, runId);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'run.json'), JSON.stringify(run, null, 2));
+  return { run, undo: () => fs.rmSync(dir, { recursive: true, force: true }) };
+}
+
 function makeShortRunTitle(question = '', fallback = '') {
   let clean = String(question || '')
     .replace(/\s+/g, ' ')
@@ -1538,7 +1618,7 @@ export function listRecentRuns({ limit = 15, runsDir = getDefaultRunsDir() } = {
       runs.push({
         runId: r.runId || ent.name,
         createdAt: r.createdAt || '',
-        title: makeShortRunTitle(r.question, r.synthesis?.do_first || r.runId),
+        title: makeShortRunTitle(r.from === 'lead' ? '' : r.question, r.synthesis?.do_first || r.runId), // a step from the chat is known by what it does
         question: truncateWords(r.question || '', 180),
         doFirst: truncateWords(r.synthesis?.do_first || '', 260),
         workspacePath: r.workspacePath || '',
@@ -1653,7 +1733,7 @@ export function searchSavedRuns({
         matches.push({
           runId: r.runId || ent.name,
           createdAt: r.createdAt || '',
-          title: makeShortRunTitle(r.question, r.synthesis?.do_first || r.runId),
+          title: makeShortRunTitle(r.from === 'lead' ? '' : r.question, r.synthesis?.do_first || r.runId),
           question: String(r.question || '').slice(0, 120),
           workspacePath: r.workspacePath || '',
           repoName: r.workspacePath && r.workspacePath !== '__general__' ? path.basename(r.workspacePath) : 'General',

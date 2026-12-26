@@ -125,14 +125,14 @@ export function checkQuote(quote, blocks, claimedLocation = '') {
 }
 
 export const CHECK_LEGEND =
-  '"Checked" means the line it quotes is really in your code. It doesn\'t prove the finding is right.';
+  '"Found at" means the line it quotes is really in your code. It doesn\'t prove the finding is right.';
 
 /** The words shown beside a finding. */
 export function describeCheck(check) {
   if (check?.status === 'found') {
-    return `Checked: ${check.removed ? 'a line you removed, ' : ''}${check.where || 'in several places'}`;
+    return `Found ${check.removed ? 'in a line you removed' + (check.where ? ', ' : '') : check.where ? 'at ' : ''}${check.where || (check.removed ? '' : 'in several places')}`;
   }
-  return check?.why === 'not_found' ? "Not checked: it quotes a line that isn't in the code you sent" : 'Not checked';
+  return check?.why === 'not_found' ? "Not found: it quotes a line that isn't in the code you sent" : 'Not checked';
 }
 
 /**

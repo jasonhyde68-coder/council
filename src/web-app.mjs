@@ -6,7 +6,7 @@ import http from 'node:http';
 import { pipeline } from 'node:stream';
 import { execFileSync, spawn } from 'node:child_process';
 import { MODEL_CATALOG, renderInteractiveFlightCard } from './card-ui.mjs';
-import { buildContextPacket, filterGitDiff, filesForLead, findBase, findWork, fitIn, isExcludedPath, listProjectFiles, loadCouncilIgnore, otherFiles, readNamed, scanSecrets, suggestFiles } from './context.mjs';
+import { buildContextPacket, filterGitDiff, filesForCouncil, filesForLead, findBase, findWork, isExcludedPath, listProjectFiles, loadCouncilIgnore, otherFiles, readNamed, scanSecrets, suggestFiles } from './context.mjs';
 import {
   buildVarianceSeats,
   checkImageCompatibility,
@@ -25,6 +25,7 @@ import {
   loadSavedRun,
   prepareNextAction,
   renderDecisionBrief,
+  saveLeadStep,
   searchSavedRuns,
   synthesizeAndSave,
 } from './synthesizer.mjs';
@@ -33,7 +34,7 @@ import { appToOffer } from './desktop-app.mjs';
 import { appsHere, connectApps } from './setup.mjs';
 import { askAgain, isGeneral as isGeneralRun, rememberAsk } from './ask-again.mjs';
 import { askForIdeas, ideaCast } from './ideas.mjs';
-import { attachWork, discardWork, keepWork, readWork, showWork, startApprovedWork, workerFor } from './do-work.mjs';
+import { attachWork, canCopy, discardWork, keepWork, showWork, startApprovedWork, readWork, workChanges, workerFor } from './do-work.mjs';
 import {
   exportRunJournal,
   loadJournalMeta,
@@ -73,7 +74,7 @@ import {
 import { currentPricing, formatUsageOneLiner, getUsageSummary } from './usage.mjs';
 import { canPickFolder, pickFolder } from './pick-folder.mjs';
 import { askLead, leadFor, leadSeat } from './how-to.mjs';
-import { addToChat, changeYou, dropWant, letRead, loadChats, loadWants, loadYou, rememberRead, talkToLead, WANTS_HEAD } from './lead-chat.mjs';
+import { addToChat, changeYou, dropWant, letRead, loadChats, loadWants, loadYou, markTurn, rememberRead, saidBefore, talkToLead, WANTS_HEAD } from './lead-chat.mjs';
 import { leftToDo } from './left-to-do.mjs';
 import { checkRounds, prepareProjectCheck, runProjectCheck, whoChecks } from './project-check.mjs';
 import { aboutMyFiles, filesRead } from './your-work.mjs';
@@ -224,6 +225,12 @@ document.getElementById('pairForm').onsubmit = async (e) => {
 </html>`;
   }
   // Bind confirmation to the exact local packet and repository shown in the preview.
+  /** What the members may read here without asking again: names each of them got before, and what was kept back from all of them. */
+  const EVERYONE = 'council';
+  const letMembersRead = (repo, providers) => {
+    const { none, back } = letRead(repo, councilHome, EVERYONE);
+    return { none, back, all: (names) => providers.length > 0 && providers.every((p) => letRead(repo, councilHome, p).all(names)) };
+  };
   const previewKey = packet => crypto.createHash('sha256')
     .update(JSON.stringify([packet.manifest.repoPath, packet.text])).digest('hex');
   const hasChanges = (repo) => {
@@ -238,7 +245,9 @@ document.getElementById('pairForm').onsubmit = async (e) => {
     if (action?.type !== 'collect_and_reconvene' || action.payload.commitSha || !repo || repo === '__general__') return action;
     const { files, missingContext, originalQuestion } = action.payload;
     const real = files.filter((f) => onDisk(repo, f));
-    action.payload.files = real.length ? real : suggestFiles(repo, [originalQuestion, action.headline, ...missingContext].join('\n'));
+    // Cut to what fits, so a file they said yes to is never left out later for being too long
+    const named = real.some((f) => /:\d+-\d+$/.test(f)) ? [] : readNamed(repo, real, [originalQuestion, action.headline].join('\n'));
+    action.payload.files = named.length ? named : real.length ? real : suggestFiles(repo, [originalQuestion, action.headline, ...missingContext].join('\n'));
     // Finished work is not in the latest changes any more, so show what this branch adds instead
     if (action.payload.diffMode === 'head' && !hasChanges(repo) && findBase(repo)?.commits) action.payload.diffMode = 'branch';
     const latest = action.payload.diffMode === 'head';
@@ -299,6 +308,41 @@ document.getElementById('pairForm').onsubmit = async (e) => {
     } catch (err) {
       return `This could not be added to your idea: ${err?.message || err}`;
     }
+  };
+  /** Hands an approved step to its worker under the rules of this project, and notes it on the idea it belongs to. */
+  const startWork = ({ run, repo, worker, args, goOn = false }) => {
+    const state = resumeWorkspaceTask({ repoPath: repo, sessionId: args.session_id || '', workstreamId: args.workstream_id || '', readOnly: true, councilHome });
+    const preflight = resolveAskPreflight({ state, requestedModels: [worker.provider] });
+    if (preflight.blocked) throw new Error(preflight.reason);
+    const { work } = startApprovedWork({
+      run,
+      repoPath: repo,
+      worker,
+      constraints: state.effectiveConstraints || [],
+      wants: loadWants(repo, councilHome).map((w) => w.what),
+      protectedPaths: state.task?.protectedPaths || [],
+      goOn,
+      ...(standIns?.doWork ? { doWork: standIns.doWork } : {}),
+      onDone: (w) => {
+        if (!state.task?.taskId) return;
+        appendTaskDecision(repo, state.task.taskId, {
+          type: 'work',
+          runId: run.runId,
+          branch: w.details?.branch || '',
+          summary: w.summary ? `${w.worker}: ${w.summary.changed} ${w.summary.proof}` : w.problem,
+        }, councilHome);
+      },
+    });
+    const notLinked = work.status !== 'working' ? ''
+      : addToIdeas(repo, { goalId: args.goal_id, after: run.runId }, () => ({ ...(args.goal_id ? { runId: run.runId } : {}), stage: 'authorized' }));
+    return { work, notLinked };
+  };
+  /** The chat as its page needs it: with who would do the last step, so that is known before saying yes. */
+  const chatForPage = (chat) => {
+    const last = chat?.turns.at(-1);
+    if (!last?.canDo || last.workRunId) return chat || null;
+    const worker = workerFor({ allowedProviders: last.canDo, synthesis: {} }, last.next, canWork.ready);
+    return worker ? { ...chat, turns: [...chat.turns.slice(0, -1), { ...last, worker }] } : chat;
   };
   /** One stretch of someone using Council, as their page names it. */
   const visitOf = (args) => String(args.visit || '').slice(0, 40);
@@ -466,6 +510,8 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       const reviewPayload = {
         runId: run.runId,
         parentRunId: run.parentRunId || null,
+        fromLead: run.from === 'lead' || undefined,
+        chatId: run.chatId || undefined,
         createdAt: run.createdAt || '',
         workspacePath: run.workspacePath || '',
         workstreamId: run.workstreamId || run.taskId || null,
@@ -526,10 +572,10 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       const work = args.suggest ? await findWork(repo) : null;
       const about = [args.question, String(args.context_summary || '').split(WANTS_HEAD)[0]].filter(Boolean).join('\n');
       const alongWork = args.diff_mode && args.diff_mode !== 'none';
-      const allowed = args.for_lead ? letRead(repo, councilHome, String(args.for_lead)) : null;
-      // For the Lead: what it needs to know this project. For everyone after a chat: what the Lead already read there.
-      let suggested = !args.suggest ? null : allowed ? filesForLead(repo, about, { without: allowed.back, ...(alongWork ? { maxTokens: 3500 } : {}) })
-        : args.chat_files?.length ? fitIn(repo, args.chat_files.map(String)) : suggestFiles(repo, about);
+      const allowed = args.for_lead ? letRead(repo, councilHome, String(args.for_lead)) : args.for_members ? letMembersRead(repo, [args.for_members].flat().map(String)) : null;
+      // For the Lead: what it needs to know this project. For the members: the same files after a chat, and always what the project says about itself.
+      const forAll = args.suggest && !args.for_lead ? filesForCouncil(repo, about, { without: allowed?.back, had: args.chat_files?.map(String), notesRoom: alongWork ? 1500 : 3500 }) : null;
+      let suggested = !args.suggest ? null : forAll ? forAll.files : filesForLead(repo, about, { without: allowed.back, ...(alongWork ? { maxTokens: 3500 } : {}) });
       // "What is in this folder?" shares no word with any file, so the first few are offered
       if (suggested && !suggested.length && !work && aboutMyFiles(args.question)) suggested = suggestFiles(repo, listProjectFiles(repo).slice(0, 4).join('\n'));
       const packet = buildContextPacket({
@@ -545,6 +591,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       return {
         structuredContent: {
           ...(suggested ? { work, suggested, projectFiles: listProjectFiles(repo).slice(0, 2000) } : {}),
+          ...(forAll ? { about: suggested === forAll.files ? forAll.about : suggested.length, notes: forAll.notes } : {}),
           // Whether every name was shown before to the same AI's owner, and whether they keep this project to themselves
           ...(allowed ? { seen: allowed.all([...packet.manifest.includedFiles, ...inDiff]), alone: allowed.none, others: otherFiles(repo, packet.manifest.includedFiles).length } : {}),
           ...(args.check_context ? {
@@ -802,6 +849,12 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       if (args.preview_key && args.preview_key !== previewKey(packet)) {
         throw new Error('Review context changed. Check the preview again before sending.');
       }
+      if (!isGeneral && !packet.blocked && Array.isArray(args.kept_back)) {
+        // Someone just saw these names. Each member who gets them has seen them now, and what was unticked stays back.
+        const names = packet.manifest.includedFiles;
+        if (names.length) for (const provider of new Set(selectedModels)) rememberRead({ repo, councilHome, provider, names });
+        if (names.length || args.kept_back.length) rememberRead({ repo, councilHome, provider: EVERYONE, names, keptBack: args.kept_back.map(String) });
+      }
       if (packet.blocked) {
         const found = packet.secretFindings.map((s) => `${s.type} (${s.count})`).join(', ');
         throw new Error(`BLOCKED BY SECRET GATE: Detected ${found}.`);
@@ -1032,6 +1085,11 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       };
     }
 
+    if (name === 'council_work_changes') {
+      const run = loadSavedRun(args.run_id);
+      return { structuredContent: { files: workChanges({ runId: run.runId, repoPath: resolveRepo(run.workspacePath) }) } };
+    }
+
     if (name === 'council_finish_work') {
       const finish = { keep: keepWork, discard: discardWork }[args.choice];
       if (!finish) throw new Error('Choose keep or discard.');
@@ -1073,6 +1131,9 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       if (!savedRun) throw new Error(`Saved review not found: ${runId}`);
 
       const action = nameSources(prepareNextAction(savedRun, { scope: effectiveScope }), repo);
+      // They agree on the step and still differ on something else: asking them about that is there too
+      if (action.askAgain && args.action_type === 'reconvene') action.type = 'reconvene';
+      if (action.type === 'your_step') throw new Error('Nobody at the table can do this one for you.');
       if (!action.executable) {
         return {
           structuredContent: {
@@ -1102,36 +1163,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
             },
           };
         }
-        const state = resumeWorkspaceTask({
-          repoPath: repo,
-          sessionId: args.session_id || '',
-          workstreamId: args.workstream_id || '',
-          readOnly: true,
-          councilHome,
-        });
-        const preflight = resolveAskPreflight({ state, requestedModels: [worker.provider] });
-        if (preflight.blocked) throw new Error(preflight.reason);
-        const { work } = startApprovedWork({
-          run,
-          repoPath: repo,
-          worker,
-          constraints: state.effectiveConstraints || [],
-          wants: loadWants(repo, councilHome).map((w) => w.what),
-          protectedPaths: state.task?.protectedPaths || [],
-          goOn: Boolean(next),
-          ...(standIns?.doWork ? { doWork: standIns.doWork } : {}),
-          onDone: (w) => {
-            if (!state.task?.taskId) return;
-            appendTaskDecision(repo, state.task.taskId, {
-              type: 'work',
-              runId,
-              branch: w.details?.branch || '',
-              summary: w.summary ? `${w.worker}: ${w.summary.changed} ${w.summary.proof}` : w.problem,
-            }, councilHome);
-          },
-        });
-        const notLinked = work.status === 'working' ? addToIdeas(repo, { after: runId }, () => ({ stage: 'authorized' })) : '';
-        return { structuredContent: { work, notLinked } };
+        return { structuredContent: startWork({ run, repo, worker, args, goOn: Boolean(next) }) };
       }
 
       if (action.type === 'create_directive') {
@@ -1599,7 +1631,22 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       const repo = args.scope === 'general' ? '__general__' : resolveRepo(args.repo_path);
       const isGeneral = repo === '__general__';
       const chat = args.chat_id ? loadChats(repo, councilHome).find((c) => c.id === args.chat_id) : null;
-      if (args.op === 'open') return { structuredContent: { chat: chat || null } };
+      if (args.op === 'open') return { structuredContent: { chat: chatForPage(chat) } };
+      if (args.op === 'do') {
+        // One press on the step the Lead left is the yes to it. The step comes from the saved chat, never from the page.
+        const turn = chat?.turns.find((t) => t.at === args.at);
+        if (isGeneral || !turn?.canDo) throw new Error('This step cannot be started from here any more. Ask your Lead for it again.');
+        if (turn.workRunId) return { structuredContent: { chat: chatForPage(chat), left: whatIsWaiting(repo) } };
+        const worker = workerFor({ allowedProviders: turn.canDo, synthesis: {} }, turn.next, canWork.ready);
+        if (!worker || worker.id !== args.worker_id) {
+          return { structuredContent: { chat: chatForPage(chat), blocker: worker ? `${worker.name} is the one who can do this now. Say yes again if that is fine.` : 'Nobody can do this work on this computer right now.' } };
+        }
+        const { run, undo } = saveLeadStep({ turn, said: saidBefore(chat, turn), chatId: chat.id, workspacePath: repo, allowedProviders: turn.canDo });
+        let started;
+        try { started = startWork({ run, repo, worker, args }); } catch (err) { undo(); throw err; }
+        const now = markTurn({ repo, councilHome, chatId: chat.id, at: turn.at, patch: { workRunId: run.runId } });
+        return { structuredContent: { chat: chatForPage(now), ...started, runId: run.runId, left: whatIsWaiting(repo) } };
+      }
 
       const state = resumeWorkspaceTask({ repoPath: repo, scope: isGeneral ? 'general' : 'repo', sessionId: args.session_id || '', readOnly: true, councilHome });
       const providers = checkProviderStatus();
@@ -1637,6 +1684,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         // One that did not fit this time was shown all the same
         context.names = [...new Set([...names, ...context.files, ...(fresh ? [] : context.names)])];
         context.read = names;
+        context.missed = packet.manifest.droppedFiles.map((f) => f.replace(/ \(~[^)]*\)$/, ''));
         context.tokens = Math.ceil(packet.sentCode.reduce((sum, c) => sum + c.text.length, 0) / 4);
         if (fresh || asked) rememberRead({ repo, councilHome, provider: seat.provider, names: context.names, keptBack: (args.kept_back || []).map(String) });
       };
@@ -1679,9 +1727,11 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           onProgress: (liveProgress) => live({ activity: 'reviewing', liveProgress }),
         });
         changeYou({ councilHome, ...you });
+        // Who may do it is settled now: the AIs at the table when it was said
+        if (turn.canDo) turn.canDo = !isGeneral && canCopy(repo) ? [...new Set(seats.map((s) => s.provider))] : undefined;
         const savedChat = addToChat({ repo, councilHome, chatId: args.chat_id, turn, context, open, wants });
         const notLinked = addToIdeas(repo, { goalId: args.goal_id }, () => ({ chatId: savedChat.id }));
-        return { structuredContent: { chat: savedChat, notLinked, left: whatIsWaiting(repo), providers: checkProviderStatus() } };
+        return { structuredContent: { chat: chatForPage(savedChat), notLinked, left: whatIsWaiting(repo), providers: checkProviderStatus() } };
       } catch (err) {
         if (look) return { structuredContent: { look: true } };
         throw err;

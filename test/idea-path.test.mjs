@@ -380,8 +380,8 @@ test('a new question, another chat, another answer or another project leaves the
   clears('async function restartCouncilPanel(', 'renderAll()');
   clears('const empty = {', '};');
   clears('function newChat(', 'renderAll()');
-  assert.match(slice('function presentAnswer(', 'state.parentRunTitle'), /activeGoalId = state\.chat \? goalOfChat\(state\.chat\.id\) : ''/, 'only what was saved in the open chat stays');
-  const { opened } = runInNewContext(`${slice('const goalOfChat =', 'function newChat(')}; ({ opened: openChat })`, Object.assign(globalThis.__page = {}, {
+  assert.match(slice('function presentAnswer(', 'state.parentRunTitle'), /activeGoalId = state\.chat \? goalOfChat\(state\.chat\.id\) : state\.activeGoalId && openGoals\(\)\.some/, 'what was saved in the open chat stays, or an idea that is still open');
+  const { opened } = runInNewContext(`${slice('const openGoals =', 'function newChat(')}; ({ opened: openChat })`, Object.assign(globalThis.__page = {}, {
     state: globalThis.__state = { activeGoalId: 'ship-1' }, callMcpTool: async () => ({ result: { structuredContent: { chat: { id: 'chat-2' } } } }), ideaFolder: () => ({}),
     setToast() {}, toggleRail() {}, renderAll() {}, document: { getElementById: () => ({ focus() {} }) },
   }));

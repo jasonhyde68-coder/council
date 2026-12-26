@@ -7,6 +7,7 @@ import {
 import { CHECK_LEGEND } from './code-check.mjs';
 import { PLAIN_WORDS } from './plain-words.mjs';
 import { defaultModels } from './providers.mjs';
+import { aboutCouncil, findHowTo, HOW_TO, howWords, leadFor } from './how-to.mjs';
 import { ideaCast, soundsLikeReview } from './ideas.mjs';
 import { askTime, currentPricing, estimateAskCost, formatUsageOneLiner, planPays, whoPays } from './usage.mjs';
 import { openRouterPrices } from './plan-models.mjs';
@@ -1518,7 +1519,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
  #councilTableStage .table-chair.occupied{width:94px;min-height:100px}
 }
 @media(max-height:740px){
- .intro p{display:none}
+ .intro p:not(.motto){display:none}
  #councilTableStage .table-chair.occupied{min-height:85px;gap:1px}
  #councilTableStage .chair-mascot{height:24px}
 }
@@ -1790,7 +1791,7 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
 .one-screen #viewStart .meta-row{margin-top:4px}
 .one-screen #reviewerMetaBtn{display:none}
 @media(min-width:900px){.one-screen #railUsage{display:none}}
-.one-screen #viewStart:is(.fit-1,.fit-2,.fit-3,.fit-4,.fit-5) :is(.intro p,#vacantChairs .table-slot:not(:first-child),#vacantChairs .vacant b,#vacantChairs .vacant br){display:none}
+.one-screen #viewStart:is(.fit-1,.fit-2,.fit-3,.fit-4,.fit-5) :is(#vacantChairs .table-slot:not(:first-child),#vacantChairs .vacant b,#vacantChairs .vacant br){display:none}
 .one-screen #viewStart:is(.fit-1,.fit-2,.fit-3,.fit-4,.fit-5) #councilTableStage{margin:8px auto;gap:14px}
 .one-screen #viewStart:is(.fit-1,.fit-2,.fit-3,.fit-4,.fit-5) #vacantChairs:not([hidden]){margin:6px auto 0}
 .one-screen #viewStart:is(.fit-1,.fit-2,.fit-3,.fit-4,.fit-5) #vacantChairs .vacant{min-height:0;width:auto;padding:4px 14px;border-radius:999px;align-items:center}
@@ -1809,6 +1810,10 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
 @container(max-width:680px){.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) .table-chair.occupied{grid-template-columns:24px minmax(0,1fr);gap:1px 6px;padding:5px 7px}.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) .chair-face{grid-row:1}.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) #councilTableStage .chair-mascot{width:24px;height:26px}.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) .chair-name{align-self:center}.one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) .table-chair.occupied>:not(.chair-bubble,.chair-crown,.chair-face,.chair-name){grid-column:1/-1}}
 .one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5) :is(.chair-status,.intro svg.mark-hero){display:none}
 .one-screen #viewStart:is(.fit-3,.fit-4,.fit-5) :is(.intro,#expectBox){display:none}
+/* The motto stays, however small the window is. With little height it shares a row with Review and Ideas. */
+.one-screen .motto{margin:0;color:var(--ink);font-size:14px;font-weight:600;line-height:1.35;white-space:nowrap}
+.one-screen .mode-row{display:flex;flex-direction:column;align-items:center;gap:8px;flex:none;width:min(720px,calc(100% - 32px));margin:0 auto}
+@media(min-width:700px){.one-screen #viewStart:is(.fit-1,.fit-2,.fit-3,.fit-4,.fit-5) .mode-row{flex-direction:row;justify-content:space-between}.one-screen #viewStart:is(.fit-1,.fit-2,.fit-3,.fit-4,.fit-5) .ask-modes{margin-right:0}}
 .one-screen #viewStart:is(.fit-4,.fit-5) :is(.chair-billing.api,.meta-row,.fuel-word){display:none}
 .one-screen #viewStart:is(.fit-4,.fit-5) .chair-fuel{flex-flow:row wrap;justify-content:flex-start;gap:2px 9px;margin-top:0}
 .one-screen #viewStart:is(.fit-4,.fit-5) .fuel-row{width:auto;flex:1 1 0}
@@ -1861,10 +1866,37 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
 .one-screen #viewStart:is(.fit-2,.fit-3,.fit-4,.fit-5):has(>.work-start:not(.hidden,.quiet)) .intro{display:none}
 
 /* Ideas */
+/* In the corner of the box, so the buttons below never move over for it. */
+.one-screen #composerCard{position:relative}
+.one-screen #clearDraftBtn{position:absolute;top:7px;right:9px;padding:2px 8px;font-size:12px}
+.one-screen #composerCard:has(#clearDraftBtn:not(.hidden)) #northStar{padding-right:62px}
+/* Only the members who work on this question stay in sight. The rest keep their place. */
+.one-screen .table-slot{transition:opacity .2s}
+.one-screen .table-slot.resting{opacity:0;visibility:hidden;transition:opacity .2s,visibility 0s .2s}
+.one-screen #councilTableStage.few .table-center-surface:after{background:linear-gradient(var(--blaze),var(--blaze)) top center/1px 10px no-repeat}
+.one-screen #councilTableStage.few.without-lead .table-center-surface:after{display:none}
+.one-screen .how-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:7px}
+.one-screen .how-list .btn{justify-content:flex-start;padding:8px 12px;text-align:left;white-space:normal}
+.one-screen .how-to ol{margin:8px 0;padding-left:22px;line-height:1.5}
+.one-screen .how-to p strong,.one-screen .how-to li strong,.one-screen .tour-card strong{color:var(--accent);font-weight:650}
+.one-screen .how-to footer{margin-top:18px}
+.one-screen dialog.tour{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;color:var(--ink);overflow:hidden}
+.one-screen dialog.tour::backdrop{background:transparent}
+.one-screen .tour-spot{position:absolute;border:2px solid var(--blaze);border-radius:16px;box-shadow:0 0 0 200vmax rgba(0,0,0,.62);pointer-events:none;transition:left .25s,top .25s,width .25s,height .25s}
+.one-screen .tour.no-spot .tour-spot{border:0}
+.one-screen .tour-card{position:absolute;box-sizing:border-box;width:min(400px,calc(100vw - 16px));padding:18px 20px;border:1px solid var(--line);border-radius:16px;background:var(--card);box-shadow:0 18px 50px rgba(0,0,0,.4)}
+.one-screen .tour-card h2{margin:2px 0 8px;font-size:19px}
+.one-screen .tour-card small{color:var(--muted);font-size:12px}
+.one-screen .tour-card p{margin:7px 0;line-height:1.45}
+.one-screen .tour-card footer{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:14px}
+.one-screen .tour-card footer .ghost{margin-right:auto}
+.one-screen .tour-example{margin:0 0 10px;padding:10px 13px;border-radius:12px;background:var(--side);font-size:13.5px}
+.one-screen .tour-example>span{color:var(--muted);font-size:11.5px;font-weight:600}
+.one-screen .tour-example b{display:block;color:var(--accent)}
 .one-screen .ask-modes{display:flex;justify-content:center;gap:4px;width:max-content;margin:2px auto 6px;padding:3px;border:1px solid var(--line);border-radius:999px;background:var(--card)}
 .one-screen .ask-modes .btn{padding:4px 18px;border-color:transparent;border-radius:999px;background:transparent;color:var(--muted);font-weight:600}
 .one-screen .ask-modes .btn[aria-pressed="true"]{background:var(--blaze);color:var(--on-blaze)}
-.one-screen #viewStart.ideas-mode :is(.ctx-wrap,#depthSelect,#craftPromptBtn,#trackSessionBtn,#diffManifestChip,#contextChipsBar,#imageCompatNotice,#resumeInline,.intro p),
+.one-screen #viewStart.ideas-mode :is(.ctx-wrap,#depthSelect,#craftPromptBtn,#trackSessionBtn,#diffManifestChip,#contextChipsBar,#imageCompatNotice,#resumeInline),
 .one-screen #viewStart.ideas-mode>:is(#followUpPill,#priorContext,#workStart,#firstRunBanner,#expectBox,#availNote){display:none!important}
 .one-screen .idea-cast:not(.hidden){display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 10px;margin:6px auto 0;padding:0 16px;font-size:13px;text-align:center}
 .one-screen .idea-cast.problem{color:var(--rose)}
@@ -2205,7 +2237,7 @@ ${styleCss()}
       <div class="intro">
         <svg class="mark-hero" aria-hidden="true"><use href="#mark"/></svg>
         <h1>What should we review?</h1>
-        <p>One invocation. Multiple minds. One direction.</p>
+        <p class="motto">One invocation. Multiple minds. One direction.</p>
       </div>
       <div id="askModes" class="ask-modes hidden" role="group" aria-label="What do you need?">
         <button type="button" class="btn" data-ask-mode="review" aria-pressed="true">Review</button>
@@ -2796,6 +2828,7 @@ ${styleCss()}
   </div>
   <div class="guide-tabs" role="tablist" aria-label="Guide sections">
     <button type="button" class="guide-tab active" data-guide-tab="quickstart" role="tab" aria-selected="true">Quick Start</button>
+    <button type="button" class="guide-tab" data-guide-tab="questions" role="tab" aria-selected="false">Common questions</button>
     <button type="button" class="guide-tab" data-guide-tab="ide" role="tab" aria-selected="false">IDE /council</button>
     <button type="button" class="guide-tab for-dev" data-guide-tab="web" role="tab" aria-selected="false">Web Connectors</button>
     <button type="button" class="guide-tab" data-guide-tab="safety" role="tab" aria-selected="false">Privacy &amp; Billing</button>
@@ -2826,6 +2859,7 @@ ${styleCss()}
         </ul>
       </div>
     </div>
+    <div class="guide-pane hidden" data-guide-pane="questions"><div id="howList" class="how-list"></div></div>
     <div class="guide-pane for-guided hidden" data-guide-pane="ide">
       <p style="margin:0 0 10px;color:var(--muted);font-size:12.5px;">Do you use Claude Code, Codex or Antigravity? You can talk to Council there too. Paste one of these into your chat:</p>
       <div class="guide-cmd-list">
@@ -3021,7 +3055,8 @@ ${styleCss()}
     <span class="sub" style="font-size:12px;">Tip: press <strong>?</strong> anytime for keyboard shortcuts.</span>
     <div style="display:flex;gap:8px;align-items:center;">
       <button id="guideTryExampleBtn" type="button" class="btn" style="font-size:12px;">Try an example</button>
-      <button id="guideDoneBtn" type="button" class="btn primary" style="font-size:12px;">Got it</button>
+      <button id="guideDoneBtn" type="button" class="btn" style="font-size:12px;">Got it</button>
+      <button id="guideTourBtn" type="button" class="btn primary" style="font-size:12px;">Show me around</button>
     </div>
   </div>
 </dialog>
@@ -3481,6 +3516,11 @@ ${memberChoices.toString()}
 ${askTime.toString()}
 ${ideaCast.toString()}
 ${soundsLikeReview.toString()}
+const HOW_TO = ${JSON.stringify(HOW_TO).replaceAll('<', '\\u003c')};
+${findHowTo.toString()}
+${aboutCouncil.toString()}
+${howWords.toString()}
+${leadFor.toString()}
 const CODE_WORDS = ${CODE_WORDS};
 ${aboutMyCode.toString()}
 ${workFor.toString()}
@@ -3518,6 +3558,14 @@ function sayCost(ask) {
 function renderAskCost() {
   const el = document.getElementById('estMeta');
   if (!el) return;
+  if (typeof onlyThese === 'function' && JSON.stringify(onlyThese()) !== tableWho) renderCouncilTable();
+  const how = typeof howToFor === 'function' && howToFor();
+  if (how) {
+    const lead = leadMember();
+    el.textContent = how === 'lead' ? 'Only ' + lead.name + ' answers · ' + (lead.onPlan ? 'covered by your plan' : estimateAskCost({ seats: [lead], packetTokens: 2000, pricing: state.pricing }).label) : 'Free. No AI is used for this answer';
+    el.style.color = 'var(--muted)';
+    return;
+  }
   if (state.askMode === 'ideas' && typeof renderIdeaCast === 'function') return renderIdeaCast(el);
   if ((state.seats || []).some(s=>['custom','cursor'].includes(s.provider) || (s.provider === 'openrouter' && !state.pricing?.[s.model]))) {
     el.textContent = say('Usage or API charges may apply · Read-only');
@@ -3982,7 +4030,7 @@ function renderConvergenceChamber() {
     ? say('Review ready (' + (state.review.respondedCount || 0) + '/' + (state.review.totalSeats || 0) + ' complete)', 'Your answer is ready')
     : isSynth
       ? say('Converging into one direction')
-      : forIdeas ? 'Coming up with ideas' : say('Council is reviewing');
+      : forIdeas ? 'Coming up with ideas' : state.asking ? state.asking[0].name + ' is answering' : say('Council is reviewing');
   const liveNoteEl = document.getElementById('chamberLiveNote');
   const liveTextEl = document.getElementById('chamberLiveText');
   const progTrackEl = document.getElementById('chamberProgressTrack');
@@ -3994,14 +4042,14 @@ function renderConvergenceChamber() {
       const totN = (Array.isArray(state.liveProgress?.seats) && state.liveProgress.seats.length) || state.seats.length || 3;
       liveTextEl.textContent = isSynth
         ? say('Still working — weaving ' + (doneN || totN) + ' independent answers into one clear direction…', 'Turning ' + (doneN || totN) + ' answers into one clear next step…')
-        : forIdeas ? 'Thinking of many, keeping the best three…'
+        : forIdeas ? 'Thinking of many, keeping the best three…' : state.asking ? 'Only one member is needed for this…'
         : say('Still working — ' + doneN + ' of ' + totN + ' experts finished so far…', doneN + ' of ' + totN + ' have answered so far…');
     }
   }
 
   let seats = Array.isArray(state.liveProgress?.seats) && state.liveProgress.seats.length > 0
     ? state.liveProgress.seats
-    : (forIdeas ? state.seats.filter((s, i) => state.ideaChairs.includes(i)) : state.seats).map((s, i) => ({
+    : (state.asking || forIdeas ? state.seats.filter((s, i) => (state.asking ? state.asking.some((m) => m.chair === i) : state.ideaChairs.includes(i))) : state.seats).map((s, i) => ({
         seatKey: s.id || ('s' + i),
         provider: s.provider,
         label: s.label || (s.provider[0].toUpperCase() + s.provider.slice(1)),
@@ -6220,6 +6268,11 @@ const JOBS = {
     },
     done: (res, job, here) => showIdeas(res, job, here),
   },
+  help: {
+    word: 'Answering',
+    begin(job) { Object.assign(state, { askMode: 'review', activityMessage: job.members[0].name + ' is answering…', chamberReady: false, tablePlayback: false }); },
+    done: (res, job, here) => showLeadAnswer(res, job, here),
+  },
   step: {
     word: 'Reviewing',
     begin(job) { Object.assign(state, { askMode: 'review', activityMessage: job.message, chamberReady: false }); },
@@ -6252,6 +6305,7 @@ function showJob(job) {
   if (!kind || !jobIsHere(job)) return;
   // Until the first progress comes in, show who was asked. Rev 0 asks for the progress so far, not only what changes next.
   if (kind.word) Object.assign(state, { activity: 'reviewing', liveProgress: job.asked ? { phase: 'reviewing', seats: job.asked } : null, ...(standaloneCfg ? { liveRev: 0 } : {}) });
+  state.asking = job.members || null;
   kind.begin(job);
   renderAll();
   countUp(job);
@@ -6267,7 +6321,7 @@ function countUp(job) {
 function doJob(job, name, args) {
   const ticket = Date.now().toString(36) + Math.random().toString(36).slice(2);
   Object.assign(job, { folder: currentFolder(), since: Date.now() });
-  if (args.seats && job.kind !== 'ideas') job.asked = args.seats.map((s, i) => ({ seatKey: s.id || 's' + i, provider: s.provider,
+  if (args.seats && !job.members) job.asked = args.seats.map((s, i) => ({ seatKey: s.id || 's' + i, provider: s.provider,
     label: s.label || s.provider[0].toUpperCase() + s.provider.slice(1), status: 'reviewing', durationMs: 0 }));
   waiting.set(ticket, job);
   return followJob(ticket, job, callMcpTool(name, args, ticket));
@@ -6285,7 +6339,7 @@ async function followJob(ticket, job, answer) {
   clearInterval(tick);
   waiting.delete(ticket);
   const here = jobIsHere(job);
-  if (here && JOBS[job.kind].word) Object.assign(state, { activity: 'idle', activityMessage: '', liveProgress: null });
+  if (here && JOBS[job.kind].word) Object.assign(state, { activity: 'idle', activityMessage: '', liveProgress: null, asking: null });
   JOBS[job.kind].done(res, job, here);
   renderAll();
   refreshWork();
@@ -6296,6 +6350,8 @@ let checkingContext = false;
 document.getElementById('copyPrompt').onclick = async () => {
   const askBtn = document.getElementById('copyPrompt');
   if (folderLoading || checkingContext || askBtn.disabled || state.paused) return;
+  const how = howToFor();
+  if (how) return how === 'lead' ? askTheLead(state.objective.trim()) : showHowTo(how, { asked: state.objective.trim() });
   if (state.askMode === 'ideas') return getIdeas();
   const invokeCmd = buildInvokeCommand();
   const q = state.objective.trim() || (state.attachDiff ? say('Review my current git diff for bugs, risks, and improvements.') : '');
@@ -7004,6 +7060,7 @@ function formatChairLabels(seat) {
   };
 }
 
+let tableWho = 'null';
 function renderCouncilTable() {
   const stage = document.getElementById('councilTableStage');
   if (!stage) return;
@@ -7016,13 +7073,18 @@ function renderCouncilTable() {
   const isLive = state.activity === 'reviewing' || state.activity === 'synthesizing';
   const liveSeats = Array.isArray(state.liveProgress?.seats) ? state.liveProgress.seats : [];
   const nextSigs = activeSeats.map((s) => String(s.provider || '') + ':' + String(s.model || ''));
+  // The others fade out where they are, so nothing moves while someone types
+  const only = typeof onlyThese === 'function' ? onlyThese() : null;
+  tableWho = JSON.stringify(only);
+  stage.classList.toggle('few', Boolean(only) && only.length < activeSeats.length);
+  stage.classList.toggle('without-lead', Boolean(only) && !only.some((m) => m.chair === 0));
   const hadPrev = prevTableSeatSigs.length > 0;
   stage.classList.toggle('live', isLive);
 
   const subEl = document.getElementById('councilTableSub');
   if (subEl) {
     subEl.textContent = isLive
-      ? (state.askMode === 'ideas' ? state.ideaChairs.length : activeSeats.length) + say(' deliberating…', ' thinking…')
+      ? (only?.length || activeSeats.length) + say(' deliberating…', ' thinking…')
       : '';
   }
 
@@ -7167,7 +7229,9 @@ function renderCouncilTable() {
     const parent = i < activeSeats.length ? stage : bench;
     if (parent && slot.parentElement !== parent) parent.appendChild(slot);
     const angle = (-Math.PI / 2) + ((i * 2 * Math.PI) / 7);
-    const seat = activeSeats[i] || null;
+    const works = only ? only.find((m) => m.chair === i) : null;
+    const seat = works ? { ...activeSeats[i], model: works.model } : activeSeats[i] || null;
+    slot.classList.toggle('resting', Boolean(only) && !works);
     const btn = document.createElement('button');
     btn.type = 'button';
 
@@ -7175,7 +7239,7 @@ function renderCouncilTable() {
       const id = String(seat.provider || 'seat').toLowerCase();
       const tone = typeof seatToneClass === 'function' ? seatToneClass(id) : '';
       const info = provs[id] || {};
-      const castAt = isLive && state.askMode === 'ideas' ? state.ideaChairs.indexOf(i) : i;
+      const castAt = isLive && only ? only.indexOf(works) : i;
       const liveMatch = liveSeats[castAt] || null;
       const pq = planLeft(seat);
       const inCooldown = Boolean(info.cooldownUntil || pq?.backAtIso || liveMatch?.status === 'cooldown');
@@ -8588,6 +8652,237 @@ document.getElementById('saveReviewPromptBtn')?.addEventListener('click', async 
   }
 });
 
+// ---- Questions about using Council: the guide answers for free, or the Lead answers alone ----
+let everyone = ''; // the question someone wants the whole table to answer anyway
+const leadAnswers = new Map();
+const leadMember = () => leadFor({ seats: state.seats, providers: state.providers, catalog: state.catalog, pricing: state.pricing });
+
+/** What a question about Council needs: a topic in the guide, 'lead' when only a member can answer it, or '' for the table. */
+function howToFor(question = state.objective) {
+  const q = String(question || '').trim();
+  if (!standaloneCfg || !q || q === everyone || state.parentRunId || state.workAlong) return '';
+  const attached = state.attachDiff || state.pickFiles || Boolean(state.attachedImages?.length);
+  const topic = findHowTo(q, { attached, project: state.scope === 'repo' && Boolean(state.work) });
+  if (state.askMode === 'ideas') return topic === 'ideas' ? '' : topic;
+  return topic || (!attached && aboutCouncil(q) && leadMember() ? 'lead' : '');
+}
+
+/** Who works on this, when that is not everyone at the table: [{ chair, model }]. */
+function onlyThese() {
+  if (!standaloneCfg || state.view !== 'start' || state.tablePlayback) return null;
+  if (state.activity && state.activity !== 'idle') return state.asking || null;
+  if (howToFor()) return [leadMember()].filter(Boolean);
+  if (state.askMode !== 'ideas') return null;
+  const { cast } = castForIdeas(state.objective.trim());
+  return cast.length ? cast : null;
+}
+
+/** Adds a line with the names of buttons in bold, each as it is on the screen in this view. */
+function addWords(parent, tag, text) {
+  const el = document.createElement(tag);
+  text.split(/([{][^{}]+[}])/).forEach((part) => el.append(part[0] === '{'
+    ? Object.assign(document.createElement('strong'), { textContent: howWords(part, isGuided()) }) : part));
+  parent.append(el);
+  return el;
+}
+
+/** "What do I do here?" depends on what is on the screen. */
+function whatNow() {
+  const work = state.work ? state.work.edited.length + state.work.fresh.length : 0;
+  if (!leadMember()) return { say: ['Council needs one AI that can answer. Press {Choose members|Models & Seats} to connect one you already have.'], go: ['Choose members', 'members'] };
+  if (state.view === 'review' && state.review) return { say: ['This is your answer. Start with the next step at the top.', 'Then say yes to it, ask a follow-up, or ask something new.'], go: ['Ask a follow-up', () => beginFollowUp()] };
+  if (state.unreadReview && state.review) return { say: ['Your last answer is ready, and you have not opened it yet.'], go: ['Open the answer', () => toAnswer(state.review)[1]()] };
+  if (state.scope === 'repo' && work) return { say: ['You have ' + work + (work === 1 ? ' changed file' : ' changed files') + ' in this project. Council can check ' + (work === 1 ? 'it' : 'them') + ' and tell you what to fix first.', 'Or type any other question, then press {Ask Council}.'], go: [work === 1 ? 'Review it' : 'Review them', () => document.querySelector('#workStart .btn.primary')?.click()] };
+  if (state.scope === 'repo' && !state.work && state.readable > 0) return { say: ['Council can read ' + state.readable + (state.readable === 1 ? ' file' : ' files') + ' in this folder. Ask something about them, or anything else.', 'You see the names before anything is sent.'], go: ['Ask about these files', () => startWith(STARTERS[0].text)] };
+  return null;
+}
+
+function clearQuestion() {
+  state.objective = '';
+  state.workAlong = null;
+  document.getElementById('northStar').value = '';
+  renderAll();
+}
+const HOW_GO = {
+  tour: () => startTour(),
+  ask: () => { state.view = 'start'; renderAll(); document.getElementById('northStar').focus(); },
+  new: () => document.getElementById('railNewBtn').click(),
+  folder: () => {
+    if (standaloneCfg.browse) return browseFolder();
+    const list = document.getElementById('repoSelect');
+    list.focus();
+    try { list.showPicker(); } catch { /* the focused list opens with the keyboard */ }
+  },
+  files: () => { setAskMode('review'); document.getElementById('contextMenu').classList.remove('hidden'); },
+  members: () => openModelsConfigurator('', { forceOpen: true }),
+  health: () => openHealth(),
+  privacy: () => openGuideDialog('safety'),
+  ide: () => openGuideDialog('ide'),
+  past: () => { if (isWide() ? document.body.classList.contains('rail-closed') : true) (isWide() ? pressRailButton : () => toggleRail(true))(); document.getElementById('railSearchInput').focus(); },
+  ideas: () => { state.view = 'start'; setAskMode('ideas'); },
+  colors: () => document.getElementById('railThemeBtn').click(),
+  settings: () => { document.getElementById('prefsMenu').classList.remove('hidden'); document.getElementById('togglePause').focus(); },
+  view: () => setDetailLevel(isGuided() ? 'technical' : 'plain'),
+};
+
+/** Shows one answer about Council, always with the button that takes someone there. */
+function showHowTo(id, { asked = '', lead = null } = {}) {
+  const topic = HOW_TO.find((t) => t.id === id);
+  const now = id === 'start' && !lead ? whatNow() : null;
+  const [label, go] = now?.go || topic?.go || ['More questions', () => openGuideDialog('questions')];
+  const dialog = document.createElement('dialog');
+  dialog.className = 'context-check how-to';
+  dialog.setAttribute('aria-labelledby', 'howToHeading');
+  dialog.onclose = () => dialog.remove();
+  const heading = addWords(dialog, 'h2', lead ? asked : topic.ask);
+  heading.id = 'howToHeading';
+  const body = dialog.appendChild(document.createElement('div'));
+  (lead ? [lead.answer] : now?.say || topic.say).forEach((text) => addWords(body, 'p', text));
+  if (lead?.steps.length) {
+    const list = body.appendChild(document.createElement('ol'));
+    lead.steps.forEach((text) => addWords(list, 'li', text));
+  }
+  addWords(dialog, 'small', lead ? 'Only ' + lead.by + " answered this, from Council's own guide." : "From Council's own guide. No AI was used, so this is free.");
+  const footer = dialog.appendChild(document.createElement('footer'));
+  const button = (text, look, fn) => {
+    const b = footer.appendChild(Object.assign(document.createElement('button'), { type: 'button', className: 'btn ' + look, textContent: text }));
+    b.onclick = () => { dialog.close(); fn(); };
+    return b;
+  };
+  if (asked) button('Ask everyone instead', 'ghost', askEveryone);
+  else button('‹ All questions', 'ghost', () => openGuideDialog('questions'));
+  button('Close', '', () => { if (asked) clearQuestion(); });
+  // After this click is over, or the panel it opens would close again with it
+  const main = button(label, 'primary', () => { if (asked) clearQuestion(); setTimeout(typeof go === 'function' ? go : HOW_GO[go], 0); });
+  document.body.append(dialog);
+  dialog.showModal();
+  if (typeof fitDialogs === 'function') fitDialogs();
+  main.focus();
+}
+function askEveryone() {
+  everyone = state.objective.trim();
+  renderAll();
+  document.getElementById('copyPrompt').click();
+}
+
+/** Puts a question about Council to the Lead alone. The same question is only paid for once. */
+function askTheLead(question) {
+  const known = leadAnswers.get(question);
+  if (known) return showHowTo(known.topic, { asked: question, lead: known });
+  return doJob({ kind: 'help', question, members: [leadMember()].map(({ chair, model, name }) => ({ chair, model, name })) }, 'council_help', { question, seats: state.seats, guided: isGuided(), ...ideaFolder() });
+}
+function showLeadAnswer(res, job, here) {
+  const lead = res.ok && res.result?.structuredContent?.answer && res.result.structuredContent;
+  if (!lead) return setToast(res.error || 'The Lead could not answer just now.', ['See common questions', () => openGuideDialog('questions')]);
+  leadAnswers.set(job.question, lead);
+  const show = () => showHowTo(lead.topic, { asked: job.question, lead });
+  if (here && state.view === 'start' && !document.querySelector('dialog[open]')) show();
+  else setToast('Your answer about Council is ready.', ['Read it', show]);
+}
+document.getElementById('howList')?.append(...HOW_TO.map((topic) => {
+  const b = Object.assign(document.createElement('button'), { type: 'button', className: 'btn', textContent: topic.ask });
+  b.onclick = () => { closeGuideDialog(); showHowTo(topic.id); };
+  return b;
+}));
+
+// ---- The tour: six short steps on the real screen. Nothing is sent, and what someone was writing comes back ----
+const tourTaken = () => { try { return localStorage.getItem('council_tour') === 'done'; } catch { return true; } };
+function rememberTour() { try { localStorage.setItem('council_tour', 'done'); } catch {} }
+function startTour() {
+  if (document.querySelector('dialog.tour')) return;
+  if (state.paused) return setToast('Turn Council on first. Then take the tour.', ['Turn on', () => toggleCouncilPaused(false)]);
+  if (state.activity && state.activity !== 'idle') return setToast('Council is busy with your question. Take the tour when it is done.');
+  rememberTour();
+  const before = { objective: state.objective, askMode: state.askMode, workAlong: state.workAlong, parentRunId: state.parentRunId, parentRunTitle: state.parentRunTitle, tablePlayback: state.tablePlayback };
+  const field = document.getElementById('northStar');
+  const write = (back) => {
+    Object.assign(state, back);
+    field.value = state.objective;
+    renderAll();
+    if (typeof layoutScreen === 'function') layoutScreen();
+  };
+  const example = exampleQuestion();
+  const steps = [
+    { at: '#composerCard', title: 'Ask here', say: ['Write anything you want a second opinion on. We put in an example.'] },
+    { at: '#councilTableStage', title: 'These are your members', say: ['Each card is an AI. They all answer on their own, so they cannot copy each other.', '{Plan} means a plan you already pay for, and you see how much of it is left. {API} and {Credits} cost a little for each question.'] },
+    { at: '#attachDiffBtn', title: 'Show them your files', say: ['Is it about something you have? Add it here.' + (standaloneCfg.browse ? ' For a whole folder, press {+ Add folder}' + (isWide() ? ' on the left.' : ' in the menu.') : ''), 'You see the names before anything is sent.'] },
+    { at: '#copyPrompt', title: 'Then press Ask Council', say: [() => 'Council tells you the cost first. For this example it says "' + document.getElementById('estMeta').textContent + '".', 'Nothing has been sent yet.'] },
+    { title: 'What you get back', example: true, say: ['Say yes to the next step, ask a follow-up, or leave it. Nothing in your files changes until you say yes.'] },
+    { at: '#composerCard', title: 'Your turn', say: ['Ask the example, or write your own question. The tour cost nothing.'] },
+  ];
+  toggleRail(false);
+  state.view = 'start';
+  write({ objective: example, askMode: 'review', workAlong: false, parentRunId: '', parentRunTitle: '', tablePlayback: false });
+  const dialog = document.createElement('dialog');
+  dialog.className = 'tour';
+  dialog.setAttribute('aria-labelledby', 'tourTitle');
+  dialog.innerHTML = '<div class="tour-spot"></div><div class="tour-card"><small></small><h2 id="tourTitle"></h2><div class="tour-say" aria-live="polite"></div><footer></footer></div>';
+  const [spot, card] = dialog.children;
+  let at = 0;
+  let keep = false;
+  const place = () => {
+    const target = steps[at].at && document.querySelector(steps[at].at);
+    const r = target?.getBoundingClientRect();
+    const { offsetWidth: w, offsetHeight: h } = card;
+    const inside = (v, size, all) => Math.max(8, Math.min(v, all - size - 8));
+    // With no room next to it, the corner where the card covers the least of the table
+    const covered = ([cx, cy]) => [...document.querySelectorAll('#composerCard, #councilTableStage .table-chair.occupied')].map((el) => el.getBoundingClientRect())
+      .reduce((sum, b) => sum + Math.max(0, Math.min(b.right, cx + w) - Math.max(b.left, cx)) * Math.max(0, Math.min(b.bottom, cy + h) - Math.max(b.top, cy)), 0);
+    const corner = () => [[innerWidth - w - 8, innerHeight - h - 8], [8, innerHeight - h - 8], [innerWidth - w - 8, 8], [8, 8]].sort((a, b) => covered(a) - covered(b))[0].map((v) => Math.max(8, v));
+    dialog.classList.toggle('no-spot', !r?.width);
+    if (!r?.width) Object.assign(spot.style, { left: '50%', top: '50%', width: 0, height: 0 });
+    if (!r?.width) return Object.assign(card.style, { left: inside((innerWidth - w) / 2, w, innerWidth) + 'px', top: inside((innerHeight - h) / 2, h, innerHeight) + 'px' });
+    Object.assign(spot.style, { left: r.left - 6 + 'px', top: r.top - 6 + 'px', width: r.width + 12 + 'px', height: r.height + 12 + 'px' });
+    const x = inside(r.left + (r.width - w) / 2, w, innerWidth);
+    const y = inside(r.top + (r.height - h) / 2, h, innerHeight);
+    const [left, top] = r.bottom + 18 + h < innerHeight - 8 ? [x, r.bottom + 18] : r.top - 18 - h > 8 ? [x, r.top - 18 - h]
+      : r.right + 18 + w < innerWidth - 8 ? [r.right + 18, y] : r.left - 18 - w > 8 ? [r.left - 18 - w, y] : corner();
+    Object.assign(card.style, { left: left + 'px', top: top + 'px' });
+  };
+  const show = (n) => {
+    at = n;
+    const step = steps[n];
+    card.querySelector('small').textContent = (n + 1) + ' of ' + steps.length;
+    card.querySelector('h2').textContent = step.title;
+    const words = card.querySelector('.tour-say');
+    words.replaceChildren();
+    if (step.example) exampleAnswer(words);
+    step.say.forEach((text) => addWords(words, 'p', typeof text === 'function' ? text() : text));
+    const footer = card.querySelector('footer');
+    const button = (text, look, fn) => {
+      const b = footer.appendChild(Object.assign(document.createElement('button'), { type: 'button', className: 'btn ' + look, textContent: text }));
+      b.onclick = fn;
+      return b;
+    };
+    footer.replaceChildren();
+    const last = n === steps.length - 1;
+    if (last) button('Keep the example', '', () => { keep = true; dialog.close(); });
+    else button('Skip', 'ghost', () => dialog.close());
+    if (n && !last) button('Back', '', () => show(n - 1));
+    button(last ? 'Write my own' : 'Next', 'primary', () => (last ? dialog.close() : show(n + 1))).focus();
+    place();
+  };
+  window.addEventListener('resize', place);
+  dialog.onclose = () => {
+    window.removeEventListener('resize', place);
+    dialog.remove();
+    write(keep ? { objective: example } : before);
+    field.focus();
+  };
+  document.body.append(dialog);
+  dialog.showModal();
+  show(0);
+}
+/** A made-up answer, marked as one, so people see what they get before they spend anything. */
+function exampleAnswer(box) {
+  const card = box.appendChild(Object.assign(document.createElement('div'), { className: 'tour-example' }));
+  const line = (name, words) => { const p = card.appendChild(document.createElement('p')); p.append(Object.assign(document.createElement('b'), { textContent: name }), words); };
+  card.append(Object.assign(document.createElement('span'), { textContent: 'Example' }));
+  line(say('Do first', 'What to do'), say('Save a copy before every change, and test that you can restore it.', 'Sell at a weekend market for a month before you rent a place.'));
+  line('They agree', say('Losing saved work is the biggest risk.', 'Rent is the biggest risk, so start small.'));
+  line("They don't agree", say('Whether to back up on every change or once a day.', 'How much money to keep aside: three months of costs, or six.'));
+}
+
 // ---- Ideas: say what you want ideas for, see a few side by side, save the one you like ----
 const ideaFolder = () => ({ scope: state.scope, repo_path: state.scope === 'general' ? undefined : (state.repoPath || undefined), session_id: sessionForFolder() });
 const castForIdeas = (want, more) => ideaCast({
@@ -8639,7 +8934,7 @@ function getIdeas(more = false) {
   if (state.paused || folderLoading || (state.activity && state.activity !== 'idle')) return;
   const want = more ? state.ideaBoard.want : state.objective.trim();
   const { cast } = castForIdeas(want, more);
-  const job = { kind: 'ideas', more, chairs: cast.map((m) => m.chair), cameFrom: state.view };
+  const job = { kind: 'ideas', more, chairs: cast.map((m) => m.chair), members: cast.map(({ chair, model, name }) => ({ chair, model, name })), cameFrom: state.view };
   state.view = 'start';
   return doJob(job, 'council_ideas', { op: 'ask', want, more, seats: state.seats, ...ideaFolder() });
 }
@@ -9676,11 +9971,17 @@ function renderWorkStart() {
   const work = n > 0 || Boolean(w?.commits);
   const commits = (k) => k + (k === 1 ? ' commit' : ' commits');
   // Nothing to say while someone types, but the box they type in stays where it is
-  const rest = !work && (typed || Boolean(state.parentRunId));
+  const how = howToFor();
+  const rest = !how && !work && (typed || Boolean(state.parentRunId));
   box.classList.toggle('quiet', rest);
   if (rest) return;
   let words, small, buttons;
-  if (typed || state.parentRunId) {
+  if (how) {
+    const lead = how === 'lead' && leadMember();
+    words = lead ? 'Only ' + lead.name + ' answers this' : 'Council can tell you that right away';
+    small = lead ? 'It is about Council, so one member is enough' : "It is free, from Council's own guide";
+    buttons = [['Ask everyone instead', askEveryone, 'ghost'], ['See the answer', () => document.getElementById('copyPrompt').click()]].slice(0, lead ? 1 : 2);
+  } else if (typed || state.parentRunId) {
     const along = state.workAlong ?? aboutMyCode(state.objective);
     const mode = typeof along === 'string' ? along : workFor(state.objective, w);
     const back = Number(mode.split('~')[1]);
@@ -9711,11 +10012,21 @@ function renderWorkStart() {
       small = 'It reads text and code files, not Word or PDF';
       if (standaloneCfg.browse) buttons = [['Pick another folder', browseFolder, 'primary'], ...buttons.slice(-1)];
     }
+    // Someone new gets shown around first. It goes away once they took the tour or asked something.
+    if (!tourTaken() && !state.recentRuns?.length && !(state.scope === 'repo' && state.readable === 0)) {
+      small = 'New here? It takes a minute and costs nothing';
+      return showStart(box, words, small, [['Show me around', startTour, 'primary'], ...buttons.slice(0, 2)]);
+    }
     if (w?.back) buttons[0] = [say('Review my last commit', 'Check my last change'), () => startWith(say('Review my last commit. What is wrong, and what should I fix first?', 'Check the last change I saved. What is wrong, and what should I fix first?'), 'HEAD~1')];
   }
-  const showing = JSON.stringify([words, small, buttons.map((b) => b[0]), w?.edited.length]);
+  showStart(box, words, small, buttons, w?.edited.length);
+}
+function showStart(box, words, small, buttons, edited) {
+  const showing = JSON.stringify([words, small, buttons.map((b) => b[0]), edited]);
   if (showing === workShown) return;
   workShown = showing;
+  // The box someone is typing in stays where it is
+  box.style.minHeight = state.objective.trim() ? box.offsetHeight + 'px' : '';
   box.querySelector('strong').textContent = words;
   box.querySelector('span').textContent = small;
   box.querySelector('.work-do').replaceChildren(...buttons.map(([label, go, look = '']) => {
@@ -9759,10 +10070,11 @@ function closeGuideDialog() {
   else dlg.removeAttribute('open');
 }
 
+const exampleQuestion = () => say('What are the 3 biggest risks of launching a local-first developer tool without automated state backups, and what is the simplest safeguard to ship first?', 'I want to open a small café. What are the 3 biggest risks, and what should I do first?');
 function tryGuideExample() {
   try { localStorage.setItem('council_guide_dismissed', '1'); } catch {}
   closeGuideDialog();
-  const sample = say('What are the 3 biggest risks of launching a local-first developer tool without automated state backups, and what is the simplest safeguard to ship first?', 'I want to open a small café. What are the 3 biggest risks, and what should I do first?');
+  const sample = exampleQuestion();
   state.tablePlayback = false;
   state.askMode = 'review';
   state.workAlong = null;
@@ -9783,6 +10095,8 @@ document.getElementById('railGuideBtn')?.addEventListener('click', () => openGui
 document.getElementById('firstRunGuideBtn')?.addEventListener('click', () => openGuideDialog('quickstart'));
 document.getElementById('firstRunExampleBtn')?.addEventListener('click', tryGuideExample);
 document.getElementById('guideTryExampleBtn')?.addEventListener('click', tryGuideExample);
+document.getElementById('guideTourBtn')?.classList.toggle('hidden', !standaloneCfg);
+document.getElementById('guideTourBtn')?.addEventListener('click', () => { closeGuideDialog(); startTour(); });
 document.getElementById('dismissFirstRunBtn')?.addEventListener('click', () => {
   try { localStorage.setItem('council_guide_dismissed', '1'); } catch {}
   renderFirstRunBanner();
@@ -10641,6 +10955,9 @@ function layoutScreen() {
 }
 if (standaloneCfg) {
   document.body.classList.add('one-screen');
+  const modeRow = Object.assign(document.createElement('div'), { className: 'mode-row' });
+  document.querySelector('.intro').after(modeRow);
+  modeRow.append(document.querySelector('.motto'), document.getElementById('askModes'));
   let savedStyle = '';
   try { savedStyle = localStorage.getItem('council_style') || ''; } catch {}
   pickStyle('dark');

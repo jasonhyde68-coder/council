@@ -220,14 +220,15 @@ test('your code stays here when you say so, or when the question is about someth
   assert.match(asked.rows[0], /^\[x\] Your changes/);
 });
 
-function firstScreen(over = {}) {
+function firstScreen(over = {}, { how = '', isNew = false } = {}) {
   const box = (() => { const on = new Set(['hidden']); const parts = { strong: {}, span: {}, '.work-do': { replaceChildren(...b) { this.buttons = b; } } };
-    return { parts, on, classList: { toggle: (c, yes) => (yes ? on.add(c) : on.delete(c)) }, querySelector: (q) => parts[q] }; })();
+    return { parts, on, style: {}, offsetHeight: 50, classList: { toggle: (c, yes) => (yes ? on.add(c) : on.delete(c)) }, querySelector: (q) => parts[q] }; })();
   const field = { value: '', focus() {}, setSelectionRange() {} };
   const pressed = [];
   const state = { scope: 'repo', askMode: 'review', objective: '', parentRunId: '', workAlong: null, activity: 'idle', detailLevel: 'technical', ...over };
   const draw = runInNewContext(`${pageCheck}\n${slice('const STARTERS =', 'let workAsked = 0;')}\n${slice('function fewNames(', 'function selectGuideTab(')}\n({ renderWorkStart, hasQuestion })`, {
-    state, standaloneCfg: {}, ...pageWords(state), renderAll() {}, renderAskCost() {}, setAskMode: (m) => pressed.push(m), RegExp, String, Number, Math, JSON, Boolean, Object,
+    state, standaloneCfg: {}, ...pageWords(state), renderAll() {}, renderAskCost() {}, setAskMode: (m) => pressed.push(m),
+    howToFor: () => how, leadMember: () => ({ name: 'Claude' }), askEveryone: () => pressed.push('everyone'), tourTaken: () => !isNew, startTour: () => pressed.push('tour'), RegExp, String, Number, Math, JSON, Boolean, Object,
     document: { getElementById: (id) => ({ workStart: box, northStar: field })[id] || { click: () => pressed.push('ask') }, createElement: () => ({}) },
   });
   const show = () => { draw.renderWorkStart(); return box.on.has('hidden') ? '' : [box.parts.strong.textContent, ...box.parts['.work-do'].buttons.map((b) => `[${b.textContent}]`)].join(' '); };
@@ -269,6 +270,21 @@ test('without changes, or without code, it offers simple ways to start', () => {
   assert.match(firstScreen({ work: WORK }).show(), /\[Review my last commit\]/);
   assert.equal(firstScreen({ work: undefined }).show(), '', 'nothing is claimed before Council has looked');
   assert.equal(firstScreen({ work: WORK, activity: 'reviewing' }).show(), '');
+});
+
+test('someone new is shown around first, and a question about Council says who answers it', () => {
+  const newcomer = firstScreen({ scope: 'general', work: null }, { isNew: true });
+  assert.equal(newcomer.show(), 'Where do you want to start? [Show me around] [Check something] [Help me decide]');
+  newcomer.press(0);
+  assert.deepEqual(newcomer.pressed, ['tour']);
+  assert.doesNotMatch(firstScreen({ scope: 'general', work: null, recentRuns: [{}] }, { isNew: true }).show(), /around/, 'not once they have asked something');
+  assert.match(firstScreen({ work: { ...WORK, edited: ['a.mjs'] } }, { isNew: true }).show(), /Review it/, 'their own work comes first');
+  const guide = firstScreen({ work: { ...WORK, edited: ['a.mjs'] }, objective: 'what do i do here' }, { how: 'start' });
+  assert.equal(guide.show(), 'Council can tell you that right away [Ask everyone instead] [See the answer]');
+  guide.press(1);
+  guide.press(0);
+  assert.deepEqual(guide.pressed, ['ask', 'everyone']);
+  assert.equal(firstScreen({ work: null, objective: 'does council work on a mac?' }, { how: 'lead' }).show(), 'Only Claude answers this [Ask everyone instead]');
 });
 
 test('a second look shows members the same branch, and says so first', async () => {

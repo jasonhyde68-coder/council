@@ -66,6 +66,7 @@ import {
 } from './shiplist.mjs';
 import { currentPricing, formatUsageOneLiner, getUsageSummary } from './usage.mjs';
 import { canPickFolder, pickFolder } from './pick-folder.mjs';
+import { askLead, leadFor } from './how-to.mjs';
 import { aboutMyFiles } from './your-work.mjs';
 import { getOpenRouterModels, openRouterPrices } from './plan-models.mjs';
 import {
@@ -1437,6 +1438,19 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         return { structuredContent: { item, shiplist: loadShiplist(repo, councilHome, scope) } };
       }
       return { structuredContent: { shiplist: loadShiplist(repo, councilHome, scope) } };
+    }
+
+    if (name === 'council_help') {
+      // A question about using Council: one member answers it from Council's own guide
+      const repo = args.scope === 'general' ? '__general__' : resolveRepo(args.repo_path);
+      const state = resumeWorkspaceTask({ repoPath: repo, scope: repo === '__general__' ? 'general' : 'repo', sessionId: args.session_id || '', readOnly: true, councilHome });
+      const providers = checkProviderStatus();
+      const preflight = resolveAskPreflight({ state, requestedSeats: args.seats, providers });
+      if (preflight.blocked) throw new Error(preflight.reason);
+      const seats = preflight.activeSeats || preflight.selectedModels.map((provider) => ({ provider }));
+      const member = leadFor({ seats, providers, catalog: MODEL_CATALOG, pricing: { ...openRouterPrices(seats.map((s) => s.model)), ...currentPricing() } });
+      if (!member) throw new Error('Nobody at your table can answer right now.');
+      return { structuredContent: await askLead({ question: args.question, member, guided: args.guided !== false }) };
     }
 
     if (name === 'council_ideas') {

@@ -74,7 +74,6 @@ export const PLAIN_WORDS = {
 
   // Asking
   'What should we review?': 'What do you want a second opinion on?',
-  'One invocation. Multiple minds. One direction.': 'Several AIs answer on their own. You get one clear next step.',
   'Write on the Council Table — ask a question, compare approaches, or describe a decision…': 'Ask a question, compare two choices, or describe a decision you need to make…',
   'First time in Council?': 'New here?',
   'Ask one question, get blind answers from multiple AI models, and see where they agree or clash.': 'Ask one question. Several AIs answer without seeing each other, and Council tells you where they agree.',

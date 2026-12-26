@@ -11128,7 +11128,12 @@ document.getElementById('challengeDecisionBtn')?.addEventListener('click', () =>
 });
 
 let devInspectorTab = 'seats';
-let devInspectorDismissed = null; // null until someone opens or closes it
+let devInspectorDismissed = (() => {
+  try {
+    const saved = localStorage.getItem('council_dev_inspector');
+    return saved === 'open' ? false : saved === 'closed' ? true : null;
+  } catch { return null; }
+})();
 
 function selectDevInspectorTab(tab) {
   devInspectorTab = tab || 'seats';
@@ -11186,13 +11191,66 @@ function renderDevInspector() {
           s.durationMs ? formatDurationShort(s.durationMs) : '',
         ].filter(Boolean).join(' · ');
         head.append(who, meta);
-        const pre = document.createElement('pre');
-        pre.className = 'dev-insp-pre';
+        card.appendChild(head);
         const parsed = s.parsed || {};
-        pre.textContent = typeof parsed === 'string'
-          ? parsed
-          : JSON.stringify(parsed, null, 2);
-        card.append(head, pre);
+        if (typeof parsed === 'string') {
+          const body = document.createElement('div');
+          body.className = 'dev-insp-answer';
+          body.style.cssText = 'margin-top:6px;white-space:pre-wrap;line-height:1.45;';
+          body.textContent = parsed;
+          card.appendChild(body);
+        } else {
+          const body = document.createElement('div');
+          body.className = 'dev-insp-answer';
+          body.style.cssText = 'margin-top:6px;display:flex;flex-direction:column;gap:6px;line-height:1.45;';
+          const summary = parsed.conclusion || parsed.summary || parsed.verdict || parsed.answer || '';
+          if (summary) {
+            const p = document.createElement('div');
+            p.style.fontWeight = '600';
+            p.textContent = String(summary);
+            body.appendChild(p);
+          }
+          const findings = Array.isArray(parsed.findings) ? parsed.findings : [];
+          if (findings.length) {
+            const ul = document.createElement('ul');
+            ul.style.cssText = 'margin:0;padding-left:16px;display:flex;flex-direction:column;gap:4px;';
+            findings.forEach((f) => {
+              const li = document.createElement('li');
+              const sev = typeof f === 'object' && f?.severity ? '[' + String(f.severity).toUpperCase() + '] ' : '';
+              const loc = typeof f === 'object' && f?.file ? ' (' + f.file + (f.line ? ':' + f.line : '') + ')' : '';
+              const txt = typeof f === 'string' ? f : (f.title || f.issue || f.claim || f.detail || JSON.stringify(f));
+              li.textContent = sev + txt + loc;
+              ul.appendChild(li);
+            });
+            body.appendChild(ul);
+          }
+          const risks = Array.isArray(parsed.objections) ? parsed.objections : Array.isArray(parsed.risks) ? parsed.risks : [];
+          if (risks.length) {
+            const rDiv = document.createElement('div');
+            rDiv.className = 'sub';
+            rDiv.textContent = 'Watch-outs: ' + risks.map((x) => (typeof x === 'string' ? x : (x.point || x.reason || JSON.stringify(x)))).join(' · ');
+            body.appendChild(rDiv);
+          }
+          if (!body.childNodes.length) {
+            const fallback = document.createElement('div');
+            fallback.className = 'sub';
+            fallback.textContent = s.raw ? String(s.raw).slice(0, 400) : 'Structured response (open Raw JSON below).';
+            body.appendChild(fallback);
+          }
+          card.appendChild(body);
+          const rawDetails = document.createElement('details');
+          rawDetails.className = 'dev-insp-raw';
+          rawDetails.style.marginTop = '6px';
+          const rawSum = document.createElement('summary');
+          rawSum.className = 'sub';
+          rawSum.style.cursor = 'pointer';
+          rawSum.textContent = 'Raw JSON';
+          const pre = document.createElement('pre');
+          pre.className = 'dev-insp-pre';
+          pre.textContent = JSON.stringify(parsed, null, 2);
+          rawDetails.append(rawSum, pre);
+          card.appendChild(rawDetails);
+        }
         seatsEl.appendChild(card);
       });
     }
@@ -11335,10 +11393,12 @@ function renderDevInspector() {
 
 document.getElementById('devInspectorToggleBtn')?.addEventListener('click', () => {
   devInspectorDismissed = document.body.classList.contains('dev-inspector-open');
+  try { localStorage.setItem('council_dev_inspector', devInspectorDismissed ? 'closed' : 'open'); } catch {}
   renderDevInspector();
 });
 document.getElementById('closeDevInspectorBtn')?.addEventListener('click', () => {
   devInspectorDismissed = true;
+  try { localStorage.setItem('council_dev_inspector', 'closed'); } catch {}
   renderDevInspector();
 });
 document.querySelectorAll('#devInspectorPane [data-insp-tab]').forEach((btn) => {

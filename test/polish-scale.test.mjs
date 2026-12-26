@@ -59,3 +59,10 @@ test('Answer screen places headline, reason, and yes button before plan details,
   assert.ok(html.includes('>Explain more</button>'), 'keep Explain more steering button');
   assert.ok(html.includes('>Look harder</button>'), 'keep Look harder steering button');
 });
+
+test('Developer Inspector formats seat answers cleanly with Raw JSON one step away and remembers open/close choice', () => {
+  const html = renderInteractiveFlightCard({ detailLevel: 'technical', snapshot: { repoName: 'council', branch: 'main', repoPath: process.cwd() } }, {}, []);
+  assert.ok(html.includes("localStorage.getItem('council_dev_inspector')"), 'Inspector reads persisted open/close choice');
+  assert.ok(html.includes("localStorage.setItem('council_dev_inspector'"), 'Inspector persists user toggle so it never moves by itself');
+  assert.ok(html.includes("rawSum.textContent = 'Raw JSON'"), 'Raw JSON is tucked one step away behind readable answer');
+});

@@ -167,9 +167,8 @@ export const POLISH_SCALE_CSS = String.raw`
 /* ---- MEMBERS & SEATS, WAITING, ERROR, TOUR, AND OTHER SCREENS (Step 4: Findings 11 & 14) ---- */
 /* Finding 11: occupied seats 1..N in clean order before vacant slots, with wide unclipped model selects */
 .one-screen #seatList{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))!important;gap:var(--s-3)!important;align-items:stretch}
-.one-screen #seatList.paged{display:block!important}
-.one-screen #seatList.paged .seat-map-center,
-.one-screen #seatList.paged .seat-card{width:100%!important;margin-bottom:var(--s-2)}
+.one-screen .paged #seatList{display:block!important}
+.one-screen .paged #seatList :is(.seat-map-center,.seat-card){width:100%!important;margin-bottom:var(--s-2)}
 .one-screen #seatList .seat-map-center{grid-column:1 / -1!important;grid-area:auto!important;padding:var(--s-2) var(--s-3);border-radius:var(--r-md)}
 .one-screen #seatList .seat-card{grid-area:auto!important;width:auto!important;min-width:0}
 .one-screen #seatList .seat-card select{width:100%;font-size:var(--t-xs)}

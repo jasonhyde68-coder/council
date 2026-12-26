@@ -10147,6 +10147,21 @@ function renderWorkStart() {
     buttons = [along ? ['Leave out', () => { state.workAlong = false; renderWorkStart(); renderAskCost(); }] : ['Send along', () => { state.workAlong = true; renderWorkStart(); renderAskCost(); }]];
   } else if (typeof waitingFirst === 'function' && waitingFirst(['stuck', 'keep', 'fix'])) {
     [words, small, buttons] = waitingFirst(['stuck', 'keep', 'fix']);
+  } else if (isGuided() && state.left?.checkIns?.length && typeof answerCheckIn === 'function') {
+    const ci = state.left.checkIns[0];
+    words = 'Did "' + ci.title + '" do what you wanted?';
+    small = 'You kept this work earlier. If you ignore this, Council will not ask again.';
+    buttons = [
+      ['Yes', () => answerCheckIn(ci.goalId, 'yes'), 'primary'],
+      ['Not quite', () => answerCheckIn(ci.goalId, 'not_quite')],
+      ['Drop it', () => answerCheckIn(ci.goalId, 'drop'), 'ghost'],
+      ['Ignore', () => answerCheckIn(ci.goalId, '', '', true), 'ghost'],
+    ];
+    if (!state._askedCheckIns) state._askedCheckIns = {};
+    if (!state._askedCheckIns[ci.goalId]) {
+      state._askedCheckIns[ci.goalId] = true;
+      callMcpTool('council_shiplist', { op: 'check_in', goal_id: ci.goalId, asked_at: new Date().toISOString(), ...ideaFolder() }).catch(() => {});
+    }
   } else if (n) {
     words = 'You have ' + n + (n === 1 ? ' changed file' : ' changed files');
     small = fewNames(files) + (w.branch ? say(' · on ' + w.branch, '') : '');

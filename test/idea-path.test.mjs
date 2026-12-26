@@ -161,4 +161,6 @@ test('one-screen Idea page renders first words, stage strip, linked trail, and f
   assert.ok(html.includes('function renderIdeaPage('));
   assert.ok(html.includes("ideaView.id = 'viewIdea'"));
   assert.ok(html.includes('goal_id: state.activeGoalId || undefined'));
+  assert.ok(html.includes('isGuided() && state.left?.checkIns?.length'), 'Later check-in prompt is Guided-only');
+  assert.ok(html.includes('asked_at: new Date().toISOString()'), 'Ignoring a shown check-in marks asked_at so it is never asked again');
 });

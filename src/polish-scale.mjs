@@ -30,7 +30,7 @@ export const POLISH_SCALE_CSS = String.raw`
 .one-screen :is(.sub,.rail-section,.chair-crown,.chair-name,.chair-model,.chair-pay,.chair-status,.chair-fuel,.chair-fuel-lbl,.fuel-row,.fuel-top,.fuel-word,.chair-bubble,.seg-btn,.rail-run-meta,#depthSelect,.team-pill,.team-save-btn,.ws-avatar,.rail-chronicle-bar,.work-item small,.needed-row small,.needed-group h3 small,.talk-by,.talk-next small,.talk-council small,.telemetry-strip,.telemetry-pill,.exec-rec-badge,.exec-rec-reason,.exec-rec-supervision,.rail-chronicle-count,#railToggleBtn b,.kbd,kbd,.footer){font-size:var(--t-xs)}
 .one-screen :is(.chair-name,.work-item span,.rail-btn,#railToggleBtn,.btn){font-size:var(--t-sm)}
 .one-screen :is(#northStar,#leadTalk,.talk-turn,.needed-row>span){font-size:var(--t-base)}
-.one-screen :is(.motto,.rail-brand,.lead-note h2){font-size:var(--t-md)}
+.one-screen :is(.rail-brand,.lead-note h2){font-size:var(--t-md)}
 .one-screen :is(.needed-top h2,#viewPick h1){font-size:var(--t-lg)}
 .one-screen :is(.table-chair.occupied,.composer,.verdict-card,.work-start,.lead-talk-box,.guide-dialog,.member-picker,.pick-card){border-radius:var(--r-lg);box-shadow:var(--sh-1)}
 .one-screen :is(.composer,.guide-dialog,.member-picker){box-shadow:var(--sh-2)}
@@ -116,7 +116,15 @@ export const POLISH_SCALE_CSS = String.raw`
 }
 }
 
-/* 7. Clean one-screen fit at 1396x663, 1280x608 and compact single-row mobile header at 375x740 */
+/* 7. Ethos motto in header bar between workspace selector and Download app; Review | Ideas centered above table */
+.one-screen header.topbar > .motto{flex:1 1 auto;min-width:0;text-align:center;font-size:var(--t-sm);font-weight:600;color:var(--ink);padding:0 var(--s-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.one-screen .mode-row{justify-content:center}
+@media (max-width:1120px){
+.one-screen header.topbar{flex-wrap:wrap}
+.one-screen header.topbar > .motto{flex:1 1 100%;order:3;padding:2px 0 0;font-size:var(--t-xs)}
+}
+
+/* 8. Clean one-screen fit at 1396x663, 1280x608 and compact single-row mobile header at 375x740 */
 .one-screen #viewStart:not(.chatting) #councilTableStage{gap:var(--s-3)}
 .one-screen #viewStart:not(.chatting) .table-chair.occupied{min-height:112px;padding:var(--s-2) var(--s-3);gap:3px}
 .one-screen #viewStart:not(.chatting) .chair-fuel{margin-top:2px;gap:2px}

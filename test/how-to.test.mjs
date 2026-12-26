@@ -124,6 +124,6 @@ test('the motto is on the front page, word for word, in both views and at every 
   const motto = 'One invocation. Multiple minds. One direction.';
   assert.ok(page.includes(`<p class="motto">${motto}</p>`));
   assert.equal(PLAIN_WORDS[motto], undefined, 'Guided does not reword it');
-  assert.match(page, /modeRow\.append\(document\.querySelector\('\.motto'\)/, 'it does not go when the headline does');
+  assert.match(page, /header\.topbar \.top-left'\)\.after\(document\.querySelector\('\.motto'\)/, 'it lives in the header bar when the headline goes');
   assert.doesNotMatch(page, /(?<!:not\()\.motto[^{};]*\{[^}]*display:none/);
 });

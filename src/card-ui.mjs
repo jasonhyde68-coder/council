@@ -11043,7 +11043,8 @@ if (standaloneCfg) {
   document.body.classList.add('one-screen');
   const modeRow = Object.assign(document.createElement('div'), { className: 'mode-row' });
   document.querySelector('.intro').after(modeRow);
-  modeRow.append(document.querySelector('.motto'), document.getElementById('askModes'));
+  document.querySelector('header.topbar .top-left').after(document.querySelector('.motto'));
+  modeRow.append(document.getElementById('askModes'));
   setUpLead();
   let savedStyle = '';
   try { savedStyle = localStorage.getItem('council_style') || ''; } catch {}

@@ -44,6 +44,9 @@ export function sortWork({ runs = [], goals = [], chats = [], ideas = [], done =
     sessions.push({ ...run, points, openStep: stepOpen ? left.step : '' });
   }
   const wanted = goals.filter((g) => ['observed', 'proposed', 'authorized'].includes(g.stage)).map((g) => ({ goalId: g.id, state: 'goal', step: g.title }));
+  const checkIns = goals
+    .filter((g) => g.stage === 'performed' && !g.checkIn?.answeredAt && !g.checkIn?.dismissed && !g.checkIn?.askedAt)
+    .map((g) => ({ goalId: g.id, title: g.title, originalIntent: g.originalIntent || g.title, keptAt: g.work?.keptAt || g.updatedAt || '', runId: g.work?.runId || g.runIds?.at(-1) || '' }));
   for (const c of chats) {
     const first = c.turns.find((t) => t.ask);
     if (first) earlier.push({ chatId: c.id, state: 'chat', createdAt: c.at, title: first.ask.slice(0, 160), question: first.ask, step: c.turns.at(-1).next || '' });
@@ -55,7 +58,7 @@ export function sortWork({ runs = [], goals = [], chats = [], ideas = [], done =
     const n = needed.find((s) => (row.chatId ? s.chatId === row.chatId : s.runId === row.runId))?.points.length;
     if (n) row.needs = n;
   }
-  return { waiting, earlier, needed };
+  return { waiting, earlier, needed, checkIns, goals };
 }
 
 /** What waits for someone in one project ("__general__" for questions without one). `mine` says whether a question belongs to it. */

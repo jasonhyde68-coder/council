@@ -10,7 +10,7 @@ import {
   writeJsonAtomic,
 } from './workspace.mjs';
 
-export const SHIPLIST_STAGES = ['observed', 'proposed', 'authorized', 'performed', 'verified'];
+export const SHIPLIST_STAGES = ['observed', 'proposed', 'authorized', 'performed', 'verified', 'dropped'];
 export const IDEA_ACTIONS = ['explore', 'promote', 'combine', 'defer', 'dismiss', 'restore'];
 
 function readJsonSafe(filePath, fallback) {
@@ -60,7 +60,7 @@ export function upsertShiplistItem({
   acceptanceCriteria = [],
   constraints = [],
   owner = '',
-  stage = 'observed',
+  stage = undefined,
   evidence = [],
   blockers = [],
   nextAction = '',
@@ -69,7 +69,7 @@ export function upsertShiplistItem({
   allowIntentChange = false,
   councilHome = getCouncilHome(),
 }) {
-  if (!SHIPLIST_STAGES.includes(stage)) {
+  if (stage !== undefined && !SHIPLIST_STAGES.includes(stage)) {
     throw new Error(`Invalid shiplist stage "${stage}". Expected one of: ${SHIPLIST_STAGES.join(', ')}.`);
   }
   const store = loadShiplist(repoPath, councilHome, scope);
@@ -78,10 +78,13 @@ export function upsertShiplistItem({
 
   if (idx >= 0) {
     const prev = store.items[idx];
+    const nextStage = stage ?? prev.stage ?? 'observed';
     const mergedEvidence = [...new Set([...(prev.evidence || []), ...evidence.filter(Boolean)])];
-    if (stage === 'verified' && mergedEvidence.length === 0) {
+    if (nextStage === 'verified' && mergedEvidence.length === 0) {
       throw new Error(`Cannot mark shiplist item "${prev.id}" verified without recorded evidence.`);
     }
+    const stageHistory = Array.isArray(prev.stageHistory) ? [...prev.stageHistory] : [{ stage: prev.stage || 'observed', at: prev.createdAt || now }];
+    if (nextStage !== prev.stage) stageHistory.push({ stage: nextStage, at: now });
     const next = {
       ...prev,
       title: title || prev.title,
@@ -89,7 +92,14 @@ export function upsertShiplistItem({
       acceptanceCriteria: acceptanceCriteria.length ? acceptanceCriteria : prev.acceptanceCriteria,
       constraints: [...new Set([...(prev.constraints || []), ...constraints.filter(Boolean)])],
       owner: owner || prev.owner,
-      stage,
+      stage: nextStage,
+      stageHistory,
+      revisions: Array.isArray(prev.revisions) ? prev.revisions : [],
+      chatIds: Array.isArray(prev.chatIds) ? prev.chatIds : [],
+      runIds: Array.isArray(prev.runIds) ? prev.runIds : [],
+      ideaIds: Array.isArray(prev.ideaIds) ? prev.ideaIds : [],
+      work: prev.work ?? null,
+      checkIn: prev.checkIn ?? null,
       evidence: mergedEvidence,
       blockers: Array.isArray(blockers) ? blockers : prev.blockers,
       nextAction: nextAction || prev.nextAction,
@@ -104,10 +114,11 @@ export function upsertShiplistItem({
     return next;
   }
 
+  const initialStage = stage ?? 'observed';
   if (!originalIntent && !title) {
     throw new Error('Creating a shiplist item requires an originalIntent or title.');
   }
-  if (stage === 'verified' && evidence.filter(Boolean).length === 0) {
+  if (initialStage === 'verified' && evidence.filter(Boolean).length === 0) {
     throw new Error('Cannot create a verified shiplist item without recorded evidence.');
   }
 
@@ -116,10 +127,17 @@ export function upsertShiplistItem({
     id: itemId,
     title: title || originalIntent.slice(0, 80),
     originalIntent: originalIntent || title,
+    revisions: [],
     acceptanceCriteria: [...acceptanceCriteria],
     constraints: [...new Set(constraints.filter(Boolean))],
     owner: owner || 'unassigned',
-    stage,
+    stage: initialStage,
+    stageHistory: [{ stage: initialStage, at: now }],
+    chatIds: [],
+    runIds: [],
+    ideaIds: [],
+    work: null,
+    checkIn: null,
     evidence: [...new Set(evidence.filter(Boolean))],
     blockers: [...blockers],
     nextAction: nextAction || '',
@@ -133,6 +151,131 @@ export function upsertShiplistItem({
   store.updatedAt = now;
   writeJsonAtomic(shiplistFile(repoPath, councilHome, scope), store);
   return item;
+}
+
+/**
+ * Explicitly links a chat, Council run, idea, revision, or kept work to a goal without touching originalIntent.
+ * Never fuzzy-matches by wording: callers pass explicit IDs when one action starts from another.
+ */
+export function linkIdeaArtifact({
+  repoPath = '',
+  scope = 'repo',
+  goalId,
+  chatId = '',
+  runId = '',
+  ideaId = '',
+  revision = '',
+  stage = undefined,
+  note = '',
+  work = undefined,
+  nextAction = '',
+  councilHome = getCouncilHome(),
+}) {
+  if (!goalId) throw new Error('goalId is required to link an artifact.');
+  if (stage !== undefined && !SHIPLIST_STAGES.includes(stage)) {
+    throw new Error(`Invalid shiplist stage "${stage}".`);
+  }
+  const store = loadShiplist(repoPath, councilHome, scope);
+  const idx = store.items.findIndex((it) => it.id === goalId);
+  if (idx < 0) throw new Error(`Goal "${goalId}" not found.`);
+  const prev = store.items[idx];
+  const now = new Date().toISOString();
+  const nextStage = stage ?? prev.stage ?? 'observed';
+  const stageHistory = Array.isArray(prev.stageHistory) ? [...prev.stageHistory] : [{ stage: prev.stage || 'observed', at: prev.createdAt || now }];
+  if (nextStage !== prev.stage || note) {
+    stageHistory.push({ stage: nextStage, at: now, ...(note ? { note: String(note).trim() } : {}) });
+  }
+  const revisions = Array.isArray(prev.revisions) ? [...prev.revisions] : [];
+  const revText = String(revision || '').trim();
+  const latestText = revisions.at(-1)?.text || prev.originalIntent || prev.title;
+  if (revText && revText !== latestText) {
+    revisions.push({ text: revText, at: now });
+  }
+  const next = {
+    ...prev,
+    stage: nextStage,
+    stageHistory,
+    revisions,
+    chatIds: [...new Set([...(prev.chatIds || []), ...(chatId ? [chatId] : [])])],
+    runIds: [...new Set([...(prev.runIds || []), ...(runId ? [runId] : [])])],
+    ideaIds: [...new Set([...(prev.ideaIds || []), ...(ideaId ? [ideaId] : [])])],
+    work: work !== undefined ? work : (prev.work ?? null),
+    nextAction: nextAction || prev.nextAction || '',
+    updatedAt: now,
+  };
+  store.items[idx] = next;
+  store.revision += 1;
+  store.updatedAt = now;
+  writeJsonAtomic(shiplistFile(repoPath, councilHome, scope), store);
+  return next;
+}
+
+/**
+ * Records the one-time post-ship check-in ("Did this do what you wanted?").
+ * - "yes": marks verified with the user's own words as evidence (never claims Council proved it).
+ * - "not_quite": returns to observed cleanly in stageHistory so the user can refine with Lead.
+ * - "drop": marks dropped.
+ * - dismissed / askedAt: marks seen/dismissed so an ignored check-in is never asked again.
+ */
+export function recordIdeaCheckIn({
+  repoPath = '',
+  scope = 'repo',
+  goalId,
+  answer = '',
+  note = '',
+  dismissed = false,
+  askedAt = '',
+  councilHome = getCouncilHome(),
+}) {
+  if (!goalId) throw new Error('goalId is required for check-in.');
+  const store = loadShiplist(repoPath, councilHome, scope);
+  const idx = store.items.findIndex((it) => it.id === goalId);
+  if (idx < 0) throw new Error(`Goal "${goalId}" not found.`);
+  const prev = store.items[idx];
+  const now = new Date().toISOString();
+  const cleanNote = String(note || '').trim();
+  const prevCheck = prev.checkIn && typeof prev.checkIn === 'object' ? prev.checkIn : {};
+  const stageHistory = Array.isArray(prev.stageHistory) ? [...prev.stageHistory] : [{ stage: prev.stage || 'observed', at: prev.createdAt || now }];
+  const revisions = Array.isArray(prev.revisions) ? [...prev.revisions] : [];
+  const evidence = [...(prev.evidence || [])];
+  let nextStage = prev.stage;
+  let nextCheck = { ...prevCheck };
+
+  if (askedAt) nextCheck.askedAt = askedAt;
+  if (dismissed) {
+    nextCheck.dismissed = true;
+    nextCheck.askedAt = nextCheck.askedAt || now;
+  } else if (answer === 'yes') {
+    nextStage = 'verified';
+    const words = cleanNote ? `User confirmed: "${cleanNote}"` : 'User confirmed: "Yes, this did what I wanted."';
+    if (!evidence.includes(words)) evidence.push(words);
+    stageHistory.push({ stage: 'verified', at: now, note: words });
+    nextCheck = { ...nextCheck, askedAt: nextCheck.askedAt || now, answeredAt: now, answer: 'yes', ...(cleanNote ? { note: cleanNote } : {}) };
+  } else if (answer === 'not_quite') {
+    nextStage = 'observed';
+    stageHistory.push({ stage: 'observed', at: now, note: cleanNote || 'Came back after trying it ("Not quite")' });
+    if (cleanNote) revisions.push({ text: cleanNote, at: now });
+    nextCheck = { ...nextCheck, askedAt: nextCheck.askedAt || now, answeredAt: now, answer: 'not_quite', ...(cleanNote ? { note: cleanNote } : {}) };
+  } else if (answer === 'drop') {
+    nextStage = 'dropped';
+    stageHistory.push({ stage: 'dropped', at: now, note: cleanNote || 'Dropped by owner' });
+    nextCheck = { ...nextCheck, askedAt: nextCheck.askedAt || now, answeredAt: now, answer: 'drop', ...(cleanNote ? { note: cleanNote } : {}) };
+  }
+
+  const next = {
+    ...prev,
+    stage: nextStage,
+    stageHistory,
+    revisions,
+    evidence,
+    checkIn: nextCheck,
+    updatedAt: now,
+  };
+  store.items[idx] = next;
+  store.revision += 1;
+  store.updatedAt = now;
+  writeJsonAtomic(shiplistFile(repoPath, councilHome, scope), store);
+  return next;
 }
 
 /**
@@ -315,7 +458,7 @@ export function whereWereWe({
   const shiplist = loadShiplist(repoPath, councilHome, scope);
   const inbox = loadIdeasInbox(repoPath, councilHome, scope);
 
-  const openItems = shiplist.items.filter((it) => it.stage !== 'verified');
+  const openItems = shiplist.items.filter((it) => it.stage !== 'verified' && it.stage !== 'dropped');
   const openIdeas = inbox.ideas.filter((i) => i.status === 'open' || i.status === 'deferred');
   const changesSinceLeaving = [];
   if (resumed.task?.initialSnapshot) {

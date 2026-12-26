@@ -22,6 +22,7 @@ export const HOW_TO = [
   { id: 'work', ask: 'Can Council do the work for me?', say: ['Yes, in a project that uses Git. {Go ahead →} on an answer hands its next step to one of your AIs.', 'The work is done on a separate copy, and you decide: {Keep it} or {Discard}.'], go: ['Ask a question', 'ask'] },
   { id: 'past', ask: 'Where are my old answers?', say: ['Every answer and chat is on the left, under {Everything so far|Session Chronicle}, with a search.', 'Each project has its own list.'], go: ['Find an old answer', 'past'] },
   { id: 'needed', ask: 'What did I leave unfinished?', say: ['Council keeps that list for you, project by project: next steps not taken, warnings nobody dealt with, and ideas you moved on from.', 'What you said a project has to be is kept there too, in your own words, so new ideas can be held up against it.'], go: ['See what is still needed', 'needed'] },
+  { id: 'idea_path', ask: 'How does Council follow an idea?', say: ['Every goal on the left keeps your first words, how the idea changed, and links to its chats, Council answers, and kept work.', 'After work is kept in {Guided}, your Lead asks once on a later visit whether it did what you wanted.'], go: ['See what is still needed', 'needed'] },
   { id: 'talk', ask: 'When do I ask my Lead, and when the Council?', say: ['{Ask your Lead|Ask Orchestrator} is a chat with one member: quick, and easy on your plans. It takes a position, and says so when a plan has a weak spot.', '{Ask Council} puts the question to everyone at once. That is worth it when a decision is expensive or hard to undo.'], go: ['Ask a question', 'ask'] },
   { id: 'ideas', ask: 'How do I get ideas?', say: ['{Ideas} is above the question. You say what you want ideas for and get a few side by side.', 'Council picks how many members to ask, and keeps the cost down.'], go: ['Open Ideas', 'ideas'] },
   { id: 'colors', ask: 'How do I change the colors?', say: ['They are in Settings at the top right: dark, light, and a few more.'], go: ['Pick colors', 'colors'] },
@@ -76,6 +77,7 @@ export function findHowTo(question = '', { attached = false, project = false } =
   const how = is('^' + HOW + '\\b') && (named || !elsewhere);
 
   if (words.length <= 16 && is('\\b(?:lead|orchestrator)\\b.*\\b(?:council|everyone|everybody)\\b|\\b(?:council|everyone|everybody)\\b.*\\b(?:lead|orchestrator)\\b') && is('\\b(?:when|which|difference|or|vs|versus|instead)\\b')) return 'talk';
+  if (words.length <= 14 && is('\\b(?:follow|track|trace)\\b.*\\b(?:idea|ideas|goal|goals)\\b')) return 'idea_path';
   if (words.length <= 12 && is('^(?:what|whats|which|show me|did i|have i)\\b.*\\b(?:(?:i|we) (?:leave|left|forget|forgot|forgotten|miss|missed)|unfinished|undone|still needed|never (?:did|finished))\\b') && !elsewhere) return 'needed';
   if (is('\\b(?:whats|what is|what are|explain|whats the)\\b.*\\b(?:guided|developer)\\b') || (how && is('\\b(?:guided|developer|simple|technical) (?:view|mode)\\b'))) return 'views';
   if (is('\\b(?:tutorial|tour|walkthrough|walk through)\\b') && (named || words.length <= 5) && !is('\\b(?:write|make|create|script|video|about|on)\\b')) return 'tour';

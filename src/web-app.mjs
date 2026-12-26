@@ -59,8 +59,10 @@ import {
 } from './model-intel.mjs';
 import {
   captureIdea,
+  linkIdeaArtifact,
   loadIdeasInbox,
   loadShiplist,
+  recordIdeaCheckIn,
   saveIdeaRound,
   searchWorkspaceMemory,
   updateIdeaStatus,
@@ -443,6 +445,19 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       }
       if (args.folder && !sameFolder(args.folder,run.workspacePath)) throw new Error('Review belongs to a different workspace.');
       const totalSeats = (run.results?.length || 0) + (run.failures?.length || 0);
+      if (args.goal_id) {
+        try {
+          linkIdeaArtifact({
+            repoPath: repo,
+            scope: isGeneral ? 'general' : 'repo',
+            goalId: args.goal_id,
+            runId: saved.runId,
+            stage: 'proposed',
+            nextAction: saved.synthesis?.do_first || '',
+            councilHome,
+          });
+        } catch {}
+      }
       const reviewPayload = {
         runId: run.runId,
         parentRunId: run.parentRunId || null,
@@ -836,6 +851,19 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           councilHome
         );
       }
+      if (args.goal_id) {
+        try {
+          linkIdeaArtifact({
+            repoPath: repo,
+            scope: isGeneral ? 'general' : 'repo',
+            goalId: args.goal_id,
+            runId: saved.runId,
+            stage: 'proposed',
+            nextAction: saved.synthesis?.do_first || '',
+            councilHome,
+          });
+        } catch {}
+      }
       const reviewPayload = {
         runId: saved.runId,
         parentRunId: args.parent_run_id || null,
@@ -1006,7 +1034,29 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           summary: work ? `Kept: ${work.summary.changed}` : 'Discarded the approved work.',
         }, councilHome);
       }
-      return { structuredContent: { work } };
+      if (args.choice === 'keep' && work) {
+        const goals = loadShiplist(repo, councilHome, 'repo').items || [];
+        const linked = goals.filter((g) => Array.isArray(g.runIds) && g.runIds.includes(run.runId));
+        for (const g of linked) {
+          try {
+            linkIdeaArtifact({
+              repoPath: repo,
+              scope: 'repo',
+              goalId: g.id,
+              stage: 'performed',
+              work: {
+                runId: run.runId,
+                branch: work.details?.branch || '',
+                commit: work.details?.commit || '',
+                keptAt: new Date().toISOString(),
+              },
+              note: work.summary?.changed || 'Work kept',
+              councilHome,
+            });
+          } catch {}
+        }
+      }
+      return { structuredContent: { work, left: whatIsWaiting(repo) } };
     }
 
     if (name === 'council_authorize_next_action') {
@@ -1332,7 +1382,20 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           detailLevel: loadDeveloperMemory(councilHome).detailLevel || 'plain',
         });
         const totalSeats = (out.results?.length || 0) + (out.failures?.length || 0);
-        const reviewPayload = {
+        if (args.goal_id) {
+        try {
+          linkIdeaArtifact({
+            repoPath: repo,
+            scope: isGeneral ? 'general' : 'repo',
+            goalId: args.goal_id,
+            runId: saved.runId,
+            stage: 'proposed',
+            nextAction: saved.synthesis?.do_first || '',
+            councilHome,
+          });
+        } catch {}
+      }
+      const reviewPayload = {
           runId: out.runId,
           parentRunId: out.blindOriginalsRunId || args.run_id,
           influencedRound: 2,
@@ -1454,7 +1517,42 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       const scope = repo === '__general__' ? 'general' : 'repo';
       if (args.op === 'upsert') {
         const item = upsertShiplistItem({ ...args, repoPath: repo, scope, councilHome });
-        return { structuredContent: { item, shiplist: loadShiplist(repo, councilHome, scope) } };
+        return { structuredContent: { item, shiplist: loadShiplist(repo, councilHome, scope), left: whatIsWaiting(repo) } };
+      }
+      if (args.op === 'link') {
+        const item = linkIdeaArtifact({
+          repoPath: repo,
+          scope,
+          goalId: args.goal_id || args.id,
+          chatId: args.chat_id || '',
+          runId: args.run_id || '',
+          ideaId: args.idea_id || '',
+          revision: args.revision || '',
+          stage: args.stage,
+          note: args.note || '',
+          work: args.work,
+          nextAction: args.next_action || '',
+          councilHome,
+        });
+        return { structuredContent: { item, shiplist: loadShiplist(repo, councilHome, scope), left: whatIsWaiting(repo) } };
+      }
+      if (args.op === 'check_in') {
+        const item = recordIdeaCheckIn({
+          repoPath: repo,
+          scope,
+          goalId: args.goal_id || args.id,
+          answer: args.answer || '',
+          note: args.note || '',
+          dismissed: Boolean(args.dismissed),
+          askedAt: args.asked_at || '',
+          councilHome,
+        });
+        return { structuredContent: { item, shiplist: loadShiplist(repo, councilHome, scope), left: whatIsWaiting(repo) } };
+      }
+      if (args.op === 'get' && (args.goal_id || args.id)) {
+        const list = loadShiplist(repo, councilHome, scope);
+        const item = list.items.find((g) => g.id === (args.goal_id || args.id)) || null;
+        return { structuredContent: { item, shiplist: list } };
       }
       return { structuredContent: { shiplist: loadShiplist(repo, councilHome, scope) } };
     }
@@ -1548,14 +1646,38 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       const dropped = Object.keys(loadJournalMeta(councilHome).done).filter((k) => chat && k.startsWith(`${chat.id}#`)).map((k) => k.slice(chat.id.length + 1)).slice(-12);
       const live = (patch) => publishLive({ owner: args.session_id || null, workspacePath: repo, ...patch });
       live({ activity: 'reviewing', activityMessage: `${seat.name} is answering...` });
+      const goalCtx = (() => {
+        if (!args.goal_id) return '';
+        const g = loadShiplist(repo, councilHome, isGeneral ? 'general' : 'repo').items.find((it) => it.id === args.goal_id);
+        if (!g) return '';
+        const parts = [`Original idea: ${g.originalIntent || g.title}`];
+        if (g.revisions?.length) parts.push(`Latest wording: ${g.revisions.at(-1).text}`);
+        if (g.checkIn?.note) parts.push(`After trying it: ${g.checkIn.note}`);
+        const visibleRuns = (g.runIds || []).filter(saw);
+        if (visibleRuns.length) parts.push(`Linked Council runs you participated in: ${visibleRuns.join(', ')}`);
+        return parts.join('\n');
+      })();
+      const aboutText = [args.context_summary || '', goalCtx].filter(Boolean).join('\n\n');
       try {
         const { turn, open, wants, you } = await talkToLead({
-          question: args.question, seat, turns: chat?.turns.filter((t) => !t.runId || saw(t.runId)), open: chat?.open, wants: now.wants, you: now.you, dropped, standing, about: args.context_summary || '', images, check,
+          question: args.question, seat, turns: chat?.turns.filter((t) => !t.runId || saw(t.runId)), open: chat?.open, wants: now.wants, you: now.you, dropped, standing, about: aboutText, images, check,
           repoPath: isGeneral ? process.cwd() : repo, diffMode: context?.diffMode || 'none', files: context?.files || [], guided: args.guided !== false,
           onProgress: (liveProgress) => live({ activity: 'reviewing', liveProgress }),
         });
         changeYou({ councilHome, ...you });
-        return { structuredContent: { chat: addToChat({ repo, councilHome, chatId: args.chat_id, turn, context, open, wants }), left: whatIsWaiting(repo), providers: checkProviderStatus() } };
+        const savedChat = addToChat({ repo, councilHome, chatId: args.chat_id, turn, context, open, wants });
+        if (args.goal_id && savedChat?.id) {
+          try {
+            linkIdeaArtifact({
+              repoPath: repo,
+              scope: isGeneral ? 'general' : 'repo',
+              goalId: args.goal_id,
+              chatId: savedChat.id,
+              councilHome,
+            });
+          } catch {}
+        }
+        return { structuredContent: { chat: savedChat, left: whatIsWaiting(repo), providers: checkProviderStatus() } };
       } catch (err) {
         if (look) return { structuredContent: { look: true } };
         throw err;

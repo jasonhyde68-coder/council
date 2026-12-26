@@ -6,7 +6,7 @@ import http from 'node:http';
 import { pipeline } from 'node:stream';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { MODEL_CATALOG, renderInteractiveFlightCard } from './card-ui.mjs';
-import { buildContextPacket, filterGitDiff, findBase, findWork, isExcludedPath, listProjectFiles, loadCouncilIgnore, suggestFiles } from './context.mjs';
+import { buildContextPacket, filterGitDiff, findBase, findWork, isExcludedPath, listProjectFiles, loadCouncilIgnore, scanSecrets, suggestFiles } from './context.mjs';
 import {
   buildVarianceSeats,
   checkImageCompatibility,
@@ -451,6 +451,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         workstreamId: run.workstreamId || run.taskId || null,
         allowedProviders: run.allowedProviders || [],
         manifest: run.manifest || null,
+        sentCode: Array.isArray(run.sentCode) ? run.sentCode : null,
         totalDurationMs: run.totalDurationMs || 0,
         question: run.question || '',
         respondedCount: run.results?.length || 0,
@@ -843,6 +844,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         workstreamId: args.workstream_id || state.task?.taskId || null,
         allowedProviders: selectedModels,
         manifest: packet.manifest || null,
+        sentCode: Array.isArray(packet.sentCode) && packet.sentCode.length ? packet.sentCode : null,
         totalDurationMs: saved.totalDurationMs,
         question: packet.safeQuestion,
         respondedCount: fan.results.length,
@@ -1560,6 +1562,40 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       } finally {
         live({ activity: 'idle', activityMessage: '', liveProgress: null });
       }
+    }
+
+    if (name === 'council_read_file') {
+      const repo = resolveRepo(args.repo_path);
+      const rawFile = String(args.file || '').trim().replace(/:\d+(?:-\d+)?$/, '');
+      if (!rawFile || path.isAbsolute(rawFile)) throw new Error('File path must be inside the trusted project folder.');
+      const ignoreRules = loadCouncilIgnore(repo);
+      const candidate = path.resolve(repo, rawFile);
+      const lexRel = path.relative(repo, candidate);
+      if (lexRel.startsWith('..') || path.isAbsolute(lexRel) || isExcludedPath(lexRel, ignoreRules)) {
+        throw new Error('Council cannot open files outside the project or files treated as secret.');
+      }
+      if (!fs.existsSync(candidate) || !fs.statSync(candidate).isFile()) {
+        throw new Error('File not found in project.');
+      }
+      const realFile = fs.realpathSync(candidate);
+      const realRel = path.relative(repo, realFile).replaceAll('\\', '/');
+      if (realRel.startsWith('..') || path.isAbsolute(realRel) || isExcludedPath(realRel, ignoreRules)) {
+        throw new Error('Council cannot open files outside the project or files treated as secret.');
+      }
+      const allLines = fs.readFileSync(realFile, 'utf8').split(/\r?\n/);
+      const targetLine = Math.max(1, Number(args.line) || 1);
+      const start = Math.max(1, targetLine - 20);
+      const end = Math.min(allLines.length, start + 79);
+      const snippet = allLines.slice(start - 1, end).map((l, idx) => `${start + idx}: ${l}`).join('\n');
+      return {
+        structuredContent: {
+          ok: true,
+          file: realRel,
+          line: targetLine,
+          startLine: start,
+          text: scanSecrets(snippet, true).text,
+        },
+      };
     }
 
     if (name === 'council_ideas') {

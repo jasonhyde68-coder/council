@@ -1,0 +1,77 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { renderInteractiveFlightCard } from '../src/card-ui.mjs';
+import { POLISH_SCALE_CSS } from '../src/polish-scale.mjs';
+
+const page = renderInteractiveFlightCard();
+
+test('window title is clean "Council" with no prototype jargon', () => {
+  assert.match(page, /<title>Council<\/title>/);
+  assert.doesNotMatch(page, /Interactive Flight Card/i);
+});
+
+test('unified scale defines at most 6 text sizes (>=12px), 4px spacing steps, 3 radii + pill, 2 shadows, and tabular-nums', () => {
+  const sizes = [...POLISH_SCALE_CSS.matchAll(/--t-[a-z]+:\s*(\d+)px/g)].map((m) => Number(m[1]));
+  assert.ok(sizes.length > 0 && sizes.length <= 6, `expected <=6 text sizes, got ${sizes.length}`);
+  assert.ok(sizes.every((s) => s >= 12), `no text size under 12px: ${sizes.join(',')}`);
+
+  const spaces = [...POLISH_SCALE_CSS.matchAll(/--s-\d+:\s*(\d+)px/g)].map((m) => Number(m[1]));
+  assert.ok(spaces.length >= 4 && spaces.every((s) => s % 4 === 0), `spacing must be 4px steps: ${spaces.join(',')}`);
+
+  const radii = [...POLISH_SCALE_CSS.matchAll(/--r-(?:sm|md|lg):\s*(\d+)px/g)];
+  assert.equal(radii.length, 3, 'exactly 3 corner roundings');
+  assert.match(POLISH_SCALE_CSS, /--r-pill:\s*999px/);
+
+  assert.match(POLISH_SCALE_CSS, /--sh-1:/);
+  assert.match(POLISH_SCALE_CSS, /--sh-2:/);
+  assert.match(POLISH_SCALE_CSS, /--dur-fast:/);
+  assert.match(POLISH_SCALE_CSS, /--dur-mid:/);
+  assert.match(POLISH_SCALE_CSS, /--ease:/);
+  assert.match(POLISH_SCALE_CSS, /font-variant-numeric:\s*tabular-nums/);
+});
+
+test('stillness at rest disables continuous idle animations and respects reduced motion', () => {
+  assert.match(POLISH_SCALE_CSS, /\.one-screen \.table-chair\.seated-idle \.chair-mascot[\s\S]*animation:\s*none!important/);
+  assert.match(POLISH_SCALE_CSS, /\.one-screen \.table-chair\.speaking \.chair-mascot/);
+  assert.match(POLISH_SCALE_CSS, /prefers-reduced-motion:\s*reduce/);
+});
+
+test('front page enforces one strong --blaze button per moment, green Download app pill, single Add a member pill, and no duplicate Pay per question', () => {
+  assert.match(POLISH_SCALE_CSS, /\.one-screen #appPill\{background:var\(--green\)/);
+  assert.match(POLISH_SCALE_CSS, /\.one-screen \.ask-modes \.btn\[aria-pressed="true"\]\{background:var\(--card\)/);
+  assert.match(POLISH_SCALE_CSS, /\.one-screen \.chair-crown\{background:rgb\(var\(--glow\) \/ \.12\)/);
+  assert.match(POLISH_SCALE_CSS, /\.one-screen \.ask-pair \.btn\.primary:disabled\{background:var\(--side\)/);
+  assert.match(POLISH_SCALE_CSS, /\.one-screen #viewStart:has\(\.ask-pair \.btn\.primary:not\(:disabled\)\) #workStart \.btn\.primary/);
+  assert.match(POLISH_SCALE_CSS, /\.one-screen \.chair-billing:not\(\.signin\)\{display:none\}/);
+  assert.match(POLISH_SCALE_CSS, /\.one-screen #vacantChairs \.table-slot:not\(:first-child\)/);
+});
+
+test('Answer screen places headline, reason, and yes button before plan details, enables safe path in Developer, and keeps plain-text steering buttons', () => {
+  const html = renderInteractiveFlightCard({ detailLevel: 'technical', snapshot: { repoName: 'council', branch: 'main', repoPath: process.cwd() } }, {}, []);
+  const iHead = html.indexOf('id="reviewDoFirst"');
+  const iReason = html.indexOf('id="certaintyReason"');
+  const iAuth = html.indexOf('id="authorizeProceedBtn"');
+  const iPlan = html.indexOf('id="guidedPlanBox"');
+  assert.ok(iHead > 0 && iReason > iHead && iAuth > iReason && iPlan > iAuth, 'headline, reason, and yes button must precede plan details so Page 1 fits on phone too');
+  assert.doesNotMatch(html, /if \(isDev\) \{\s*planBox\.classList\.add\('hidden'\)/, 'Developer must not hide the safe approval path');
+  assert.doesNotMatch(html, /Fired up<\/button>/);
+  assert.doesNotMatch(html, /🔥|🤔|😤/);
+  assert.ok(html.includes('>Explain more</button>'), 'keep Explain more steering button');
+  assert.ok(html.includes('>Look harder</button>'), 'keep Look harder steering button');
+});
+
+test('Developer Inspector formats seat answers cleanly with Raw JSON one step away and remembers open/close choice', () => {
+  const html = renderInteractiveFlightCard({ detailLevel: 'technical', snapshot: { repoName: 'council', branch: 'main', repoPath: process.cwd() } }, {}, []);
+  assert.ok(html.includes("localStorage.getItem('council_dev_inspector')"), 'Inspector reads persisted open/close choice');
+  assert.ok(html.includes("localStorage.setItem('council_dev_inspector'"), 'Inspector persists user toggle so it never moves by itself');
+  assert.ok(html.includes("rawSum.textContent = 'Raw JSON'"), 'Raw JSON is tucked one step away behind readable answer');
+});
+
+test('Files & Diff reads manifest.includedFiles, shows redacted sentCode or "Not kept for this run", and shows severity only when given', () => {
+  const html = renderInteractiveFlightCard({ detailLevel: 'technical', snapshot: { repoName: 'council', branch: 'main', repoPath: process.cwd() } }, {}, []);
+  assert.ok(html.includes('r?.manifest?.includedFiles'), 'Files & Diff reads manifest.includedFiles');
+  assert.ok(html.includes('Not kept for this run'), 'Older runs without saved sentCode say Not kept for this run');
+  assert.ok(html.includes('Diff read by members'), 'Files & Diff displays diff actually read by members');
+  assert.ok(html.includes('if (c.severity)'), 'Severity is shown only where a member gave one');
+  assert.ok(html.includes("callHostTool('council_read_file'"), 'Findings with file:line can open trusted non-secret files');
+});

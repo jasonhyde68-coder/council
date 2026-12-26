@@ -719,19 +719,23 @@ export function computeActionCertainty(run = {}) {
     agreementPts = Math.max(5, base + bonus - penalty);
   }
   const evidencePts = prov.summaryOnly ? 5 : 15;
-  const pct = Math.max(15, Math.min(96, quorumPts + agreementPts + evidencePts));
-  const band = pct >= 78 ? 'high' : pct >= 55 ? 'medium' : 'low';
-  const label = band === 'high'
-    ? 'Strong consensus'
-    : band === 'medium'
-      ? 'Moderate consensus'
-      : 'Low certainty — split or partial';
+  const hasOpenDisagreement = comparison !== 'not_compared' && conflicts.length > 0;
+  const rawPct = Math.max(15, Math.min(96, quorumPts + agreementPts + evidencePts));
+  const pct = hasOpenDisagreement ? Math.min(rawPct, 72) : rawPct;
+  const band = (!hasOpenDisagreement && pct >= 78) ? 'high' : pct >= 55 ? 'medium' : 'low';
+  const label = hasOpenDisagreement
+    ? (band === 'medium' ? 'Moderate consensus — open disagreement' : 'Low certainty — split or partial')
+    : band === 'high'
+      ? 'Strong consensus'
+      : band === 'medium'
+        ? 'Moderate consensus'
+        : 'Low certainty — split or partial';
 
   const parts = [`${responded} of ${totalSeats} seated members responded`];
   if (comparison === 'not_compared') {
     parts.push('answers could not be cross-compared');
   } else if (conflicts.length > 0) {
-    parts.push(`${conflicts.length} open ${conflicts.length === 1 ? 'disagreement' : 'disagreements'} remain`);
+    parts.push(`${conflicts.length} open ${conflicts.length === 1 ? 'disagreement remains' : 'disagreements remain'}`);
   } else if (agreements.length > 0) {
     parts.push('with aligned reasoning');
   }
@@ -1469,6 +1473,7 @@ export async function synthesizeAndSave({
     claimLedger: verified.claimLedger,
     integrityNotes: verified.integrityNotes,
     manifest,
+    sentCode: Array.isArray(sentCode) && sentCode.length ? sentCode : undefined,
     judgeModel,
     cost,
     totalDurationMs,

@@ -9,6 +9,7 @@ import { PLAIN_WORDS } from './plain-words.mjs';
 import { defaultModels } from './providers.mjs';
 import { aboutCouncil, findHowTo, HOW_TO, howWords, leadFor, leadSeat } from './how-to.mjs';
 import { LEAD_CSS, LEAD_HTML, LEAD_JS } from './lead-page.mjs';
+import { POLISH_SCALE_CSS } from './polish-scale.mjs';
 import { ideaCast, soundsLikeReview } from './ideas.mjs';
 import { askTime, currentPricing, estimateAskCost, formatUsageOneLiner, planPays, whoPays } from './usage.mjs';
 import { openRouterPrices } from './plan-models.mjs';
@@ -408,7 +409,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
 <meta name="apple-mobile-web-app-title" content="Council" />
 <link rel="manifest" href="/manifest.webmanifest" />
 <link rel="icon" type="image/svg+xml" href="/icon.svg" />
-<title>COUNCIL — Interactive Flight Card</title>
+<title>Council</title>
 <style>
   :root {
     --sp-1: 8px;
@@ -2011,7 +2012,8 @@ ${styleCss()}
 .one-screen .dev-insp-body{display:block}
 .one-screen .dev-insp-body .dev-insp-card{margin-bottom:10px}
 .one-screen .dev-inspector .pager{border-top:1px solid var(--line);padding:6px 0}
-${LEAD_CSS}}
+${LEAD_CSS}
+${POLISH_SCALE_CSS}}
 
 </style>
 </head>
@@ -2526,12 +2528,18 @@ ${LEAD_CSS}}
               <button id="watchBlackboardBtn" type="button" class="btn hidden" style="margin-right:auto;padding:3px 11px;font-size:12.5px;">Who changed their mind?</button>
               <span id="reviewRunMeta" style="font-size:12px;font-weight:500;color:var(--muted);"></span>
             </div>
-            <div id="certaintyReason" class="certainty-reason"></div>
-            <div id="certaintyWhyBox" class="certainty-why hidden"></div>
             <div class="kicker" style="margin-top:4px;">
               <span id="adviceHead">Recommended next action</span>
             </div>
             <div tabindex="-1" aria-live="polite" id="reviewDoFirst" class="verdict-title"></div>
+            <div id="certaintyReason" class="certainty-reason"></div>
+            <div id="guidedAuthRow" class="guided-auth-row hidden">
+              <button id="authorizeProceedBtn" type="button" class="btn primary guided-auth-btn">Authorize &amp; proceed →</button>
+              <button id="inspectReasoningBtn" type="button" class="btn ghost guided-sec-link">Inspect reasoning</button>
+              <button id="challengeDecisionBtn" type="button" class="btn ghost guided-sec-link">Challenge decision</button>
+            </div>
+            <div id="workBox" class="guided-plan-box hidden" role="status" aria-live="polite"></div>
+            <div id="guidedPlanBox" class="guided-plan-box hidden"></div>
             <div id="deliverableBox" class="deliverable-box hidden">
               <div class="deliverable-head">
                 <span id="deliverableLabel" class="deliverable-label">Ready-to-use consensus prompt</span>
@@ -2539,25 +2547,18 @@ ${LEAD_CSS}}
               </div>
               <div id="deliverableBody" class="deliverable-body"></div>
             </div>
-            <div id="workBox" class="guided-plan-box hidden" role="status" aria-live="polite"></div>
-            <div id="guidedPlanBox" class="guided-plan-box hidden"></div>
-            <div id="guidedAuthRow" class="guided-auth-row hidden">
-              <button id="authorizeProceedBtn" type="button" class="btn primary guided-auth-btn">Authorize &amp; proceed →</button>
-              <button id="inspectReasoningBtn" type="button" class="btn ghost guided-sec-link">Inspect reasoning</button>
-              <button id="challengeDecisionBtn" type="button" class="btn ghost guided-sec-link">Challenge decision</button>
-            </div>
+            <div id="certaintyWhyBox" class="certainty-why hidden"></div>
             <div id="reviewTelemetryStrip" class="telemetry-strip hidden" aria-label="Review completion telemetry"></div>
             <div class="action-send-row">
-              <button id="sendNextActionBtn" type="button" class="btn primary">Send next step to chat →</button>
-              <button id="playReviewAtTableBtn" type="button" class="btn" style="font-size:12px;">▶ Play out at Table</button>
+              <button id="sendNextActionBtn" type="button" class="btn">Send next step to chat →</button>
+              <button id="playReviewAtTableBtn" type="button" class="btn" style="font-size:12px;">Play out at Table</button>
               <button id="reviewCodeBtn" class="btn hidden">Choose code</button>
               <button id="followUpFromReviewBtn" class="btn" style="font-size:12px;">Ask follow-up</button>
             </div>
             <div id="reviewVibeRow" class="vibe-row">
-              <span class="vibe-label">How did that land?</span>
-              <button type="button" class="vibe-btn" data-vibe="stoked">🔥 Fired up</button>
-              <button type="button" class="vibe-btn" data-vibe="confused">🤔 Explain more</button>
-              <button type="button" class="vibe-btn" data-vibe="frustrated">😤 Do better</button>
+              <span class="vibe-label">Steer next answer</span>
+              <button type="button" class="vibe-btn" data-vibe="confused">Explain more</button>
+              <button type="button" class="vibe-btn" data-vibe="frustrated">Look harder</button>
               <span id="reviewVibeReply" class="vibe-reply"></span>
             </div>
           </div>
@@ -4524,7 +4525,10 @@ function renderReviewView() {
     const tot = Math.max(Number(r.totalSeats || 0), resp + (r.failures || []).length);
     const single = resp <= 1;
     const summaryOnly = Boolean(r.evidenceProvenance?.summaryOnly || r.decisionBrief?.summaryOnly);
-    const pct = resp === 0 ? 0 : single ? (summaryOnly ? 18 : 25) : Math.min(96, Math.max(15, Math.round((resp / Math.max(1, tot)) * 45) + ((r.conflicts || []).length ? 20 : 38) + (summaryOnly ? 5 : 15)));
+    const conflictCount = (r.conflicts || []).length;
+    const hasOpenDisagreement = conflictCount > 0;
+    const rawPct = resp === 0 ? 0 : single ? (summaryOnly ? 18 : 25) : Math.min(96, Math.max(15, Math.round((resp / Math.max(1, tot)) * 45) + (hasOpenDisagreement ? 20 : 38) + (summaryOnly ? 5 : 15)));
+    const pct = hasOpenDisagreement ? Math.min(rawPct, 72) : rawPct;
     const whyMissing = (r.failures || []).map((f) => {
       const seat = f.seatLabel || f.provider || f.id || 'Seat';
       const raw = String(f.error || f.note || 'Did not respond');
@@ -4557,14 +4561,25 @@ function renderReviewView() {
       }
       return { seat, provider: mk || pKey, reason, actionUrl, actionLabel };
     });
+    const band = single ? 'low' : (!hasOpenDisagreement && pct >= 78) ? 'high' : pct >= 55 ? 'medium' : 'low';
     return {
       pct,
-      band: single ? 'low' : pct >= 78 ? 'high' : pct >= 55 ? 'medium' : 'low',
+      band,
       singleVoice: single,
-      label: resp === 0 ? 'No response' : single ? 'Single voice — no consensus' : pct >= 78 ? 'Strong consensus' : pct >= 55 ? 'Moderate consensus' : 'Low certainty — split or partial',
+      label: resp === 0
+        ? 'No response'
+        : single
+          ? 'Single voice — no consensus'
+          : hasOpenDisagreement
+            ? (band === 'medium' ? 'Moderate consensus — open disagreement' : 'Low certainty — split or partial')
+            : band === 'high'
+              ? 'Strong consensus'
+              : band === 'medium'
+                ? 'Moderate consensus'
+                : 'Low certainty — split or partial',
       shortReason: single
         ? 'Only ' + resp + ' of ' + Math.max(1, tot) + ' seated members responded. Treat this as one opinion, not council consensus.'
-        : resp + ' of ' + Math.max(1, tot) + ' seated members responded' + ((r.conflicts || []).length ? ', with ' + r.conflicts.length + ' open disagreement(s).' : ' with aligned reasoning.'),
+        : resp + ' of ' + Math.max(1, tot) + ' seated members responded' + (conflictCount ? ', ' + conflictCount + ' open ' + (conflictCount === 1 ? 'disagreement remains.' : 'disagreements remain.') : ' with aligned reasoning.'),
       whyMissing,
     };
   })();
@@ -4844,6 +4859,13 @@ function renderReviewView() {
       tag.textContent = c.reviewer;
       txt.appendChild(tag);
     }
+    if (c.severity) {
+      const sev = document.createElement('span');
+      sev.className = 'finding-sev ' + String(c.severity).toLowerCase();
+      sev.style.cssText = 'display:inline-block;margin-right:6px;padding:0 6px;border-radius:999px;font-size:12px;font-weight:650;border:1px solid var(--line);color:var(--accent);';
+      sev.textContent = String(c.severity).toUpperCase();
+      txt.appendChild(sev);
+    }
     txt.appendChild(document.createTextNode(c.point || ''));
     txt.appendChild(checkMark(c));
     const actBar = document.createElement('div');
@@ -4856,6 +4878,47 @@ function renderReviewView() {
       b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); fn(); };
       actBar.appendChild(b);
     };
+    const fileMatch = (c.file ? [c.file + (c.line ? ':' + c.line : ''), c.file, c.line || ''] : null)
+      || String(c.point || '').match(/([A-Za-z0-9_./-]+\.(?:mjs|cjs|js|ts|tsx|jsx|py|go|rs|java|cs|sql|json|ya?ml|css|html|md)):(\d+)/);
+    if (fileMatch && standaloneCfg && r.workspacePath && r.workspacePath !== '__general__') {
+      const refFile = fileMatch[1];
+      const refLine = Number(fileMatch[2]) || 1;
+      mkAct('Open ' + refFile + ':' + refLine, async () => {
+        try {
+          const res = await callHostTool('council_read_file', { repo_path: r.workspacePath, file: refFile, line: refLine });
+          const sc = res?.structuredContent;
+          if (!sc?.ok) throw new Error(res?.error || 'Could not open file');
+          let dlg = document.getElementById('filePreviewDialog');
+          if (!dlg) {
+            dlg = document.createElement('dialog');
+            dlg.id = 'filePreviewDialog';
+            dlg.className = 'guide-dialog';
+            dlg.style.maxWidth = '760px';
+            dlg.style.width = '92vw';
+            document.body.appendChild(dlg);
+          }
+          dlg.innerHTML = '';
+          const h = document.createElement('div');
+          h.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;';
+          const title = document.createElement('strong');
+          title.textContent = sc.file + ':' + sc.line + ' (current file on disk)';
+          const closeBtn = document.createElement('button');
+          closeBtn.type = 'button';
+          closeBtn.className = 'btn ghost';
+          closeBtn.textContent = 'Close';
+          closeBtn.onclick = () => dlg.close();
+          h.append(title, closeBtn);
+          const pre = document.createElement('pre');
+          pre.className = 'dev-insp-pre';
+          pre.style.maxHeight = '62vh';
+          pre.textContent = sc.text || '';
+          dlg.append(h, pre);
+          dlg.showModal();
+        } catch (err) {
+          setToast(err.message || 'Could not open file.');
+        }
+      });
+    }
     mkAct(say('Investigate'), () => {
       state.parentRunId = r.runId || '';
       state.parentRunTitle = String(c.point || r.runId || '').slice(0, 48);
@@ -10416,17 +10479,15 @@ function renderGuidedGovernance(r, isDev, cert) {
 
   viewEl.classList.toggle('guided-governance', !isDev);
   document.getElementById('watchBlackboardBtn')?.classList.toggle('hidden', isDev || !r?.blackboard?.plain);
-  if (isDev) {
-    planBox.classList.add('hidden');
-    authRow.classList.add('hidden');
-    if (adviceHead) adviceHead.textContent = 'Recommended next action';
-    return;
-  }
 
   const action = resolveGuidedNextAction(r);
-  if (pillEl) pillEl.textContent = howSure(cert, r);
-  if (reasonEl && action.why) {
-    reasonEl.textContent = action.why;
+  if (isDev) {
+    if (adviceHead) adviceHead.textContent = 'Recommended next action';
+  } else {
+    if (pillEl) pillEl.textContent = howSure(cert, r);
+    if (reasonEl && action.why) {
+      reasonEl.textContent = action.why;
+    }
   }
 
   planBox.innerHTML = '';
@@ -10453,7 +10514,7 @@ function renderGuidedGovernance(r, isDev, cert) {
   } else {
     const head = document.createElement('div');
     head.className = 'guided-plan-head';
-    head.textContent = 'What happens when you say yes';
+    head.textContent = isDev ? 'What happens when you approve (separate copy)' : 'What happens when you say yes';
     if (action.worker) {
       const who = document.createElement('div');
       who.className = 'work-line';
@@ -11041,7 +11102,10 @@ if (standaloneCfg) {
   document.body.classList.add('one-screen');
   const modeRow = Object.assign(document.createElement('div'), { className: 'mode-row' });
   document.querySelector('.intro').after(modeRow);
-  modeRow.append(document.querySelector('.motto'), document.getElementById('askModes'));
+  const headerBrand = Object.assign(document.createElement('div'), { className: 'header-brand' });
+  headerBrand.append(document.querySelector('.rail-brand'), document.querySelector('.motto'));
+  document.querySelector('header.topbar .top-left').after(headerBrand);
+  modeRow.append(document.getElementById('askModes'));
   setUpLead();
   let savedStyle = '';
   try { savedStyle = localStorage.getItem('council_style') || ''; } catch {}
@@ -11112,7 +11176,12 @@ document.getElementById('challengeDecisionBtn')?.addEventListener('click', () =>
 });
 
 let devInspectorTab = 'seats';
-let devInspectorDismissed = null; // null until someone opens or closes it
+let devInspectorDismissed = (() => {
+  try {
+    const saved = localStorage.getItem('council_dev_inspector');
+    return saved === 'open' ? false : saved === 'closed' ? true : null;
+  } catch { return null; }
+})();
 
 function selectDevInspectorTab(tab) {
   devInspectorTab = tab || 'seats';
@@ -11132,9 +11201,9 @@ function renderDevInspector() {
   if (!pane) return;
   const isDev = state.detailLevel === 'technical' && state.surface !== 'companion';
   if (toggleBtn) toggleBtn.classList.toggle('hidden', !isDev);
-  // On a smaller window it lies over the page, so it never covers the first screen unasked
-  const covers = state.view === 'start' && window.matchMedia?.('(max-width:1179px)').matches;
-  const shouldOpen = isDev && !(devInspectorDismissed ?? covers);
+  // Stay closed by default when empty, on non-review views, or on smaller windows; once clicked, user choice sticks
+  const defaultClosed = !state.review || !['review', 'direct'].includes(state.view) || window.matchMedia?.('(max-width:1179px)').matches;
+  const shouldOpen = isDev && !(devInspectorDismissed ?? defaultClosed);
   pane.classList.toggle('hidden', !shouldOpen);
   document.body?.classList.toggle('dev-inspector-open', shouldOpen);
   if (!shouldOpen) return;
@@ -11170,13 +11239,66 @@ function renderDevInspector() {
           s.durationMs ? formatDurationShort(s.durationMs) : '',
         ].filter(Boolean).join(' · ');
         head.append(who, meta);
-        const pre = document.createElement('pre');
-        pre.className = 'dev-insp-pre';
+        card.appendChild(head);
         const parsed = s.parsed || {};
-        pre.textContent = typeof parsed === 'string'
-          ? parsed
-          : JSON.stringify(parsed, null, 2);
-        card.append(head, pre);
+        if (typeof parsed === 'string') {
+          const body = document.createElement('div');
+          body.className = 'dev-insp-answer';
+          body.style.cssText = 'margin-top:6px;white-space:pre-wrap;line-height:1.45;';
+          body.textContent = parsed;
+          card.appendChild(body);
+        } else {
+          const body = document.createElement('div');
+          body.className = 'dev-insp-answer';
+          body.style.cssText = 'margin-top:6px;display:flex;flex-direction:column;gap:6px;line-height:1.45;';
+          const summary = parsed.conclusion || parsed.summary || parsed.verdict || parsed.answer || '';
+          if (summary) {
+            const p = document.createElement('div');
+            p.style.fontWeight = '600';
+            p.textContent = String(summary);
+            body.appendChild(p);
+          }
+          const findings = Array.isArray(parsed.findings) ? parsed.findings : [];
+          if (findings.length) {
+            const ul = document.createElement('ul');
+            ul.style.cssText = 'margin:0;padding-left:16px;display:flex;flex-direction:column;gap:4px;';
+            findings.forEach((f) => {
+              const li = document.createElement('li');
+              const sev = typeof f === 'object' && f?.severity ? '[' + String(f.severity).toUpperCase() + '] ' : '';
+              const loc = typeof f === 'object' && f?.file ? ' (' + f.file + (f.line ? ':' + f.line : '') + ')' : '';
+              const txt = typeof f === 'string' ? f : (f.title || f.issue || f.claim || f.detail || JSON.stringify(f));
+              li.textContent = sev + txt + loc;
+              ul.appendChild(li);
+            });
+            body.appendChild(ul);
+          }
+          const risks = Array.isArray(parsed.objections) ? parsed.objections : Array.isArray(parsed.risks) ? parsed.risks : [];
+          if (risks.length) {
+            const rDiv = document.createElement('div');
+            rDiv.className = 'sub';
+            rDiv.textContent = 'Watch-outs: ' + risks.map((x) => (typeof x === 'string' ? x : (x.point || x.reason || JSON.stringify(x)))).join(' · ');
+            body.appendChild(rDiv);
+          }
+          if (!body.childNodes.length) {
+            const fallback = document.createElement('div');
+            fallback.className = 'sub';
+            fallback.textContent = s.raw ? String(s.raw).slice(0, 400) : 'Structured response (open Raw JSON below).';
+            body.appendChild(fallback);
+          }
+          card.appendChild(body);
+          const rawDetails = document.createElement('details');
+          rawDetails.className = 'dev-insp-raw';
+          rawDetails.style.marginTop = '6px';
+          const rawSum = document.createElement('summary');
+          rawSum.className = 'sub';
+          rawSum.style.cursor = 'pointer';
+          rawSum.textContent = 'Raw JSON';
+          const pre = document.createElement('pre');
+          pre.className = 'dev-insp-pre';
+          pre.textContent = JSON.stringify(parsed, null, 2);
+          rawDetails.append(rawSum, pre);
+          card.appendChild(rawDetails);
+        }
         seatsEl.appendChild(card);
       });
     }
@@ -11203,20 +11325,61 @@ function renderDevInspector() {
     ctxCard.append(wsLine, provLine);
     filesEl.appendChild(ctxCard);
 
-    const files = Array.isArray(r?.manifest?.files) ? r.manifest.files : [];
+    const sentList = Array.isArray(r?.sentCode) ? r.sentCode : null;
+    const diffEntry = sentList ? sentList.find((x) => x && x.kind === 'diff' && x.text) : null;
+    if (diffEntry) {
+      const dDet = document.createElement('details');
+      dDet.className = 'dev-insp-card';
+      dDet.open = true;
+      const dSum = document.createElement('summary');
+      dSum.style.cursor = 'pointer';
+      dSum.textContent = 'Diff read by members' + (r?.manifest?.diffHunks ? ' (' + r.manifest.diffHunks + ' hunks)' : '');
+      const dPre = document.createElement('pre');
+      dPre.className = 'dev-insp-pre';
+      dPre.textContent = diffEntry.text;
+      dDet.append(dSum, dPre);
+      filesEl.appendChild(dDet);
+    } else if (r?.manifest?.diffHunks > 0) {
+      const noDiff = document.createElement('div');
+      noDiff.className = 'dev-insp-card sub';
+      noDiff.textContent = 'Diff (' + r.manifest.diffHunks + ' hunks) — not kept for this run.';
+      filesEl.appendChild(noDiff);
+    }
+
+    const files = Array.isArray(r?.manifest?.includedFiles)
+      ? r.manifest.includedFiles
+      : Array.isArray(r?.manifest?.files) ? r.manifest.files : [];
     if (files.length) {
       files.forEach((f) => {
-        const row = document.createElement('div');
-        row.className = 'dev-insp-file';
-        const p = document.createElement('span');
-        p.textContent = typeof f === 'string' ? f : (f.path || f.name || 'file');
-        const sz = document.createElement('span');
-        sz.className = 'sub';
-        sz.textContent = typeof f === 'object' && f.bytes ? Math.round(f.bytes / 1024 * 10) / 10 + ' KB' : '';
-        row.append(p, sz);
-        filesEl.appendChild(row);
+        const label = typeof f === 'string' ? f : (f.path || f.name || 'file');
+        const basePath = label.replace(/:\d+-\d+$/, '');
+        const kept = sentList ? sentList.find((x) => x && x.kind === 'file' && (x.file === label || x.file === basePath)) : null;
+        if (kept && kept.text) {
+          const det = document.createElement('details');
+          det.className = 'dev-insp-file';
+          det.style.display = 'block';
+          const sum = document.createElement('summary');
+          sum.style.cursor = 'pointer';
+          sum.textContent = label;
+          const pre = document.createElement('pre');
+          pre.className = 'dev-insp-pre';
+          pre.style.marginTop = '6px';
+          pre.textContent = kept.text;
+          det.append(sum, pre);
+          filesEl.appendChild(det);
+        } else {
+          const row = document.createElement('div');
+          row.className = 'dev-insp-file';
+          const p = document.createElement('span');
+          p.textContent = label;
+          const note = document.createElement('span');
+          note.className = 'sub';
+          note.textContent = 'Not kept for this run';
+          row.append(p, note);
+          filesEl.appendChild(row);
+        }
       });
-    } else {
+    } else if (!diffEntry) {
       const noFiles = document.createElement('div');
       noFiles.className = 'sub';
       noFiles.style.padding = '4px 2px';
@@ -11319,10 +11482,12 @@ function renderDevInspector() {
 
 document.getElementById('devInspectorToggleBtn')?.addEventListener('click', () => {
   devInspectorDismissed = document.body.classList.contains('dev-inspector-open');
+  try { localStorage.setItem('council_dev_inspector', devInspectorDismissed ? 'closed' : 'open'); } catch {}
   renderDevInspector();
 });
 document.getElementById('closeDevInspectorBtn')?.addEventListener('click', () => {
   devInspectorDismissed = true;
+  try { localStorage.setItem('council_dev_inspector', 'closed'); } catch {}
   renderDevInspector();
 });
 document.querySelectorAll('#devInspectorPane [data-insp-tab]').forEach((btn) => {

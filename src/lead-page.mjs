@@ -336,7 +336,15 @@ function drawTurn(t, i, all) {
   // The step comes before the reasons, so nobody has to read down to it
   if (t.next) turn.append(talkBox('talk-next', 'Next step', t.next, last && !t.kept ? 'Save to your work' : '', (b) => saveStep(t, b)));
   addProse(turn, t.answer);
-  if (last && t.council) turn.append(talkBox('talk-council', 'Worth more than one opinion' + (t.council.why ? ': ' + t.council.why : ''), t.council.ask, 'Ask Council', () => askCouncilFromChat()));
+  if (last && t.council) {
+    const cBox = talkBox('talk-council', 'Worth more than one opinion' + (t.council.why ? ': ' + t.council.why : ''), t.council.ask, 'Ask Council', () => askCouncilFromChat());
+    const moveBtn = el('button', 'btn', 'Move to Council ↓');
+    moveBtn.type = 'button';
+    moveBtn.title = 'Place this prompt in the Council box below so you can review it before running';
+    moveBtn.onclick = () => moveToCouncilFromChat(t.council.ask);
+    cBox.append(moveBtn);
+    turn.append(cBox);
+  }
   if (last) {
     const by = el('small', 'talk-by', 'One opinion, from ' + t.by + '. Nobody else has checked it.');
     const open = (state.chat.open || []).length;
@@ -348,6 +356,18 @@ function drawTurn(t, i, all) {
 function fillFromChat() {
   state.objective = document.getElementById('northStar').value = chatQuestion();
   renderAll();
+}
+function moveToCouncilFromChat(promptText) {
+  const q = String(promptText || chatQuestion() || '').trim();
+  if (!q) return;
+  const field = document.getElementById('northStar');
+  state.chat = null;
+  state.chatAsk = '';
+  state.objective = q;
+  if (field) field.value = q;
+  renderAll();
+  if (field) field.focus();
+  setToast('Prompt moved to the Council box below.');
 }
 function askCouncilFromChat() {
   fillFromChat();

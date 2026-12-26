@@ -395,16 +395,16 @@ export function keepWork({ runId, repoPath, constraints = [], runsDir = getDefau
       throw new Error('The finished work is no longer on this computer. Discard it and approve the step again.');
     }
     if (copy.baseBranch && git(repoPath, 'branch', '--show-current').trim() !== copy.baseBranch) {
-      throw new Error(`Your project is on a different branch now. Switch back to "${copy.baseBranch}", then press Keep it again.`);
+      throw new Error(`Your project is on a different branch now. Keep it works again on "${copy.baseBranch}".`);
     }
     if (has('rev-parse', '--verify', '-q', 'MERGE_HEAD')) {
-      throw new Error('Your project is in the middle of another merge. Finish that first, then press Keep it again.');
+      throw new Error('Your project is in the middle of another merge. Keep it works again once that is finished.');
     }
     const fits = exitCode('merge-tree', '--write-tree', 'HEAD', copy.branch);
     if (fits === 1) {
       throw new Error("Your project has changed in the same places since, so this no longer fits. Discard it and approve the step again.");
     }
-    if (fits !== 0) throw new Error('Council needs a newer version of Git to add this safely. Update Git, then press Keep it again.');
+    if (fits !== 0) throw new Error('Adding this safely needs a newer version of Git.');
     // The tests ran on exactly this version only if neither side has moved since
     const tested = has('merge-base', '--is-ancestor', 'HEAD', copy.branch)
       && (!copy.commit || git(repoPath, 'rev-parse', copy.branch).trim() === copy.commit);
@@ -414,7 +414,7 @@ export function keepWork({ runId, repoPath, constraints = [], runsDir = getDefau
       work.details.reason = scanSecrets(merge.err || merge.out, true).text.trim().slice(-600);
       writeJsonAtomic(file, work);
       throw new Error(git(repoPath, 'status', '--porcelain').trim()
-        ? "You have changes you haven't committed yet, and they're in the way. Commit or undo them, then press Keep it again."
+        ? "You have changes you haven't committed yet, and they're in the way. Keep it works again once they are committed or undone."
         : "Council couldn't add this to your project. Nothing was changed, and Details says why.");
     }
 
@@ -445,7 +445,7 @@ export function discardWork({ runId, repoPath, runsDir = getDefaultRunsDir() }) 
     if (work.kept) throw new Error('This work is already in your project, so there is nothing to discard.');
     for (const copy of [...work.copies]) {
       if (!(await removeCopy(repoPath, copy, { force: true }))) {
-        throw new Error("The copy couldn't be removed. Close any program that has it open, then press Discard again.");
+        throw new Error("The copy couldn't be removed. A program on this computer may still have it open.");
       }
       work.copies = work.copies.filter((c) => c !== copy);
       writeJsonAtomic(file, work);

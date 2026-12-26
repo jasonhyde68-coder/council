@@ -1877,8 +1877,7 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
 .one-screen #councilTableStage.few.without-lead .table-center-surface:after{display:none}
 .one-screen .how-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:7px}
 .one-screen .how-list .btn{justify-content:flex-start;padding:8px 12px;text-align:left;white-space:normal}
-.one-screen .how-to ol{margin:8px 0;padding-left:22px;line-height:1.5}
-.one-screen .how-to p strong,.one-screen .how-to li strong,.one-screen .tour-card strong{color:var(--accent);font-weight:650}
+.one-screen .how-to p strong,.one-screen .tour-card strong{color:var(--accent);font-weight:650}
 .one-screen .how-to footer{margin-top:18px}
 .one-screen dialog.tour{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;color:var(--ink);overflow:hidden}
 .one-screen dialog.tour::backdrop{background:transparent}
@@ -1926,6 +1925,9 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
 .one-screen.guided #ideaPages.stacked .idea-card .pick{grid-area:auto;grid-column:1/-1}
 @media (min-width:900px) and (max-width:1440px){.one-screen header.topbar{padding-left:14px;padding-right:14px}.dev-inspector-open.one-screen #repoSelect{max-width:104px!important}.dev-inspector-open.one-screen .icon-btn{min-width:29px;padding:0 5px}}
 .one-screen .top-right{margin-left:auto}
+.one-screen .app-pill{margin-right:8px;padding:5px 13px;border-radius:999px;background:var(--blaze);color:var(--on-blaze);font-size:12.5px;font-weight:650;line-height:1.35;text-decoration:none;white-space:nowrap}
+.one-screen .app-pill:hover{background:var(--blaze-hover)}
+.one-screen #appRow .btn{text-decoration:none}
 @media (max-width:500px){
 .one-screen .icon-btn{min-width:24px;padding:0 3px}
 .one-screen .top-right{gap:4px 1px}.one-screen .top-right .segmented button{padding-left:7px;padding-right:7px}
@@ -2106,6 +2108,7 @@ ${styleCss()}
       </div>
 
       <div class="top-right">
+        <a id="appPill" class="app-pill hidden" download>Download app</a>
         <div class="segmented" role="tablist" aria-label="View mode">
           <button id="tonePlainBtn" class="seg-btn ${detailLevel === 'plain' ? 'active' : ''}" data-tone="plain" title="Plain language outcome, why it matters, and one next action">Guided</button>
           <button id="toneTechBtn" class="seg-btn ${detailLevel === 'technical' ? 'active' : ''}" data-tone="technical" title="Paths, lines, evidence, dissent, and cost up front">Developer</button>
@@ -2155,6 +2158,10 @@ ${styleCss()}
             <div class="prefs-row">
               <span>Output view</span>
               <button id="toggleProseBtn" class="btn" style="padding:3px 9px;font-size:11.5px;">Prose</button>
+            </div>
+            <div id="appRow" class="prefs-row hidden">
+              <span>Desktop app</span>
+              <a class="btn" style="padding:3px 10px;font-size:11.5px;" download>Download app</a>
             </div>
             <div class="prefs-divider"></div>
             <div class="prefs-row">
@@ -2838,17 +2845,17 @@ ${styleCss()}
       <div class="guide-step">
         <h3>1. Ask</h3>
         <ul>
-          <li>Type a question, a choice you need to make, or a problem.</li>
-          <li>If it is about something you have, press <strong>Add files or pictures</strong> so members can see it.</li>
-          <li>Just want ideas? Press <strong>Ideas</strong> above the question.</li>
+          <li>A question, a choice you need to make, or a problem.</li>
+          <li><strong>Add files or pictures</strong> lets members see what it is about.</li>
+          <li><strong>Ideas</strong> gives you a few suggestions side by side instead.</li>
         </ul>
       </div>
       <div class="guide-step">
         <h3>2. Several AIs answer</h3>
         <ul>
-          <li>Each one answers on its own, without seeing what the others say. That way they can't just copy each other.</li>
+          <li>Each one answers on its own, without seeing what the others say, so they can't copy each other.</li>
           <li>Council compares the answers and tells you one clear next step.</li>
-          <li>You can always read what each one said.</li>
+          <li>What each one said is always there to read.</li>
         </ul>
       </div>
       <div class="guide-step">
@@ -2861,7 +2868,7 @@ ${styleCss()}
     </div>
     <div class="guide-pane hidden" data-guide-pane="questions"><div id="howList" class="how-list"></div></div>
     <div class="guide-pane for-guided hidden" data-guide-pane="ide">
-      <p style="margin:0 0 10px;color:var(--muted);font-size:12.5px;">Do you use Claude Code, Codex or Antigravity? You can talk to Council there too. Paste one of these into your chat:</p>
+      <p style="margin:0 0 10px;color:var(--muted);font-size:12.5px;">Council also works inside Claude Code, Codex and Antigravity. These go in your chat there:</p>
       <div class="guide-cmd-list">
         <div class="guide-cmd-row">
           <div class="guide-cmd-meta">
@@ -2892,7 +2899,7 @@ ${styleCss()}
           <button type="button" class="btn guide-copy-btn" data-copy-cmd="keep it simple" style="padding:4px 10px;font-size:11.5px;">Copy</button>
         </div>
       </div>
-      <p style="margin:12px 0 0;color:var(--muted);font-size:12.5px;">You can also use Council from ChatGPT or Claude in your web browser, but that takes some technical setup. Switch to <strong>Developer</strong> at the top and open Help again to see how.</p>
+      <p style="margin:12px 0 0;color:var(--muted);font-size:12.5px;">Council also works from ChatGPT or Claude in a web browser. That takes some technical setup, and this page in <strong>Developer</strong> has the details.</p>
     </div>
     <div class="guide-pane for-guided hidden" data-guide-pane="safety">
       <div class="guide-step">
@@ -3052,7 +3059,7 @@ ${styleCss()}
     </div>
   </div>
   <div class="guide-foot">
-    <span class="sub" style="font-size:12px;">Tip: press <strong>?</strong> anytime for keyboard shortcuts.</span>
+    <span class="sub" style="font-size:12px;">Keyboard shortcuts: <strong>?</strong></span>
     <div style="display:flex;gap:8px;align-items:center;">
       <button id="guideTryExampleBtn" type="button" class="btn" style="font-size:12px;">Try an example</button>
       <button id="guideDoneBtn" type="button" class="btn" style="font-size:12px;">Got it</button>
@@ -5089,7 +5096,7 @@ function renderAll() {
   badge.classList.toggle('paused', Boolean(state.paused));
   const seatNames = [...new Set(state.seats.map((s) => (s.provider || 'seat')[0].toUpperCase() + (s.provider || 'seat').slice(1)))];
   document.getElementById('modeBadgeText').textContent = state.paused ? say('Paused') : String(state.seats.length);
-  nameIcon(badge, state.paused ? say('Paused') : say('Configured: ', 'At the table: ') + (formatActiveRosterSummary() || seatNames.join(' · ')) + say('. Click to configure.', '. Click to change who answers.'));
+  nameIcon(badge, state.paused ? say('Paused') : say('Configured: ', 'At the table: ') + (formatActiveRosterSummary() || seatNames.join(' · ')) + say('. Click to configure.', '. Choose who answers'));
   document.getElementById('togglePause').textContent = state.paused ? say('Turn On') : say('Pause');
 
   const compLivePill = document.getElementById('companionLivePill');
@@ -5384,7 +5391,7 @@ function renderAll() {
           ? say(c.label, 'Sign in to ' + plainName) + ' ↗'
           : say('Install ' + c.cmd, 'Set up ' + plainName);
       b.title = isSignedIn
-        ? say(c.short + ' is signed in — click anytime to switch accounts', 'You are signed in. Click to use a different account')
+        ? say(c.short + ' is signed in — click anytime to switch accounts', 'You are signed in. Use a different account')
         : pInfo.cliAvailable
           ? say('Opens the official ' + c.cmd + ' sign-in window on your computer', 'Opens the ' + plainName + ' sign-in window on your computer')
           : say('Copy install command for ' + c.cmd, 'Copies what you need to set up ' + plainName);
@@ -5392,7 +5399,7 @@ function renderAll() {
         if (!pInfo.cliAvailable) {
           const pkg = c.id === 'claude' ? '@anthropic-ai/claude-code' : c.id === 'gemini' ? '@google/gemini-cli' : '@openai/codex';
           if (typeof copyReviewText === 'function') await copyReviewText('npm install -g ' + pkg);
-          if (typeof setToast === 'function') setToast(say('Copied install command for ' + c.cmd + '.', 'Copied. Paste it into a terminal window and press Enter to set up ' + plainName + '.'));
+          if (typeof setToast === 'function') setToast(say('Copied install command for ' + c.cmd + '.', 'Copied. This command, in a terminal window, sets up ' + plainName + '.'));
           return;
         }
         const statusEl = document.getElementById('cliSignInStatus') || (() => {
@@ -5431,7 +5438,7 @@ function renderAll() {
             copyBtn.textContent = say('Copy "' + c.cmd + '"', 'No window opened? Copy the command');
             copyBtn.onclick = async () => {
               if (typeof copyReviewText === 'function') await copyReviewText(c.cmd);
-              if (typeof setToast === 'function') setToast(say('Copied "' + c.cmd + '" — paste in any terminal to sign in.', 'Copied. Paste it into a terminal window and press Enter to sign in.'));
+              if (typeof setToast === 'function') setToast(say('Copied "' + c.cmd + '" — paste in any terminal to sign in.', 'Copied. This command, in a terminal window, signs you in.'));
             };
             statusEl.appendChild(txt);
             statusEl.appendChild(refreshBtn);
@@ -5458,7 +5465,7 @@ function renderAll() {
           }
         } else {
           if (typeof copyReviewText === 'function') await copyReviewText(c.cmd);
-          if (typeof setToast === 'function') setToast(say('Copied "' + c.cmd + '" — run it in your terminal to sign in.', 'Copied. Paste it into a terminal window and press Enter to sign in.'));
+          if (typeof setToast === 'function') setToast(say('Copied "' + c.cmd + '" — run it in your terminal to sign in.', 'Copied. This command, in a terminal window, signs you in.'));
         }
       };
       signInBtns.appendChild(b);
@@ -5795,7 +5802,7 @@ document.getElementById('ctxFilesBtn')?.addEventListener('click', () => {
   state.pickFiles = true;
   renderAll();
   if (state.objective.trim().length >= 3) return document.getElementById('copyPrompt').click();
-  setToast('Type your question and press Ask Council. You see the files before anything is sent.');
+  setToast('You pick the files once your question is there, before anything is sent.');
   document.getElementById('northStar').focus();
 });
 document.getElementById('ctxAddScreenshotBtn')?.addEventListener('click', () => {
@@ -6218,7 +6225,7 @@ function presentAnswer(payload, submitted, parent) {
     }
     state.chamberReady = true;
     applyStructuredPayload(payload, {autoSwitchView:false});
-    setToast('Answer ready. Click Open review to read it.', toAnswer(payload.review));
+    setToast(say('Answer ready.', 'Your answer is ready.'), toAnswer(payload.review));
   }
 }
 /** A review that came in while another project was open. It waits there, with a notice here. */
@@ -6818,7 +6825,7 @@ function chooseChair(index, openAt) {
   }
   async function setUp(key, label) {
     await copyReviewText('npm install -g ' + { claude: '@anthropic-ai/claude-code', codex: '@openai/codex', gemini: '@google/gemini-cli' }[key]);
-    setToast(say('Copied the install command for ' + label + '.', 'Copied. Paste it into a terminal window and press Enter to set up ' + label + '.'));
+    setToast(say('Copied the install command for ' + label + '.', 'Copied. This command, in a terminal window, sets up ' + label + '.'));
   }
   function models(key, label, page) {
     start(label);
@@ -6848,16 +6855,16 @@ function chooseChair(index, openAt) {
       return done();
     }
     if (key === 'openrouter' && !info.ready) {
-      nextStep(say('Set OPENROUTER_API_KEY in ~/.council/.env, then check again.', 'OpenRouter sells models from many makers, and you pay per question. It takes three steps: get a key, paste the copied line into the file .env in the folder .council of your user folder, and put your key in it.'), [
+      nextStep(say('Set OPENROUTER_API_KEY in ~/.council/.env, then check again.', 'OpenRouter sells models from many makers, and you pay per question. Council reads your key from the file .env, in the folder .council of your user folder.'), [
         ['1. Get a key ↗', () => window.open('https://openrouter.ai/settings/keys', '_blank', 'noopener')],
-        ['2. Copy the line', async () => { await copyReviewText('OPENROUTER_API_KEY=your-key-here'); setToast('Copied. Paste it into the file .env in the folder .council, then put your key in it.'); }],
+        ['2. Copy the line', async () => { await copyReviewText('OPENROUTER_API_KEY=your-key-here'); setToast('Copied. This line goes into the file .env in the folder .council, with your own key in it.'); }],
         ['3. ' + again[0], again[1]]]);
       foot(back);
       return done();
     }
     if (key === 'cursor' && !info.cliAvailable) {
       nextStep(say('Install Cursor Agent, sign in with cursor-agent login, then restart Council. The Cursor editor alone does not provide a reviewer.'), isGuided() ? [other, again] : [
-        ['Copy the sign-in command', async () => { await copyReviewText('cursor-agent login'); setToast('Copied. Paste it into a terminal window and press Enter.'); }], again]);
+        ['Copy the sign-in command', async () => { await copyReviewText('cursor-agent login'); setToast('Copied. This command, in a terminal window, signs you in.'); }], again]);
       foot(back);
       return done();
     }
@@ -7286,7 +7293,7 @@ function renderCouncilTable() {
         + (isDone ? ' finished' : '')
         + (inCooldown ? ' cooldown' : '');
       const effortNote = effort === 'high' ? 'Deep thinking (buff)' : effort === 'low' ? 'Fast thinking' : 'Balanced thinking';
-      btn.title = say((i === 0 ? 'Seat 1 (Session Orchestrator): ' : 'Seat ' + number + ': ') + shortName + ' · ' + effortNote + ' — click to configure or drag to another chair', (i === 0 ? 'The lead: ' : '') + chairLabels.providerLabel + '. Click to change who sits here');
+      btn.title = say((i === 0 ? 'Seat 1 (Session Orchestrator): ' : 'Seat ' + number + ': ') + shortName + ' · ' + effortNote + ' — click to configure or drag to another chair', (i === 0 ? 'The lead: ' : '') + chairLabels.providerLabel + '. Change who sits here');
       btn.draggable = true;
       btn.ondragstart = (e) => {
         draggedChairIndex = i;
@@ -7444,7 +7451,7 @@ function renderCouncilTable() {
       const note = document.createElement('div');
       note.className = 'orchestrator-note';
       const hostName = state.hostIde?.name && state.hostIde.name !== 'Host IDE' ? state.hostIde.name : 'your IDE';
-      note.textContent = say('Default orchestrator: ' + hostName + ' model — drag any chair here or click to change', 'The lead compares the answers. Click a chair to change who it is.');
+      note.textContent = say('Default orchestrator: ' + hostName + ' model — drag any chair here or click to change', 'The lead compares the answers');
       slot.appendChild(note);
     }
     btn.dataset.chair = String(number);
@@ -7531,18 +7538,18 @@ function tickTableBanter() {
     clues.push(say('Want to build on "' + shortTitle + '"?', 'Want to go on with "' + shortTitle + '"?'));
   }
   if (state.scope === 'repo' && !state.attachDiff) {
-    clues.push(say('Click + Add context to share your current git changes in ' + repo + '.', 'Want us to look at your files? Press "Add files or pictures".'));
+    clues.push(say('Click + Add context to share your current git changes in ' + repo + '.', 'We can look at your files and pictures too.'));
   }
   const provs = state.providers || {};
   const unsignedCli = ['claude', 'gemini', 'codex'].find((p) => provs[p]?.cliAvailable && !provs[p]?.cliSignedIn);
   if (unsignedCli) {
     const pName = unsignedCli[0].toUpperCase() + unsignedCli.slice(1);
-    clues.push(say('Sign in to ' + pName + ' in Models & Seats to run that chair at $0.', 'If you have a ' + pName + ' plan, sign in and it costs nothing extra.'));
+    clues.push(say('Sign in to ' + pName + ' in Models & Seats to run that chair at $0.', 'With a ' + pName + ' plan, ' + pName + ' answers cost nothing extra.'));
   }
   if (clues.length < 3) {
-    clues.push(say('Try Craft prompt to sharpen a rough idea before asking the table.', 'Not sure how to ask? Press "Help me ask".'));
-    clues.push(say('Switch a chair to Deep thinking when a decision is high-stakes.', 'Big decision? Pick "Think hard" and we will take more time.'));
-    clues.push(say('Drag any of us to Seat 1 to choose who orchestrates.', 'Click any of us to change who answers.'));
+    clues.push(say('Try Craft prompt to sharpen a rough idea before asking the table.', '"Help me ask" turns a rough thought into a clear question.'));
+    clues.push(say('Switch a chair to Deep thinking when a decision is high-stakes.', '"Think hard" gives us more time for a big decision.'));
+    clues.push(say('Drag any of us to Seat 1 to choose who orchestrates.', 'Any of us can make room for another AI.'));
   }
 
   clearTableBubbles();
@@ -7557,7 +7564,7 @@ function tickTableBanter() {
     const rs = speakingInfo.sessionWarning.resetLabel ? ' (resets ' + speakingInfo.sessionWarning.resetLabel + ')' : '';
     spokenLine = say('Heads up — my CLI flagged a usage warning' + rs + '.', 'I am close to my usage limit, so save me for the big questions.');
   } else if (speakingInfo.cooldownUntil) {
-    spokenLine = say('I am cooling down until ' + speakingInfo.cooldownUntil + ' — click my chair to swap me if needed.', 'I have reached my limit, back ' + (/^[0-9]/.test(speakingInfo.cooldownUntil) ? 'at ' : '') + speakingInfo.cooldownUntil + '. Click me to pick someone else.');
+    spokenLine = say('I am cooling down until ' + speakingInfo.cooldownUntil + ' — click my chair to swap me if needed.', 'I have reached my limit, back ' + (/^[0-9]/.test(speakingInfo.cooldownUntil) ? 'at ' : '') + speakingInfo.cooldownUntil + '. Someone else can take my place.');
   } else if (speakingPlan?.lowWarning) {
     spokenLine = say('Fuel low! ' + speakingPlan.lowWarning + ' — save me for the big calls.', 'I am close to my usage limit, so save me for the big questions.');
   } else if (tableBanterIdx % 2 === 1 && speakingPlan) {
@@ -7896,7 +7903,7 @@ function renderMemberPulseGrid() {
     card.className = cardClass;
     card.setAttribute('role', 'button');
     card.setAttribute('tabindex', '0');
-    card.title = say('Click to configure Seat ' + (idx + 1) + ' (' + displayName + ')', 'Click to change ' + displayName);
+    card.title = say('Click to configure Seat ' + (idx + 1) + ' (' + displayName + ')', 'Change ' + displayName);
     const openForSeat = () => {
       openModelsConfigurator(id, { forceOpen: true });
       const seatCards = document.querySelectorAll('#seatList .seat-card:not(.vacant-slot)');
@@ -8465,7 +8472,7 @@ function renderPromptLibrary() {
       const field = document.getElementById('northStar');
       if (field) { field.value = state.objective; field.focus(); }
       renderAll();
-      setToast(say('Loaded prompt "' + p.title + '" into composer.', 'It is in the question box. Change it if you like, then press Ask Council.'));
+      setToast(say('Loaded prompt "' + p.title + '" into composer.', 'It is in the question box, ready to change or ask.'));
       if (mcpHostReady) {
         const res = await callMcpTool('council_prompts', { op: 'use', id: p.id });
         if (res.ok && res.result?.structuredContent?.prompts) state.prompts = res.result.structuredContent.prompts;
@@ -8689,10 +8696,10 @@ function addWords(parent, tag, text) {
 /** "What do I do here?" depends on what is on the screen. */
 function whatNow() {
   const work = state.work ? state.work.edited.length + state.work.fresh.length : 0;
-  if (!leadMember()) return { say: ['Council needs one AI that can answer. Press {Choose members|Models & Seats} to connect one you already have.'], go: ['Choose members', 'members'] };
-  if (state.view === 'review' && state.review) return { say: ['This is your answer. Start with the next step at the top.', 'Then say yes to it, ask a follow-up, or ask something new.'], go: ['Ask a follow-up', () => beginFollowUp()] };
+  if (!leadMember()) return { say: ['Council needs at least one AI that can answer. One you already have is enough.'], go: ['Choose members', 'members'] };
+  if (state.view === 'review' && state.review) return { say: ['This is your answer, with the next step at the top.', 'You can say yes to it, ask a follow-up, or ask something new.'], go: ['Ask a follow-up', () => beginFollowUp()] };
   if (state.unreadReview && state.review) return { say: ['Your last answer is ready, and you have not opened it yet.'], go: ['Open the answer', () => toAnswer(state.review)[1]()] };
-  if (state.scope === 'repo' && work) return { say: ['You have ' + work + (work === 1 ? ' changed file' : ' changed files') + ' in this project. Council can check ' + (work === 1 ? 'it' : 'them') + ' and tell you what to fix first.', 'Or type any other question, then press {Ask Council}.'], go: [work === 1 ? 'Review it' : 'Review them', () => document.querySelector('#workStart .btn.primary')?.click()] };
+  if (state.scope === 'repo' && work) return { say: ['You have ' + work + (work === 1 ? ' changed file' : ' changed files') + ' in this project. Council can check ' + (work === 1 ? 'it' : 'them') + ' and tell you what to fix first.', 'Any other question works too.'], go: [work === 1 ? 'Review it' : 'Review them', () => document.querySelector('#workStart .btn.primary')?.click()] };
   if (state.scope === 'repo' && !state.work && state.readable > 0) return { say: ['Council can read ' + state.readable + (state.readable === 1 ? ' file' : ' files') + ' in this folder. Ask something about them, or anything else.', 'You see the names before anything is sent.'], go: ['Ask about these files', () => startWith(STARTERS[0].text)] };
   return null;
 }
@@ -8738,10 +8745,6 @@ function showHowTo(id, { asked = '', lead = null } = {}) {
   heading.id = 'howToHeading';
   const body = dialog.appendChild(document.createElement('div'));
   (lead ? [lead.answer] : now?.say || topic.say).forEach((text) => addWords(body, 'p', text));
-  if (lead?.steps.length) {
-    const list = body.appendChild(document.createElement('ol'));
-    lead.steps.forEach((text) => addWords(list, 'li', text));
-  }
   addWords(dialog, 'small', lead ? 'Only ' + lead.by + " answered this, from Council's own guide." : "From Council's own guide. No AI was used, so this is free.");
   const footer = dialog.appendChild(document.createElement('footer'));
   const button = (text, look, fn) => {
@@ -8785,12 +8788,33 @@ document.getElementById('howList')?.append(...HOW_TO.map((topic) => {
   return b;
 }));
 
+// ---- The desktop app: a pill until someone downloads it. Settings keeps it at hand until it is installed ----
+let appTaken = false;
+try { appTaken = localStorage.getItem('council_app') === 'downloaded'; } catch {}
+function renderAppOffer() {
+  const link = standaloneCfg?.app || '';
+  const pill = document.getElementById('appPill');
+  const row = document.getElementById('appRow');
+  pill.classList.toggle('hidden', !link || appTaken);
+  row.classList.toggle('hidden', !link || !appTaken);
+  [pill, row.lastElementChild].forEach((a) => {
+    a.href = link;
+    a.onclick = () => {
+      appTaken = true;
+      try { localStorage.setItem('council_app', 'downloaded'); } catch {}
+      setTimeout(renderAppOffer, 0);
+      setToast('Council is downloading. Open the file to install it.');
+    };
+  });
+}
+renderAppOffer();
+
 // ---- The tour: six short steps on the real screen. Nothing is sent, and what someone was writing comes back ----
 const tourTaken = () => { try { return localStorage.getItem('council_tour') === 'done'; } catch { return true; } };
 function rememberTour() { try { localStorage.setItem('council_tour', 'done'); } catch {} }
 function startTour() {
   if (document.querySelector('dialog.tour')) return;
-  if (state.paused) return setToast('Turn Council on first. Then take the tour.', ['Turn on', () => toggleCouncilPaused(false)]);
+  if (state.paused) return setToast('Council is turned off. The tour needs it on.', ['Turn on', () => toggleCouncilPaused(false)]);
   if (state.activity && state.activity !== 'idle') return setToast('Council is busy with your question. Take the tour when it is done.');
   rememberTour();
   const before = { objective: state.objective, askMode: state.askMode, workAlong: state.workAlong, parentRunId: state.parentRunId, parentRunTitle: state.parentRunTitle, tablePlayback: state.tablePlayback };
@@ -8803,12 +8827,12 @@ function startTour() {
   };
   const example = exampleQuestion();
   const steps = [
-    { at: '#composerCard', title: 'Ask here', say: ['Write anything you want a second opinion on. We put in an example.'] },
+    { at: '#composerCard', title: 'Ask here', say: ['Anything you want a second opinion on. This one is an example.'] },
     { at: '#councilTableStage', title: 'These are your members', say: ['Each card is an AI. They all answer on their own, so they cannot copy each other.', '{Plan} means a plan you already pay for, and you see how much of it is left. {API} and {Credits} cost a little for each question.'] },
-    { at: '#attachDiffBtn', title: 'Show them your files', say: ['Is it about something you have? Add it here.' + (standaloneCfg.browse ? ' For a whole folder, press {+ Add folder}' + (isWide() ? ' on the left.' : ' in the menu.') : ''), 'You see the names before anything is sent.'] },
-    { at: '#copyPrompt', title: 'Then press Ask Council', say: [() => 'Council tells you the cost first. For this example it says "' + document.getElementById('estMeta').textContent + '".', 'Nothing has been sent yet.'] },
+    { at: '#attachDiffBtn', title: 'Your files', say: ['Add them here when the question is about them.' + (standaloneCfg.browse ? ' {+ Add folder}' + (isWide() ? ' on the left' : ' in the menu') + ' takes a whole folder.' : ''), 'You see the names before anything is sent.'] },
+    { at: '#copyPrompt', title: 'The cost comes first', say: [() => 'You see it here before you ask. For this example: "' + document.getElementById('estMeta').textContent + '".', 'The tour itself sends nothing.'] },
     { title: 'What you get back', example: true, say: ['Say yes to the next step, ask a follow-up, or leave it. Nothing in your files changes until you say yes.'] },
-    { at: '#composerCard', title: 'Your turn', say: ['Ask the example, or write your own question. The tour cost nothing.'] },
+    { at: '#composerCard', title: 'Your turn', say: ['Ask the example, or write your own question.'] },
   ];
   toggleRail(false);
   state.view = 'start';
@@ -8954,7 +8978,7 @@ function showIdeas(res, { more, cameFrom, folder }, here) {
     state.ideaBoard = out.inbox.board;
     state.ideasList = out.inbox.ideas;
     if (state.view === 'start') state.view = 'ideas';
-    else setToast('Your ideas are ready. Open the Ideas tab.', ['See ideas', seeIdeas]);
+    else setToast('Your ideas are ready in the Ideas tab.', ['See ideas', seeIdeas]);
   } else {
     if (out.providers) state.providers = out.providers;
     state.ideaProblem = out.missed?.length
@@ -8978,7 +9002,7 @@ async function goWithIdea(idea) {
   const want = state.ideaBoard.want;
   const kept = (state.ideasList || []).some((i) => i.id === idea.id) || await saveIdea(idea);
   askAbout('I want to go with this idea: ' + idea.title + '\\n' + idea.idea + '\\n\\nIt is for: ' + want + '\\n\\nWhat should I do first, and what should I look out for?');
-  setToast((kept ? 'Idea saved. ' : '') + 'Your next question is ready. Change it if you like, then press Ask Council.');
+  setToast((kept ? 'Idea saved. ' : '') + 'Your next question is in the box, ready to change or ask.');
 }
 
 async function saveIdea(idea) {
@@ -9022,7 +9046,7 @@ function renderIdeas() {
   const forReview = soundsLikeReview(board.want);
   next.classList.toggle('hidden', !guided);
   next.firstElementChild.textContent = forReview ? 'You asked for something to be checked. A review does that: members look at it and give you one clear answer.'
-    : 'Pick the one you like best. Council then helps you take the first step.';
+    : 'Council can help with the first step of the one you like best.';
   next.lastElementChild.classList.toggle('hidden', !forReview);
   document.getElementById('ideasMissed').textContent = board.rounds[0].missed.map((m) => m.name + ' did not answer: ' + MISSED_BECAUSE[m.fix]).join(' ');
   const el = (tag, text, cls = '') => Object.assign(document.createElement(tag), { textContent: text, className: cls });
@@ -10014,7 +10038,7 @@ function renderWorkStart() {
     }
     // Someone new gets shown around first. It goes away once they took the tour or asked something.
     if (!tourTaken() && !state.recentRuns?.length && !(state.scope === 'repo' && state.readable === 0)) {
-      small = 'New here? It takes a minute and costs nothing';
+      small = 'The tour takes a minute and costs nothing';
       return showStart(box, words, small, [['Show me around', startTour, 'primary'], ...buttons.slice(0, 2)]);
     }
     if (w?.back) buttons[0] = [say('Review my last commit', 'Check my last change'), () => startWith(say('Review my last commit. What is wrong, and what should I fix first?', 'Check the last change I saved. What is wrong, and what should I fix first?'), 'HEAD~1')];
@@ -10283,7 +10307,7 @@ function resolveGuidedNextAction(r) {
         headline: doFirst || 'Pick the project this is about, so members can see the files.',
         why: 'Members need to see your files to be sure, and this question is not linked to a project.',
         blocker: 'No project is picked for this question.',
-        shortestPath: 'Press "Project" at the top, pick yours, and ask again.',
+        shortestPath: 'Your projects are at the top left.',
         steps: [],
         safetyNote: 'Nothing in your project is changed.',
         buttonLabel: 'Pick a project first',

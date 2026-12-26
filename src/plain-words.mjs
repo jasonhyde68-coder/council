@@ -75,7 +75,7 @@ export const PLAIN_WORDS = {
   // Asking
   'What should we review?': 'What do you want a second opinion on?',
   'Write on the Council Table — ask a question, compare approaches, or describe a decision…': 'Ask a question, compare two choices, or describe a decision you need to make…',
-  'First time in Council?': 'New here?',
+  'First time in Council?': 'One question, several AIs',
   'Ask one question, get blind answers from multiple AI models, and see where they agree or clash.': 'Ask one question. Several AIs answer without seeing each other, and Council tells you where they agree.',
   '30-sec guide': 'How it works',
   'Dismiss getting started banner': 'Close this message',
@@ -141,7 +141,7 @@ export const PLAIN_WORDS = {
   'Custom': 'Your own model',
   'Default': 'Default model',
   'Auto (Default)': 'Default model',
-  'Click this chair to sign into your plan before asking': 'Click here to sign in first',
+  'Click this chair to sign into your plan before asking': 'Needs you to sign in',
   'Included in your subscription plan ($0 extra API cost)': 'Covered by the plan you already pay for',
   'Pay-per-question API key': 'You pay a little for each question',
   'Finished': 'Answered',
@@ -173,7 +173,7 @@ export const PLAIN_WORDS = {
   '★ Seat 1 · Orchestrator': '★ Lead',
   'Remove seat (min 2)': 'Take this member off the table (at least 2 must stay)',
   '+ Custom model ID… (any Claude / Codex / Gemini / OpenRouter model)': '+ Another model, by its exact name…',
-  'Enter any model ID (e.g. claude-cli:claude-opus-5-6, claude-cli:fable, codex-cli:gpt-6.3-astra, gemini-cli:gemini-4-neon):': 'Type the exact name of the model, for example claude-cli:fable',
+  'Enter any model ID (e.g. claude-cli:claude-opus-5-6, claude-cli:fable, codex-cli:gpt-6.3-astra, gemini-cli:gemini-4-neon):': 'The exact name of the model, for example claude-cli:fable',
   'Neutral': 'No set job',
   'Architect': 'Big picture',
   'Red-Team': 'Finds risks',
@@ -200,8 +200,8 @@ export const PLAIN_WORDS = {
   'Agent installed · Check sign-in': 'Installed. Check that you are signed in',
   'Edit role and reasoning': 'Give them a job, or change how hard they think',
   'Remove member': 'Take off the table',
-  'Install Cursor Agent, sign in with cursor-agent login, then restart Council. The Cursor editor alone does not provide a reviewer.': 'This one takes some technical setup. Switch to Developer at the top to see the steps.',
-  'Set COUNCIL_CUSTOM_BASE_URL on the server to an OpenAI-compatible API base such as http://localhost:11434/v1. Use HTTPS for remote services. Set COUNCIL_CUSTOM_API_KEY if required, then restart Council.': 'This one takes some technical setup. Switch to Developer at the top to see the steps.',
+  'Install Cursor Agent, sign in with cursor-agent login, then restart Council. The Cursor editor alone does not provide a reviewer.': 'This one takes some technical setup. Developer shows the details.',
+  'Set COUNCIL_CUSTOM_BASE_URL on the server to an OpenAI-compatible API base such as http://localhost:11434/v1. Use HTTPS for remote services. Set COUNCIL_CUSTOM_API_KEY if required, then restart Council.': 'This one takes some technical setup. Developer shows the details.',
 
   // Who is ready
   'Council member usage and status': 'Who is ready to answer',
@@ -232,8 +232,8 @@ export const PLAIN_WORDS = {
   'Review complete — playing out around the table.': 'Your answer is ready.',
   'Follow-up answered — playing out around the table.': 'Follow-up answered.',
   'Review finished.': 'Your answer is ready.',
-  'Review finished. Click Open review to read it.': 'Your answer is ready. Press Open review to read it.',
-  'Answer ready. Click Open review to read it.': 'Your answer is ready. Press Open review to read it.',
+  'Review finished. Click Open review to read it.': 'Your answer is ready.',
+  'Answer ready. Click Open review to read it.': 'Your answer is ready.',
   'Review failed or timed out — check provider status.': "That didn't work. Check that your members are signed in, then try again.",
   'Your normal AI workflow runs solo with zero interruptions. Turn Council back on anytime you want a second opinion.': 'Your other AI apps work as usual. Turn Council back on whenever you want a second opinion.',
 
@@ -242,8 +242,8 @@ export const PLAIN_WORDS = {
   'Challenge decision': 'Ask a follow-up',
   'Ready-to-use consensus prompt': 'Ready to copy',
   'Copy prompt': 'Copy',
-  'Copied ready-to-use prompt to clipboard.': 'Copied. Paste it wherever you need it.',
-  'Review findings below.': 'Read what each one said, then decide.',
+  'Copied ready-to-use prompt to clipboard.': 'Copied.',
+  'Review findings below.': 'What each one said is below.',
   'Ready-to-use prompt': 'Ready to copy',
   'All findings': 'Everything they noticed',
   'Strongest case against this advice': 'The best reason not to do this',
@@ -286,9 +286,9 @@ export const PLAIN_WORDS = {
   'Saved to Prompt Library.': 'Saved with your prompts.',
   'Could not save to library.': "It couldn't be saved. Try again.",
   'Dismiss search highlight': 'Close',
-  'Copied to clipboard. Paste into your coding chat.': 'Copied. Paste it into your AI app.',
-  'Clipboard unavailable. Copy the selected text manually.': "Council couldn't copy it for you. Select the text and copy it yourself.",
-  'Select and copy this text into your coding chat.': 'Select this text, copy it, and paste it into your AI app.',
+  'Copied to clipboard. Paste into your coding chat.': 'Copied, ready for your AI app.',
+  'Clipboard unavailable. Copy the selected text manually.': "Copying didn't work here. The text is selected.",
+  'Select and copy this text into your coding chat.': 'This text is for your AI app.',
   'Resolve the prerequisite first.': 'There is one thing to do first.',
   'Could not execute authorized action.': "That step couldn't be done. Nothing was changed.",
   'Cancelled — secrets were not sent.': 'Stopped. Nothing was sent.',
@@ -309,8 +309,8 @@ export const PLAIN_WORDS = {
   'Ask whole table': 'Ask everyone',
   'Inspect the table voices around you.': 'See what each member said.',
   'Shared its perspective on this review.': 'Gave its answer.',
-  'Click any seated expert around the table to hear their take.': 'Click a member to see what they said.',
-  'Loaded next step into the Table — hit Send or edit first.': 'It is in the question box. Change it if you like, then press Ask Council.',
+  'Click any seated expert around the table to hear their take.': "Each member's card holds their own answer.",
+  'Loaded next step into the Table — hit Send or edit first.': 'It is in the question box, ready to change or ask.',
   'Sent recommended next step to chat.': 'Sent to your chat.',
 
   // Instructions to hand over
@@ -318,9 +318,9 @@ export const PLAIN_WORDS = {
   'Ready-to-Execute Fix Prompt': 'Instructions for your AI',
   'Ready-to-Execute Investigation Prompt': 'Instructions for your AI: find out more first',
   'Decision Required Before Editing': 'You need to decide something first',
-  'Council turned the review into one prompt for your coding agent. Review or edit below, click': 'Council turned the answer into clear instructions. Read them, change anything you like, then press',
+  'Council turned the review into one prompt for your coding agent. Review or edit below, click': 'Council turned the answer into clear instructions, and you can change them.',
   'Copy Prompt for Coding Agent': 'Copy instructions',
-  ', and paste it into Antigravity, Claude Code, or Codex.': ', and paste them into the AI app you use.',
+  ', and paste it into Antigravity, Claude Code, or Codex.': 'takes them to the AI app you use.',
   'Editable directive prompt...': 'Your instructions show up here…',
   'Authorization withheld: model prose conflicted with preserved boundaries.': 'Council stopped here, because these instructions go against one of your rules.',
   '· Or run on your Plan CLI ($0)': '· Your plan covers this, no extra charge',
@@ -328,7 +328,7 @@ export const PLAIN_WORDS = {
   'Key findings to address:': 'What to fix:',
   'Acceptance criteria:': 'It is done when:',
   'Constraints (must preserve):': 'Rules to keep:',
-  'Copied directive.': 'Copied. Paste it into your AI app.',
+  'Copied directive.': 'Copied, ready for your AI app.',
   'Directive ready.': 'Your instructions are ready.',
   'Recommended execution model': 'Which AI to use',
 
@@ -336,7 +336,7 @@ export const PLAIN_WORDS = {
   'Verification': 'Is it ready?',
   'Merge Verified Branch': 'Add it to my project',
   'Verified branch merged.': 'Added to your project.',
-  'Run council_merge in chat.': 'Open your chat and ask Council to add it to your project.',
+  'Run council_merge in chat.': 'Council can add it to your project from your chat.',
 
   // Plain text view
   'Plain Markdown Prose': 'The answer as plain text',
@@ -354,7 +354,7 @@ export const PLAIN_WORDS = {
   'Tags (comma-separated, e.g., design, architecture, audit)': 'Labels, with commas between them, for example: email, work',
   'Save Prompt': 'Save',
   'Search saved prompts by title, text, or tag…': 'Search your prompts…',
-  'No saved prompts yet. Click "+ Save Prompt" to bring in your own, or "Craft with Council" to build one.': 'Nothing saved yet. Press "+ Add a prompt" to add your own, or "Write one with Council" to make one together.',
+  'No saved prompts yet. Click "+ Save Prompt" to bring in your own, or "Craft with Council" to build one.': 'Nothing saved yet. Add your own, or write one with Council.',
   'No prompts match that filter.': 'Nothing matches.',
   'Vary wildly': 'Very different ones',
   'Converged': 'One clear one',
@@ -373,8 +373,8 @@ export const PLAIN_WORDS = {
   'Each mind diverges into a bold, different direction (higher creativity) so you can compare worlds and pick your favorite.': 'Each AI goes its own way, so you can pick the one you like best.',
   'Prepare in composer': 'Put it in the question box',
   'Describe what you want the prompt to do first.': 'Say what you want first.',
-  'Prepared divergent prompt-craft brief (temp 0.9). Click Ask Council when ready.': 'Ready. Press Ask Council when you want to go.',
-  'Prepared convergent prompt-craft brief. Click Ask Council when ready.': 'Ready. Press Ask Council when you want to go.',
+  'Prepared divergent prompt-craft brief (temp 0.9). Click Ask Council when ready.': 'Ready to ask.',
+  'Prepared convergent prompt-craft brief. Click Ask Council when ready.': 'Ready to ask.',
 
   // Goals and ideas
   'Shiplist & Ideas Inbox': 'Goals & ideas',
@@ -390,7 +390,7 @@ export const PLAIN_WORDS = {
   'No active objective yet': 'No goal picked yet',
   'Pick an objective': 'pick a goal',
   'Start or pick an objective': 'pick a goal',
-  'No shiplist objectives saved for this workspace yet. Click "+ Add objective" to start one.': 'No goals here yet. Press "+ Add a goal" to start one.',
+  'No shiplist objectives saved for this workspace yet. Click "+ Add objective" to start one.': 'No goals here yet.',
   'Ideas Inbox is empty. Capture tangents here without losing focus on your main objective.': 'No ideas saved yet. Keep one here and come back to it later.',
   'Captured idea quietly in Inbox.': 'Saved to your ideas list.',
   'Saved objective to Shiplist.': 'Saved to your goals.',
@@ -417,7 +417,7 @@ export const PLAIN_WORDS = {
   // What you have done
   'Your chronological accomplishments & where you left off': 'What you have done and where you left off',
   'Close session chronicle': 'Close',
-  'Run your first review and your session chronology will appear here.': 'Ask your first question and it will show up here.',
+  'Run your first review and your session chronology will appear here.': 'Your questions will show up here.',
   'Ask a question on the Council Table to begin tracking milestones.': 'ask your first question.',
   'Open the latest review to continue.': 'Open the latest answer to go on.',
   'Wrap up & start new': 'Finish and start fresh',
@@ -450,7 +450,6 @@ export const PLAIN_WORDS = {
   'Quick Start': 'Start here',
   'IDE /council': 'In your coding app',
   'Privacy & Billing': 'Cost and privacy',
-  'anytime for keyboard shortcuts.': 'to see the keyboard shortcuts.',
 
   // Beside a chat
   'Council Companion': 'Council',
@@ -461,7 +460,7 @@ export const PLAIN_WORDS = {
   'Ready · listening': 'Ready',
   'Reviewing live…': 'Members are answering…',
   'Council is paused — host chat runs solo.': 'Council is off.',
-  'No reviews in this workspace yet. Run /council in chat or click Quick ask.': 'Nothing here yet. Type /council in your chat, or press Ask here.',
+  'No reviews in this workspace yet. Run /council in chat or click Quick ask.': 'Nothing here yet. You can ask here, or with /council in your chat.',
 
   // Goal you are working on
   'Tracking': 'Goal',
@@ -472,7 +471,7 @@ export const PLAIN_WORDS = {
   'Repository': 'Project',
 
   // Opening, saving and small notices
-  'A draft is already open there. Switch from the sidebar to resume it.': 'You already have a question started there. Pick that project in the sidebar to go on with it.',
+  'A draft is already open there. Switch from the sidebar to resume it.': 'You already have a question started in that project. It is waiting there.',
   'Could not open workspace.': "That project couldn't be opened.",
   'Cannot identify this review’s workspace.': "Council can't tell which project this belongs to.",
   'Resumed session.': 'Back where you left off.',
@@ -485,8 +484,8 @@ export const PLAIN_WORDS = {
   'Layout: Full-screen.': 'Council now fills the screen.',
   'Layout: Full-screen saved — click Council in the left rail (or open standalone app from any IDE).': 'Saved. Council will fill the screen.',
   'Layout: Inline — /council stays right in your chat.': 'Council will show up inside your chat.',
-  'Copied directive command.': 'Copied. Paste it into your chat.',
-  'Copied /council command.': 'Copied. Paste it into your chat.',
+  'Copied directive command.': 'Copied, ready for your chat.',
+  'Copied /council command.': 'Copied, ready for your chat.',
   'Copied CLI command.': 'Copied.',
 
   // From behind the page

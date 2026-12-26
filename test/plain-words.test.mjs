@@ -96,7 +96,7 @@ test('going with an idea saves it and gets the next question ready, without send
   await go(idea);
   assert.deepEqual(calls.map((c) => c[0]), ['save', 'ask', 'toast']);
   assert.match(calls[1][1], /^I want to go with this idea: Morning Crumb\nA warm name\.\n\nIt is for: A name for my bakery\n\nWhat should I do first/);
-  assert.match(calls[2][1], /^Idea saved\. .*press Ask Council/);
+  assert.match(calls[2][1], /^Idea saved\. .*in the box, ready to change or ask/);
   calls.length = 0; state.ideasList = [{ id: 'i1' }];
   await go(idea);
   assert.deepEqual(calls.map((c) => c[0]), ['ask', 'toast'], 'an idea is only saved once');

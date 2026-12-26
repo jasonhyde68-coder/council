@@ -85,7 +85,7 @@ test('Keep it says no, and touches nothing, when the work does not fit', async (
   assert.equal(fs.readFileSync(path.join(repo, 'label.txt'), 'utf8'), 'mine');
   fs.rmSync(path.join(repo, 'label.txt'));
   git(repo, 'switch', '-q', '-c', 'side');
-  await refuses(/different branch now\. Switch back to "main"/);
+  await refuses(/different branch now\. Keep it works again on "main"/);
   commit('side.txt', 'x');
   git(repo, 'switch', '-q', 'main');
   commit('main.txt', 'y');

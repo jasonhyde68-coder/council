@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import http from 'node:http';
+import { pipeline } from 'node:stream';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { MODEL_CATALOG, renderInteractiveFlightCard } from './card-ui.mjs';
 import { buildContextPacket, filterGitDiff, findBase, findWork, isExcludedPath, listProjectFiles, loadCouncilIgnore, suggestFiles } from './context.mjs';
@@ -28,6 +29,7 @@ import {
   synthesizeAndSave,
 } from './synthesizer.mjs';
 import { computeNextAction } from './orchestrator.mjs';
+import { appToOffer } from './desktop-app.mjs';
 import { askAgain, isGeneral as isGeneralRun, rememberAsk } from './ask-again.mjs';
 import { askForIdeas, ideaCast } from './ideas.mjs';
 import { attachWork, discardWork, keepWork, readWork, showWork, startApprovedWork, workerFor } from './do-work.mjs';
@@ -123,6 +125,7 @@ export function startStandaloneWebApp({
   councilHome = getCouncilHome(),
   openBrowser = false,
   remoteAuth = false,
+  offerApp = appToOffer,
   chooseFolder = canPickFolder() ? pickFolder : null, // tests stand in for the person here
 } = {}) {
   const atThisComputer = (req) => /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(req.headers.host || '');
@@ -1568,6 +1571,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
     return answer;
   };
 
+  const offer = (req) => (atThisComputer(req) ? offerApp() : null);
   const server = http.createServer(async (req, res) => {
     const urlPath = (req.url || '/').split('?')[0];
 
@@ -1735,13 +1739,30 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         providers,
         listProjects()
       );
-      const bootstrap = `<script>window.__COUNCIL_STANDALONE__ = { token: ${JSON.stringify(sessionToken)}, browse: ${canBrowse(req)} };</script>`;
+      const bootstrap = `<script>window.__COUNCIL_STANDALONE__ = { token: ${JSON.stringify(sessionToken)}, browse: ${canBrowse(req)}, app: ${JSON.stringify(offer(req)?.link || '')} };</script>`;
       const html = rawHtml.replace('<script>', `${bootstrap}\n<script>`);
       res.writeHead(200, {
         'content-type': 'text/html; charset=utf-8',
         'cache-control': 'no-store',
       });
       res.end(html);
+      return;
+    }
+
+    if (req.method === 'GET' && urlPath === '/download/app') {
+      const file = isDevicePaired(req) && !/^(?:cross|same)-site$/.test(req.headers['sec-fetch-site'] || '') && offer(req)?.file;
+      if (!file) {
+        res.writeHead(404, { 'content-type': 'text/plain' });
+        res.end('There is no app to download here.');
+        return;
+      }
+      res.writeHead(200, {
+        'content-type': 'application/octet-stream',
+        'content-length': fs.statSync(file).size,
+        'content-disposition': `attachment; filename="${path.basename(file).replace(/[^\w .()-]/g, '_')}"`,
+        'cache-control': 'no-store',
+      });
+      pipeline(fs.createReadStream(file), res, () => {});
       return;
     }
 

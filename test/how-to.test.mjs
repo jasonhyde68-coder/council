@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { aboutCouncil, askLead, findHowTo, guideText, HOW_TO, howWords, leadFor } from '../src/how-to.mjs';
 import { renderInteractiveFlightCard } from '../src/card-ui.mjs';
@@ -47,9 +48,25 @@ test('the guide only names things that are on the screen, and every answer has a
     }
     assert.match(actions, new RegExp(`^  ${topic.go[1]}: `, 'm'), topic.id);
   }
-  assert.equal(howWords('Press {Choose members|Models & Seats}, then {API}.', true), 'Press Choose members, then API.');
-  assert.equal(howWords('Press {Choose members|Models & Seats}, then {API}.', false), 'Press Models & Seats, then API.');
+  assert.equal(howWords('{Choose members|Models & Seats} and {API}.', true), 'Choose members and API.');
+  assert.equal(howWords('{Choose members|Models & Seats} and {API}.', false), 'Models & Seats and API.');
   assert.doesNotMatch(guideText(true) + guideText(false), /[{}|]/);
+});
+
+test('Guided says what things are and what comes next, never which button to press and then which', () => {
+  const directions = /\b(?:press|click|tap)\b/i;
+  const source = fs.readFileSync(new URL('../src/card-ui.mjs', import.meta.url), 'utf8');
+  const texts = [...Object.values(PLAIN_WORDS), ...HOW_TO.flatMap((t) => [t.ask, ...t.say, t.go[0]])];
+  // What the page says itself, without what only Developer shows: the first half of say(…) and texts Guided words differently
+  const text = /'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"/g;
+  for (const line of source.split('\n')) {
+    if (/^\s*(?:\/\/|\*)/.test(line)) continue;
+    const developer = new Set([...line.matchAll(/say\((.*?'), /g)].flatMap((m) => [...m[1].matchAll(text)].map((s) => s[1] ?? s[2])));
+    for (const m of line.matchAll(text)) if (!developer.has(m[1] ?? m[2]) && !((m[1] ?? m[2]) in PLAIN_WORDS)) texts.push(m[1] ?? m[2]);
+  }
+  for (const [, pane] of source.matchAll(/<div class="guide-pane for-guided[^>]*>([^]*?)\n    <\/div>/g)) texts.push(...pane.replace(/<[^>]+>/g, '\n').split('\n'));
+  assert.ok(texts.length > 2000);
+  assert.deepEqual(texts.filter((s) => directions.test(s) && / /.test(s.trim())), []);
 });
 
 test('one member answers what the guide cannot: the Lead, with only the question and the guide', async () => {
@@ -61,12 +78,12 @@ test('one member answers what the guide cannot: the Lead, with only the question
   assert.equal(leadFor({ seats: [], providers: {} }), null);
   const calls = [];
   const says = (answer) => ({ claude: async (...a) => { calls.push(JSON.stringify(a)); return { parsed: answer, usage: {} }; }, codex: async () => assert.fail('only the Lead is asked') });
-  const good = await askLead({ question: 'does council work on a mac?', member: lead, callers: says({ answer: ' Yes. ', steps: ['One', '', 'Two'], topic: 'folder' }) });
-  assert.deepEqual(good, { by: lead.name, answer: 'Yes.', steps: ['One', 'Two'], topic: 'folder' });
+  const good = await askLead({ question: 'does council work on a mac?', member: lead, callers: says({ answer: ' Yes. ', topic: 'folder' }) });
+  assert.deepEqual(good, { by: lead.name, answer: 'Yes.', topic: 'folder' });
   assert.equal(calls.length, 1);
   assert.match(calls[0], /does council work on a mac\?/);
   const odd = await askLead({ question: 'x y z', member: lead, callers: says({ answer: 'Hm.', topic: 'delete-everything' }) });
-  assert.deepEqual([odd.steps, odd.topic], [[], ''], 'only buttons Council has');
+  assert.equal(odd.topic, '', 'only buttons Council has');
   await assert.rejects(askLead({ question: 'x y z', member: lead, callers: says({}) }), /couldn't answer/);
   await assert.rejects(askLead({ question: 'is this my key? sk-ant-api03-' + 'a1B2'.repeat(24), member: lead, callers: says({ answer: 'no' }) }), /secret/);
 });

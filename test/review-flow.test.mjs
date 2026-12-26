@@ -76,5 +76,5 @@ test('clipboard success requires confirmation and failure presents a manual copy
   f.navigator.clipboard.writeText=async()=>{throw Error('denied');};
   await f.copyReviewText('prompt');
   assert.equal(f.els.dialog.open,true);
-  assert.match(f.els.clipboardFeedback.textContent,/copy it yourself/);
+  assert.match(f.els.clipboardFeedback.textContent,/The text is selected/);
 });

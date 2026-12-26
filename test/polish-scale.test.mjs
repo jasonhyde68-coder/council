@@ -45,3 +45,17 @@ test('front page enforces one strong --blaze button per moment, green Download a
   assert.match(POLISH_SCALE_CSS, /\.one-screen \.chair-billing:not\(\.signin\)\{display:none\}/);
   assert.match(POLISH_SCALE_CSS, /\.one-screen #vacantChairs \.table-slot:not\(:first-child\)/);
 });
+
+test('Answer screen places headline, reason, and yes button before plan details, enables safe path in Developer, and keeps plain-text steering buttons', () => {
+  const html = renderInteractiveFlightCard({ detailLevel: 'technical', snapshot: { repoName: 'council', branch: 'main', repoPath: process.cwd() } }, {}, []);
+  const iHead = html.indexOf('id="reviewDoFirst"');
+  const iReason = html.indexOf('id="certaintyReason"');
+  const iAuth = html.indexOf('id="authorizeProceedBtn"');
+  const iPlan = html.indexOf('id="guidedPlanBox"');
+  assert.ok(iHead > 0 && iReason > iHead && iAuth > iReason && iPlan > iAuth, 'headline, reason, and yes button must precede plan details so Page 1 fits on phone too');
+  assert.doesNotMatch(html, /if \(isDev\) \{\s*planBox\.classList\.add\('hidden'\)/, 'Developer must not hide the safe approval path');
+  assert.doesNotMatch(html, /Fired up<\/button>/);
+  assert.doesNotMatch(html, /🔥|🤔|😤/);
+  assert.ok(html.includes('>Explain more</button>'), 'keep Explain more steering button');
+  assert.ok(html.includes('>Look harder</button>'), 'keep Look harder steering button');
+});

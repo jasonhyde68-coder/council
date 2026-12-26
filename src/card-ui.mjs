@@ -2528,12 +2528,18 @@ ${POLISH_SCALE_CSS}}
               <button id="watchBlackboardBtn" type="button" class="btn hidden" style="margin-right:auto;padding:3px 11px;font-size:12.5px;">Who changed their mind?</button>
               <span id="reviewRunMeta" style="font-size:12px;font-weight:500;color:var(--muted);"></span>
             </div>
-            <div id="certaintyReason" class="certainty-reason"></div>
-            <div id="certaintyWhyBox" class="certainty-why hidden"></div>
             <div class="kicker" style="margin-top:4px;">
               <span id="adviceHead">Recommended next action</span>
             </div>
             <div tabindex="-1" aria-live="polite" id="reviewDoFirst" class="verdict-title"></div>
+            <div id="certaintyReason" class="certainty-reason"></div>
+            <div id="guidedAuthRow" class="guided-auth-row hidden">
+              <button id="authorizeProceedBtn" type="button" class="btn primary guided-auth-btn">Authorize &amp; proceed →</button>
+              <button id="inspectReasoningBtn" type="button" class="btn ghost guided-sec-link">Inspect reasoning</button>
+              <button id="challengeDecisionBtn" type="button" class="btn ghost guided-sec-link">Challenge decision</button>
+            </div>
+            <div id="workBox" class="guided-plan-box hidden" role="status" aria-live="polite"></div>
+            <div id="guidedPlanBox" class="guided-plan-box hidden"></div>
             <div id="deliverableBox" class="deliverable-box hidden">
               <div class="deliverable-head">
                 <span id="deliverableLabel" class="deliverable-label">Ready-to-use consensus prompt</span>
@@ -2541,25 +2547,18 @@ ${POLISH_SCALE_CSS}}
               </div>
               <div id="deliverableBody" class="deliverable-body"></div>
             </div>
-            <div id="workBox" class="guided-plan-box hidden" role="status" aria-live="polite"></div>
-            <div id="guidedPlanBox" class="guided-plan-box hidden"></div>
-            <div id="guidedAuthRow" class="guided-auth-row hidden">
-              <button id="authorizeProceedBtn" type="button" class="btn primary guided-auth-btn">Authorize &amp; proceed →</button>
-              <button id="inspectReasoningBtn" type="button" class="btn ghost guided-sec-link">Inspect reasoning</button>
-              <button id="challengeDecisionBtn" type="button" class="btn ghost guided-sec-link">Challenge decision</button>
-            </div>
+            <div id="certaintyWhyBox" class="certainty-why hidden"></div>
             <div id="reviewTelemetryStrip" class="telemetry-strip hidden" aria-label="Review completion telemetry"></div>
             <div class="action-send-row">
-              <button id="sendNextActionBtn" type="button" class="btn primary">Send next step to chat →</button>
-              <button id="playReviewAtTableBtn" type="button" class="btn" style="font-size:12px;">▶ Play out at Table</button>
+              <button id="sendNextActionBtn" type="button" class="btn">Send next step to chat →</button>
+              <button id="playReviewAtTableBtn" type="button" class="btn" style="font-size:12px;">Play out at Table</button>
               <button id="reviewCodeBtn" class="btn hidden">Choose code</button>
               <button id="followUpFromReviewBtn" class="btn" style="font-size:12px;">Ask follow-up</button>
             </div>
             <div id="reviewVibeRow" class="vibe-row">
-              <span class="vibe-label">How did that land?</span>
-              <button type="button" class="vibe-btn" data-vibe="stoked">🔥 Fired up</button>
-              <button type="button" class="vibe-btn" data-vibe="confused">🤔 Explain more</button>
-              <button type="button" class="vibe-btn" data-vibe="frustrated">😤 Do better</button>
+              <span class="vibe-label">Steer next answer</span>
+              <button type="button" class="vibe-btn" data-vibe="confused">Explain more</button>
+              <button type="button" class="vibe-btn" data-vibe="frustrated">Look harder</button>
               <span id="reviewVibeReply" class="vibe-reply"></span>
             </div>
           </div>
@@ -10432,17 +10431,15 @@ function renderGuidedGovernance(r, isDev, cert) {
 
   viewEl.classList.toggle('guided-governance', !isDev);
   document.getElementById('watchBlackboardBtn')?.classList.toggle('hidden', isDev || !r?.blackboard?.plain);
-  if (isDev) {
-    planBox.classList.add('hidden');
-    authRow.classList.add('hidden');
-    if (adviceHead) adviceHead.textContent = 'Recommended next action';
-    return;
-  }
 
   const action = resolveGuidedNextAction(r);
-  if (pillEl) pillEl.textContent = howSure(cert, r);
-  if (reasonEl && action.why) {
-    reasonEl.textContent = action.why;
+  if (isDev) {
+    if (adviceHead) adviceHead.textContent = 'Recommended next action';
+  } else {
+    if (pillEl) pillEl.textContent = howSure(cert, r);
+    if (reasonEl && action.why) {
+      reasonEl.textContent = action.why;
+    }
   }
 
   planBox.innerHTML = '';
@@ -10469,7 +10466,7 @@ function renderGuidedGovernance(r, isDev, cert) {
   } else {
     const head = document.createElement('div');
     head.className = 'guided-plan-head';
-    head.textContent = 'What happens when you say yes';
+    head.textContent = isDev ? 'What happens when you approve (separate copy)' : 'What happens when you say yes';
     if (action.worker) {
       const who = document.createElement('div');
       who.className = 'work-line';

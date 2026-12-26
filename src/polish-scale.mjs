@@ -145,4 +145,22 @@ export const POLISH_SCALE_CSS = String.raw`
 @media (prefers-reduced-motion:reduce){
 .one-screen *{animation:none!important;transition-duration:.01ms!important}
 }
+
+/* ---- ANSWER SCREEN POLISH (Step 4: Findings 1 & 3) ---- */
+/* Flatten nested card-inside-card so headline, reason, and Yes button fit on Page 1 at all 3 sizes including 375x740 */
+.one-screen #viewReview .verdict-card{padding:var(--s-3) var(--s-4)}
+.one-screen #viewReview .certainty-hero{padding:0;background:transparent;border:0;margin-bottom:var(--s-2)}
+.one-screen #viewReview #reviewQuestion{margin-bottom:var(--s-2)}
+.one-screen #viewReview .verdict-title{font-size:var(--t-lg);line-height:1.25;margin:var(--s-1) 0 var(--s-2)}
+.one-screen #viewReview .certainty-reason{margin:0 0 var(--s-2);font-size:var(--t-base);line-height:1.45}
+.one-screen #viewReview .guided-auth-row{margin:var(--s-2) 0 var(--s-3);gap:var(--s-2)}
+.one-screen #viewReview .guided-plan-box{margin:var(--s-2) 0;padding:var(--s-2) var(--s-3);gap:var(--s-1)}
+.one-screen #viewReview .guided-plan-steps{margin:2px 0;padding-left:18px;font-size:var(--t-sm);line-height:1.4}
+.one-screen #viewReview .vibe-row{gap:var(--s-2);margin-top:var(--s-2)}
+.one-screen #viewReview .vibe-btn{border-radius:var(--r-sm);font-size:var(--t-xs);padding:4px var(--s-3)}
+@media (max-width:640px){
+.one-screen #viewReview .verdict-card{padding:var(--s-2) var(--s-3)}
+.one-screen #viewReview .verdict-title{font-size:var(--t-md)}
+.one-screen #viewReview .certainty-reason{font-size:var(--t-sm)}
+}
 `;

@@ -4,9 +4,9 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import http from 'node:http';
 import { pipeline } from 'node:stream';
-import { execFile, execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { MODEL_CATALOG, renderInteractiveFlightCard } from './card-ui.mjs';
-import { buildContextPacket, filterGitDiff, findBase, findWork, isExcludedPath, listProjectFiles, loadCouncilIgnore, scanSecrets, suggestFiles } from './context.mjs';
+import { buildContextPacket, filterGitDiff, filesForLead, findBase, findWork, fitIn, isExcludedPath, listProjectFiles, loadCouncilIgnore, otherFiles, readNamed, scanSecrets, suggestFiles } from './context.mjs';
 import {
   buildVarianceSeats,
   checkImageCompatibility,
@@ -30,6 +30,7 @@ import {
 } from './synthesizer.mjs';
 import { computeNextAction } from './orchestrator.mjs';
 import { appToOffer } from './desktop-app.mjs';
+import { appsHere, connectApps } from './setup.mjs';
 import { askAgain, isGeneral as isGeneralRun, rememberAsk } from './ask-again.mjs';
 import { askForIdeas, ideaCast } from './ideas.mjs';
 import { attachWork, discardWork, keepWork, readWork, showWork, startApprovedWork, workerFor } from './do-work.mjs';
@@ -72,10 +73,11 @@ import {
 import { currentPricing, formatUsageOneLiner, getUsageSummary } from './usage.mjs';
 import { canPickFolder, pickFolder } from './pick-folder.mjs';
 import { askLead, leadFor, leadSeat } from './how-to.mjs';
-import { addToChat, changeYou, dropWant, loadChats, loadWants, loadYou, talkToLead, WANTS_HEAD } from './lead-chat.mjs';
+import { addToChat, changeYou, dropWant, letRead, loadChats, loadWants, loadYou, rememberRead, talkToLead, WANTS_HEAD } from './lead-chat.mjs';
 import { leftToDo } from './left-to-do.mjs';
 import { checkRounds, prepareProjectCheck, runProjectCheck, whoChecks } from './project-check.mjs';
 import { aboutMyFiles, filesRead } from './your-work.mjs';
+import { openBrowserUrl } from './open-table.mjs';
 import { getOpenRouterModels, openRouterPrices } from './plan-models.mjs';
 import {
   addTrustedWorkspace,
@@ -95,6 +97,7 @@ import {
   resolveAuthorizedWorkspace,
   resumeWorkspaceTask,
   saveDeveloperMemory,
+  findTable,
   saveTaskVerification,
   setCouncilPaused,
   startWorkspaceTask,
@@ -105,20 +108,6 @@ const renderWrongAddressHtml = (port) => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Council</title>
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#003740;color:#eef7f8;font:16px/1.5 system-ui,sans-serif}main{max-width:430px;padding:24px;text-align:center}h1{margin:0 0 10px;font-size:23px}p{margin:0 0 20px}a{display:inline-block;padding:10px 20px;border-radius:10px;background:#fe6700;color:#00262c;font-weight:700;text-decoration:none}</style></head>
 <body><main><h1>Council is at another address</h1><p>It only opens at this computer's own address. That keeps other websites away from your questions and files.</p><a href="http://127.0.0.1:${port}/">Open Council</a></main></body></html>`;
-
-function openBrowserUrl(url) {
-  try {
-    if (process.platform === 'win32') {
-      execFile('cmd.exe', ['/c', 'start', '', url], { windowsHide: true });
-    } else if (process.platform === 'darwin') {
-      execFile('open', [url]);
-    } else {
-      execFile('xdg-open', [url]);
-    }
-  } catch {
-    // Non-fatal if browser cannot be opened automatically
-  }
-}
 
 /**
  * Starts the standalone local Council web app (loopback 127.0.0.1 only,
@@ -131,6 +120,7 @@ export function startStandaloneWebApp({
   openBrowser = false,
   remoteAuth = false,
   offerApp = appToOffer,
+  appsHome, // where the other AI apps keep their settings; this person's own folder unless a test says otherwise
   chooseFolder = canPickFolder() ? pickFolder : null, // tests stand in for the person here
   standIns = null, // tests put made-up members and a made-up worker here: { callers, providers, doWork }. No request can reach it.
 } = {}) {
@@ -534,7 +524,12 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         return { structuredContent: { work, files, ...(work ? {} : { readable: files }) } };
       }
       const work = args.suggest ? await findWork(repo) : null;
-      let suggested = args.suggest ? suggestFiles(repo, [args.question, String(args.context_summary || '').split(WANTS_HEAD)[0]].filter(Boolean).join('\n')) : null;
+      const about = [args.question, String(args.context_summary || '').split(WANTS_HEAD)[0]].filter(Boolean).join('\n');
+      const alongWork = args.diff_mode && args.diff_mode !== 'none';
+      const allowed = args.for_lead ? letRead(repo, councilHome, String(args.for_lead)) : null;
+      // For the Lead: what it needs to know this project. For everyone after a chat: what the Lead already read there.
+      let suggested = !args.suggest ? null : allowed ? filesForLead(repo, about, { without: allowed.back, ...(alongWork ? { maxTokens: 3500 } : {}) })
+        : args.chat_files?.length ? fitIn(repo, args.chat_files.map(String)) : suggestFiles(repo, about);
       // "What is in this folder?" shares no word with any file, so the first few are offered
       if (suggested && !suggested.length && !work && aboutMyFiles(args.question)) suggested = suggestFiles(repo, listProjectFiles(repo).slice(0, 4).join('\n'));
       const packet = buildContextPacket({
@@ -546,13 +541,15 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         mode: 'quick',
         allowRedact: false,
       });
+      const inDiff = [...packet.text.slice(('# QUESTION\n' + packet.safeQuestion).length).split('\n# FILE: ')[0].matchAll(/^diff --git .+? b\/(.+)$/gm)].map((m) => m[1]);
       return {
         structuredContent: {
           ...(suggested ? { work, suggested, projectFiles: listProjectFiles(repo).slice(0, 2000) } : {}),
+          // Whether every name was shown before to the same AI's owner, and whether they keep this project to themselves
+          ...(allowed ? { seen: allowed.all([...packet.manifest.includedFiles, ...inDiff]), alone: allowed.none, others: otherFiles(repo, packet.manifest.includedFiles).length } : {}),
           ...(args.check_context ? {
             previewKey: previewKey(packet),
-            diffFiles: [...packet.text.slice(('# QUESTION\n' + packet.safeQuestion).length)
-              .split('\n# FILE: ')[0].matchAll(/^diff --git .+? b\/(.+)$/gm)].map(m => m[1]),
+            diffFiles: inDiff,
           } : {}),
           diffMode: packet.manifest.diffMode,
           diffHunks: packet.manifest.diffHunks,
@@ -958,8 +955,22 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       return { structuredContent: { path: repo, knownWorkspaces: listProjects() } };
     }
 
+    if (name === 'council_connect_apps') {
+      // Changes the settings of other apps, so only a press in Council's own window gets here, never a model.
+      return { structuredContent: connectApps({ home: appsHome }) };
+    }
+
     if (name === 'council_models') {
       return { structuredContent: { models: getOpenRouterModels() } };
+    }
+
+    if (name === 'council_my_table') {
+      // Asks the apps on this computer what they cover, never a model. Only its own page can call this.
+      if (!standIns) await askPlansWhatIsLeft({ afterAnswer: true }).catch(() => {});
+      const providers = checkProviderStatus();
+      const table = findTable(providers, { useKeys: args.use_keys === true });
+      if (table.state === 'set') saveDeveloperMemory({ preferredSeats: table.seats, preferredQuorum: undefined }, councilHome);
+      return { structuredContent: { ...table, providers, pricing: openRouterPrices(table.seats.map((s) => s.model)) } };
     }
 
     if (name === 'council_plan_usage') {
@@ -1607,7 +1618,15 @@ document.getElementById('pairForm').onsubmit = async (e) => {
 
       // Files stay with the chat once their names were seen. New names have to be seen first.
       const fresh = args.diff_mode || args.files;
-      const context = isGeneral ? null : fresh ? { diffMode: args.diff_mode || 'none', files: args.files || [] } : chat?.context || null;
+      const context = isGeneral ? null : fresh ? { diffMode: args.diff_mode || 'none', files: args.files || [] } : chat?.context ? { ...chat.context } : null;
+      // The files it asked for in its last answer: their names were on the button that was pressed
+      const asked = !fresh && args.read_asked ? chat?.turns.filter((t) => !t.runId).at(-1) : null;
+      if (asked?.read?.length && context) {
+        const more = readNamed(repo, asked.read, [asked.ask, asked.answer].join('\n'));
+        const isMore = (f) => more.some((m) => m.replace(/:\d+-\d+$/, '') === f.replace(/:\d+-\d+$/, ''));
+        // The new ones first, so they are not the ones left out when it gets full
+        Object.assign(context, { files: [...more, ...context.files.filter((f) => !isMore(f))], names: [...(context.names || []), ...more] });
+      }
       const namesIn = (packet) => [...new Set([...packet.manifest.includedFiles, ...[...packet.text.matchAll(/^diff --git .+? b\/(.+)$/gm)].map((m) => m[1])])];
       let look = false;
       const check = (packet) => {
@@ -1615,7 +1634,11 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         const names = namesIn(packet);
         look = !fresh && names.some((n) => !context.names.includes(n));
         if (look) throw new Error('look');
-        context.names = names;
+        // One that did not fit this time was shown all the same
+        context.names = [...new Set([...names, ...context.files, ...(fresh ? [] : context.names)])];
+        context.read = names;
+        context.tokens = Math.ceil(packet.sentCode.reduce((sum, c) => sum + c.text.length, 0) / 4);
+        if (fresh || asked) rememberRead({ repo, councilHome, provider: seat.provider, names: context.names, keptBack: (args.kept_back || []).map(String) });
       };
       // What is waiting here, as long as this AI was one of those who saw it
       const saw = (id) => {
@@ -1652,7 +1675,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       try {
         const { turn, open, wants, you } = await talkToLead({
           question: args.question, seat, turns: chat?.turns.filter((t) => !t.runId || saw(t.runId)), open: chat?.open, wants: now.wants, you: now.you, dropped, standing, about: aboutText, images, check,
-          repoPath: isGeneral ? process.cwd() : repo, diffMode: context?.diffMode || 'none', files: context?.files || [], guided: args.guided !== false, callers,
+          repoPath: isGeneral ? process.cwd() : repo, diffMode: context?.diffMode || 'none', files: context?.files || [], others: context?.files.length ? otherFiles(repo, [...context.files, ...letRead(repo, councilHome, seat.provider).back, ...(args.kept_back || [])]) : [], guided: args.guided !== false, callers,
           onProgress: (liveProgress) => live({ activity: 'reviewing', liveProgress }),
         });
         changeYou({ councilHome, ...you });
@@ -2025,6 +2048,8 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         // default general state
       }
       const work = inProject && state.snapshot?.repoPath ? await findWork(state.snapshot.repoPath) : undefined;
+      const recentRuns = listRecentRuns({ limit: 15 });
+      const left = whatIsWaiting(inProject && state.snapshot?.repoPath ? state.snapshot.repoPath : '__general__');
       const rawHtml = renderInteractiveFlightCard(
         {
           ...state,
@@ -2044,13 +2069,15 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           prompts: listPrompts({ councilHome }),
           teams: listTeams(councilHome),
           journalMeta: loadJournalMeta(councilHome),
-          recentRuns: listRecentRuns({ limit: 15 }),
-          left: whatIsWaiting(inProject && state.snapshot?.repoPath ? state.snapshot.repoPath : '__general__'),
+          recentRuns,
+          left,
+          // Someone who picked members or asked something before is not new
+          tableSet: Boolean(devMem.preferredSeats || recentRuns.length || left?.earlier?.length),
         },
         providers,
         listProjects()
       );
-      const bootstrap = `<script>window.__COUNCIL_STANDALONE__ = { token: ${JSON.stringify(sessionToken)}, browse: ${canBrowse(req)}, app: ${JSON.stringify(offer(req)?.link || '')} };</script>`;
+      const bootstrap = `<script>window.__COUNCIL_STANDALONE__ = { token: ${JSON.stringify(sessionToken)}, browse: ${canBrowse(req)}, apps: ${JSON.stringify(atThisComputer(req) ? appsHere({ home: appsHome }) : null)}, app: ${JSON.stringify(offer(req)?.link || '')} };</script>`;
       const html = rawHtml.replace('<script>', `${bootstrap}\n<script>`);
       res.writeHead(200, {
         'content-type': 'text/html; charset=utf-8',
@@ -2100,6 +2127,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       try {
         const call = JSON.parse(body || '{}');
         if (call.name === 'council_browse_folder' && !canBrowse(req)) throw new Error('The folder window only opens on the computer Council runs on.');
+        if (call.name === 'council_connect_apps' && !atThisComputer(req)) throw new Error('Apps can only be connected from the computer Council runs on.');
         const answer = await answerCall(call);
         res.writeHead(answer.ok ? 200 : 400, { 'content-type': 'application/json' });
         res.end(JSON.stringify(answer));

@@ -4,13 +4,12 @@ import path from 'node:path';
 import { checkProviderStatus } from './providers.mjs';
 import { addTrustedWorkspace, isAppInstallDir, isOverbroadRoot } from './workspace.mjs';
 
-const HOME = os.homedir();
 const SERVER_PATH = path.resolve(import.meta.dirname, 'server.mjs').replaceAll('\\', '/');
 
 export const COUNCIL_SKILL_MD = `---
 name: council
 description: One-shot multi-model second opinion or opt-in tracked Council session (Claude + Codex + Gemini) with a live sidebar panel, Plain English/Technical mode, instant On/Off toggle, and blind same-model variance.
-argument-hint: your question, "start <objective>", "off", "on", or omit to open/resume
+argument-hint: your question, "start <objective>", "off", "on", or nothing to open your table
 ---
 
 # Council — Seamless Multi-Model Continuity Layer
@@ -20,6 +19,7 @@ argument-hint: your question, "start <objective>", "off", "on", or omit to open/
 Coordinate in the current conversation (inline by default, with optional Sidebar or Full-screen layout in Preferences). Respect selected providers and sharing permissions. Offline/local tasks (\`preset: "local"\` or empty \`allowedProviders\`) never call external providers and use only local checks and handoffs.
 
 ## 1. One-Shot by Default, Opt-In Session Mode & Instant On/Off
+- **\`/council\` with nothing after it opens the table:** Call \`council_open_table\` on your first move and do nothing else. Council opens in its own window. On a first visit it has one thing to do, **Establish my table**: it finds the plans and keys the user already has and seats the AIs that can answer. Say in one short sentence that the table is open (and, on a first visit, that this button is the place to start). No status report, no list of providers, no questions.
 - **Layout Preference (\`layoutMode\`):** Default is \`inline\` (stays right in chat without popping open the sidebar). Only call \`council_open_panel\` if \`layoutMode === "sidebar"\` or the user explicitly asks to open the sidebar. If \`layoutMode === "fullscreen"\`, remind them they can open the full-page Council view from the left rail (or standalone app from any IDE). Users can switch anytime via the gear menu or by saying *"keep council inline"*, *"open council in sidebar"*, or *"go fullscreen"*.
 - **Invoke Council IMMEDIATELY (never hijack with host subagents):** When the user types \`/council <question>\`, call \`council_ask\` directly on your first move (attaching \`files\` or \`diff_mode\` if asking about code: \`"head"\` for uncommitted changes, \`"branch"\` for a finished branch or "is this safe to merge?"). Do **NOT** spawn host subagents, run multi-step solo code audits, or spend turns researching on your own before calling Council — the whole point of \`/council\` is to let the seated Council experts (Claude, Codex, Gemini) perform the blind multi-model review directly.
 - **One-shot consult (default for \`/council <question>\`):** When the user is in an outside workflow and asks \`/council <question>\`, call \`council_ask\` directly **without** \`council_start\` or creating a git branch. Do **not** hijack the rest of the session — after answering, the user is back in their normal solo workflow unless they invoke \`/council\` again or opt into a tracked session. Always attach \`files\` or \`diff_mode\` when asking about code.
@@ -53,82 +53,142 @@ Coordinate in the current conversation (inline by default, with optional Sidebar
 - **Consensus is NOT correctness:** Surface \`Failed\`, \`Unverified\`, and \`Independent Concerns\` honestly alongside any \`Satisfied\` requirements.
 
 ## Fallback (if MCP tools are not yet loaded)
+**Never play Council.** Without its tools, do not write member answers, votes or a verdict as if a review had run.
 Tell the user briefly that Council MCP tools are not loaded in this session (re-run \`node "${path.resolve(import.meta.dirname, 'cli.mjs').replaceAll('\\', '/')}" init\` and restart the host to enable them), then use the CLI fallback from the authorized project directory:
 - \`node "${path.resolve(import.meta.dirname, 'cli.mjs').replaceAll('\\', '/')}" resume --json\`
 - \`node "${path.resolve(import.meta.dirname, 'cli.mjs').replaceAll('\\', '/')}" ask "<question>" --file <path> --mode quick|deep\`
 `;
 
-function ensureDir(dir) {
-  fs.mkdirSync(dir, { recursive: true });
+/** The AI apps that can run Council on this computer: how each shows it is here, where it lists its tools, and where it looks for /council. */
+const APPS = [
+  { id: 'claude', name: 'Claude Code', signs: ['.claude.json', '.claude'], tools: '.claude.json', skills: '.claude/skills' },
+  { id: 'codex', name: 'Codex', signs: ['.codex'], tools: '.codex/config.toml', skills: '.agents/skills' },
+  { id: 'antigravity', name: 'Antigravity', signs: ['.gemini/config'], tools: '.gemini/config/mcp_config.json', skills: '.gemini/config/skills' },
+  { id: 'cursor', name: 'Cursor', signs: ['.cursor'], tools: '.cursor/mcp.json', skills: '.cursor/skills' },
+];
+const CODEX_ENTRY = /^\[mcp_servers\.council\][^\n]*\n?([^]*?)(?=^\[|(?![^]))/m;
+const samePath = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+const skillOf = (app, home) => path.join(home, app.skills, 'council', 'SKILL.md');
+const textOf = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '') : '');
+
+/** How an app starts Council. The installed app does it by itself, so nobody needs Node for it. */
+export function howToStart({ electron = process.versions.electron, exe = process.execPath } = {}) {
+  return electron
+    ? { command: exe.replaceAll('\\', '/'), args: [SERVER_PATH], env: { ELECTRON_RUN_AS_NODE: '1' } }
+    : { command: 'node', args: [SERVER_PATH] };
 }
 
-function patchJsonMcpConfig(filePath, hostName) {
-  try {
-    const dir = path.dirname(filePath);
-    if (!fs.existsSync(dir)) return { host: hostName, status: 'skipped (host not installed)' };
+/** What an app has listed for Council: null for nothing, else which copy of Council it starts ('' when that is not a file). */
+function listedIn(app, home) {
+  const raw = textOf(path.join(home, app.tools));
+  if (app.id === 'codex') {
+    const entry = raw.match(CODEX_ENTRY);
+    return entry && { server: entry[1].match(/["']([^"'\n]+\.mjs)["']/)?.[1] || '' };
+  }
+  const entry = raw.trim() ? JSON.parse(raw).mcpServers?.council : null;
+  return entry ? { server: (entry.args || []).find((arg) => /\.mjs$/.test(arg)) || '' } : null;
+}
 
-    let data = {};
-    if (fs.existsSync(filePath)) {
-      const raw = fs.readFileSync(filePath, 'utf8').trim();
-      if (raw) {
-        fs.copyFileSync(filePath, `${filePath}.bak`);
-        data = JSON.parse(raw);
-      }
-    }
-    if (!data.mcpServers || typeof data.mcpServers !== 'object') {
-      data.mcpServers = {};
-    }
-    data.mcpServers.council = {
-      command: 'node',
-      args: [SERVER_PATH],
-    };
-    fs.writeFileSync(filePath, JSON.stringify(data, null, 2) + '\n');
-    return { host: hostName, status: `connected (${filePath})` };
-  } catch (err) {
-    return { host: hostName, status: `skipped (${err?.message?.split('\n')[0] || 'error'})` };
+/** 'on', 'off' (nothing listed), 'old' (something is missing or out of date) or 'unreadable'. */
+function stateOf(app, home) {
+  try {
+    const listed = listedIn(app, home);
+    if (!listed) return 'off';
+    if (listed.server && !fs.existsSync(listed.server)) return 'old';
+    const skill = textOf(skillOf(app, home));
+    // Another copy of Council looks after its own /council
+    return !skill || (listed.server && samePath(listed.server, SERVER_PATH) && skill !== COUNCIL_SKILL_MD) ? 'old' : 'on';
+  } catch {
+    return 'unreadable';
   }
 }
 
-function patchCodexToml(filePath) {
-  try {
-    const dir = path.dirname(filePath);
-    if (!fs.existsSync(dir)) return { host: 'Codex', status: 'skipped (host not installed)' };
+/** The AI apps found on this computer, and whether /council works in each. Only looks. */
+export function appsHere({ home = os.homedir() } = {}) {
+  return APPS.filter((app) => app.signs.some((sign) => fs.existsSync(path.join(home, sign))))
+    .map((app) => ({ id: app.id, name: app.name, state: stateOf(app, home) }));
+}
 
-    let raw = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : '';
-    if (raw.includes('[mcp_servers.council]')) {
-      return { host: 'Codex', status: `already connected (${filePath})` };
+/** Writes beside the file first, so an app never reads half of one. What was there stays next to it as .bak. */
+function writeWhole(file, text) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const there = fs.existsSync(file);
+  const real = there ? fs.realpathSync(file) : file;
+  if (there) fs.copyFileSync(real, `${real}.bak`);
+  const next = `${real}.council-new`;
+  fs.writeFileSync(next, text, there ? { mode: fs.statSync(real).mode } : {});
+  try {
+    fs.renameSync(next, real);
+  } catch {
+    // Windows says no while another program has the file open
+    fs.writeFileSync(real, text);
+    fs.rmSync(next, { force: true });
+  }
+}
+
+/** Lists Council in one app and gives it /council. Everything else in the app's settings stays as it was. */
+function connectApp(app, home, { again = false } = {}) {
+  const file = path.join(home, app.tools);
+  const listed = listedIn(app, home);
+  const works = listed && (!listed.server || fs.existsSync(listed.server));
+  const start = howToStart();
+  if (app.id === 'codex') {
+    if (!works) {
+      const raw = textOf(file);
+      const lines = [`command = ${JSON.stringify(start.command)}`, `args = ${JSON.stringify(start.args)}`, ...(start.env ? ['env = { ELECTRON_RUN_AS_NODE = "1" }'] : [])].join('\n');
+      const kept = (rest) => rest.replace(/^(?:command|env)\s*=.*\n?/gm, '').replace(/^args\s*=\s*\[[^\]]*\]\s*\n?/m, '');
+      writeWhole(file, listed
+        ? raw.replace(CODEX_ENTRY, (all, rest) => `[mcp_servers.council]\n${lines}\n${kept(rest)}`)
+        : `${raw.trimEnd()}${raw.trim() ? '\n\n' : ''}[mcp_servers.council]\n${lines}\n`);
     }
-    if (raw) fs.copyFileSync(filePath, `${filePath}.bak`);
-    const block = `\n[mcp_servers.council]\ncommand = "node"\nargs = ["${SERVER_PATH}"]\n`;
-    fs.writeFileSync(filePath, raw.trimEnd() + '\n' + block);
-    return { host: 'Codex', status: `connected (${filePath})` };
-  } catch (err) {
-    return { host: 'Codex', status: `skipped (${err?.message?.split('\n')[0] || 'error'})` };
+  } else if (!works || (again && !samePath(listed.server || '.', SERVER_PATH))) {
+    const raw = textOf(file);
+    const all = raw.trim() ? JSON.parse(raw) : {};
+    const others = all.mcpServers && typeof all.mcpServers === 'object' ? all.mcpServers : {};
+    writeWhole(file, JSON.stringify({ ...all, mcpServers: { ...others, council: start } }, null, 2) + '\n');
   }
+  const skill = skillOf(app, home);
+  if (textOf(skill) !== COUNCIL_SKILL_MD) writeWhole(skill, COUNCIL_SKILL_MD);
 }
 
-function installGlobalSkill(skillPath, label) {
-  try {
-    ensureDir(path.dirname(skillPath));
-    fs.writeFileSync(skillPath, COUNCIL_SKILL_MD);
-    return { target: label, status: `installed (${skillPath})` };
-  } catch (err) {
-    return { target: label, status: `skipped (${err?.message?.split('\n')[0] || 'error'})` };
+/** One press: every AI app on this computer that needs it gets Council. One that cannot be changed does not stop the others. */
+export function connectApps({ home = os.homedir(), again = false } = {}) {
+  const failed = [];
+  for (const { id, name, state } of appsHere({ home })) {
+    if (state === 'on' && !again) continue;
+    try {
+      connectApp(APPS.find((app) => app.id === id), home, { again });
+    } catch (err) {
+      failed.push({ id, name, why: String(err?.message || err).split('\n')[0] });
+    }
   }
+  return { apps: appsHere({ home }), failed };
 }
+
+/**
+ * For a chat that cannot reach this computer. Without it, an AI asked for /council plays all the members itself.
+ * With it, the AI says it is not connected and gives one answer that Council can check.
+ */
+export const CHAT_MESSAGE = `I use Council, a program on my computer that asks several AIs the same question separately and compares their answers. This chat may not be connected to it.
+
+From now on in this chat, when I write /council and a question:
+
+1. Look at the tools you really have. If one of them is called council_ask, use it and show me what it returned.
+2. If you don't have that tool, make this your first line: Not connected to Council. This is one opinion, mine.
+3. Never act as Council. Don't make up members, votes, reviews or a result.
+4. Then answer the question yourself, short and in plain words, in this form:
+QUESTION: my question, word for word
+NEXT STEP: the one thing to do
+WHY: two or three sentences
+NOT CHECKED: what you could not look up or see
+WHAT WOULD CHANGE MY MIND: the one fact that would turn your answer around
+
+I paste that into Council, and the other AIs check it.
+
+For now, reply with one line: whether you have a tool called council_ask.`;
 
 export function runInit() {
-  const hosts = [
-    patchJsonMcpConfig(path.join(HOME, '.gemini', 'config', 'mcp_config.json'), 'Antigravity'),
-    patchJsonMcpConfig(path.join(HOME, '.claude.json'), 'Claude Code'),
-    patchJsonMcpConfig(path.join(HOME, '.cursor', 'mcp.json'), 'Cursor'),
-    patchCodexToml(path.join(HOME, '.codex', 'config.toml')),
-  ];
-
-  const skills = [
-    installGlobalSkill(path.join(HOME, '.claude', 'skills', 'council', 'SKILL.md'), 'Global Claude /council'),
-    installGlobalSkill(path.join(HOME, '.agents', 'skills', 'council', 'SKILL.md'), 'Global Agents /council'),
-  ];
+  const { apps, failed } = connectApps({ again: true });
 
   // Auto-trust current working directory when invoked from a real project folder
   let trustedCwd = '';
@@ -148,14 +208,12 @@ export function runInit() {
   for (const [name, info] of Object.entries(providers)) {
     console.log(`  ${info.ready ? '✓' : '✗'} ${name.padEnd(7)} ${info.transport} (${info.model})`);
   }
-  console.log('\nMCP Hosts:');
-  for (const h of hosts) {
-    console.log(`  • ${h.host.padEnd(12)} ${h.status}`);
+  console.log('\nAI apps with /council:');
+  for (const app of apps) {
+    const problem = failed.find((f) => f.id === app.id);
+    console.log(`  ${problem ? '✗' : '✓'} ${app.name.padEnd(12)} ${problem ? `not changed (${problem.why})` : 'connected'}`);
   }
-  console.log('\nGlobal /council Skills:');
-  for (const s of skills) {
-    console.log(`  • ${s.target.padEnd(23)} ${s.status}`);
-  }
+  if (!apps.length) console.log('  None found (Claude Code, Codex, Antigravity, Cursor)');
   if (trustedCwd) {
     console.log(`\nTrusted Workspace:\n  • ${trustedCwd}`);
   }

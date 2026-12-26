@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { isExcludedPath, loadCouncilIgnore, scanSecrets } from './context.mjs';
+import { accessTo, modelsOnPlan } from './my-table.mjs';
 import { computeNextAction, listTaskHandoffs, loadTaskApprovals } from './orchestrator.mjs';
 
 const DEFAULT_COUNCIL_HOME = path.join(os.homedir(), '.council');
@@ -784,66 +785,78 @@ export function buildAutoRoster(providers = {}, tier = 'balanced', options = {})
     next.unshift({ ...hostSeat, isHostIde: true });
     return next;
   };
+  // What a plan covers comes first. Keys are charged per question, so they only sit down when there is no plan to use.
   const core = ['claude', 'codex', 'gemini', 'openrouter'];
-  const ready = core.filter((p) => providers[p]?.ready && !providers[p]?.cooldownUntil);
+  const how = accessTo(providers);
+  const plans = core.filter((p) => how[p] === 'plan');
+  const ready = plans.length ? plans : core.filter((p) => how[p] === 'key');
   const missing = ['claude', 'codex', 'gemini'].filter((p) => !ready.includes(p));
   const title = (p) => (p === 'openrouter' ? 'OpenRouter' : p[0].toUpperCase() + p.slice(1));
+  const presetSeats = DEFAULT_PRESETS[tier]?.seats || DEFAULT_PRESETS.balanced.seats;
+  const covered = Object.fromEntries(plans.map((p) => [p, modelsOnPlan(p, providers[p])]));
+  /** One of several seats for the same AI: each has its own job and, where the plan has more than one, its own model. */
+  const alone = (p, nth) => {
+    const seat = SINGLE_ACCOUNT_SEATS[p][nth];
+    if (covered[p]) return { ...seat, model: covered[p][nth % covered[p].length] };
+    return p === 'openrouter' ? { ...seat, model: providers[p].planModels?.[nth]?.id || seat.model } : seat; // what it sells today
+  };
+  const among = (p) => {
+    const seat = presetSeats.find((s) => s.provider === p) || { ...alone(p, 0), id: p, reasoningEffort: 'medium' };
+    return { ...seat, roleLens: 'neutral', ...(covered[p] ? { model: p + '-cli' } : {}) };
+  };
 
   if (ready.length === 0) {
     return {
       mode: 'none',
       connected: [],
       missing,
-      seats: promoteHostOrchestrator(DEFAULT_PRESETS[tier]?.seats || DEFAULT_PRESETS.balanced.seats),
+      seats: promoteHostOrchestrator(presetSeats),
       note: 'Connect any 1 account (Claude, Codex, Gemini, or OpenRouter) to run a 3-seat blind Council.',
     };
   }
 
   if (ready.length === 1) {
     const solo = ready[0];
-    const seats = promoteHostOrchestrator(SINGLE_ACCOUNT_SEATS[solo] || SINGLE_ACCOUNT_SEATS.claude);
     return {
       mode: 'single_account',
       connected: ready,
       missing,
-      seats,
+      seats: promoteHostOrchestrator([0, 1, 2].map((nth) => alone(solo, nth))),
       note: `Ready on your ${title(solo)} account (3 blind seats: Architect · Red-Team · Minimalist). Add ${missing.map(title).join(' or ')} anytime for cross-vendor review.`,
     };
   }
 
   if (ready.length === 2) {
-    const presetSeats = DEFAULT_PRESETS[tier]?.seats || DEFAULT_PRESETS.balanced.seats;
-    const active = ready.map((p) => {
-      const match = presetSeats.find((s) => s.provider === p);
-      return match
-        ? { ...match, roleLens: 'neutral' }
-        : { id: p, provider: p, model: SINGLE_ACCOUNT_SEATS[p][0].model, reasoningEffort: 'medium', roleLens: 'neutral' };
-    });
-    const bonusProvider = ready[0];
-    const bonusSeat = {
-      ...SINGLE_ACCOUNT_SEATS[bonusProvider][1],
-      id: `${bonusProvider}-redteam`,
-    };
+    // The third view comes from the plan that has another model to offer
+    const bonus = ready.find((p) => covered[p]?.length > 1) || ready[0];
     return {
       mode: 'dual_account',
       connected: ready,
       missing,
-      seats: promoteHostOrchestrator([...active, bonusSeat]),
-      note: `Using ${ready.map(title).join(' + ')} with a 3rd Red-Team seat on ${title(bonusProvider)}. Add ${missing.map(title).join(' or ')} anytime.`,
+      seats: promoteHostOrchestrator([...ready.map(among), { ...alone(bonus, 1), id: `${bonus}-redteam` }]),
+      note: `Using ${ready.map(title).join(' + ')} with a 3rd Red-Team seat on ${title(bonus)}. Add ${missing.map(title).join(' or ')} anytime.`,
     };
   }
 
-  const presetSeats = (DEFAULT_PRESETS[tier]?.seats || DEFAULT_PRESETS.balanced.seats).map((s) => ({
-    ...s,
-    roleLens: s.roleLens || 'neutral',
-  }));
   return {
     mode: 'multi_vendor',
     connected: ready,
     missing,
-    seats: promoteHostOrchestrator(presetSeats),
+    seats: promoteHostOrchestrator(ready.slice(0, 3).map(among)),
     note: `${ready.length} providers connected (${ready.map(title).join(' · ')}) — full cross-vendor blind review active.`,
   };
+}
+
+/**
+ * The table someone gets without choosing anything. 'set' means it can answer now. Keys cost money per question, so with
+ * nothing else to use it says 'keys' first, and only sits them down once their owner says so.
+ */
+export function findTable(providers = {}, { useKeys = false } = {}) {
+  const how = accessTo(providers);
+  const kinds = Object.values(how);
+  const roster = buildAutoRoster(providers);
+  const state = kinds.includes('plan') ? 'set' : roster.connected.length ? (useKeys ? 'set' : 'keys') : kinds.includes('resting') ? 'resting' : 'none';
+  return { state, how, by: roster.connected, seats: roster.connected.length ? roster.seats : [] };
 }
 
 /**

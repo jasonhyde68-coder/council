@@ -6,9 +6,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { addToChat, changeYou, chatText, loadChats, loadWants, loadYou, talkToLead, WANTS_HEAD, wantsText } from '../src/lead-chat.mjs';
 import { renderInteractiveFlightCard } from '../src/card-ui.mjs';
+import { buildContextPacket, filesForLead, fitIn, otherFiles, readNamed, suggestFiles } from '../src/context.mjs';
 import { buildWorkPrompt } from '../src/do-work.mjs';
 import { leadSeat } from '../src/how-to.mjs';
 import { startStandaloneWebApp } from '../src/web-app.mjs';
+import { appWith } from './helpers/stand-ins.mjs';
 import { git } from './helpers/work-project.mjs';
 
 const own = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'council-lead-chat-')));
@@ -172,4 +174,90 @@ test('the app does it end to end: chat, keep what was passed over, tick it off, 
   assert.match((await talk('key sk-ant-api03-' + 'a1B2'.repeat(24))).error, /secret/);
   assert.match((await talk('Hi', { seats: [{ provider: 'cursor' }] })).error, /Nobody at your table|not/);
   assert.equal(asked.length, 7);
+});
+
+/** A project with these files, open in the real app with made-up members. */
+function project(name, files) {
+  const repo = path.join(own, name);
+  for (const [file, text] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true }); fs.writeFileSync(path.join(repo, file), text); }
+  git(repo, 'init', '-q', '-b', 'main');
+  return repo;
+}
+const BREAD = {
+  'README.md': '# Bread orders\nRegulars say their orders vanish from the list after a restart of the page.\n', 'package.json': '{ "main": "src/server.mjs" }\n',
+  'src/orders.mjs': 'const list = [];\nexport const add = (o) => list.push(o);\n', 'src/server.mjs': "import { add } from './orders.mjs';\n", 'src/page.html': '<h1>Bread</h1>\n',
+  'src/api-keys.mjs': 'export const x = 1;\n', 'src/live.mjs': 'export const k = "sk-ant-api03-' + 'a1B2'.repeat(24) + '";\n',
+};
+
+test('the Lead gets to know a small project whole, and a big one by what matters', () => {
+  const repo = project('bread', BREAD);
+  const q = 'Regulars say their orders vanish. What should I do first?';
+  assert.deepEqual(filesForLead(repo, q).sort(), ['README.md', 'package.json', 'src/orders.mjs', 'src/page.html', 'src/server.mjs'], 'nothing that sounds private or holds a key');
+  assert.ok(!filesForLead(repo, q, { without: ['src/orders.mjs'] }).includes('src/orders.mjs'), 'what was unticked stays out');
+  assert.ok(suggestFiles(repo, q).includes('src/orders.mjs'), 'the Council does not make do with the README either');
+  assert.deepEqual(otherFiles(repo, ['src/orders.mjs:1-2', 'README.md']).sort(), ['package.json', 'src/live.mjs', 'src/page.html', 'src/server.mjs']);
+  assert.deepEqual(fitIn(repo, ['../shop/price.mjs', 'gone.mjs', 'src/live.mjs', 'src/orders.mjs', 'src/orders.mjs:1-1']), ['src/orders.mjs']);
+
+  const long = Array.from({ length: 4000 }, (_, i) => `export const row${i} = "nothing to see here";`);
+  long[3000] = '// refund a cancelled wedding cake';
+  const big = project('big', { ...BREAD, 'src/refunds.mjs': long.join('\n'), ...Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`src/part${i}.mjs`, long.slice(0, 200).join('\n')])) });
+  const picked = filesForLead(big, 'Why does the refund of a wedding cake fail?');
+  assert.match(picked[0], /^src\/refunds\.mjs:\d+-\d+$/, 'what the question is about comes first');
+  assert.ok(picked.includes('package.json') && picked.length <= 12);
+  const { manifest } = buildContextPacket({ question: 'q', repoPath: big, files: picked });
+  assert.deepEqual([manifest.droppedFiles, manifest.estimatedTokens < 8600], [[], true]);
+  const [part] = readNamed(big, ['src/refunds.mjs', 'src/live.mjs', '../shop/price.mjs', 'src/api-keys.mjs'], 'refund a wedding cake');
+  const [, from, to] = part.match(/^src\/refunds\.mjs:(\d+)-(\d+)$/).map(Number);
+  assert.ok(from <= 3001 && to >= 3001, part);
+  assert.equal(readNamed(big, ['src/live.mjs', '../shop/price.mjs', 'src/api-keys.mjs']).length, 0);
+});
+
+test('the Lead can ask for a file by name, and one thing comes at a time', async () => {
+  const given = { next: 'Save orders in a file', read: ['src/server.mjs', '../../etc/passwd', 'made-up.mjs', 'src/server.mjs'], council: { ask: 'File or database?', why: 'hard to undo' } };
+  const { turn, sent } = await say('Why?', given, { others: ['src/server.mjs', 'src/page.html'] });
+  assert.deepEqual([turn.read, turn.next, turn.council], [['src/server.mjs'], '', undefined]);
+  assert.match(sent, /which you have not read:\\\\n- src\/server\.mjs|which you have not read:\\n- src\/server\.mjs/);
+  const none = (await say('Why?', given)).turn;
+  assert.deepEqual([none.read, none.next, none.council.ask], [undefined, 'Save orders in a file', 'File or database?'], 'no list, nothing to ask for');
+});
+
+test('names are shown once for each AI, and what was unticked is not offered or asked for again', async (t) => {
+  const repo = project('seen', BREAD);
+  const home = path.join(own, 'seen-home');
+  let read = [];
+  const { sent, call } = await appWith(t, { repo, home, say: { lead: () => ({ answer: 'Orders live in memory.', next: '', read }) } });
+  const seats = [{ provider: 'claude', model: 'claude-cli' }, { provider: 'codex', model: 'codex-cli' }];
+  const look = (for_lead, more) => call('council_preview', { question: 'My orders vanish', suggest: true, check_context: true, diff_mode: 'none', for_lead, ...more });
+  const first = await look('claude');
+  assert.deepEqual([first.seen, first.alone, first.others], [false, false, 1]);
+  assert.ok(first.suggested.includes('src/orders.mjs'));
+
+  read = ['src/live.mjs', 'src/server.mjs', 'src/page.html'];
+  const files = ['README.md', 'src/orders.mjs'];
+  const one = await call('council_lead', { question: 'My orders vanish', seats, diff_mode: 'none', files, kept_back: ['src/page.html'] });
+  assert.match(sent[0].text, /const list = \[\]/);
+  assert.doesNotMatch(sent[0].text, /page\.html/, 'not even its name');
+  assert.deepEqual([one.chat.turns[0].read, one.chat.context.read, one.chat.context.tokens > 0], [['src/live.mjs', 'src/server.mjs'], files, true]);
+  assert.equal((await look('claude')).seen, false, 'two files are still new to it');
+  assert.ok(!(await look('claude')).suggested.includes('src/page.html'));
+
+  // One press shows what it asked for. A file with a key in it stays here, whatever it is called
+  read = [];
+  const two = await call('council_lead', { question: 'Have a look at them.', seats, chat_id: one.chat.id, read_asked: true });
+  assert.match(sent[1].text, /# FILE: src\/server\.mjs/);
+  assert.match(sent[1].text, /# FILE: src\/orders\.mjs/);
+  assert.doesNotMatch(sent[1].text, /# FILE: src\/live|sk-ant/);
+  assert.equal(two.chat.context.files[0], 'src/server.mjs');
+  await call('council_lead', { question: 'So?', seats, chat_id: one.chat.id });
+  assert.match(sent[2].text, /# FILE: src\/server\.mjs/, 'it stays with the chat');
+
+  await call('council_lead', { question: 'Anything else?', seats, diff_mode: 'none', files: ['README.md', 'package.json', 'src/orders.mjs', 'src/server.mjs'] });
+  assert.equal((await look('claude')).seen, true, 'nothing new, so the next chat is not stopped');
+  assert.equal((await look('codex')).seen, false, 'another AI is another matter');
+  await call('council_lead', { question: 'What about flour prices?', seats, diff_mode: 'none', files: [] });
+  assert.deepEqual([(await look('claude')).alone, sent.at(-1).text.includes('orders.mjs')], [true, false]);
+  assert.equal(loadChats(repo, home).length, 3, 'the chats are all still there');
+
+  const everyone = await look(undefined, { chat_files: ['src/server.mjs', 'src/live.mjs', 'gone.mjs'] });
+  assert.deepEqual(everyone.suggested, ['src/server.mjs'], 'the Council starts from what the Lead read');
 });

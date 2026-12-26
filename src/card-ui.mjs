@@ -9,6 +9,8 @@ import { PLAIN_WORDS } from './plain-words.mjs';
 import { defaultModels } from './providers.mjs';
 import { aboutCouncil, findHowTo, HOW_TO, howWords, leadFor, leadSeat } from './how-to.mjs';
 import { LEAD_CSS, LEAD_HTML, LEAD_JS } from './lead-page.mjs';
+import { CONNECT_CSS, CONNECT_HTML, CONNECT_JS } from './connect-page.mjs';
+import { CHAT_MESSAGE } from './setup.mjs';
 import { POLISH_SCALE_CSS } from './polish-scale.mjs';
 import { ideaCast, soundsLikeReview } from './ideas.mjs';
 import { askTime, currentPricing, estimateAskCost, formatUsageOneLiner, planPays, whoPays } from './usage.mjs';
@@ -90,7 +92,7 @@ function reviewTarget(question, workspaces, current) {
   return matches.length === 1 && matches[0].path !== current ? matches[0] : null;
 }
 
-async function checkReviewContext(q, lead = '') {
+async function checkReviewContext(q, lead = '', leadId = '') {
   const repo = state.repoPath;
   const target = reviewTarget(q, state.knownWorkspaces || [], repo);
   const codeQuestion = Boolean(state.parentRunId) || aboutMyCode(q);
@@ -102,17 +104,24 @@ async function checkReviewContext(q, lead = '') {
     if (typeof state.workAlong === 'string' && !state.attachDiff) return state.workAlong;
     if (state.attachDiff && work.edited.length) return 'head';
     const changed = files.some(f => work.edited.includes(f.replace(/:\d+-\d+$/, '')));
-    return wanted || aboutMyCode(q) || changed ? workFor(q, work) : null;
+    // The Lead reads whole files, so what changed in them goes along only when the question is about that
+    return wanted || aboutMyCode(q) || (changed && !lead) ? workFor(q, work) : null;
   };
   // Council looks for the files the question is about, on this computer. Nothing is sent until the names have been seen.
   const guess = pickWork(state.work) || 'none';
-  let first = await preview({suggest:true, diff_mode:guess});
-  if (!first.ok && guess !== 'none') first = await preview({suggest:true, diff_mode:'none'});
+  const look = {suggest:true, for_lead:leadId || undefined, chat_files:(!lead && state.chat?.context?.files) || undefined};
+  let first = await preview({...look, diff_mode:guess});
+  if (!first.ok && guess !== 'none') first = await preview({...look, diff_mode:'none'});
   const found = first.result?.structuredContent || {};
-  // A chat is not stopped for files that only share a word with it
-  if (!target && !wanted && !codeQuestion && !state.pickFiles && (lead || !found.suggested?.length)) return {};
+  if (!target && !wanted && !codeQuestion && !state.pickFiles && !found.suggested?.length) return {};
   const work = found.work;
   const along = pickWork(work, found.suggested);
+  if (lead && !target && !wanted && !state.pickFiles) {
+    // They sent the question alone last time. A question about the code asks again.
+    if (found.alone && !codeQuestion) return {};
+    // Every name was shown before, so the chat is not stopped for it
+    if (found.seen && found.suggested?.length && found.diffMode === (along || 'none') && !found.secretCount && !found.droppedFiles.length) return { diff_mode: found.diffMode, files: found.suggested };
+  }
   // One press on "Review them" means the changes, not files that happen to share a word with it
   const fits = typeof state.workAlong === 'string' && along ? [] : found.suggested || [];
   let mode = along || 'none';
@@ -161,7 +170,7 @@ async function checkReviewContext(q, lead = '') {
   if (mode !== found.diffMode || [...selected].join() !== (found.suggested || []).join()) first = null;
   const send = action('Checking…', () => {
     if (!key || send.disabled) return;
-    result = { diff_mode: mode, files: [...selected], preview_key: key };
+    result = { diff_mode: mode, files: [...selected], preview_key: key, ...(lead ? { kept_back: fits.filter(f => !selected.has(f)) } : {}) };
     dialog.close();
   }, true, footer);
   send.disabled = true;
@@ -233,8 +242,8 @@ async function checkReviewContext(q, lead = '') {
     if (!options.children.length) {
       const fresh = codeQuestion || wanted || along ? (work?.fresh || []).filter(f => !fits.includes(f)) : [];
       add('p',along ? 'This goes along with your question. Untick anything you want to keep back.'
-        : selected.size ? 'Files from ' + name + ' that fit your question. Untick any to keep back.'
-        : 'Members cannot open ' + name + ' themselves. If this is about ' + (work ? 'your code' : 'something in it') + ', add the file.',options);
+        : selected.size ? (lead ? 'From ' + name + ', so ' + lead + ' knows what this is about. Untick any to keep back.' : 'Files from ' + name + ' that fit your question. Untick any to keep back.')
+        : (lead || 'Members') + ' cannot open ' + name + ' themselves. If this is about ' + (work ? 'your code' : 'something in it') + ', add the file.',options);
       if (work) workChoices();
       else if (!found.projectFiles?.length) add('p',say('Git changes unavailable here. Choose a repository or send the question alone.'),options);
       for (const file of fits) fileChoice(file,true);
@@ -243,14 +252,15 @@ async function checkReviewContext(q, lead = '') {
     }
     const hasCode = m.diffFiles.length || m.includedFiles.length;
     const blocked = m.secretCount || (mode !== 'none' && !m.diffFiles.length) || m.droppedFiles.length || selected.size !== m.includedFiles.length;
-    add('strong',hasCode ? 'Members will read' : say('Only your question. No code is sent.'),manifest);
+    add('strong',hasCode ? (lead || 'Members') + ' will read' : say('Only your question. No code is sent.'),manifest);
     if (hasCode) add('p',[...new Set(m.diffFiles.concat(m.includedFiles))].join(' · '),manifest);
     if (mode !== 'none' && !m.diffFiles.length) add('p',say('No tracked changes available. Uncheck changes to continue.'),manifest);
     if (m.leftOut?.length) add('p','Too much to send in one go. Not included · '+m.leftOut.join(' · '),manifest);
     else if (m.truncated) add('p',say('Only part of the code fits. Narrow the selection for full coverage.'),manifest);
     if (m.excludedFiles.length || m.droppedFiles.length) add('p','Skipped · '+m.excludedFiles.concat(m.droppedFiles).join(' · '),manifest);
     if (m.secretCount) add('p',say('Possible secret detected. Remove it before sending.'),manifest);
-    add('small','Cost if you send it: '+askCostLabel(m.estimatedTokens),manifest);
+    if (lead && hasCode) add('small',(found.others ? 'Also goes along: the names of ' + (found.others === 1 ? 'the other file' : 'the other files') + ', so ' + lead + ' can ask for one. ' : '') + 'You see this again only for files that are new to ' + lead + '.',manifest);
+    add('small','Cost if you send it: '+(lead ? leadCostLabel(m.estimatedTokens) : askCostLabel(m.estimatedTokens)),manifest);
     add('small',say('Local preview · ~'+m.estimatedTokens.toLocaleString()+' tokens · Nothing sent','Nothing has been sent yet.'),manifest);
     key = m.previewKey;
     send.textContent = blocked ? say('Check selection') : hasCode ? say('Send with code') : say('Send question only');
@@ -379,6 +389,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     savedObjective: objective,
     tier,
     recommended,
+    tableSet: state.tableSet !== false,
     autoRosterNote: autoRoster.note,
     autoRosterMode: autoRoster.mode,
     connectedProviders: autoRoster.connected,
@@ -1169,7 +1180,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .chair-billing.signin { color:#fecdd3; background:rgba(255,95,115,.16); border:1px solid rgba(255,95,115,.5); animation:actionRadiateRose 2.1s ease-in-out infinite; }
   .chair-fuel { width:100%; box-sizing:border-box; padding:0 5px; margin-top:2px; display:flex; flex-direction:column; align-items:center; gap:3px; }
   .fuel-row { display:block; width:100%; }
-  .fuel-top { display:flex; justify-content:space-between; font-size:10.5px; line-height:1.3; color:var(--muted); white-space:nowrap; }
+  .fuel-top { display:flex; gap:6px; justify-content:space-between; font-size:10.5px; line-height:1.3; color:var(--muted); white-space:nowrap; }
   .fuel-top b { font-weight:600; color:var(--fg); }
   .chair-fuel-bar { display:block; width:100%; height:3px; border-radius:999px; background:rgba(255,255,255,.1); overflow:hidden; }
   .chair-fuel-fill { display:block; height:100%; border-radius:999px; background:var(--green); transition:width .35s ease; }
@@ -2020,6 +2031,8 @@ ${styleCss()}
 .one-screen .dev-insp-body .dev-insp-card{margin-bottom:10px}
 .one-screen .dev-inspector .pager{border-top:1px solid var(--line);padding:6px 0}
 ${LEAD_CSS}
+${CONNECT_CSS}
+.one-screen .to-connect #appPill{display:none}
 ${POLISH_SCALE_CSS}}
 
 </style>
@@ -2128,6 +2141,7 @@ ${POLISH_SCALE_CSS}}
 
       <div class="top-right">
         <a id="appPill" class="app-pill hidden" download>Download app</a>
+        <button id="connectPill" type="button" class="app-pill hidden">Connect your apps</button>
         <div class="segmented" role="tablist" aria-label="View mode">
           <button id="tonePlainBtn" class="seg-btn ${detailLevel === 'plain' ? 'active' : ''}" data-tone="plain" title="Plain language outcome, why it matters, and one next action">Guided</button>
           <button id="toneTechBtn" class="seg-btn ${detailLevel === 'technical' ? 'active' : ''}" data-tone="technical" title="Paths, lines, evidence, dissent, and cost up front">Developer</button>
@@ -2177,6 +2191,10 @@ ${POLISH_SCALE_CSS}}
             <div class="prefs-row">
               <span>Output view</span>
               <button id="toggleProseBtn" class="btn" style="padding:3px 9px;font-size:11.5px;">Prose</button>
+            </div>
+            <div id="connectRow" class="prefs-row hidden">
+              <span>Your AI apps</span>
+              <button id="connectBtn" type="button" class="btn" style="padding:3px 10px;font-size:11.5px;">Connect</button>
             </div>
             <div id="appRow" class="prefs-row hidden">
               <span>Desktop app</span>
@@ -2339,7 +2357,7 @@ ${POLISH_SCALE_CSS}}
       </div>
 
       <div id="followUpPill" class="followup-pill hidden">
-        <span id="followUpLabel">Following up on review</span>
+        <button type="button" id="followUpLabel" class="btn ghost" style="padding:0;color:inherit;font:inherit">Following up on review</button>
         <button id="clearFollowUpBtn" class="btn ghost" style="padding:0 4px;color:inherit;" aria-label="Clear follow-up">×</button>
       </div>
 
@@ -2825,6 +2843,8 @@ ${POLISH_SCALE_CSS}}
   </div>
 </dialog>
 
+${CONNECT_HTML}
+
 <dialog id="sessionBriefCard" class="guide-dialog" aria-labelledby="sessionBriefTitle">
   <div class="guide-head">
     <div>
@@ -2889,7 +2909,7 @@ ${POLISH_SCALE_CSS}}
     </div>
     <div class="guide-pane hidden" data-guide-pane="questions"><div id="howList" class="how-list"></div></div>
     <div class="guide-pane for-guided hidden" data-guide-pane="ide">
-      <p style="margin:0 0 10px;color:var(--muted);font-size:12.5px;">Council also works inside Claude Code, Codex and Antigravity. These go in your chat there:</p>
+      <div class="connect-do" style="margin:0 0 12px"><p>Council also works inside Claude Code, Codex, Antigravity and Cursor. These go in your chat there:</p><button type="button" class="btn" data-open-connect>Connect your apps</button></div>
       <div class="guide-cmd-list">
         <div class="guide-cmd-row">
           <div class="guide-cmd-meta">
@@ -2920,7 +2940,7 @@ ${POLISH_SCALE_CSS}}
           <button type="button" class="btn guide-copy-btn" data-copy-cmd="keep it simple" style="padding:4px 10px;font-size:11.5px;">Copy</button>
         </div>
       </div>
-      <p style="margin:12px 0 0;color:var(--muted);font-size:12.5px;">Council also works from ChatGPT or Claude in a web browser. That takes some technical setup, and this page in <strong>Developer</strong> has the details.</p>
+      <p style="margin:12px 0 0;color:var(--muted);font-size:12.5px;">For ChatGPT or Claude in a web browser, <strong>Developer</strong> has a technical setup on this page.</p>
     </div>
     <div class="guide-pane for-guided hidden" data-guide-pane="safety">
       <div class="guide-step">
@@ -2975,7 +2995,7 @@ ${POLISH_SCALE_CSS}}
     </div>
 
     <div class="guide-pane for-dev hidden" data-guide-pane="ide">
-      <p style="margin:0 0 10px;color:var(--muted);font-size:12.5px;">Copy any command straight into Antigravity, Claude Code, or Codex:</p>
+      <div class="connect-do" style="margin:0 0 12px"><p>Copy any command straight into Antigravity, Claude Code, Codex or Cursor:</p><button type="button" class="btn" data-open-connect>Connect hosts</button></div>
       <div class="guide-cmd-list">
         <div class="guide-cmd-row">
           <div class="guide-cmd-meta">
@@ -3626,7 +3646,8 @@ function pickModelsForConnectedProviders(tierName) {
   for (let i = 0; i < 3; i++) {
     const prov = connected[i % connected.length];
     const candidates = state.catalog.filter((c) => c.provider === prov && paidBy({ provider: prov, model: c.value }) !== 'credits');
-    candidates.sort((a, b) => Math.abs((a.weight || 2) - wantWeight) - Math.abs((b.weight || 2) - wantWeight));
+    const key = (c) => (paidBy({ provider: prov, model: c.value }) === 'plan' ? 0 : 1);
+    candidates.sort((a, b) => key(a) - key(b) || Math.abs((a.weight || 2) - wantWeight) - Math.abs((b.weight || 2) - wantWeight));
     const chosen = candidates[0] || state.catalog[0];
     result.push({
       id: prov + '-' + lenses[i],
@@ -5120,7 +5141,9 @@ function renderRepoSelector() {
     const idea = !state.parentRunId && state.activeGoalId && (state.left?.goals || []).find((g) => g.id === state.activeGoalId);
     fuPill.classList.toggle('hidden', !state.parentRunId && !idea);
     if (state.parentRunId || idea) {
-      document.getElementById('followUpLabel').textContent = idea ? 'About your idea: ' + idea.title : 'Following up on: ' + (state.parentRunTitle || state.parentRunId);
+      const label = document.getElementById('followUpLabel');
+      label.textContent = idea ? 'About your idea: ' + idea.title : 'Following up on: ' + (state.parentRunTitle || state.parentRunId);
+      label.onclick = () => (idea ? openIdeaPath(idea.id) : selectFolder(state.scope === 'general' ? '__general__' : state.repoPath, state.parentRunId));
     }
   }
 
@@ -5261,7 +5284,7 @@ function renderAll() {
     .concat(runningLow().map((m) => m.words));
   const avail = document.getElementById('availNote');
   avail.textContent = limits
-    .concat(state.autoRosterMode === 'single_account' && state.autoRosterNote ? [state.autoRosterNote] : [])
+    .concat(state.autoRosterMode === 'single_account' && state.autoRosterNote && !isGuided() ? [state.autoRosterNote] : [])
     .join(' · ');
   if (runningLow().some((m) => m.id === 'money')) {
     [['Add credits ↗', () => window.open('https://openrouter.ai/settings/credits', '_blank', 'noopener')], planReady() && ['Use my plan instead', useMyPlan]].filter(Boolean).forEach(([label, go]) => {
@@ -6281,7 +6304,8 @@ function openHealth() {
 function presentAnswer(payload, submitted, parent) {
   const open = state.view === 'start' && !state.proseMode && state.objective === submitted && state.parentRunId === parent;
   if (open && payload.review) {
-    state.activeGoalId = '';
+    // Back in the chat, the next question is still about the step that was saved there
+    state.activeGoalId = state.chat ? goalOfChat(state.chat.id) : '';
     state.parentRunId = '';
     state.parentRunTitle = '';
     state.objective = state.parkedDraft || '';
@@ -6795,7 +6819,8 @@ function chairNumbers(seats) {
   return occupied.map(n => n || free.shift()).concat(free);
 }
 
-function chooseChair(index, openAt) {
+/** whenReady is for someone who still needs an AI: once it can answer, the window closes and the table is set again. */
+function chooseChair(index, openAt, whenReady) {
   const current = state.seats[index];
   const numbers = chairNumbers(state.seats);
   const number = numbers[index];
@@ -6813,7 +6838,7 @@ function chooseChair(index, openAt) {
   };
   function start(title) {
     dialog.replaceChildren();
-    line('small',say('COUNCIL   /   CHAIR ' + number, index === 0 ? 'THE LEAD' : 'PLACE ' + number + ' AT THE TABLE'));
+    line('small',whenReady ? say('COUNCIL   /   PROVIDERS', 'YOUR TABLE') : say('COUNCIL   /   CHAIR ' + number, index === 0 ? 'THE LEAD' : 'PLACE ' + number + ' AT THE TABLE'));
     line('h2',title).id = 'memberTitle';
   }
   function commit(provider, model) {
@@ -6878,7 +6903,7 @@ function chooseChair(index, openAt) {
     return g;
   }
   /** The next step, when something has to happen before a model can be picked. */
-  function nextStep(words, steps) {
+  function nextStep(words, steps, main = 0) {
     const box = document.createElement('div');
     box.className = 'pick-next';
     const p = document.createElement('p');
@@ -6887,7 +6912,7 @@ function chooseChair(index, openAt) {
     steps.filter(Boolean).forEach(([label, go], i) => {
       const b = document.createElement('button');
       b.type = 'button';
-      if (!i) b.className = 'main';
+      if (i === main) b.className = 'main';
       b.textContent = label;
       b.onclick = go;
       box.appendChild(b);
@@ -6920,8 +6945,16 @@ function chooseChair(index, openAt) {
   async function checkAgain(key, label) {
     const res = await callMcpTool('council_plan_usage', { after_answer: true });
     if (res.result?.structuredContent?.providers) state.providers = res.result.structuredContent.providers;
+    if (whenReady && dialog.isConnected) {
+      const info = state.providers;
+      if (key ? info[key]?.cliSignedIn : ['claude', 'codex', 'gemini', 'openrouter'].some((id) => info[id]?.apiAvailable || (id === 'openrouter' && info[id]?.ready))) {
+        dialog.close();
+        return whenReady();
+      }
+      setToast(key ? label + ' is not signed in yet.' : 'No key found yet.');
+    }
     renderAll();
-    if (dialog.isConnected) models(key, label);
+    if (dialog.isConnected) (key ? models(key, label) : keys());
   }
   async function signIn(key, label) {
     const res = await callMcpTool('council_cli_login', { provider: key });
@@ -6942,13 +6975,23 @@ function chooseChair(index, openAt) {
     await copyReviewText('npm install -g ' + { claude: '@anthropic-ai/claude-code', codex: '@openai/codex', gemini: '@google/gemini-cli' }[key]);
     setToast(say('Copied the install command for ' + label + '.', 'Copied. This command, in a terminal window, sets up ' + label + '.'));
   }
+  /** Where a key goes. Council reads it from a file, so nobody has to paste one into a page. */
+  function keys() {
+    start('Use a key');
+    const copy = (name) => async () => { await copyReviewText(name + '=your-key-here'); setToast('Copied. This line goes into the file .env in the folder .council, with your own key in it.'); };
+    nextStep(say('Set a key in ~/.council/.env, one per line, then check again. Calls are billed per use.', 'Council reads your key from the file .env, in the folder .council of your user folder. These copy the line for each kind of key. You pay per question.'), [
+      ['OpenRouter', copy('OPENROUTER_API_KEY')], ['Claude', copy('ANTHROPIC_API_KEY')], ['ChatGPT', copy('OPENAI_API_KEY')], ['Gemini', copy('GEMINI_API_KEY')],
+      ['Check again', () => checkAgain('', '')]], 4);
+    foot(['Cancel', () => dialog.close()]);
+    done();
+  }
   function models(key, label, page) {
     start(label);
     const info = state.providers?.[key] || {};
     const has = memberChoices(key, info, state.catalog, questionPrice);
     const mark = (items) => items.map((item) => ({ ...item, on: isOn(key, item) }));
     const choose = (item) => commit(key, item.value);
-    const back = [say('← All connections'), menu];
+    const back = whenReady ? ['Cancel', () => dialog.close()] : [say('← All connections'), menu];
     const other = [say('Pick another provider', 'Choose another AI'), menu];
     const again = ['Check again', () => checkAgain(key, label)];
     const own = ['claude', 'codex', 'gemini'].includes(key);
@@ -6991,6 +7034,10 @@ function chooseChair(index, openAt) {
 
     if (own && info.cliAvailable && !info.cliSignedIn) {
       nextStep('Sign in, and the ' + label + ' plan you already pay for covers its models.', [['Sign in to ' + label + ' ↗', () => signIn(key, label)]]);
+      if (whenReady) {
+        foot(back);
+        return done();
+      }
       has.covered = [];
       has.more = [];
     }
@@ -7108,7 +7155,8 @@ function chooseChair(index, openAt) {
     done();
   }
   dialog.showModal();
-  if (openAt) models(openAt, names[openAt]);
+  if (openAt === 'key') keys();
+  else if (openAt) models(openAt, names[openAt]);
   else menu();
 }
 
@@ -7190,7 +7238,8 @@ function renderCouncilTable() {
   const activeSeats = Array.isArray(state.seats) ? state.seats : [];
   const numbers = chairNumbers(activeSeats);
   const bench = document.getElementById('vacantChairs');
-  stage.dataset.count = String(activeSeats.length);
+  const places = activeSeats.length + (typeof freePlaces === 'function' ? freePlaces() : 0);
+  stage.dataset.count = String(places);
   if (bench) bench.hidden = activeSeats.length >= 7;
   const isLive = state.activity === 'reviewing' || state.activity === 'synthesizing';
   const liveSeats = Array.isArray(state.liveProgress?.seats) ? state.liveProgress.seats : [];
@@ -7349,7 +7398,7 @@ function renderCouncilTable() {
     slot.innerHTML = '';
     const number = numbers[i];
     // The Lead sits next to what it says
-    const parent = i >= activeSeats.length ? bench : (i === 0 && document.querySelector('.lead-side')) || stage;
+    const parent = i >= places ? bench : (i === 0 && document.querySelector('.lead-side')) || stage;
     if (parent && slot.parentElement !== parent) parent[i === 0 ? 'prepend' : 'appendChild'](slot);
     const angle = (-Math.PI / 2) + ((i * 2 * Math.PI) / 7);
     const works = only ? only.find((m) => m.chair === i) : null;
@@ -7569,6 +7618,11 @@ function renderCouncilTable() {
         stanceEl.textContent = failed ? say('⚠ Silent') : objected ? say('⚡ Objects') : uncompared ? '✓ Answered' : '✓ Agrees';
         btn.appendChild(stanceEl);
       }
+    } else if (i < places) {
+      btn.className = 'table-chair occupied free-place';
+      btn.tabIndex = -1;
+      btn.setAttribute('aria-hidden', 'true');
+      btn.innerHTML = (i ? '' : '<span class="chair-crown">' + say('★ Orchestrator') + '</span>') + '<span class="chair-face"></span><span class="chair-name">' + say('Open seat', 'Free place') + '</span>';
     } else {
       btn.className = 'table-chair vacant';
       btn.title = say('Add a member to Chair ' + number, 'Add a member here');
@@ -8855,6 +8909,7 @@ const HOW_GO = {
   health: () => openHealth(),
   privacy: () => openGuideDialog('safety'),
   ide: () => openGuideDialog('ide'),
+  connect: () => openConnect(),
   past: () => { if (isWide() ? document.body.classList.contains('rail-closed') : true) (isWide() ? pressRailButton : () => toggleRail(true))(); document.getElementById('railSearchInput').focus(); },
   ideas: () => { state.view = 'start'; setAskMode('ideas'); },
   colors: () => document.getElementById('railThemeBtn').click(),
@@ -9036,6 +9091,8 @@ function exampleAnswer(box) {
 }
 
 ${LEAD_JS}
+const CHAT_MESSAGE = ${JSON.stringify(CHAT_MESSAGE)};
+${CONNECT_JS}
 // ---- Ideas: say what you want ideas for, see a few side by side, save the one you like ----
 const ideaFolder = () => ({ scope: state.scope, repo_path: state.scope === 'general' ? undefined : (state.repoPath || undefined), session_id: sessionForFolder() });
 const castForIdeas = (want, more) => ideaCast({
@@ -10129,6 +10186,8 @@ function renderWorkStart() {
   const on = known && state.askMode !== 'ideas' && !state.attachDiff && !state.paused && !state.tablePlayback && (!state.activity || state.activity === 'idle');
   box.classList.toggle('hidden', !on);
   if (!on) return;
+  const table = typeof tableSays === 'function' && tableSays();
+  if (table) { box.classList.remove('quiet'); return showStart(box, ...table); }
   const files = w ? [...w.edited, ...w.fresh] : [];
   const n = files.length;
   const typed = Boolean(state.objective.trim());

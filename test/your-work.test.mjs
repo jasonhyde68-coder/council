@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 import { runInNewContext } from 'node:vm';
 import { renderInteractiveFlightCard } from '../src/card-ui.mjs';
 import { buildContextPacket, findBase, findWork, fitDiff, formatPreviewManifest } from '../src/context.mjs';
+import { rememberRead } from '../src/lead-chat.mjs';
 import { startStandaloneWebApp } from '../src/web-app.mjs';
 import { aboutMyCode, workFor } from '../src/your-work.mjs';
 import { pageWords } from './helpers/page-words.mjs';
@@ -167,7 +168,7 @@ function makeEl(tag) {
   };
   return el;
 }
-async function sendingWindow(t, repo, question, over = {}) {
+async function sendingWindow(t, repo, question, over = {}, lead = []) {
   const app = await startStandaloneWebApp({ port: 0, allowedWorkspaces: [repo], councilHome: process.env.COUNCIL_HOME });
   t.after(() => app.server.close());
   const callMcpTool = async (name, args) => (await fetch(app.url + '/api/tool', { method: 'POST', headers: { 'x-council-token': app.sessionToken }, body: JSON.stringify({ name, arguments: args }) })).json();
@@ -175,9 +176,9 @@ async function sendingWindow(t, repo, question, over = {}) {
   const body = makeEl('body');
   const document = { body, createElement: makeEl, createTextNode: (t) => Object.assign(makeEl('#text'), { own: t }) };
   const { checkReviewContext } = runInNewContext(`${pageCheck}\n${slice('function reviewTarget(', '\nfunction presentAnswer(')}\n({ checkReviewContext })`, {
-    state, document, callMcpTool, askContext: () => '', previousRecommendation: () => '', askCostLabel: () => 'nothing extra', selectFolder() {}, ...pageWords(state), RegExp, String, Number, Math, Promise, Set, Object, Boolean,
+    state, document, callMcpTool, askContext: () => '', previousRecommendation: () => '', askCostLabel: () => 'nothing extra', leadCostLabel: () => 'one plan', selectFolder() {}, ...pageWords(state), RegExp, String, Number, Math, Promise, Set, Object, Boolean,
   });
-  const answer = checkReviewContext(question);
+  const answer = checkReviewContext(question, ...lead);
   let look;
   const early = await Promise.race([answer, new Promise((next) => { look = setInterval(() => {
     const send = body.children[0]?.all('footer')[0]?.children[1];
@@ -218,6 +219,37 @@ test('your code stays here when you say so, or when the question is about someth
   assert.deepEqual({ ...(await sendingWindow(t, repo, 'What is a good gift for my mum?')).sent }, {}, 'no window for a question that needs nothing');
   const asked = await sendingWindow(t, repo, 'What is a good gift for my mum?', { workAlong: true });
   assert.match(asked.rows[0], /^\[x\] Your changes/);
+});
+
+test('the Lead gets the project from the first message on, and a chat is stopped only for names nobody saw yet', async (t) => {
+  const repo = path.join(own, 'orders');
+  put(repo, 'README.md', 'Regulars say their orders vanish.\n');
+  put(repo, 'src/list.mjs', 'const list = [];\n');
+  put(repo, 'src/page.mjs', 'export const page = 1;\n');
+  const lead = ['Claude', 'claude'];
+  const q = 'Regulars say their orders vanish. What should I do first?';
+  const first = await sendingWindow(t, repo, q, {}, lead);
+  assert.deepEqual(first.rows.sort(), ['[x] README.md', '[x] src/list.mjs', '[x] src/page.mjs']);
+  assert.match(first.words, /What Claude will see[^]*so Claude knows what this is about[^]*Claude will read[^]*You see this again only for files that are new to Claude[^]*one plan/);
+  assert.equal(first.button, 'Send with code');
+  await first.tick(2, false);
+  const sent = await first.send();
+  assert.deepEqual([sent.files.length, sent.kept_back.length], [2, 1]);
+
+  const councilHome = process.env.COUNCIL_HOME;
+  rememberRead({ repo, councilHome, provider: 'claude', names: [...sent.files], keptBack: [...sent.kept_back] });
+  const next = await sendingWindow(t, repo, 'And the price of flour?', {}, lead);
+  assert.deepEqual([next.window, next.sent.diff_mode, [...next.sent.files].sort()], [null, 'none', [...sent.files].sort()], 'no window, the same files');
+  put(repo, 'src/new-thing.mjs', 'export const fresh = 1;\n');
+  assert.ok((await sendingWindow(t, repo, q, {}, lead)).rows.includes('[x] src/new-thing.mjs'));
+  assert.ok((await sendingWindow(t, repo, q, { pickFiles: true }, lead)).rows.length > 2, 'someone who wants to choose always can');
+  rememberRead({ repo, councilHome, provider: 'claude', names: [] });
+  assert.deepEqual({ ...(await sendingWindow(t, repo, 'And the price of flour?', {}, lead)).sent }, {}, 'sent alone last time, so no window now');
+  assert.ok((await sendingWindow(t, repo, 'Is there a bug in src/list.mjs?', {}, lead)).rows.length, 'a question about the code asks again');
+
+  const everyone = await sendingWindow(t, repo, q, { chat: { context: { files: ['src/page.mjs'] } } });
+  assert.deepEqual(everyone.rows, ['[x] src/page.mjs'], 'the Council starts from what the Lead read');
+  assert.match(everyone.words, /What members will see/);
 });
 
 function firstScreen(over = {}, { how = '', isNew = false } = {}) {

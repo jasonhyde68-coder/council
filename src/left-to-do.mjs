@@ -43,7 +43,9 @@ export function sortWork({ runs = [], goals = [], chats = [], ideas = [], done =
     const stepOpen = left && !work && next.type !== 'human_decision' && !followed.has(run.runId);
     sessions.push({ ...run, points, openStep: stepOpen ? left.step : '' });
   }
-  const wanted = goals.filter((g) => ['observed', 'proposed', 'authorized'].includes(g.stage)).map((g) => ({ goalId: g.id, state: 'goal', step: g.title }));
+  // An answer or work that already waits for them is that goal's next step, so it is listed once
+  const isNext = (g) => { const row = [...begun, ...open].find((r) => g.runIds?.includes(r.runId)); if (row) row.ideaId = g.id; return row; };
+  const wanted = goals.filter((g) => ['observed', 'proposed', 'authorized'].includes(g.stage) && !isNext(g)).map((g) => ({ goalId: g.id, state: 'goal', step: g.title }));
   // Only about work that was really kept. Which visit it may show in is for checkInDue to say.
   const checkIns = goals
     .filter((g) => g.stage === 'performed' && g.work?.keptAt && !g.checkIn?.answeredAt && !g.checkIn?.dismissed)

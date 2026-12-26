@@ -391,15 +391,96 @@ export function suggestFiles(repoPath, question, { limit = 4, maxTokens = 5000 }
 
   const picked = [];
   let left = maxTokens;
-  for (const f of ranked) {
-    if (picked.length >= limit || f.score < ranked[0].score * 0.4) break;
+  const take = (f) => {
     const part = estimateTokens(f.text) <= Math.min(left, 2500) ? { spec: f.file, text: f.text } : bestPart(f, wanted);
     const cost = estimateTokens(part.text);
-    if (cost > left) continue;
+    if (cost > left) return;
     left -= cost;
     picked.push(part.spec);
+  };
+  for (const f of ranked) {
+    if (picked.length >= limit || (!anyNamed && f.score < ranked[0].score * 0.4)) break;
+    take(f);
+  }
+  // A README often tells the whole story in the same words as the question, but what goes wrong is in the code
+  if (picked.length && !anyNamed && ranked.slice(0, picked.length).every((f) => DOCS_RE.test(f.file))) {
+    const code = rated.filter((f) => SOURCE_RE.test(f.file) && !testedBy(f.file) && scanSecrets(f.text).findings.length === 0);
+    for (const f of code.sort((a, b) => b.score - a.score || a.file.split('/').length - b.file.split('/').length)) {
+      if (picked.length >= limit) break;
+      take(f);
+    }
   }
   return picked;
+}
+
+/** What the Lead gets to read of a project, in tokens. Every message in a chat sends it again, so it stays well under what members can get. */
+export const LEAD_ROOM = 8000;
+const bareName = (spec) => spec.replace(/:\d+-\d+$/, '');
+
+/** Named files of this project, whole or the part that fits `about` best. Never one that is private or holds a secret. */
+export function readNamed(repoPath, names, about = '', { maxTokens = 6000 } = {}) {
+  const known = new Set(listProjectFiles(repoPath).filter((f) => !SOUNDS_PRIVATE_RE.test(f)));
+  const files = [...new Set(names)].filter((f) => known.has(f)).flatMap((file) => {
+    try {
+      const at = path.join(repoPath, file);
+      return fs.statSync(at).size > 1_000_000 ? [] : [{ file, text: fs.readFileSync(at, 'utf8') }];
+    } catch {
+      return [];
+    }
+  }).filter((f) => !scanSecrets(f.text).findings.length);
+  const wanted = wordsIn(about);
+  let left = maxTokens;
+  return files.flatMap((f, i) => {
+    const room = left / (files.length - i);
+    let part = { spec: f.file, text: f.text };
+    for (let size = 240; size >= 15 && estimateTokens(part.text) > room; size = Math.floor(size / 2)) part = bestPart(f, wanted, size);
+    if (estimateTokens(part.text) > room) return [];
+    left -= estimateTokens(part.text);
+    return [part.spec];
+  });
+}
+
+/**
+ * The files the Lead reads before it answers: a small project whole, and of a bigger one what the question is about
+ * first, then what says most about the project. Like every suggestion, nothing is sent until the names were seen.
+ */
+export function filesForLead(repoPath, question, { maxTokens = LEAD_ROOM, most = 12, without = [] } = {}) {
+  const key = pickKeyFiles(repoPath, { maxTokens, most }).files;
+  const fits = suggestFiles(repoPath, question, { maxTokens: maxTokens * 0.6 }).map((s) => (key.includes(bareName(s)) ? bareName(s) : s));
+  return fitIn(repoPath, [...fits, ...key].filter((s) => !without.includes(bareName(s))), { maxTokens, most });
+}
+
+/** As many of these as there is room for, in this order, each file once, and none that holds a secret or is gone. */
+export function fitIn(repoPath, specs, { maxTokens = LEAD_ROOM, most = 12 } = {}) {
+  const picked = [];
+  let left = maxTokens;
+  for (const spec of specs) {
+    const text = readSpec(repoPath, spec);
+    const cost = estimateTokens(text);
+    if (!text || picked.length >= most || cost > left || picked.some((p) => bareName(p) === bareName(spec)) || scanSecrets(text).findings.length) continue;
+    left -= cost;
+    picked.push(spec);
+  }
+  return picked;
+}
+
+/** The names of what is left in the project, the likeliest first, so the Lead can ask for one it has not read. */
+export function otherFiles(repoPath, had = [], most = 150) {
+  const seen = new Set(had.map(bareName));
+  return listProjectFiles(repoPath).filter((f) => !seen.has(f) && !SOUNDS_PRIVATE_RE.test(f) && !MADE_BY_TOOLS_RE.test(f))
+    .sort((a, b) => likelyFirst(a) - likelyFirst(b)).slice(0, most);
+}
+
+function readSpec(repoPath, spec) {
+  const { filePath, startLine, endLine } = parseFileSpec(spec);
+  const at = path.resolve(repoPath, filePath);
+  if (path.relative(path.resolve(repoPath), at).startsWith('..')) return '';
+  try {
+    const text = fs.readFileSync(at, 'utf8');
+    return startLine === null ? text : text.split(/\r?\n/).slice(startLine - 1, endLine).join('\n');
+  } catch {
+    return '';
+  }
 }
 
 const ENTRY_RE = /^(?:index|main|app|server|cli|program|__main__|manage|start)$/i;
@@ -420,8 +501,7 @@ const RISKY_WORDS = wordsIn('password auth session permission exec spawn eval in
 export function pickKeyFiles(repoPath, { maxTokens = 15000, most = 24 } = {}) {
   const all = listProjectFiles(repoPath);
   const deep = (f) => f.split('/').length;
-  const likely = (f) => (SOURCE_RE.test(f) ? 0 : 2) + (BESIDE_THE_CODE_RE.test(f) || testedBy(f) ? 2 : 0) + deep(f) / 10;
-  const names = all.filter((f) => !SOUNDS_PRIVATE_RE.test(f) && !MADE_BY_TOOLS_RE.test(f)).sort((a, b) => likely(a) - likely(b));
+  const names = all.filter((f) => !SOUNDS_PRIVATE_RE.test(f) && !MADE_BY_TOOLS_RE.test(f)).sort((a, b) => likelyFirst(a) - likelyFirst(b));
   const found = [];
   let bytes = 0;
   for (const file of names) {
@@ -475,6 +555,11 @@ export function pickKeyFiles(repoPath, { maxTokens = 15000, most = 24 } = {}) {
     picked.push(part.spec);
   }
   return answer(picked);
+}
+
+/** Code before the rest, tests and examples later, and what is deep down last. */
+function likelyFirst(file) {
+  return (SOURCE_RE.test(file) ? 0 : 2) + (BESIDE_THE_CODE_RE.test(file) || testedBy(file) ? 2 : 0) + file.split('/').length / 10;
 }
 
 /** "order" for order.test.js, order.spec.ts, test_order.py and order_test.go; nothing for other files. */

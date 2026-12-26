@@ -533,14 +533,16 @@ export function checkCliSignedIn(provider) {
       if (fs.existsSync(credPath)) {
         const creds = JSON.parse(fs.readFileSync(credPath, 'utf8'));
         const oauth = creds?.claudeAiOauth || creds?.oauth || null;
-        if (oauth && oauth.accessToken && (!oauth.expiresAt || Number(oauth.expiresAt) > Date.now())) {
-          return true;
-        }
+        // The pass itself runs out within hours. The app renews it for as long as its other token is good.
+        const good = (token, until) => Boolean(token) && (!until || Number(until) > Date.now());
+        if (good(oauth?.accessToken, oauth?.expiresAt) || good(oauth?.refreshToken, oauth?.refreshTokenExpiresAt)) return true;
       }
       return false;
     }
     if (p === 'codex') {
-      return fs.existsSync(path.join(home, '.codex', 'auth.json'));
+      const file = path.join(home, '.codex', 'auth.json');
+      const auth = fs.existsSync(file) && JSON.parse(fs.readFileSync(file, 'utf8'));
+      return Boolean(auth) && auth.auth_mode !== 'apikey' && !(auth.OPENAI_API_KEY && !auth.tokens); // signed in with a key is not a plan
     }
     if (p === 'gemini') {
       const agyExe = findLocalAgyExe();

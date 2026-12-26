@@ -254,7 +254,7 @@ async function checkReviewContext(q) {
 }
 
 export function renderInteractiveFlightCard(state = {}, providers = {}, knownWorkspaces = []) {
-  const scope = state.task?.scope === 'general' ? 'general' : 'repo';
+  const scope = (state.task?.scope || state.scope) === 'general' ? 'general' : 'repo';
   const objective = state.task?.objective || '';
   const recommended =
     state.task?.strengthRecommendation ||
@@ -1779,6 +1779,7 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
 
 .one-screen aside.rail:is(.snug-1,.snug-2) :is(.rail-section:not(.rail-projects),#railUsage){display:none}
 .one-screen aside.rail:is(.snug-1,.snug-2) .rail-btn{padding-top:4px;padding-bottom:4px}
+.one-screen aside.rail *{transition-property:color,background-color,border-color,opacity}
 .one-screen aside.rail:is(.snug-1,.snug-2) .teams-bar{margin-top:6px}
 .one-screen aside.rail.snug-2 :is(#railGuideBtn,#railModelsBtn){display:none}
 
@@ -10922,14 +10923,15 @@ function fitRail() {
   const list = document.getElementById('railWorkspaces');
   const history = document.getElementById('railHistory');
   if (!list || !history) return;
-  list.querySelector('.rail-more')?.remove();
   const rail = history.closest('aside');
   rail.classList.remove('snug-1', 'snug-2');
-  const rows = [...list.children];
+  // Kept, not made again on every look: a click on a button that is replaced halfway goes nowhere
+  const more = list.querySelector('.rail-more') || document.createElement('button');
+  more.style.display = 'none';
+  const rows = [...list.children].filter((row) => row !== more);
   rows.forEach((row) => { row.hidden = false; row.style.display = ''; });
   const spare = rows.filter((row) => !row.classList.contains('active')).slice(1).reverse();
   let hidden = 0;
-  const more = document.createElement('button');
   more.type = 'button';
   more.className = 'rail-btn rail-more';
   more.style.color = 'var(--muted)';
@@ -10940,7 +10942,8 @@ function fitRail() {
   };
   for (const row of spare) {
     if (history.clientHeight >= 170) break;
-    if (!hidden) list.appendChild(more);
+    if (!hidden && !more.isConnected) list.appendChild(more);
+    more.style.display = '';
     row.style.display = 'none';
     more.textContent = ++hidden + ' more…';
   }

@@ -37,8 +37,10 @@ function canonicalPath(p) {
   return abs;
 }
 
-export function isAppInstallDir(dirPath) {
+export function isAppInstallDir(dirPath, app = process.versions.electron ? path.dirname(process.execPath) : '') {
   if (!dirPath) return false;
+  // The desktop app can be installed anywhere, and its own folder is never someone's project
+  if (app && isPathWithinRoot(canonicalPath(dirPath), canonicalPath(app))) return true;
   const norm = canonicalPath(dirPath).replaceAll('\\', '/').toLowerCase();
   return (
     norm.includes('/appdata/local/programs/') ||

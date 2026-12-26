@@ -10,6 +10,7 @@ process.env.COUNCIL_RUNS_DIR = path.join(own, 'runs');
 test.after(() => fs.rmSync(own, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 const { appInstalled, appToOffer, newestInstaller } = await import('../src/desktop-app.mjs');
 const { startStandaloneWebApp } = await import('../src/web-app.mjs');
+const { isAppInstallDir } = await import('../src/workspace.mjs');
 
 const put = (name, text = 'x', age = 0) => {
   const file = path.join(own, name);
@@ -54,6 +55,35 @@ test('the page gets the link, and the download is the installer itself', async (
   } finally {
     for (const a of [app, none, locked]) a.server.close();
   }
+});
+
+test('the app never takes the folder it was started from for a project', () => {
+  const installed = path.join(own, 'My Apps', 'Council');
+  assert.equal(isAppInstallDir(installed, installed), true, 'wherever someone installed it');
+  assert.equal(isAppInstallDir(path.join(own, 'Downloads'), installed), false);
+  const main = fs.readFileSync(new URL('../desktop/main.mjs', import.meta.url), 'utf8');
+  assert.match(main, /process\.chdir\(path\.dirname\(process\.execPath\)\);[^]*startStandaloneWebApp\(/, 'it leaves that folder before Council starts');
+  assert.match(main, /start\(PORT\)\.catch\(\(\) => start\(0\)\)/, 'one address, so colors are remembered');
+});
+
+test('with no folder added yet, the first screen starts without a project and lists none', async () => {
+  const start = (more) => startStandaloneWebApp({ port: 0, councilHome: path.join(own, 'fresh'), ...more });
+  const firstScreen = async (app) => {
+    const html = await (await fetch(app.url)).text();
+    app.server.close();
+    return [html.match(/"scope":"([a-z]+)"/)[1], JSON.parse(html.match(/"knownWorkspaces":(\[[^\]]*\])/)[1]).map((w) => w.name)];
+  };
+  const before = process.cwd();
+  const installed = fs.mkdirSync(path.join(own, 'appdata/local/programs/council'), { recursive: true }) && path.join(own, 'appdata/local/programs/council');
+  process.chdir(installed);
+  try {
+    assert.deepEqual(await firstScreen(await start()), ['general', []]);
+  } finally {
+    process.chdir(before);
+  }
+  const letters = path.join(own, 'letters');
+  fs.mkdirSync(letters);
+  assert.deepEqual(await firstScreen(await start({ allowedWorkspaces: [letters] })), ['repo', ['letters']]);
 });
 
 test('the pill has words and color, and is gone after the download', () => {

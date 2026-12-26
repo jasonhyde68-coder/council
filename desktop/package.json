@@ -1,0 +1,79 @@
+{
+  "name": "council-desktop",
+  "version": "0.8.1",
+  "description": "Council Desktop App — Multi-model blind review, governance, and verification in a native desktop window.",
+  "private": true,
+  "type": "module",
+  "main": "main.mjs",
+  "scripts": {
+    "start": "electron .",
+    "ready": "npm ls --prefix .. --omit=dev",
+    "build:win": "npm run ready && electron-builder --win --publish never",
+    "build:mac": "npm run ready && electron-builder --mac --publish never",
+    "build:linux": "npm run ready && electron-builder --linux --publish never",
+    "build:all": "npm run ready && electron-builder -mwl --publish never"
+  },
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "dev.usecouncil.desktop",
+    "productName": "Council",
+    "copyright": "Copyright © 2026 Council",
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "main.mjs",
+      "preload.cjs",
+      "assets/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../src",
+        "to": "council/src"
+      },
+      {
+        "from": "../package.json",
+        "to": "council/package.json"
+      },
+      {
+        "from": "../node_modules",
+        "to": "council/node_modules"
+      }
+    ],
+    "win": {
+      "icon": "assets/icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Council"
+    },
+    "mac": {
+      "icon": "assets/icon.png",
+      "category": "public.app-category.developer-tools",
+      "target": ["dmg", "zip"]
+    },
+    "linux": {
+      "icon": "assets/icon.png",
+      "category": "Development",
+      "target": ["AppImage"]
+    }
+  }
+}

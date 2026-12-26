@@ -1701,8 +1701,10 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         snapshot: { repoName: 'General Workspace', branch: 'general', dirtyFiles: [] },
         effectiveConstraints: [],
       };
+      let inProject = false;
       try {
         const repo = resolveRepo('');
+        inProject = repo !== '__general__';
         state = resumeWorkspaceTask({
           repoPath: repo,
           scope: repo === '__general__' ? 'general' : 'repo',
@@ -1714,13 +1716,13 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       } catch {
         // default general state
       }
-      const project = state.snapshot?.repoPath;
-      const work = project && project !== '__general__' ? await findWork(project) : undefined;
+      const work = inProject && state.snapshot?.repoPath ? await findWork(state.snapshot.repoPath) : undefined;
       const rawHtml = renderInteractiveFlightCard(
         {
           ...state,
           work,
           task: null,
+          scope: inProject ? 'repo' : 'general',
           driftAlerts: [],
           layoutMode: devMem.layoutMode || 'inline',
           hostIde: detectHostIde(null),

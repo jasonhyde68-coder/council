@@ -106,26 +106,21 @@ export function resolveSecretKey(names) {
   return '';
 }
 
-function findLocalCliOnPath(binName) {
-  try {
-    const cmd = process.platform === 'win32' ? 'where.exe' : 'which';
-    const lines = execFileSync(cmd, [binName], {
-      encoding: 'utf8',
-      windowsHide: true,
-      stdio: ['ignore', 'pipe', 'ignore'],
-    })
-      .split(/\r?\n/)
-      .map((s) => s.trim())
-      .filter((s) => s && fs.existsSync(s));
-    if (lines.length === 0) return '';
-    if (process.platform === 'win32') {
-      const winBin = lines.find((p) => /\.(exe|cmd|bat)$/i.test(p));
-      if (winBin) return winBin;
+/** Looks through PATH itself: asking where.exe takes a tenth of a second each time, and a page asks about twenty times. */
+export function findLocalCliOnPath(binName) {
+  const windows = process.platform === 'win32';
+  const folders = (process.env.PATH || '').split(path.delimiter).map((dir) => dir.replace(/^"|"$/g, '')).filter(Boolean);
+  const isProgram = (file) => {
+    try {
+      if (!windows) fs.accessSync(file, fs.constants.X_OK);
+      return fs.statSync(file).isFile();
+    } catch {
+      return false;
     }
-    return lines[0];
-  } catch {
-    return '';
-  }
+  };
+  // Windows starts these by their ending. Shortcuts of Store apps exist, but cannot be looked into.
+  if (windows) for (const dir of folders) for (const end of ['.exe', '.bat', '.cmd']) if (fs.existsSync(path.join(dir, binName + end))) return path.join(dir, binName + end);
+  return folders.map((dir) => path.join(dir, binName)).find(isProgram) || '';
 }
 
 export function findLocalClaudeExe() {

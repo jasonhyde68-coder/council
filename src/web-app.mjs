@@ -93,6 +93,12 @@ import {
   startWorkspaceTask,
 } from './workspace.mjs';
 
+/** What someone sees who came by another address: why, and the way to the right one. Holds nothing of theirs. */
+const renderWrongAddressHtml = (port) => `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Council</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#003740;color:#eef7f8;font:16px/1.5 system-ui,sans-serif}main{max-width:430px;padding:24px;text-align:center}h1{margin:0 0 10px;font-size:23px}p{margin:0 0 20px}a{display:inline-block;padding:10px 20px;border-radius:10px;background:#fe6700;color:#00262c;font-weight:700;text-decoration:none}</style></head>
+<body><main><h1>Council is at another address</h1><p>It only opens at this computer's own address. That keeps other websites away from your questions and files.</p><a href="http://127.0.0.1:${port}/">Open Council</a></main></body></html>`;
+
 function openBrowserUrl(url) {
   try {
     if (process.platform === 'win32') {
@@ -119,11 +125,10 @@ export function startStandaloneWebApp({
   remoteAuth = false,
   chooseFolder = canPickFolder() ? pickFolder : null, // tests stand in for the person here
 } = {}) {
+  const atThisComputer = (req) => /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(req.headers.host || '');
   // The folder window opens on this computer, so only a page on this computer offers it. A Council that was started for
   // certain folders keeps to those.
-  const canBrowse = (req) =>
-    Boolean(chooseFolder) && !allowedWorkspaces?.length && !process.env.COUNCIL_ALLOWED_WORKSPACES &&
-    /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(req.headers.host || '');
+  const canBrowse = (req) => Boolean(chooseFolder) && !allowedWorkspaces?.length && !process.env.COUNCIL_ALLOWED_WORKSPACES && atThisComputer(req);
   const sessionToken = crypto.randomBytes(16).toString('hex');
   const initialPairingCode = remoteAuth
     ? `${crypto.randomBytes(2).toString('hex').toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`
@@ -1565,6 +1570,15 @@ document.getElementById('pairForm').onsubmit = async (e) => {
 
   const server = http.createServer(async (req, res) => {
     const urlPath = (req.url || '/').split('?')[0];
+
+    // A website can point its own name at this computer and then read what Council answers. Its requests carry that name,
+    // so only this computer's own address gets an answer. With remoteAuth other names are expected, and pairing guards them.
+    if (!remoteAuth && !atThisComputer(req)) {
+      const page = req.method === 'GET' && urlPath === '/';
+      res.writeHead(403, { 'content-type': page ? 'text/html; charset=utf-8' : 'application/json', 'cache-control': 'no-store' });
+      res.end(page ? renderWrongAddressHtml(server.address().port) : JSON.stringify({ ok: false, error: "Council only answers at this computer's own address." }));
+      return;
+    }
 
     if (req.method === 'GET' && urlPath === '/manifest.webmanifest') {
       const manifest = {

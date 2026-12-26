@@ -100,9 +100,9 @@ test('the window is only offered on this computer, and never by a Council kept t
   const kept = await council([recipes], { allowedWorkspaces: [recipes] });
   const none = await council([], { chooseFolder: null });
   try {
-    assert.deepEqual([await offers(c), await offers(c, { host: 'my-council.example.com' }), await offers(kept), await offers(none)], [true, false, false, false]);
+    assert.deepEqual([await offers(c), await offers(kept), await offers(none)], [true, false, false]);
     const away = await c.call('council_browse_folder', {}, { host: 'my-council.example.com' });
-    assert.match(away.error, /only opens on the computer/);
+    assert.match(away.error, /own address/);
     assert.match((await kept.call('council_browse_folder')).error, /only opens on the computer/);
     assert.deepEqual([c.asked(), kept.asked()], [0, 0], 'no window opened');
   } finally {

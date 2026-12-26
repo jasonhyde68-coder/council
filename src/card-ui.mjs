@@ -66,6 +66,9 @@ export const ROLE_LENSES = [
   { value: 'neutral', label: 'Neutral' },
   { value: 'architect', label: 'Architect' },
   { value: 'red_team', label: 'Red-Team' },
+  { value: 'root_cause', label: 'Bug hunt' },
+  { value: 'polish', label: 'Polish & UX' },
+  { value: 'distill', label: 'Distill (Cut bloat)' },
   { value: 'minimalist', label: 'Minimalist' },
   { value: 'security', label: 'Security' },
 ];
@@ -336,6 +339,8 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
       { id: 'everyday', name: 'Everyday', line: 'A plain second opinion', seats: null, ready: true },
       { id: 'red-team', name: 'Red team', line: 'Everyone tries to break it', seats: [{ provider: 'claude', roleLens: 'red_team' }, { provider: 'codex', roleLens: 'security' }, { provider: 'gemini', roleLens: 'red_team' }], ready: true },
       { id: 'bug-hunt', name: 'Bug hunt', line: 'Likely causes and quick tests', seats: [{ provider: 'claude', roleLens: 'root_cause' }, { provider: 'codex', roleLens: 'root_cause' }, { provider: 'gemini', roleLens: 'root_cause' }], ready: true },
+      { id: 'full-sweep', name: 'Full sweep', line: 'Red team, Bug hunt, and Polish — then one ordered plan to ship', seats: [{ provider: 'claude', roleLens: 'red_team' }, { provider: 'codex', roleLens: 'root_cause' }, { provider: 'gemini', roleLens: 'polish' }], ready: true },
+      { id: 'distill', name: 'Distill', line: 'Cut dead code, duplicate helpers, and AI bloat without changing behavior', seats: [{ provider: 'claude', roleLens: 'distill' }, { provider: 'codex', roleLens: 'distill' }, { provider: 'gemini', roleLens: 'distill' }], ready: true },
     ],
     activeTeamId: 'everyday',
     tablePlayback: false,
@@ -7457,6 +7462,15 @@ function renderCouncilTable() {
       const stEl = document.createElement('span');
       stEl.className = 'chair-status';
       const hasUsageWarn = Boolean(info.sessionWarning || pq?.lowWarning || money?.low);
+      const lensTag = ({
+        red_team: say('Red team', 'Checks risks'),
+        root_cause: say('Bug hunt', 'Hunts bugs'),
+        polish: say('Polish', 'Polishes UX'),
+        distill: say('Distill', 'Cuts clutter'),
+        security: say('Security', 'Checks security'),
+        architect: say('Architect', 'Big picture'),
+        minimalist: say('Simple', 'Keeps it simple'),
+      })[seat.roleLens] || '';
       stEl.textContent = needsSignIn
         ? 'Not signed in'
         : inCooldown
@@ -7467,11 +7481,13 @@ function renderCouncilTable() {
               ? say('Speaking…')
               : hasUsageWarn
                 ? money?.low ? '⚠ $' + money.left.toFixed(2) + ' left' : (pq?.lowWarning ? '⚠ ' + pq.minPct + '% left' : say('⚠ Usage warning'))
-                : effort === 'high'
-                  ? say('Seat ' + number + ' · Deep', 'Thinks hard')
-                  : effort === 'low'
-                    ? say('Seat ' + number + ' · Fast', 'Thinks quickly')
-                    : say('Seat ' + number + ' · Filled', 'Ready');
+                : lensTag
+                  ? lensTag
+                  : effort === 'high'
+                    ? say('Seat ' + number + ' · Deep', 'Thinks hard')
+                    : effort === 'low'
+                      ? say('Seat ' + number + ' · Fast', 'Thinks quickly')
+                      : say('Seat ' + number + ' · Filled', 'Ready');
 
       // The tag by the name says who pays. This line only adds what to do about it, or what API means.
       const billEl = document.createElement('span');
@@ -10134,12 +10150,22 @@ function renderWorkStart() {
     small = fewNames(files) + (w.branch ? say(' · on ' + w.branch, '') : '');
     buttons = [[n === 1 ? 'Review it' : 'Review them', () => startWith(say('Review my changes. What is wrong, and what should I fix first?', 'Check my latest changes. What is wrong, and what should I fix first?'), w.edited.length ? 'head' : true), 'primary']];
     if (w.commits) buttons.push([say('Review the whole branch', 'Check all my work'), reviewBranch]);
+    if (state.readable > 0) buttons.push([say('Analyze codebase', 'Analyze my project'), () => runFullSweep('quick')]);
   } else if (w?.commits) {
     words = say(commits(w.commits) + ' on ' + (w.branch || 'this branch') + (w.commits === 1 ? ' is' : ' are') + ' not in ' + w.base + ' yet', 'You have finished work that is not in the main project yet');
     small = w.branchFiles + (w.branchFiles === 1 ? ' changed file' : ' changed files');
     buttons = [[say('Review this branch', 'Check it'), reviewBranch, 'primary']];
   } else if (typeof waitingFirst === 'function' && waitingFirst(['split', 'files', 'yes', 'blocked', 'goal'])) {
     [words, small, buttons] = waitingFirst(['split', 'files', 'yes', 'blocked', 'goal']);
+  } else if (state.scope === 'repo' && state.readable > 0) {
+    words = say('Want us to analyze your codebase?', 'Want us to check your whole project?');
+    small = say('Red team, Bug hunt, and Polish — then one ordered plan to ship.', 'Check risks, bugs, and rough edges — then one ordered plan to ship.');
+    buttons = [
+      [say('Analyze codebase', 'Analyze my project'), () => runFullSweep('quick'), 'primary'],
+      [say('Deep sweep (3×3)', 'Deep check (all 3 per part)'), () => runFullSweep('deep')],
+      [say('Distill codebase', 'Clean up clutter'), () => runFullSweep('distill')],
+    ];
+    if (!tourTaken() && !state.recentRuns?.length) buttons.push(['Show me around', startTour, 'ghost']);
   } else {
     words = typeof leadNow === 'function' && isGuided() ? 'What are you working on?' : 'Where do you want to start?';
     small = w ? say('No changes to review in this project', 'Nothing new in this project since you last saved it') : 'Pick one, or type your question';
@@ -10176,6 +10202,40 @@ function showStart(box, words, small, buttons, edited) {
 }
 function reviewBranch() {
   startWith(say('Review this branch. Is it safe to merge, and what should I fix first?', 'Check all the work I have not added to the main project yet. Is it ready, and what should I fix first?'), 'branch');
+}
+async function runFullSweep(depth = 'quick') {
+  if (!standaloneCfg || state.paused) return;
+  const isDistill = depth === 'distill';
+  const isDeep = depth === 'deep';
+  const lanes = ['red_team', 'root_cause', 'polish'];
+  state.activeTeamId = isDistill ? 'distill' : 'full-sweep';
+  state.seats = (state.seats || []).map((s, idx) => ({ ...s, roleLens: isDistill ? 'distill' : lanes[idx % lanes.length] }));
+  state.askMode = 'review';
+  renderAll();
+  setToast(
+    isDistill ? 'Distilling codebase (finding dead code, duplicates, and AI bloat)…'
+      : isDeep ? 'Starting Deep sweep (3 passes: Red team, Bug hunt, Polish)…'
+        : 'Starting Full sweep (Red team, Bug hunt, Polish)…'
+  );
+  try {
+    const res = await callHostTool('council_sweep', {
+      repo_path: state.repoPath,
+      depth: isDistill ? 'distill' : isDeep ? 'deep' : 'quick',
+      seats: state.seats,
+      session_id: state.sessionId || '',
+      workstream_id: state.activeWorkstreamId || '',
+    });
+    const sc = res?.structuredContent;
+    if (sc?.review) {
+      state.review = sc.review;
+      state.view = 'review';
+      renderAll();
+    } else if (res?.error) {
+      setToast(res.error);
+    }
+  } catch (err) {
+    setToast(err.message || 'Codebase sweep could not complete.');
+  }
 }
 
 function selectGuideTab(tabName) {

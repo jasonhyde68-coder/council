@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { renderInteractiveFlightCard } from '../src/card-ui.mjs';
 import { POLISH_SCALE_CSS } from '../src/polish-scale.mjs';
+import { READY_TEAMS } from '../src/teams.mjs';
+import { ROLE_LENS_PROMPTS } from '../src/providers.mjs';
+import { PLAIN_WORDS } from '../src/plain-words.mjs';
 
 const page = renderInteractiveFlightCard();
 
@@ -82,4 +85,22 @@ test('Triangle front page stacks Lead centered over the Lead box above Council T
   const html = renderInteractiveFlightCard({ detailLevel: 'plain', snapshot: { repoName: 'council', branch: 'main', repoPath: process.cwd() } }, {}, []);
   assert.ok(html.includes('Move to Council ↓'), 'Lead chat offers Move to Council ↓ handoff into the Council box');
   assert.ok(html.includes('function moveToCouncilFromChat('), 'Move to Council helper populates Council box and returns to Triangle');
+});
+
+test('Full sweep and Distill teams, Polish/Distill lenses, and Analyze/Distill codebase actions are wired cleanly', () => {
+  assert.ok(ROLE_LENS_PROMPTS.polish && ROLE_LENS_PROMPTS.polish.includes('POLISH'));
+  assert.ok(ROLE_LENS_PROMPTS.distill && ROLE_LENS_PROMPTS.distill.includes('DISTILL'));
+  const sweep = READY_TEAMS.find((t) => t.id === 'full-sweep');
+  assert.ok(sweep, 'Full sweep team exists in READY_TEAMS');
+  assert.deepEqual(sweep.seats.map((s) => s.roleLens), ['red_team', 'root_cause', 'polish']);
+  const distill = READY_TEAMS.find((t) => t.id === 'distill');
+  assert.ok(distill, 'Distill team exists in READY_TEAMS');
+  assert.deepEqual(distill.seats.map((s) => s.roleLens), ['distill', 'distill', 'distill']);
+  assert.equal(PLAIN_WORDS['Full sweep'], 'Check everything');
+  assert.equal(PLAIN_WORDS['Distill'], 'Clean up clutter');
+  const html = renderInteractiveFlightCard({ detailLevel: 'plain', snapshot: { repoName: 'council', branch: 'main', repoPath: process.cwd() } }, {}, []);
+  assert.ok(html.includes('Analyze codebase'));
+  assert.ok(html.includes('Deep sweep (3×3)'));
+  assert.ok(html.includes('Distill codebase'));
+  assert.ok(html.includes("callHostTool('council_sweep'"));
 });

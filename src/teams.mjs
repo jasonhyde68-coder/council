@@ -11,6 +11,8 @@ export const JOB_NAMES = {
   minimalist: 'keep it simple',
   security: 'check security',
   root_cause: 'find the cause',
+  polish: 'polish & UX',
+  distill: 'cut bloat',
 };
 const EFFORTS = ['low', 'medium', 'high'];
 const VENDORS = ['claude', 'codex', 'gemini'];
@@ -32,6 +34,18 @@ export const READY_TEAMS = [
     name: 'Bug hunt',
     line: 'Something broke: likely causes, and a quick test for each',
     seats: VENDORS.map((v) => seat(v, 'root_cause')),
+  },
+  {
+    id: 'full-sweep',
+    name: 'Full sweep',
+    line: 'Red team, Bug hunt, and Polish — then one ordered plan to ship',
+    seats: [seat('claude', 'red_team'), seat('codex', 'root_cause'), seat('gemini', 'polish')],
+  },
+  {
+    id: 'distill',
+    name: 'Distill',
+    line: 'Cut dead code, duplicate helpers, and AI bloat without changing behavior',
+    seats: VENDORS.map((v) => seat(v, 'distill')),
   },
 ];
 

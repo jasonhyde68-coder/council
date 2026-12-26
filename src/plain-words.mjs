@@ -23,9 +23,13 @@ export const PLAIN_WORDS = {
   'Name this Council Table (max 26 chars):': 'Give this group a name (up to 26 letters):',
   'Red team': 'Find the risks',
   'Bug hunt': 'Find what broke',
+  'Full sweep': 'Check everything',
+  'Distill': 'Clean up clutter',
   'A plain second opinion': 'For most questions',
   'Everyone tries to break it, for when a mistake would hurt': 'Everyone looks for what could go wrong. Good when a mistake would hurt',
   'Something broke: likely causes, and a quick test for each': 'Something stopped working: what may have caused it, and how to check',
+  'Red team, Bug hunt, and Polish — then one ordered plan to ship': 'Check risks, bugs, and rough edges — then one ordered plan to ship',
+  'Cut dead code, duplicate helpers, and AI bloat without changing behavior': 'Remove dead code and clutter without breaking anything',
 
   // Top bar
   'Repo': 'Project',

@@ -1564,6 +1564,126 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       }
     }
 
+    if (name === 'council_sweep') {
+      const repo = resolveRepo(args.repo_path);
+      const state = resumeWorkspaceTask({ repoPath: repo, scope: 'repo', sessionId: args.session_id || '', readOnly: true, councilHome });
+      const providers = checkProviderStatus();
+      const preflight = resolveAskPreflight({ state, requestedSeats: args.seats, providers });
+      if (preflight.blocked) throw new Error(preflight.reason);
+      const isDeep = args.depth === 'deep';
+      const isDistill = args.depth === 'distill';
+      const baseSeats = preflight.activeSeats || preflight.selectedModels.map((provider) => ({ provider }));
+      const keyFiles = listProjectFiles(repo).slice(0, 12);
+      const question = isDistill
+        ? 'Distill this codebase: identify dead code, unused exports/imports, duplicate helpers, over-engineered wrappers, and AI-generated bloat that can be safely removed or simplified without changing behavior. Order smallest, safest cuts first.'
+        : isDeep
+          ? 'Deep 3-pass codebase analysis (Red team, Bug hunt, Polish): identify critical security/launch risks, real bugs/broken flows, and UX/clarity polish, then organize one prioritized plan to ship.'
+          : 'Full codebase sweep (Red team, Bug hunt, Polish): identify critical security/launch risks, real bugs/broken flows, and UX/clarity polish, then organize one prioritized plan to ship.';
+      const packet = buildContextPacket({
+        repoPath: repo,
+        question,
+        files: keyFiles,
+        diffMode: 'none',
+        mode: isDeep ? 'deep' : 'normal',
+        allowRedact: true,
+      });
+      if (packet.blocked) throw new Error('Secret gate blocked sweep packet.');
+      const live = (patch) => publishLive({ owner: args.session_id || null, workspacePath: repo, ...patch });
+      const lanes = [
+        { roleLens: 'red_team', label: 'Red team' },
+        { roleLens: 'root_cause', label: 'Bug hunt' },
+        { roleLens: 'polish', label: 'Polish' },
+      ];
+      let allResults = [];
+      let allFailures = [];
+      let totalDurationMs = 0;
+      try {
+        if (isDistill) {
+          live({ activity: 'reviewing', activityMessage: 'Distill: all members hunting dead code, duplicates, and AI bloat blind…' });
+          const distillSeats = baseSeats.map((s) => ({ ...s, roleLens: 'distill' }));
+          const fan = await fanOutBlind({
+            prompt: packet.text,
+            seats: distillSeats,
+            timeoutMs: 120000,
+            onProgress: (liveProgress) => live({ activity: 'reviewing', liveProgress }),
+          });
+          totalDurationMs = fan.totalDurationMs || 0;
+          allResults = fan.results;
+          allFailures = fan.failures;
+        } else if (isDeep) {
+          for (let i = 0; i < lanes.length; i++) {
+            const lane = lanes[i];
+            live({ activity: 'reviewing', activityMessage: `Deep sweep (${i + 1}/3): ${lane.label} — all members reviewing blind…` });
+            const passSeats = baseSeats.map((s) => ({ ...s, roleLens: lane.roleLens }));
+            const fan = await fanOutBlind({
+              prompt: packet.text,
+              seats: passSeats,
+              timeoutMs: 120000,
+              onProgress: (liveProgress) => live({ activity: 'reviewing', liveProgress }),
+            });
+            totalDurationMs += fan.totalDurationMs || 0;
+            allResults.push(...fan.results.map((r) => ({ ...r, seatLabel: `${r.seatLabel || r.provider} (${lane.label})`, roleLens: lane.roleLens })));
+            allFailures.push(...fan.failures);
+          }
+        } else {
+          live({ activity: 'reviewing', activityMessage: 'Full sweep: Red team, Bug hunt, and Polish reviewing blind…' });
+          const splitSeats = baseSeats.map((s, idx) => ({ ...s, roleLens: lanes[idx % lanes.length].roleLens }));
+          const fan = await fanOutBlind({
+            prompt: packet.text,
+            seats: splitSeats,
+            timeoutMs: 120000,
+            onProgress: (liveProgress) => live({ activity: 'reviewing', liveProgress }),
+          });
+          totalDurationMs = fan.totalDurationMs || 0;
+          allResults = fan.results;
+          allFailures = fan.failures;
+        }
+        live({ activity: 'synthesizing', activityMessage: 'Organizing risks, bugs, and polish into one ship plan…' });
+        const saved = await synthesizeAndSave({
+          sentCode: packet.sentCode,
+          safeQuestion: packet.safeQuestion,
+          manifest: packet.manifest,
+          results: allResults,
+          failures: allFailures,
+          totalDurationMs,
+          allowedProviders: preflight.selectedModels,
+          workspacePath: repo,
+          taskId: state.task?.taskId || '',
+          workstreamId: args.workstream_id || state.task?.taskId || '',
+          sessionId: args.session_id || '',
+          detailLevel: loadDeveloperMemory(councilHome).detailLevel || 'plain',
+        });
+        const totalSeats = allResults.length + allFailures.length;
+        return {
+          structuredContent: {
+            review: {
+              runId: saved.runId,
+              createdAt: new Date().toISOString(),
+              workspacePath: repo,
+              allowedProviders: preflight.selectedModels,
+              manifest: packet.manifest || null,
+              sentCode: Array.isArray(packet.sentCode) && packet.sentCode.length ? packet.sentCode : null,
+              totalDurationMs,
+              question: packet.safeQuestion,
+              respondedCount: allResults.length,
+              totalSeats,
+              failures: allFailures,
+              evidenceProvenance: saved.evidenceProvenance,
+              decisionBrief: saved.decisionBrief,
+              doFirst: saved.synthesis?.do_first || '',
+              deliverable: saved.synthesis?.deliverable || '',
+              onlyOne: saved.synthesis?.only_one || [],
+              conflicts: saved.synthesis?.conflicts || [],
+              agree: saved.synthesis?.agree || [],
+              rawSeats: allResults.map((r) => ({ id: r.seatKey || r.id, provider: r.seatLabel || r.provider, model: r.model, roleLens: r.roleLens, durationMs: r.durationMs, parsed: r.parsed })),
+            },
+          },
+        };
+      } finally {
+        live({ activity: 'idle', activityMessage: '', liveProgress: null });
+      }
+    }
+
     if (name === 'council_read_file') {
       const repo = resolveRepo(args.repo_path);
       const rawFile = String(args.file || '').trim().replace(/:\d+(?:-\d+)?$/, '');

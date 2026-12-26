@@ -1473,6 +1473,7 @@ export async function synthesizeAndSave({
     claimLedger: verified.claimLedger,
     integrityNotes: verified.integrityNotes,
     manifest,
+    sentCode: Array.isArray(sentCode) && sentCode.length ? sentCode : undefined,
     judgeModel,
     cost,
     totalDurationMs,

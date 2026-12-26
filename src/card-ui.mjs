@@ -4859,6 +4859,13 @@ function renderReviewView() {
       tag.textContent = c.reviewer;
       txt.appendChild(tag);
     }
+    if (c.severity) {
+      const sev = document.createElement('span');
+      sev.className = 'finding-sev ' + String(c.severity).toLowerCase();
+      sev.style.cssText = 'display:inline-block;margin-right:6px;padding:0 6px;border-radius:999px;font-size:12px;font-weight:650;border:1px solid var(--line);color:var(--accent);';
+      sev.textContent = String(c.severity).toUpperCase();
+      txt.appendChild(sev);
+    }
     txt.appendChild(document.createTextNode(c.point || ''));
     txt.appendChild(checkMark(c));
     const actBar = document.createElement('div');
@@ -4871,6 +4878,47 @@ function renderReviewView() {
       b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); fn(); };
       actBar.appendChild(b);
     };
+    const fileMatch = (c.file ? [c.file + (c.line ? ':' + c.line : ''), c.file, c.line || ''] : null)
+      || String(c.point || '').match(/([A-Za-z0-9_./-]+\.(?:mjs|cjs|js|ts|tsx|jsx|py|go|rs|java|cs|sql|json|ya?ml|css|html|md)):(\d+)/);
+    if (fileMatch && standaloneCfg && r.workspacePath && r.workspacePath !== '__general__') {
+      const refFile = fileMatch[1];
+      const refLine = Number(fileMatch[2]) || 1;
+      mkAct('Open ' + refFile + ':' + refLine, async () => {
+        try {
+          const res = await callHostTool('council_read_file', { repo_path: r.workspacePath, file: refFile, line: refLine });
+          const sc = res?.structuredContent;
+          if (!sc?.ok) throw new Error(res?.error || 'Could not open file');
+          let dlg = document.getElementById('filePreviewDialog');
+          if (!dlg) {
+            dlg = document.createElement('dialog');
+            dlg.id = 'filePreviewDialog';
+            dlg.className = 'guide-dialog';
+            dlg.style.maxWidth = '760px';
+            dlg.style.width = '92vw';
+            document.body.appendChild(dlg);
+          }
+          dlg.innerHTML = '';
+          const h = document.createElement('div');
+          h.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;';
+          const title = document.createElement('strong');
+          title.textContent = sc.file + ':' + sc.line + ' (current file on disk)';
+          const closeBtn = document.createElement('button');
+          closeBtn.type = 'button';
+          closeBtn.className = 'btn ghost';
+          closeBtn.textContent = 'Close';
+          closeBtn.onclick = () => dlg.close();
+          h.append(title, closeBtn);
+          const pre = document.createElement('pre');
+          pre.className = 'dev-insp-pre';
+          pre.style.maxHeight = '62vh';
+          pre.textContent = sc.text || '';
+          dlg.append(h, pre);
+          dlg.showModal();
+        } catch (err) {
+          setToast(err.message || 'Could not open file.');
+        }
+      });
+    }
     mkAct(say('Investigate'), () => {
       state.parentRunId = r.runId || '';
       state.parentRunTitle = String(c.point || r.runId || '').slice(0, 48);
@@ -11277,20 +11325,61 @@ function renderDevInspector() {
     ctxCard.append(wsLine, provLine);
     filesEl.appendChild(ctxCard);
 
-    const files = Array.isArray(r?.manifest?.files) ? r.manifest.files : [];
+    const sentList = Array.isArray(r?.sentCode) ? r.sentCode : null;
+    const diffEntry = sentList ? sentList.find((x) => x && x.kind === 'diff' && x.text) : null;
+    if (diffEntry) {
+      const dDet = document.createElement('details');
+      dDet.className = 'dev-insp-card';
+      dDet.open = true;
+      const dSum = document.createElement('summary');
+      dSum.style.cursor = 'pointer';
+      dSum.textContent = 'Diff read by members' + (r?.manifest?.diffHunks ? ' (' + r.manifest.diffHunks + ' hunks)' : '');
+      const dPre = document.createElement('pre');
+      dPre.className = 'dev-insp-pre';
+      dPre.textContent = diffEntry.text;
+      dDet.append(dSum, dPre);
+      filesEl.appendChild(dDet);
+    } else if (r?.manifest?.diffHunks > 0) {
+      const noDiff = document.createElement('div');
+      noDiff.className = 'dev-insp-card sub';
+      noDiff.textContent = 'Diff (' + r.manifest.diffHunks + ' hunks) — not kept for this run.';
+      filesEl.appendChild(noDiff);
+    }
+
+    const files = Array.isArray(r?.manifest?.includedFiles)
+      ? r.manifest.includedFiles
+      : Array.isArray(r?.manifest?.files) ? r.manifest.files : [];
     if (files.length) {
       files.forEach((f) => {
-        const row = document.createElement('div');
-        row.className = 'dev-insp-file';
-        const p = document.createElement('span');
-        p.textContent = typeof f === 'string' ? f : (f.path || f.name || 'file');
-        const sz = document.createElement('span');
-        sz.className = 'sub';
-        sz.textContent = typeof f === 'object' && f.bytes ? Math.round(f.bytes / 1024 * 10) / 10 + ' KB' : '';
-        row.append(p, sz);
-        filesEl.appendChild(row);
+        const label = typeof f === 'string' ? f : (f.path || f.name || 'file');
+        const basePath = label.replace(/:\d+-\d+$/, '');
+        const kept = sentList ? sentList.find((x) => x && x.kind === 'file' && (x.file === label || x.file === basePath)) : null;
+        if (kept && kept.text) {
+          const det = document.createElement('details');
+          det.className = 'dev-insp-file';
+          det.style.display = 'block';
+          const sum = document.createElement('summary');
+          sum.style.cursor = 'pointer';
+          sum.textContent = label;
+          const pre = document.createElement('pre');
+          pre.className = 'dev-insp-pre';
+          pre.style.marginTop = '6px';
+          pre.textContent = kept.text;
+          det.append(sum, pre);
+          filesEl.appendChild(det);
+        } else {
+          const row = document.createElement('div');
+          row.className = 'dev-insp-file';
+          const p = document.createElement('span');
+          p.textContent = label;
+          const note = document.createElement('span');
+          note.className = 'sub';
+          note.textContent = 'Not kept for this run';
+          row.append(p, note);
+          filesEl.appendChild(row);
+        }
       });
-    } else {
+    } else if (!diffEntry) {
       const noFiles = document.createElement('div');
       noFiles.className = 'sub';
       noFiles.style.padding = '4px 2px';

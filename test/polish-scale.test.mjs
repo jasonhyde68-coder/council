@@ -66,3 +66,12 @@ test('Developer Inspector formats seat answers cleanly with Raw JSON one step aw
   assert.ok(html.includes("localStorage.setItem('council_dev_inspector'"), 'Inspector persists user toggle so it never moves by itself');
   assert.ok(html.includes("rawSum.textContent = 'Raw JSON'"), 'Raw JSON is tucked one step away behind readable answer');
 });
+
+test('Files & Diff reads manifest.includedFiles, shows redacted sentCode or "Not kept for this run", and shows severity only when given', () => {
+  const html = renderInteractiveFlightCard({ detailLevel: 'technical', snapshot: { repoName: 'council', branch: 'main', repoPath: process.cwd() } }, {}, []);
+  assert.ok(html.includes('r?.manifest?.includedFiles'), 'Files & Diff reads manifest.includedFiles');
+  assert.ok(html.includes('Not kept for this run'), 'Older runs without saved sentCode say Not kept for this run');
+  assert.ok(html.includes('Diff read by members'), 'Files & Diff displays diff actually read by members');
+  assert.ok(html.includes('if (c.severity)'), 'Severity is shown only where a member gave one');
+  assert.ok(html.includes("callHostTool('council_read_file'"), 'Findings with file:line can open trusted non-secret files');
+});

@@ -53,7 +53,8 @@ export const POLISH_SCALE_CSS = String.raw`
 .one-screen #copyPrompt.ready-primary,
 .one-screen .table-center-surface::before,
 .one-screen .table-center-surface::after,
-.one-screen #composerCard{animation:none!important}
+.one-screen #composerCard,
+.one-screen:not(.is-thinking) .rail-brand svg{animation:none!important}
 .one-screen .table-chair.seated-idle .m-eye{animation:mascotBlink 11s ease-in-out infinite;animation-delay:var(--blink-delay,2s)}
 .one-screen .table-chair.speaking .chair-mascot{animation:mascotBreathe 2.2s var(--ease) infinite}
 .one-screen .table-chair.speaking .m-arm-l{animation:mascotTypeL 1.6s var(--ease) infinite}
@@ -116,12 +117,16 @@ export const POLISH_SCALE_CSS = String.raw`
 }
 }
 
-/* 7. Ethos motto in header bar between workspace selector and Download app; Review | Ideas centered above table */
-.one-screen header.topbar > .motto{flex:1 1 auto;min-width:0;text-align:center;font-size:var(--t-sm);font-weight:600;color:var(--ink);padding:0 var(--s-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 7. Centered brand + ethos lockup in header bar between workspace selector and Download app */
+.one-screen header.topbar > .header-brand{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0 var(--s-2)}
+.one-screen header.topbar > .header-brand .rail-brand{margin:0;padding:0;gap:6px;font-size:var(--t-md);line-height:1.15}
+.one-screen header.topbar > .header-brand .rail-brand svg{width:20px;height:18px}
+.one-screen header.topbar > .header-brand .motto{margin:0;text-align:center;font-size:var(--t-xs);font-weight:500;color:var(--muted);line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .one-screen .mode-row{justify-content:center}
 @media (max-width:1120px){
 .one-screen header.topbar{flex-wrap:wrap}
-.one-screen header.topbar > .motto{flex:1 1 100%;order:3;padding:2px 0 0;font-size:var(--t-xs)}
+.one-screen header.topbar > .header-brand{flex:1 1 100%;order:3;padding:2px 0 0}
+.one-screen header.topbar > .header-brand .rail-brand span{display:inline}
 }
 
 /* 8. Clean one-screen fit at 1396x663, 1280x608 and compact single-row mobile header at 375x740 */

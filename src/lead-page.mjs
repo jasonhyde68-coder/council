@@ -195,7 +195,7 @@ export const LEAD_CSS = String.raw`
 /* The first screen: one choice, on the page itself. */
 .one-screen:not(.picking) #viewPick{display:none!important}
 .one-screen.picking #viewPick{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center}
-.one-screen.picking :is(main.workspace>:not(#viewPick),aside.rail,#railToggleBtn,.top-left>:not(.rail-brand),.top-right>:not(.segmented)){display:none!important}
+.one-screen.picking :is(main.workspace>:not(#viewPick),aside.rail,#railToggleBtn,.top-left,.top-right>:not(.segmented)){display:none!important}
 .one-screen #viewPick h1{margin:0;font-size:26px;letter-spacing:-.4px}
 .one-screen #viewPick>p{max-width:600px;margin:-8px 0 0;color:var(--muted);font-size:15px;line-height:1.5}
 .one-screen .pick-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;width:min(780px,100%)}
@@ -622,7 +622,7 @@ function setUpLead() {
   const byId = (id) => document.getElementById(id);
   const app = document.querySelector('.app');
   app.prepend(document.querySelector('header.topbar'));
-  document.querySelector('.top-left').prepend(byId('railToggleBtn'), document.querySelector('.rail-brand'));
+  document.querySelector('.top-left').prepend(byId('railToggleBtn'));
   byId('railToggleBtn').insertAdjacentHTML('beforeend', '<svg class="shut" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg><span id="railWord"></span><b id="railCount" class="hidden"></b>');
   const extras = el('div', 'rail-extras');
   byId('railPromptsBtn').before(extras);

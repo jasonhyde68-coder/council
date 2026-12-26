@@ -9,6 +9,7 @@ import { PLAIN_WORDS } from './plain-words.mjs';
 import { defaultModels } from './providers.mjs';
 import { aboutCouncil, findHowTo, HOW_TO, howWords, leadFor, leadSeat } from './how-to.mjs';
 import { LEAD_CSS, LEAD_HTML, LEAD_JS } from './lead-page.mjs';
+import { POLISH_SCALE_CSS } from './polish-scale.mjs';
 import { ideaCast, soundsLikeReview } from './ideas.mjs';
 import { askTime, currentPricing, estimateAskCost, formatUsageOneLiner, planPays, whoPays } from './usage.mjs';
 import { openRouterPrices } from './plan-models.mjs';
@@ -408,7 +409,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
 <meta name="apple-mobile-web-app-title" content="Council" />
 <link rel="manifest" href="/manifest.webmanifest" />
 <link rel="icon" type="image/svg+xml" href="/icon.svg" />
-<title>COUNCIL — Interactive Flight Card</title>
+<title>Council</title>
 <style>
   :root {
     --sp-1: 8px;
@@ -2011,7 +2012,8 @@ ${styleCss()}
 .one-screen .dev-insp-body{display:block}
 .one-screen .dev-insp-body .dev-insp-card{margin-bottom:10px}
 .one-screen .dev-inspector .pager{border-top:1px solid var(--line);padding:6px 0}
-${LEAD_CSS}}
+${LEAD_CSS}
+${POLISH_SCALE_CSS}}
 
 </style>
 </head>

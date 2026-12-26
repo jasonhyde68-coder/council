@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { renderInteractiveFlightCard } from '../src/card-ui.mjs';
+import { POLISH_SCALE_CSS } from '../src/polish-scale.mjs';
+
+const page = renderInteractiveFlightCard();
+
+test('window title is clean "Council" with no prototype jargon', () => {
+  assert.match(page, /<title>Council<\/title>/);
+  assert.doesNotMatch(page, /Interactive Flight Card/i);
+});
+
+test('unified scale defines at most 6 text sizes (>=12px), 4px spacing steps, 3 radii + pill, 2 shadows, and tabular-nums', () => {
+  const sizes = [...POLISH_SCALE_CSS.matchAll(/--t-[a-z]+:\s*(\d+)px/g)].map((m) => Number(m[1]));
+  assert.ok(sizes.length > 0 && sizes.length <= 6, `expected <=6 text sizes, got ${sizes.length}`);
+  assert.ok(sizes.every((s) => s >= 12), `no text size under 12px: ${sizes.join(',')}`);
+
+  const spaces = [...POLISH_SCALE_CSS.matchAll(/--s-\d+:\s*(\d+)px/g)].map((m) => Number(m[1]));
+  assert.ok(spaces.length >= 4 && spaces.every((s) => s % 4 === 0), `spacing must be 4px steps: ${spaces.join(',')}`);
+
+  const radii = [...POLISH_SCALE_CSS.matchAll(/--r-(?:sm|md|lg):\s*(\d+)px/g)];
+  assert.equal(radii.length, 3, 'exactly 3 corner roundings');
+  assert.match(POLISH_SCALE_CSS, /--r-pill:\s*999px/);
+
+  assert.match(POLISH_SCALE_CSS, /--sh-1:/);
+  assert.match(POLISH_SCALE_CSS, /--sh-2:/);
+  assert.match(POLISH_SCALE_CSS, /--dur-fast:/);
+  assert.match(POLISH_SCALE_CSS, /--dur-mid:/);
+  assert.match(POLISH_SCALE_CSS, /--ease:/);
+  assert.match(POLISH_SCALE_CSS, /font-variant-numeric:\s*tabular-nums/);
+});
+
+test('stillness at rest disables continuous idle animations and respects reduced motion', () => {
+  assert.match(POLISH_SCALE_CSS, /\.one-screen \.table-chair\.seated-idle \.chair-mascot[\s\S]*animation:\s*none!important/);
+  assert.match(POLISH_SCALE_CSS, /\.one-screen \.table-chair\.speaking \.chair-mascot/);
+  assert.match(POLISH_SCALE_CSS, /prefers-reduced-motion:\s*reduce/);
+});

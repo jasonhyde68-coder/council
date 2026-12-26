@@ -1662,7 +1662,7 @@ test('0ms Task-Strength Recommender, per-seat model/reasoning propagation, and X
     },
     { claude: { ready: true }, codex: { ready: true }, gemini: { ready: true } }
   );
-  assert.ok(html.includes('COUNCIL — Interactive Flight Card'));
+  assert.ok(html.includes('<title>Council</title>'));
   assert.ok(!html.includes('<script>alert(1)</script>'));
   assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
   assert.ok(html.includes('Claude Opus 5.6'));
@@ -1798,7 +1798,7 @@ test('v0.5.0: Single-account auto-roster, 5-seat dynamic quorum with role lenses
     const readRes = await client.readResource({ uri: 'ui://council/app.html' });
     const html = readRes.contents[0]?.text || '';
     assert.equal(readRes.contents[0]?.mimeType, 'text/html;profile=mcp-app');
-    assert.ok(html.includes('COUNCIL — Interactive Flight Card'));
+    assert.ok(html.includes('<title>Council</title>'));
     assert.ok(html.includes('id="scopeRepoBtn"'));
     assert.ok(html.includes('id="scopeGeneralBtn"'));
     assert.ok(html.includes('id="quorumSelect"'));
@@ -2374,7 +2374,7 @@ test('v0.8.1: Standalone local web app serves Council UI on loopback with CSRF t
     assert.equal(homeRes.status, 200);
     const html = await homeRes.text();
     assert.ok(html.includes('window.__COUNCIL_STANDALONE__'));
-    assert.ok(html.includes('COUNCIL — Interactive Flight Card'));
+    assert.ok(html.includes('<title>Council</title>'));
 
     // 2. Rejects POST /api/tool without valid X-Council-Token (CSRF protection)
     const badRes = await fetch(`${url}/api/tool`, {

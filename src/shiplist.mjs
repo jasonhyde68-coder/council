@@ -181,6 +181,9 @@ export function linkIdeaArtifact({
   const prev = store.items[idx];
   const now = new Date().toISOString();
   const nextStage = stage ?? prev.stage ?? 'observed';
+  if (stage === 'verified' && !(prev.evidence || []).length) {
+    throw new Error(`Cannot mark shiplist item "${prev.id}" verified without recorded evidence.`);
+  }
   const stageHistory = Array.isArray(prev.stageHistory) ? [...prev.stageHistory] : [{ stage: prev.stage || 'observed', at: prev.createdAt || now }];
   if (nextStage !== prev.stage || note) {
     stageHistory.push({ stage: nextStage, at: now, ...(note ? { note: String(note).trim() } : {}) });
@@ -200,6 +203,8 @@ export function linkIdeaArtifact({
     runIds: [...new Set([...(prev.runIds || []), ...(runId ? [runId] : [])])],
     ideaIds: [...new Set([...(prev.ideaIds || []), ...(ideaId ? [ideaId] : [])])],
     work: work !== undefined ? work : (prev.work ?? null),
+    // Work that was kept anew can be asked about anew. What was said about the work before it stays in the history.
+    checkIn: work?.keptAt && work.keptAt !== prev.work?.keptAt ? null : (prev.checkIn ?? null),
     nextAction: nextAction || prev.nextAction || '',
     updatedAt: now,
   };
@@ -215,7 +220,8 @@ export function linkIdeaArtifact({
  * - "yes": marks verified with the user's own words as evidence (never claims Council proved it).
  * - "not_quite": returns to observed cleanly in stageHistory so the user can refine with Lead.
  * - "drop": marks dropped.
- * - dismissed / askedAt: marks seen/dismissed so an ignored check-in is never asked again.
+ * - dismissed: ignored, so it is never asked again about this work.
+ * - askedIn: the visit it was shown in. It stays there for that visit, and a later one does not bring it back.
  */
 export function recordIdeaCheckIn({
   repoPath = '',
@@ -224,7 +230,7 @@ export function recordIdeaCheckIn({
   answer = '',
   note = '',
   dismissed = false,
-  askedAt = '',
+  askedIn = '',
   councilHome = getCouncilHome(),
 }) {
   if (!goalId) throw new Error('goalId is required for check-in.');
@@ -241,7 +247,7 @@ export function recordIdeaCheckIn({
   let nextStage = prev.stage;
   let nextCheck = { ...prevCheck };
 
-  if (askedAt) nextCheck.askedAt = askedAt;
+  if (askedIn && !nextCheck.askedIn) nextCheck = { ...nextCheck, askedIn, askedAt: now };
   if (dismissed) {
     nextCheck.dismissed = true;
     nextCheck.askedAt = nextCheck.askedAt || now;

@@ -63,7 +63,7 @@ test('Council can read an ordinary folder, and leaves out what is hidden, privat
   const c = await council([], { allowedWorkspaces: [recipes] });
   try {
     const ask = async (args) => (await c.call('council_preview', { repo_path: recipes, ...args })).result.structuredContent;
-    assert.deepEqual(await ask({ work_only: true }), { work: null, readable: 2 });
+    assert.deepEqual(await ask({ work_only: true }), { work: null, files: 2, readable: 2 });
     assert.deepEqual((await ask({ suggest: true, question: 'How much flour goes in the bread?' })).suggested, ['bread.txt']);
     assert.deepEqual((await ask({ suggest: true, question: 'What is in this folder?' })).suggested, ['bread.txt', 'plans/may.md']);
     assert.deepEqual((await ask({ suggest: true, question: 'Should I move to Spain?' })).suggested, [], 'a question about something else takes nothing along');

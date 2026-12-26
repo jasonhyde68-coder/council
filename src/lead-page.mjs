@@ -47,7 +47,7 @@ export const LEAD_CSS = String.raw`
 .one-screen aside.rail{grid-area:2/1/3/-1;position:absolute;inset:0 auto 0 0;width:min(300px,86vw)}
 .one-screen main.workspace{grid-column:1/-1}
 }
-@media (max-width:640px){.one-screen .rail-brand span,.one-screen #railWord{display:none}.one-screen #railToggleBtn{padding:0 8px}}
+@media (max-width:640px){.one-screen #railWord{display:none}.one-screen #railToggleBtn{padding:0 8px}}
 
 /* Your work: what waits for its owner first, everything else under it. Projects, colors and members are in the header. */
 .one-screen .your-work{display:contents}
@@ -105,7 +105,7 @@ export const LEAD_CSS = String.raw`
 .one-screen #leadRow .work-start::before{content:'';position:absolute;left:-6px;top:50%;width:10px;height:10px;border:inherit;border-width:0 0 1px 1px;background:inherit;transform:translateY(-50%) rotate(45deg)}
 .one-screen.guided #leadRow .work-words strong{font-size:15.5px;line-height:1.3}
 .one-screen.guided #leadRow .work-words span{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:12.5px}
-.one-screen #leadRow .work-do{flex-wrap:wrap}
+.one-screen #leadRow .work-do{flex-shrink:1;flex-wrap:wrap;max-width:100%}
 @container(min-width:681px){
 .one-screen #councilTableStage[data-count]{grid-template-rows:none;grid-auto-rows:auto}
 .one-screen #councilTableStage[data-count="1"],.one-screen #councilTableStage[data-count="2"]{grid-template-areas:"mode mode mode mode" "c1 c1 c1 c1" "tbl tbl tbl tbl" "c2 c2 c2 c2"}
@@ -181,7 +181,9 @@ export const LEAD_CSS = String.raw`
 .one-screen .chatting .lead-talk-box{padding:10px 12px 6px}
 .one-screen .chatting #councilTableStage[data-count]{gap:8px;margin:0 auto}
 .one-screen .chatting .mode-row .ask-modes,.one-screen .chatting .composer-bar :is(#craftPromptBtn,#trackSessionBtn){display:none}
-.one-screen .chatting #leadRow .table-chair.occupied{display:grid;grid-template-columns:auto auto 1fr;gap:0 10px;align-items:center;width:auto;min-width:236px;min-height:0;padding:6px 12px}
+.one-screen .chatting #leadRow .table-chair.occupied{display:grid;grid-template-columns:auto auto 1fr;gap:0 10px;align-items:center;flex:0 1 auto;width:auto;min-width:0;min-height:0;padding:6px 12px}
+.one-screen .chatting #councilTableStage #leadRow .table-slot{flex:0 1 auto;min-width:0}
+.one-screen .chatting #newChatBtn{flex:none;padding-left:8px;padding-right:8px}
 .one-screen .chatting #leadRow :is(.chair-crown,.chair-status){display:none}
 .one-screen .chatting #leadRow .chair-face{grid-area:1/1/3/2;margin:0}
 .one-screen .chatting #northStar{height:46px;min-height:46px}
@@ -282,19 +284,21 @@ function showLeadReply(res, job, here) {
   Object.assign(state, { chat: out.chat, left: out.left, attachedImages: [], attachDiff: false, workAlong: null });
   if (out.providers) state.providers = out.providers;
   renderContextAttachments();
-  if (state.view !== 'start' || document.hidden) setToast('Your Lead has answered.', ['Read it', () => { state.view = 'start'; renderAll(); }]);
+  if (out.notLinked) setToast(out.notLinked);
+  else if (state.view !== 'start' || document.hidden) setToast('Your Lead has answered.', ['Read it', () => { state.view = 'start'; renderAll(); }]);
 }
-async function openChat(id, quiet = false) {
+async function openChat(id, quiet = false, goalId = '') {
   const res = await callMcpTool('council_lead', { op: 'open', chat_id: id, ...ideaFolder() });
   const chat = res.result?.structuredContent?.chat;
   if (!chat) return quiet || setToast('That chat could not be opened.');
-  Object.assign(state, { chat, chatAsk: '', askMode: 'review', tablePlayback: false, parentRunId: '', parentRunTitle: '' });
+  // Coming back after a refresh changes nothing. Opening another chat leaves the idea the last one was about.
+  Object.assign(state, { chat, chatAsk: '', askMode: 'review', tablePlayback: false, ...(quiet ? {} : { parentRunId: '', parentRunTitle: '', activeGoalId: goalId }) });
   if (!quiet) { state.view = 'start'; toggleRail(false); }
   renderAll();
   if (!quiet) document.getElementById('northStar').focus();
 }
 function newChat() {
-  Object.assign(state, { chat: null, chatAsk: '', parentRunId: '', parentRunTitle: '' });
+  Object.assign(state, { chat: null, chatAsk: '', parentRunId: '', parentRunTitle: '', activeGoalId: '' });
   renderAll();
   document.getElementById('northStar').focus();
 }
@@ -375,7 +379,7 @@ function askCouncilFromChat() {
 }
 async function saveStep(t, button) {
   button.disabled = true;
-  const res = await callMcpTool('council_shiplist', { op: 'upsert', title: t.next, originalIntent: t.ask, sessionTitle: '', ...ideaFolder() });
+  const res = await callMcpTool('council_shiplist', { op: 'upsert', title: t.next, originalIntent: t.ask, sessionTitle: '', chat_id: state.chat?.id || undefined, ...ideaFolder() });
   if (!res.ok) { button.disabled = false; return setToast(res.error || 'Could not save that.'); }
   t.kept = true;
   button.remove();
@@ -406,8 +410,9 @@ function renderLeadChat() {
   }
 }
 /** Which page of the chat to open on: the one where the latest message starts. */
-function talkPage(area) {
-  const at = area.el.lastElementChild?.getClientRects()[0];
+function talkPage(area) { return pageWith(area, area.el.lastElementChild); }
+function pageWith(area, inside) {
+  const at = inside?.getClientRects()[0];
   return at ? Math.max(0, Math.round((at.left - area.el.getBoundingClientRect().left + area.el.scrollLeft) / pageStep(area.el))) : 0;
 }
 
@@ -467,9 +472,50 @@ const IDEA_STAGE_WORDS = {
 };
 function openIdeaPath(goalId) {
   toggleRail(false);
-  Object.assign(state, { proseMode: false, activeGoalId: goalId, view: 'idea' });
+  Object.assign(state, { proseMode: false, ideaOpen: goalId, view: 'idea' });
   renderAll();
   refreshLeft();
+}
+/**
+ * One visit is a stretch of using Council in this window. A refresh is the same visit. Closing the window ends it, and so
+ * do four hours without touching it.
+ */
+let visitHere = null;
+function thisVisit(touched = false) {
+  const now = Date.now();
+  let v = visitHere;
+  try { v = JSON.parse(sessionStorage.getItem('council_visit')) || v; } catch {}
+  const fresh = !v?.id || (touched && now - v.seen > 4 * 60 * 60 * 1000);
+  if (fresh) v = { id: now.toString(36) + Math.random().toString(36).slice(2, 8), seen: now };
+  if (fresh || (touched && now - v.seen > 60000)) {
+    v.seen = now;
+    try { sessionStorage.setItem('council_visit', JSON.stringify(v)); } catch {}
+  }
+  visitHere = v;
+  return v.id;
+}
+function watchVisit() {
+  const touched = () => { const before = visitHere?.id; if (thisVisit(true) !== before && before) renderWorkStart(); };
+  ['pointerdown', 'keydown'].forEach((kind) => document.addEventListener(kind, touched, true));
+  window.addEventListener('focus', touched);
+}
+/** "Did this do what you wanted?" for the box on the front page, or null when it is not the time for it. */
+const checkInsAsked = new Set();
+function checkInNow() {
+  const ci = isGuided() && (state.left?.checkIns || []).find((it) => checkInDue(it, thisVisit()));
+  if (!ci) return null;
+  if (!ci.askedIn && !checkInsAsked.has(ci.goalId + ci.keptAt)) {
+    checkInsAsked.add(ci.goalId + ci.keptAt);
+    callMcpTool('council_shiplist', { op: 'check_in', goal_id: ci.goalId, asked: true, visit: thisVisit(), ...ideaFolder() })
+      .then((res) => { if (!res.ok) checkInsAsked.delete(ci.goalId + ci.keptAt); });
+  }
+  const day = new Date(ci.keptAt).toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
+  return ['Did "' + ci.title + '" do what you wanted?', 'You kept this work on ' + day + '. Council asks this once.', [
+    ['Yes', () => answerCheckIn(ci.goalId, 'yes'), 'primary'],
+    ['Not quite', () => answerCheckIn(ci.goalId, 'not_quite')],
+    ['Drop it', () => answerCheckIn(ci.goalId, 'drop'), 'ghost'],
+    ['Ignore', () => answerCheckIn(ci.goalId, '', '', true), 'ghost'],
+  ]];
 }
 async function answerCheckIn(goalId, answer, note = '', dismissed = false) {
   const res = await callMcpTool('council_shiplist', { op: 'check_in', goal_id: goalId, answer, note, dismissed, ...ideaFolder() });
@@ -477,9 +523,7 @@ async function answerCheckIn(goalId, answer, note = '', dismissed = false) {
   state.left = res.result?.structuredContent?.left || state.left;
   if (answer === 'not_quite') {
     const g = res.result?.structuredContent?.item;
-    state.activeGoalId = goalId;
-    state.chat = null;
-    state.view = 'start';
+    Object.assign(state, { activeGoalId: goalId, chat: null, parentRunId: '', parentRunTitle: '', view: 'start' });
     const prompt = note
       ? 'We tried "' + (g?.title || 'this') + '" and it was not quite right: ' + note + '. How should we reshape it?'
       : 'We tried "' + (g?.title || 'this') + '" and it did not quite do what I hoped. Let us reshape it from my first words.';
@@ -493,115 +537,93 @@ async function answerCheckIn(goalId, answer, note = '', dismissed = false) {
   if (answer === 'yes') setToast('Confirmed and recorded in your own words.');
   else if (answer === 'drop') setToast('Idea dropped cleanly.');
 }
+/** Puts what an idea says now in the question box, and keeps the question with that idea. */
+function askAboutIdea(g, chat) {
+  const text = g.revisions?.at(-1)?.text || g.originalIntent || g.title;
+  Object.assign(state, { activeGoalId: g.id, chat, parentRunId: '', parentRunTitle: '', askMode: 'review', objective: text, view: 'start' });
+  const f = document.getElementById('northStar');
+  if (f) f.value = text;
+  renderAll();
+  f?.focus();
+}
+/** The stages an idea really went through since it last came back, in order. */
+function stagesOf(g) {
+  const past = (g.stageHistory || []).map((h) => h.stage);
+  if (past.at(-1) !== g.stage) past.push(g.stage);
+  return new Set(past.slice(Math.max(0, past.lastIndexOf('observed'))));
+}
+const stageWord = (g, st) => {
+  // Ticked off by hand is done, not built by Council
+  if (st === 'performed' && !g.work) return say('Done', 'Done');
+  const pair = IDEA_STAGE_WORDS[st] || [st, st];
+  return say(pair[0], pair[1]);
+};
+/** Whether the page of an idea asks how the kept work turned out: 'now', 'later' (it was only just kept), or not at all. */
+function howItWent(g, visit) {
+  if (g.stage !== 'performed' || !g.work?.keptAt || g.checkIn?.answeredAt || g.checkIn?.dismissed) return '';
+  return g.work.visit === visit ? 'later' : 'now';
+}
 function renderIdeaPage() {
   const host = document.getElementById('viewIdea');
   if (!host || state.view !== 'idea') return;
-  const goals = state.left?.goals || [];
-  const g = goals.find((it) => it.id === state.activeGoalId) || null;
+  const g = (state.left?.goals || []).find((it) => it.id === state.ideaOpen) || null;
+  const asks = g && isGuided() ? howItWent(g, thisVisit()) : '';
+  const showing = JSON.stringify([g, state.ideaOpen, isGuided(), asks]);
+  if (host.dataset.shown === showing) return;
+  host.dataset.shown = showing;
   host.innerHTML = '';
+  const button = (text, look, go) => { const b = el('button', 'btn' + look, text); b.type = 'button'; b.onclick = go; return b; };
+  const day = (at) => (at ? new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '');
   const top = el('div', 'idea-page-top');
-  const back = el('button', 'btn ghost', '‹ Back to table');
-  back.type = 'button';
-  back.onclick = () => { state.view = 'start'; renderAll(); };
-  top.append(back);
-  if (!g) {
-    host.append(top, el('p', 'work-none', 'This idea could not be found in the current project.'));
-    return;
-  }
-  const stPair = IDEA_STAGE_WORDS[g.stage] || [g.stage, g.stage];
-  const pill = el('span', 'pill-seat', say(stPair[0] + ' · ' + g.id, stPair[1]));
-  top.append(pill);
+  top.append(button('‹ Back to table', ' ghost', () => { state.view = 'start'; renderAll(); }));
   host.append(top);
+  if (!g) return host.append(el('p', 'work-none', 'This idea could not be found in the current project.'));
+  top.append(el('span', 'pill-seat', stageWord(g, g.stage) + say(' · ' + g.id, '')));
 
-  const stages = ['observed', 'proposed', 'authorized', 'performed', 'verified'];
+  const went = stagesOf(g);
   const strip = el('div', 'idea-stage-strip');
-  const curIdx = stages.indexOf(g.stage);
-  const wentBack = (g.stageHistory || []).some((h, idx) => idx > 0 && stages.indexOf(h.stage) >= 0 && stages.indexOf(h.stage) < stages.indexOf(g.stageHistory[idx - 1].stage));
-  stages.forEach((st, idx) => {
-    const sEl = el('span', 'idea-stage-node' + (st === g.stage ? ' active' : idx < curIdx ? ' done' : ''), say(IDEA_STAGE_WORDS[st][0], IDEA_STAGE_WORDS[st][1]));
-    strip.append(sEl);
+  ['observed', 'proposed', 'authorized', 'performed', 'verified'].forEach((st) => {
+    strip.append(el('span', 'idea-stage-node' + (st === g.stage ? ' active' : went.has(st) ? ' done' : ''), stageWord(g, st)));
   });
-  if (wentBack) strip.append(el('span', 'sub', say('Returned to refine', 'Came back to refine')));
+  if ((g.stageHistory || []).some((h, i) => i && h.stage === 'observed')) strip.append(el('span', 'sub', say('Returned to refine', 'Came back to refine')));
   host.append(strip);
 
   const body = el('div', 'idea-page-body');
-  const firstCard = el('div', 'idea-section');
-  const firstDate = g.createdAt ? new Date(g.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
-  firstCard.append(el('small', 'idea-kicker', say('Original intent', 'Your first words') + (firstDate ? ' · ' + firstDate : '')), el('p', 'idea-first-words', g.originalIntent || g.title));
-  body.append(firstCard);
-
-  const hist = [...(g.revisions || []).map((r) => ({ at: r.at, text: 'Refined: ' + r.text })), ...(g.stageHistory || []).slice(1).map((h) => ({ at: h.at, text: say(IDEA_STAGE_WORDS[h.stage]?.[0] || h.stage, IDEA_STAGE_WORDS[h.stage]?.[1] || h.stage) + (h.note ? ' — ' + h.note : '') }))].sort((a, b) => Date.parse(a.at || 0) - Date.parse(b.at || 0));
+  const section = (title, ...inside) => { const s = el('div', 'idea-section'); s.append(el('small', 'idea-kicker', title), ...inside); body.append(s); };
+  section(say('Original intent', 'Your first words') + (g.createdAt ? ' · ' + day(g.createdAt) : ''), el('p', 'idea-first-words', g.originalIntent || g.title));
+  const hist = [...(g.revisions || []).map((r) => ({ at: r.at, text: 'Refined: ' + r.text })), ...(g.stageHistory || []).slice(1).map((h) => ({ at: h.at, text: stageWord(g, h.stage) + (h.note ? ': ' + h.note : '') }))]
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   if (hist.length) {
-    const chCard = el('div', 'idea-section');
-    chCard.append(el('small', 'idea-kicker', say('History', 'How it changed')));
-    const ul = el('ul', 'idea-hist-list');
-    hist.slice(-5).forEach((h) => {
-      const d = h.at ? new Date(h.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' · ' : '';
-      ul.append(el('li', '', d + h.text));
-    });
-    chCard.append(ul);
-    body.append(chCard);
+    const list = el('ul', 'idea-hist-list');
+    hist.forEach((h) => list.append(el('li', '', (h.at ? day(h.at) + ' · ' : '') + h.text)));
+    section(say('History', 'How it changed'), list);
   }
-
-  if (isGuided() && g.stage === 'performed' && !g.checkIn?.answeredAt && !g.checkIn?.dismissed) {
-    const ci = el('div', 'idea-checkin-card');
-    ci.append(el('strong', '', 'Did this do what you wanted?'), el('span', 'sub', 'Your own words count — Council will not ask again.'));
-    const row = el('div', 'idea-actions');
-    const bYes = el('button', 'btn primary', 'Yes, it worked'); bYes.type = 'button'; bYes.onclick = () => answerCheckIn(g.id, 'yes');
-    const bNo = el('button', 'btn', 'Not quite — refine with Lead'); bNo.type = 'button'; bNo.onclick = () => answerCheckIn(g.id, 'not_quite');
-    const bDrop = el('button', 'btn ghost', 'Drop it'); bDrop.type = 'button'; bDrop.onclick = () => answerCheckIn(g.id, 'drop');
-    row.append(bYes, bNo, bDrop);
-    ci.append(row);
-    body.append(ci);
-  }
-
-  const trail = el('div', 'idea-section');
-  trail.append(el('small', 'idea-kicker', say('Linked artifacts', 'Linked trail')));
   const links = el('div', 'idea-links');
-  (g.chatIds || []).forEach((cid, i) => {
-    const b = el('button', 'btn ghost', say('Lead chat ' + cid, 'Lead chat ' + (i + 1)));
-    b.type = 'button';
-    b.onclick = () => openChat(cid);
-    links.append(b);
-  });
-  (g.runIds || []).forEach((rid, i) => {
-    const b = el('button', 'btn ghost', say('Run ' + rid, 'Council answer ' + (i + 1)));
-    b.type = 'button';
-    b.onclick = () => selectFolder(state.scope === 'general' ? '__general__' : state.repoPath, rid);
-    links.append(b);
-  });
+  const openRun = (rid) => selectFolder(state.scope === 'general' ? '__general__' : state.repoPath, rid);
+  (g.chatIds || []).forEach((cid, i) => links.append(button(say('Lead chat ' + cid, 'Lead chat ' + (i + 1)), ' ghost', () => openChat(cid, false, g.id))));
+  (g.runIds || []).forEach((rid, i) => links.append(button(say('Run ' + rid, 'Council answer ' + (i + 1)), ' ghost', () => openRun(rid))));
   if (!isGuided() && g.work?.branch) links.append(el('span', 'sub', 'Branch: ' + g.work.branch + (g.work.commit ? ' (' + g.work.commit.slice(0, 7) + ')' : '')));
   if (!isGuided() && (g.evidence || []).length) links.append(el('span', 'sub', 'Evidence: ' + g.evidence.join(' · ')));
   if (!links.childNodes.length) links.append(el('span', 'sub', say('No linked runs or chats yet.', 'No chats or Council answers linked yet.')));
-  trail.append(links);
-  body.append(trail);
-
-  const actRow = el('div', 'idea-actions');
-  const latest = g.revisions?.at(-1)?.text || g.originalIntent || g.title;
-  const toLead = el('button', 'btn' + (isGuided() ? ' primary' : ''), say('Continue with Orchestrator →', 'Continue with your Lead →'));
-  toLead.type = 'button';
-  toLead.onclick = () => {
-    state.activeGoalId = g.id;
-    state.objective = latest;
-    state.view = 'start';
-    const f = document.getElementById('northStar');
-    if (f) { f.value = latest; f.focus(); }
-    renderAll();
-  };
-  const toCouncil = el('button', 'btn' + (!isGuided() ? ' primary' : ''), 'Ask Council ↗');
-  toCouncil.type = 'button';
-  toCouncil.onclick = () => {
-    state.activeGoalId = g.id;
-    state.chat = null;
-    state.objective = latest;
-    state.view = 'start';
-    const f = document.getElementById('northStar');
-    if (f) { f.value = latest; f.focus(); }
-    renderAll();
-  };
-  actRow.append(toLead, toCouncil);
-  body.append(actRow);
+  section(say('Linked artifacts', 'Chats and answers'), links);
   host.append(body);
+  pageArea(body, () => g.id);
+
+  // The next step stays below, however much there is to read above it
+  const foot = el('div', 'idea-foot');
+  const row = el('div', 'idea-actions');
+  if (asks === 'now') {
+    foot.append(el('strong', '', 'Did this do what you wanted?'));
+    row.append(button('Yes, it worked', ' primary', () => answerCheckIn(g.id, 'yes')), button('Not quite', '', () => answerCheckIn(g.id, 'not_quite')), button('Drop it', ' ghost', () => answerCheckIn(g.id, 'drop')));
+  } else {
+    const last = ['proposed', 'authorized'].includes(g.stage) && g.runIds?.at(-1);
+    if (last) row.append(button(g.stage === 'proposed' ? say('Open latest run', 'See your next step') : say('Open the work', 'See the work'), ' primary', () => openRun(last)));
+    row.append(button(say('Continue with Orchestrator', 'Continue with your Lead'), last || !isGuided() ? '' : ' primary', () => askAboutIdea(g, state.chat && g.chatIds?.includes(state.chat.id) ? state.chat : null)));
+    row.append(button('Ask Council', last || isGuided() ? '' : ' primary', () => askAboutIdea(g, null)));
+  }
+  if (asks === 'later') foot.append(el('span', 'sub', 'You just kept this work. Council asks how it went the next time you are here.'));
+  foot.append(row);
+  host.append(foot);
 }
 async function markWork(item, op = 'done') {
   const res = await callMcpTool('council_left', { op, run_id: item.key ? undefined : item.runId, goal_id: item.goalId, point: item.key, want: item.want, note: item.note, ...ideaFolder() });
@@ -784,11 +806,41 @@ function waitingFirst(states) {
 // ---- The first screen: how someone wants to work. Asked once, and the switch stays in the header ----
 const viewPicked = () => { try { return Boolean(localStorage.getItem('council_view')); } catch { return true; } };
 function rememberView() { try { localStorage.setItem('council_view', 'picked'); } catch {} document.body.classList.remove('picking'); }
+/** On a phone the header is one row. What does not fit there is in its menu, each thing under its own name. */
+function setUpPhoneMenu() {
+  const byId = (id) => document.getElementById(id);
+  const header = document.querySelector('header.topbar');
+  const inside = header.querySelector('.top-right');
+  const project = el('span'); project.id = 'headerProject';
+  document.querySelector('.rail-brand').append(project);
+  const menu = el('button', 'icon-btn'); menu.id = 'phoneMenuBtn'; menu.type = 'button';
+  menu.innerHTML = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
+  menu.setAttribute('aria-label', 'Menu');
+  const show = (on) => { header.classList.toggle('menu-open', on); menu.setAttribute('aria-expanded', String(on)); };
+  menu.onclick = () => { byId('prefsMenu').classList.add('hidden'); show(!header.classList.contains('menu-open')); };
+  header.append(menu);
+  byId('modeBadge').dataset.word = 'Members';
+  byId('healthTogglePill').dataset.word = 'Member health';
+  document.addEventListener('click', (e) => {
+    const at = e.target.closest?.('.top-right, #phoneMenuBtn');
+    // Settings open in the same place, so the menu stays for those
+    if (!at || (at === inside && e.target.closest('.icon-btn:not(#prefsBtn), .seg-btn:not(.prefs-menu *)'))) show(false);
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') show(false); });
+  byId('repoSelect').addEventListener('change', () => show(false));
+  const where = [byId('scopeRepoBtn').parentElement, byId('repoSelectorWrap')];
+  const phone = window.matchMedia('(max-width:640px)');
+  const place = () => { if (phone.matches) inside.prepend(...where); else byId('railToggleBtn').after(...where); show(false); };
+  phone.addEventListener('change', place);
+  place();
+}
 function setUpLead() {
   const byId = (id) => document.getElementById(id);
+  watchVisit();
   const app = document.querySelector('.app');
   app.prepend(document.querySelector('header.topbar'));
   document.querySelector('.top-left').prepend(byId('railToggleBtn'));
+  setUpPhoneMenu();
   byId('railToggleBtn').insertAdjacentHTML('beforeend', '<svg class="shut" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg><span id="railWord"></span><b id="railCount" class="hidden"></b>');
   const extras = el('div', 'rail-extras');
   byId('railPromptsBtn').before(extras);
@@ -843,7 +895,7 @@ function setUpLead() {
     card('Developer', 'You drive. Questions go straight to the whole Council, with every answer in full: files and lines, evidence, who disagreed, and what it cost.', 'Go straight to the table →', 'technical'));
   pick.append(el('p', 'motto', document.querySelector('.motto').textContent), el('h1', '', 'How do you like to work?'),
     el('p', '', 'Council puts several AIs around one table, on the plans you already have. They answer your question on their own, and you get one direction.'), cards,
-    el('small', 'sub', 'Same members and same prices either way. The switch stays at the top.'));
+    el('small', 'sub', 'Same members and same prices either way. You can switch any time.'));
   document.querySelector('main.workspace').prepend(pick);
   document.body.classList.add('picking');
 }
@@ -857,6 +909,8 @@ function placeTeams() {
 }
 function renderLead() {
   if (!standaloneCfg) return;
+  document.getElementById('activityBtn').dataset.word = say('Activity log', 'Messages');
+  document.getElementById('headerProject').textContent = state.scope === 'general' ? say('General', 'No project') : state.repoName || '';
   renderLeadChat();
   renderAskPair();
   renderYourWork();

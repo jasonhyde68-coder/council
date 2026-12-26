@@ -15,7 +15,7 @@ import { askTime, currentPricing, estimateAskCost, formatUsageOneLiner, planPays
 import { openRouterPrices } from './plan-models.mjs';
 import { memberChoices } from './member-choices.mjs';
 import { styleButtons, styleCss } from './styles.mjs';
-import { aboutMyCode, CODE_WORDS, workFor } from './your-work.mjs';
+import { aboutMyCode, checkInDue, CODE_WORDS, filesRead, workFor } from './your-work.mjs';
 
 function esc(str) {
   return String(str ?? '')
@@ -982,6 +982,8 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   }
   .followup-pill {
     display: inline-flex;
+    align-self: center;
+    max-width: 100%;
     align-items: center;
     gap: 6px;
     font-size: 12px;
@@ -3552,12 +3554,14 @@ ${leadSeat.toString()}
 const CODE_WORDS = ${CODE_WORDS};
 ${aboutMyCode.toString()}
 ${workFor.toString()}
+${filesRead.toString()}
+${checkInDue.toString()}
 ${estimateAskCost.toString()}
 
-function askCostLabel(packetTokens) {
+function askCostLabel(packetTokens, seats = askedSeats()) {
   const typed = String(state.objective || '').length + (typeof askContext === 'function' ? askContext() : previousRecommendation()).length;
   return sayCost(estimateAskCost({
-    seats: askedSeats(),
+    seats,
     packetTokens: packetTokens ?? Math.ceil(typed / 4) + codeTokens(),
     pricing: state.pricing,
     compareModels: state.compareModels,
@@ -3775,7 +3779,7 @@ async function selectFolder(path, runId='', transferDraft=false) {
   if (typeof renderContextAttachments === 'function') renderContextAttachments();
   const field = document.getElementById('northStar');
   const draft = state.objective;
-  const empty = { parkedDraft:'', objective:'', view:'start', review:null, directive:null, verification:null,
+  const empty = { activeGoalId:'', ideaOpen:'', parkedDraft:'', objective:'', view:'start', review:null, directive:null, verification:null,
     parentRunId:'', parentRunTitle:'', proseMarkdown:'', proseMode:false, chamberReady:false,
     unreadReview:false, unreadDirect:false, unreadShip:false, activeRawSeatIdx:0, showFullDetails:false,
     diffManifest:null, attachDiff:false, workAlong:null, pickFiles:false, dismissedResume:false, scroll:0, ideaBoard:null, ideaProblem:'', chat:null, chatAsk:'' };
@@ -3794,7 +3798,7 @@ async function selectFolder(path, runId='', transferDraft=false) {
   if (!general) lastRepo = path;
   const repoName = general ? 'General' : state.knownWorkspaces.find(w=>folderKey(w.path)===dest)?.name || path;
   Object.assign(state,empty,{repoPath:general?'':path,repoName,scope:general?'general':'repo',
-    activity:'idle',activityMessage:'',liveProgress:null,branch:'',boundaries:[],driftAlerts:[],lastActiveSession:null,savedObjective:'',work:undefined,readable:undefined});
+    activity:'idle',activityMessage:'',liveProgress:null,branch:'',boundaries:[],driftAlerts:[],lastActiveSession:null,savedObjective:'',work:undefined,readable:undefined,files:undefined});
   field.value = '';
   folderLoading = true;
   field.disabled = true;
@@ -3818,11 +3822,11 @@ async function selectFolder(path, runId='', transferDraft=false) {
     if (saved) Object.assign(state,saved);
     if (runId || !saved || (!saved.review && !saved.objective && !saved.attachDiff)) {
       Object.assign(state,{review:data.review,view:data.review?'review':'start',chamberReady:false,
-        directive:null,verification:null,proseMode:false,proseMarkdown:'',parentRunId:'',parentRunTitle:''});
+        directive:null,verification:null,proseMode:false,proseMarkdown:'',parentRunId:'',parentRunTitle:'',activeGoalId:''});
       if (!saved || !saved.objective || saved.objective === saved.review?.question) state.objective = data.review?.question || data.savedObjective || '';
     }
     if (transferDraft) Object.assign(state,{objective:draft,view:'start',attachDiff:false,diffManifest:null,
-      parentRunId:'',parentRunTitle:'',chamberReady:false,proseMode:false});
+      parentRunId:'',parentRunTitle:'',activeGoalId:'',chamberReady:false,proseMode:false});
     setToast(say('Opened ' + repoName, general ? 'Your question is not about a project now.' : undefined));
   }
   field.value = state.objective;
@@ -4502,8 +4506,8 @@ function renderReviewView() {
   document.getElementById('reviewCodeBtn').classList.toggle('hidden', !needsCode);
   document.getElementById('followUpFromReviewBtn').classList.toggle('primary', !needsCode);
   document.getElementById('reviewRunMeta').textContent = isDev
-    ? (r.respondedCount || 0) + '/' + (r.totalSeats || 0) + (r.influencedRound ? ' in round 2 · ' : ' blind · ') + (r.runId || '')
-    : (r.respondedCount || 0) + ' of ' + (r.totalSeats || 0) + ' answered' + (r.decisionBrief?.cost ? ' · cost ' + r.decisionBrief.cost.label : '');
+    ? (r.respondedCount || 0) + '/' + (r.totalSeats || 0) + (r.influencedRound ? ' in round 2 · ' : ' blind · ') + (r.manifest?.filesTotal ? 'read ' + readOf(r.manifest) + ' · ' : '') + (r.runId || '')
+    : (r.respondedCount || 0) + ' of ' + (r.totalSeats || 0) + ' answered' + (r.manifest?.filesTotal ? ' · read ' + readOf(r.manifest) : '') + (r.decisionBrief?.cost ? ' · cost ' + r.decisionBrief.cost.label : '');
   document.getElementById('reviewDoFirst').textContent = r.work?.step || r.doFirst || say('Review findings below.', r.respondedCount ? undefined : 'Get one of the members ready, then ask again.');
 
   const delivText = extractReviewDeliverable(r);
@@ -4891,8 +4895,8 @@ function renderReviewView() {
       const refLine = Number(fileMatch[2]) || 1;
       mkAct('Open ' + refFile + ':' + refLine, async () => {
         try {
-          const res = await callHostTool('council_read_file', { repo_path: r.workspacePath, file: refFile, line: refLine });
-          const sc = res?.structuredContent;
+          const res = await callMcpTool('council_read_file', { repo_path: r.workspacePath, file: refFile, line: refLine });
+          const sc = res.result?.structuredContent;
           if (!sc?.ok) throw new Error(res?.error || 'Could not open file');
           let dlg = document.getElementById('filePreviewDialog');
           if (!dlg) {
@@ -5113,9 +5117,10 @@ function renderRepoSelector() {
   document.getElementById('priorText').textContent = prior;
   const fuPill = document.getElementById('followUpPill');
   if (fuPill) {
-    fuPill.classList.toggle('hidden', !state.parentRunId);
-    if (state.parentRunId) {
-      document.getElementById('followUpLabel').textContent = 'Following up on: ' + (state.parentRunTitle || state.parentRunId);
+    const idea = !state.parentRunId && state.activeGoalId && (state.left?.goals || []).find((g) => g.id === state.activeGoalId);
+    fuPill.classList.toggle('hidden', !state.parentRunId && !idea);
+    if (state.parentRunId || idea) {
+      document.getElementById('followUpLabel').textContent = idea ? 'About your idea: ' + idea.title : 'Following up on: ' + (state.parentRunTitle || state.parentRunId);
     }
   }
 
@@ -5718,6 +5723,7 @@ document.getElementById('railNewBtn').onclick = () => {
   state.proseMode = false;
   state.parentRunId = '';
   state.parentRunTitle = '';
+  state.activeGoalId = '';
   state.chamberReady = false;
   state.tablePlayback = false;
   state.attachedImages = [];
@@ -5774,6 +5780,7 @@ function beginFollowUp(withCode=false) {
 document.getElementById('reviewCodeBtn').onclick = () => beginFollowUp(true);
 document.getElementById('followUpFromReviewBtn').onclick = () => beginFollowUp();
 document.getElementById('clearFollowUpBtn').onclick = () => {
+  state.activeGoalId = '';
   state.parentRunId = '';
   state.parentRunTitle = '';
   if (!state.objective && state.parkedDraft) {
@@ -6161,6 +6168,7 @@ async function restartCouncilPanel() {
   state.chamberReady = false;
   state.parentRunId = '';
   state.parentRunTitle = '';
+  state.activeGoalId = '';
   state.attachDiff = false;
   state.workAlong = null;
   state.diffManifest = null;
@@ -6273,6 +6281,7 @@ function openHealth() {
 function presentAnswer(payload, submitted, parent) {
   const open = state.view === 'start' && !state.proseMode && state.objective === submitted && state.parentRunId === parent;
   if (open && payload.review) {
+    state.activeGoalId = '';
     state.parentRunId = '';
     state.parentRunTitle = '';
     state.objective = state.parkedDraft || '';
@@ -6364,6 +6373,7 @@ const JOBS = {
       state.attachedImages = [];
       if (typeof renderContextAttachments === 'function') renderContextAttachments();
       presentAnswer(payload, job.submitted, job.parent);
+      if (payload.review?.notLinked) setToast(payload.review.notLinked);
     },
   },
   ideas: {
@@ -6399,7 +6409,7 @@ const JOBS = {
       state.attachedImages = [];
       if (typeof renderContextAttachments === 'function') renderContextAttachments();
       applyStructuredPayload(payload, { autoSwitchView: true });
-      setToast('Second round done. The first answers are kept.', document.hidden && toAnswer(payload.review));
+      setToast(payload.review?.notLinked || 'Second round done. The first answers are kept.', document.hidden && toAnswer(payload.review));
     },
   },
   again: {
@@ -9591,6 +9601,7 @@ document.addEventListener('keydown', (e) => {
     state.proseMode = false;
     state.parentRunId = '';
     state.parentRunTitle = '';
+    state.activeGoalId = '';
     state.chamberReady = false;
     state.chat = null;
     state.view = 'start';
@@ -9788,7 +9799,7 @@ window.addEventListener('pagehide', () => { persistTabState(); leavingPage = tru
 window.addEventListener('pageshow', () => { leavingPage = false; });
 function persistTabState() {
   if (!standaloneCfg || folderLoading || tabRestoring || leavingPage) return;
-  const persistableViews = ['start', 'review', 'ideas', 'direct', 'ship', 'prompts', 'shiplist', 'needed'];
+  const persistableViews = ['start', 'review', 'ideas', 'direct', 'ship', 'prompts', 'shiplist', 'needed', 'idea'];
   try {
     sessionStorage.setItem('council-tab-state', JSON.stringify({
       scope: state.scope,
@@ -9800,6 +9811,8 @@ function persistTabState() {
       objective: state.objective || '',
       parentRunId: state.parentRunId || '',
       parentRunTitle: state.parentRunTitle || '',
+      activeGoalId: state.activeGoalId || '',
+      ideaOpen: state.view === 'idea' ? state.ideaOpen : '',
       askMode: state.askMode,
       chatId: state.chat?.id || '',
       waiting: [...waiting],
@@ -9843,6 +9856,8 @@ async function restoreTabState() {
     Object.assign(state, data, mine);
     state.parentRunId = saved.parentRunId || '';
     state.parentRunTitle = saved.parentRunTitle || '';
+    state.activeGoalId = saved.activeGoalId || '';
+    state.ideaOpen = saved.ideaOpen || '';
     if (state.askMode === 'ideas' || saved.view === 'ideas') await loadIdeaBoard();
     if (saved.chatId && !state.chat) await openChat(saved.chatId, true);
     if (saved.view === 'direct' && (data.directive || saved.directive)) {
@@ -9852,7 +9867,7 @@ async function restoreTabState() {
       state.view = 'review';
     } else if (saved.view === 'ship' && data.verification) {
       state.view = 'ship';
-    } else if (saved.view === 'prompts' || saved.view === 'shiplist' || saved.view === 'needed' || (saved.view === 'ideas' && state.ideaBoard)) {
+    } else if (saved.view === 'prompts' || saved.view === 'shiplist' || saved.view === 'needed' || (saved.view === 'idea' && state.ideaOpen) || (saved.view === 'ideas' && state.ideaBoard)) {
       state.view = saved.view;
     } else {
       state.view = 'start';
@@ -9995,6 +10010,7 @@ document.getElementById('sessionAuditBtn')?.addEventListener('click', () => {
 
 document.getElementById('sessionWrapUpBtn')?.addEventListener('click', () => {
   closeSessionBriefDialog();
+  state.activeGoalId = '';
   state.parentRunId = '';
   state.parentRunTitle = '';
   state.objective = '';
@@ -10056,9 +10072,9 @@ async function refreshWork() {
   const res = state.scope === 'repo' && state.repoPath ? await callMcpTool('council_preview', { repo_path: state.repoPath, work_only: true }) : {};
   if (asked !== workAsked || folder !== currentFolder()) return;
   const work = res.result?.structuredContent?.work || null;
-  const readable = res.result?.structuredContent?.readable;
-  if (JSON.stringify([work, readable]) === JSON.stringify([state.work, state.readable])) return;
-  Object.assign(state, { work, readable });
+  const { readable, files } = res.result?.structuredContent || {};
+  if (JSON.stringify([work, readable, files]) === JSON.stringify([state.work, state.readable, state.files])) return;
+  Object.assign(state, { work, readable, files });
   renderWorkStart();
   renderAskCost();
   if (typeof fitStart === 'function') fitStart();
@@ -10125,6 +10141,7 @@ function renderWorkStart() {
   box.classList.toggle('quiet', rest);
   if (rest) return;
   let words, small, buttons;
+  const wholeCheck = [say('Analyze codebase', 'Check my project'), () => checkProject('quick')];
   if (how) {
     const lead = how === 'lead' && leadMember();
     words = lead ? 'Only ' + lead.name + ' answers this' : 'Council can tell you that right away';
@@ -10147,40 +10164,28 @@ function renderWorkStart() {
     buttons = [along ? ['Leave out', () => { state.workAlong = false; renderWorkStart(); renderAskCost(); }] : ['Send along', () => { state.workAlong = true; renderWorkStart(); renderAskCost(); }]];
   } else if (typeof waitingFirst === 'function' && waitingFirst(['stuck', 'keep', 'fix'])) {
     [words, small, buttons] = waitingFirst(['stuck', 'keep', 'fix']);
-  } else if (isGuided() && state.left?.checkIns?.length && typeof answerCheckIn === 'function') {
-    const ci = state.left.checkIns[0];
-    words = 'Did "' + ci.title + '" do what you wanted?';
-    small = 'You kept this work earlier. If you ignore this, Council will not ask again.';
-    buttons = [
-      ['Yes', () => answerCheckIn(ci.goalId, 'yes'), 'primary'],
-      ['Not quite', () => answerCheckIn(ci.goalId, 'not_quite')],
-      ['Drop it', () => answerCheckIn(ci.goalId, 'drop'), 'ghost'],
-      ['Ignore', () => answerCheckIn(ci.goalId, '', '', true), 'ghost'],
-    ];
-    if (!state._askedCheckIns) state._askedCheckIns = {};
-    if (!state._askedCheckIns[ci.goalId]) {
-      state._askedCheckIns[ci.goalId] = true;
-      callMcpTool('council_shiplist', { op: 'check_in', goal_id: ci.goalId, asked_at: new Date().toISOString(), ...ideaFolder() }).catch(() => {});
-    }
+  } else if (typeof checkInNow === 'function' && checkInNow()) {
+    [words, small, buttons] = checkInNow();
   } else if (n) {
     words = 'You have ' + n + (n === 1 ? ' changed file' : ' changed files');
     small = fewNames(files) + (w.branch ? say(' · on ' + w.branch, '') : '');
     buttons = [[n === 1 ? 'Review it' : 'Review them', () => startWith(say('Review my changes. What is wrong, and what should I fix first?', 'Check my latest changes. What is wrong, and what should I fix first?'), w.edited.length ? 'head' : true), 'primary']];
     if (w.commits) buttons.push([say('Review the whole branch', 'Check all my work'), reviewBranch]);
-    if (state.readable > 0) buttons.push([say('Analyze codebase', 'Analyze my project'), () => runFullSweep('quick')]);
+    if (state.files > 0) buttons.push(wholeCheck);
   } else if (w?.commits) {
     words = say(commits(w.commits) + ' on ' + (w.branch || 'this branch') + (w.commits === 1 ? ' is' : ' are') + ' not in ' + w.base + ' yet', 'You have finished work that is not in the main project yet');
     small = w.branchFiles + (w.branchFiles === 1 ? ' changed file' : ' changed files');
     buttons = [[say('Review this branch', 'Check it'), reviewBranch, 'primary']];
+    if (state.files > 0) buttons.push(wholeCheck);
   } else if (typeof waitingFirst === 'function' && waitingFirst(['split', 'files', 'yes', 'blocked', 'goal'])) {
     [words, small, buttons] = waitingFirst(['split', 'files', 'yes', 'blocked', 'goal']);
-  } else if (state.scope === 'repo' && state.readable > 0) {
-    words = say('Want us to analyze your codebase?', 'Want us to check your whole project?');
-    small = say('Red team, Bug hunt, and Polish — then one ordered plan to ship.', 'Check risks, bugs, and rough edges — then one ordered plan to ship.');
+  } else if (state.scope === 'repo' && (state.readable > 0 || (state.files > 0 && !state.left?.earlier?.length))) {
+    words = say('Want us to analyze this codebase?', 'Want us to check your project?');
+    small = say('Red team, Bug hunt and Polish, then one ordered plan. Files and price come first.', 'Risks, bugs and rough edges, then one plan in order. You see the files and the price first.');
     buttons = [
-      [say('Analyze codebase', 'Analyze my project'), () => runFullSweep('quick'), 'primary'],
-      [say('Deep sweep (3×3)', 'Deep check (all 3 per part)'), () => runFullSweep('deep')],
-      [say('Distill codebase', 'Clean up clutter'), () => runFullSweep('distill')],
+      [...wholeCheck, 'primary'],
+      [say('Deep sweep (3×3)', 'Deeper check'), () => checkProject('deep')],
+      [say('Distill codebase', 'Find clutter'), () => checkProject('distill')],
     ];
     if (!tourTaken() && !state.recentRuns?.length) buttons.push(['Show me around', startTour, 'ghost']);
   } else {
@@ -10195,6 +10200,7 @@ function renderWorkStart() {
       small = 'It reads text and code files, not Word or PDF';
       if (standaloneCfg.browse) buttons = [['Pick another folder', browseFolder, 'primary'], ...buttons.slice(-1)];
     }
+    if (w && state.files > 0) buttons.splice(1, 1, wholeCheck);
     // Someone new gets shown around first. It goes away once they took the tour or asked something.
     if (!tourTaken() && !state.recentRuns?.length && !(state.scope === 'repo' && state.readable === 0)) {
       return showStart(box, words, small, [...buttons.slice(0, 2), ['Show me around', startTour, 'ghost']]);
@@ -10220,39 +10226,57 @@ function showStart(box, words, small, buttons, edited) {
 function reviewBranch() {
   startWith(say('Review this branch. Is it safe to merge, and what should I fix first?', 'Check all the work I have not added to the main project yet. Is it ready, and what should I fix first?'), 'branch');
 }
-async function runFullSweep(depth = 'quick') {
-  if (!standaloneCfg || state.paused) return;
-  const isDistill = depth === 'distill';
-  const isDeep = depth === 'deep';
-  const lanes = ['red_team', 'root_cause', 'polish'];
-  state.activeTeamId = isDistill ? 'distill' : 'full-sweep';
-  state.seats = (state.seats || []).map((s, idx) => ({ ...s, roleLens: isDistill ? 'distill' : lanes[idx % lanes.length] }));
-  state.askMode = 'review';
-  renderAll();
-  setToast(
-    isDistill ? 'Distilling codebase (finding dead code, duplicates, and AI bloat)…'
-      : isDeep ? 'Starting Deep sweep (3 passes: Red team, Bug hunt, Polish)…'
-        : 'Starting Full sweep (Red team, Bug hunt, Polish)…'
-  );
+const readOf = (m) => filesRead({ read: m.filesRead, total: m.filesTotal, inPart: m.filesInPart });
+/** A check of the project: first who looks for what, in which files, and the price. Nothing is sent until that was seen. */
+async function checkProject(depth = 'quick') {
+  if (!standaloneCfg || state.paused || folderLoading || checkingContext || !isIdle()) return;
+  const folder = currentFolder();
+  const args = { repo_path: state.repoPath, depth, seats: state.seats, session_id: sessionForFolder() };
+  checkingContext = true;
+  let res;
   try {
-    const res = await callHostTool('council_sweep', {
-      repo_path: state.repoPath,
-      depth: isDistill ? 'distill' : isDeep ? 'deep' : 'quick',
-      seats: state.seats,
-      session_id: state.sessionId || '',
-      workstream_id: state.activeWorkstreamId || '',
-    });
-    const sc = res?.structuredContent;
-    if (sc?.review) {
-      state.review = sc.review;
-      state.view = 'review';
-      renderAll();
-    } else if (res?.error) {
-      setToast(res.error);
-    }
-  } catch (err) {
-    setToast(err.message || 'Codebase sweep could not complete.');
+    res = await callMcpTool('council_sweep', { ...args, op: 'preview' });
+  } finally {
+    checkingContext = false;
   }
+  const plan = res.result?.structuredContent;
+  if (folder !== currentFolder()) return;
+  if (!plan) return setToast(res.error || 'Council could not read this project.');
+  if (!(await showProjectCheck(plan))) return;
+  return doJob({ kind: 'review', submitted: state.objective, parent: state.parentRunId }, 'council_sweep', { ...args, preview_key: plan.previewKey });
+}
+function showProjectCheck(plan) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'context-check project-check';
+  dialog.setAttribute('aria-labelledby', 'projectCheckHeading');
+  const add = (tag, text, parent = dialog) => { const node = Object.assign(document.createElement(tag), { textContent: text }); parent.append(node); return node; };
+  add('h2', 'What members will see').id = 'projectCheckHeading';
+  const lower = (j) => say(j.label, j.plain.toLowerCase());
+  const who = add('ul', '');
+  who.className = 'check-who';
+  plan.members.forEach((m) => {
+    const row = add('li', '', who);
+    add('strong', formatChairLabels({ provider: m.provider, model: m.model || undefined }).fullLabel, row);
+    add('span', say(m.jobs.map(lower).join(', '), 'looks for ' + m.jobs.map(lower).join(', ').replace(/, ([^,]*)$/, ' and $1')), row);
+  });
+  if (plan.rounds > 1) add('p', 'Everyone looks ' + plan.rounds + ' times, once for each of these.');
+  const files = add('div', '');
+  files.setAttribute('role', 'status');
+  add('strong', 'They read ' + plan.readWords, files);
+  add('p', plan.files.join(' · '), files);
+  pageArea(files);
+  if (plan.hidden) add('p', say(plan.hidden + (plan.hidden === 1 ? ' possible secret' : ' possible secrets') + ' found in these files, redacted before sending.', 'These files seem to hold ' + (plan.hidden === 1 ? 'a password or secret key' : plan.hidden + ' passwords or secret keys') + '. Council hides that, so members do not see it.')).className = 'check-hidden';
+  const asked = askedSeats().filter((s) => plan.members.some((m) => m.provider === String(s.provider).toLowerCase()));
+  add('small', 'Cost if you send it: ' + askCostLabel(plan.estimatedTokens, Array.from({ length: plan.rounds }, () => asked).flat()));
+  add('small', say('Local preview · ~' + plan.estimatedTokens.toLocaleString() + ' tokens each · Nothing sent', 'Nothing has been sent yet.'));
+  const footer = add('footer', '');
+  let go = false;
+  const button = (text, look, fn) => { const b = add('button', text, footer); b.type = 'button'; b.className = look; b.onclick = fn; };
+  button('Not now', 'btn', () => dialog.close());
+  button('Start the check', 'btn primary', () => { go = true; dialog.close(); });
+  document.body.append(dialog);
+  dialog.showModal();
+  return new Promise((done) => { dialog.onclose = () => { dialog.remove(); done(go); }; });
 }
 
 function selectGuideTab(tabName) {
@@ -10715,7 +10739,7 @@ async function goAhead(r, row) {
 async function finishWork(r, choice, row) {
   row.textContent = choice === 'keep' ? 'Adding it to your project…' : 'Removing it…';
   const args = { run_id: r.runId, session_id: sessionForFolder(currentFolder()) };
-  const res = await callMcpTool('council_finish_work', { ...args, choice });
+  const res = await callMcpTool('council_finish_work', { ...args, choice, visit: thisVisit() });
   const now = res.ok ? res : await callMcpTool('council_work_status', args);
   if (now.ok) r.work = now.result?.structuredContent?.work || null;
   r.workProblem = res.ok ? '' : res.error || "That didn't work. Your project was not changed.";
@@ -10725,6 +10749,7 @@ async function finishWork(r, choice, row) {
       ? 'Kept. The work is in your project now.'
       : 'Discarded. Your project is as it was.');
   if (state.review?.runId === r.runId) Object.assign(state.review, { work: r.work, workProblem: r.workProblem });
+  if (res.result?.structuredContent?.notLinked) setToast((choice === 'keep' ? 'Kept. ' : 'Discarded. ') + res.result.structuredContent.notLinked);
   renderAll();
   if (typeof refreshLeft === 'function') refreshLeft();
 }
@@ -10785,6 +10810,7 @@ async function approveWork(r, action) {
   if (data.work) {
     r.work = data.work;
     r.workProblem = '';
+    if (data.notLinked) setToast(data.notLinked);
   } else {
     if (data.nextAction && r.decisionBrief) r.decisionBrief.nextAction = data.nextAction;
     if (data.nextWorker && r.work) r.work.nextWorker = data.nextWorker;
@@ -11206,7 +11232,10 @@ if (standaloneCfg) {
   const missed = document.createElement('div');
   missed.id = 'missedMembers';
   byId('certaintyReason').after(missed);
-  pageArea(document.querySelector('#viewReview > .stage'), () => [state.review?.runId, reviewPage, state.activeRawSeatIdx].join());
+  // Once the work is on, it is what someone came to see: the page it is on comes up, not the one above it
+  const workNow = () => { const w = state.review?.work; return w ? [w.status, w.kept, w.next, state.review.workProblem].join() : ''; };
+  pageArea(document.querySelector('#viewReview > .stage'), () => [state.review?.runId, reviewPage, state.activeRawSeatIdx, workNow()].join());
+  pagedAreas.at(-1).startAt = (area) => pageWith(area, byId('workBox'));
   pageArea(byId('railHistory'), () => state.searchQuery || '');
   pageArea(byId('activityLogList'));
   document.querySelectorAll('.guide-body').forEach((el) => pageArea(el, () => [document.querySelector('.guide-tab.active')?.dataset.guideTab, state.review?.runId].join()));

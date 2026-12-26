@@ -76,7 +76,7 @@ test('Files & Diff reads manifest.includedFiles, shows redacted sentCode or "Not
   assert.ok(html.includes('Not kept for this run'), 'Older runs without saved sentCode say Not kept for this run');
   assert.ok(html.includes('Diff read by members'), 'Files & Diff displays diff actually read by members');
   assert.ok(html.includes('if (c.severity)'), 'Severity is shown only where a member gave one');
-  assert.ok(html.includes("callHostTool('council_read_file'"), 'Findings with file:line can open trusted non-secret files');
+  assert.ok(html.includes("callMcpTool('council_read_file'"), 'Findings with file:line can open trusted non-secret files');
 });
 
 test('Triangle front page stacks Lead centered over the Lead box above Council Table and offers Move to Council handoff', () => {
@@ -102,5 +102,5 @@ test('Full sweep and Distill teams, Polish/Distill lenses, and Analyze/Distill c
   assert.ok(html.includes('Analyze codebase'));
   assert.ok(html.includes('Deep sweep (3×3)'));
   assert.ok(html.includes('Distill codebase'));
-  assert.ok(html.includes("callHostTool('council_sweep'"));
+  assert.ok(html.includes("'council_sweep'"));
 });

@@ -10,7 +10,7 @@ import { buildContextPacket, filterGitDiff, findBase, findWork, isExcludedPath, 
 import {
   buildVarianceSeats,
   checkImageCompatibility,
-  checkProviderStatus,
+  checkProviderStatus as readProviderStatus,
   fanOutBlind,
   findLocalClaudeExe,
   findLocalCodexExe,
@@ -74,7 +74,8 @@ import { canPickFolder, pickFolder } from './pick-folder.mjs';
 import { askLead, leadFor, leadSeat } from './how-to.mjs';
 import { addToChat, changeYou, dropWant, loadChats, loadWants, loadYou, talkToLead, WANTS_HEAD } from './lead-chat.mjs';
 import { leftToDo } from './left-to-do.mjs';
-import { aboutMyFiles } from './your-work.mjs';
+import { checkRounds, prepareProjectCheck, runProjectCheck, whoChecks } from './project-check.mjs';
+import { aboutMyFiles, filesRead } from './your-work.mjs';
 import { getOpenRouterModels, openRouterPrices } from './plan-models.mjs';
 import {
   addTrustedWorkspace,
@@ -131,7 +132,11 @@ export function startStandaloneWebApp({
   remoteAuth = false,
   offerApp = appToOffer,
   chooseFolder = canPickFolder() ? pickFolder : null, // tests stand in for the person here
+  standIns = null, // tests put made-up members and a made-up worker here: { callers, providers, doWork }. No request can reach it.
 } = {}) {
+  const callers = standIns?.callers || null;
+  const checkProviderStatus = () => standIns?.providers || readProviderStatus();
+  const canWork = standIns?.doWork ? { ready: () => true } : {};
   const atThisComputer = (req) => /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(req.headers.host || '');
   // The folder window opens on this computer, so only a page on this computer offers it. A Council that was started for
   // certain folders keeps to those.
@@ -286,6 +291,29 @@ document.getElementById('pairForm').onsubmit = async (e) => {
     ...leftToDo({ repo, councilHome, mine: (folder) => sameFolder(folder || '__general__', repo) }),
     you: loadYou(councilHome).notes,
   });
+  /**
+   * Adds what just happened to the ideas it belongs to: the one someone came from, and the ones that already hold the
+   * answer it follows from. `change` says what is new for one idea. What went wrong comes back in words for the page,
+   * because by now the answer or the work is there, and that must not be lost over a note about it.
+   */
+  const addToIdeas = (repo, { goalId = '', after = '' }, change) => {
+    const scope = repo === '__general__' ? 'general' : 'repo';
+    try {
+      const goals = loadShiplist(repo, councilHome, scope).items;
+      if (goalId && !goals.some((g) => g.id === goalId)) return 'The idea this belongs to is not in this project any more.';
+      for (const g of goals.filter((it) => it.id === goalId || (after && it.runIds?.includes(after)))) {
+        const patch = change(g);
+        if (patch) linkIdeaArtifact({ ...patch, repoPath: repo, scope, goalId: g.id, councilHome });
+      }
+      return '';
+    } catch (err) {
+      return `This could not be added to your idea: ${err?.message || err}`;
+    }
+  };
+  /** One stretch of someone using Council, as their page names it. */
+  const visitOf = (args) => String(args.visit || '').slice(0, 40);
+  /** An answer challenges an idea once. A later question about it does not undo that it was approved or built. */
+  const answered = (runId, doFirst) => (g) => ({ runId, nextAction: doFirst || '', ...(g.stage === 'observed' ? { stage: 'proposed' } : {}) });
   /** Every project Council remembers, plus the ones opened since it started, which may be new here. */
   const opened = new Set();
   const listProjects = () => {
@@ -445,19 +473,6 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       }
       if (args.folder && !sameFolder(args.folder,run.workspacePath)) throw new Error('Review belongs to a different workspace.');
       const totalSeats = (run.results?.length || 0) + (run.failures?.length || 0);
-      if (args.goal_id) {
-        try {
-          linkIdeaArtifact({
-            repoPath: repo,
-            scope: isGeneral ? 'general' : 'repo',
-            goalId: args.goal_id,
-            runId: saved.runId,
-            stage: 'proposed',
-            nextAction: saved.synthesis?.do_first || '',
-            councilHome,
-          });
-        } catch {}
-      }
       const reviewPayload = {
         runId: run.runId,
         parentRunId: run.parentRunId || null,
@@ -492,7 +507,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           parsed: r.parsed || {},
         })),
       };
-      attachWork(reviewPayload, run);
+      attachWork(reviewPayload, run, canWork);
       nameSources(reviewPayload.decisionBrief?.nextAction, run.workspacePath);
       if (!args.folder) {
         publishLive({
@@ -515,7 +530,8 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       if (args.work_only) {
         const work = await findWork(repo);
         // Without Git there are no changes to show, so the page says how much there is to read instead.
-        return { structuredContent: { work, ...(work ? {} : { readable: listProjectFiles(repo).length }) } };
+        const files = listProjectFiles(repo).length;
+        return { structuredContent: { work, files, ...(work ? {} : { readable: files }) } };
       }
       const work = args.suggest ? await findWork(repo) : null;
       let suggested = args.suggest ? suggestFiles(repo, [args.question, String(args.context_summary || '').split(WANTS_HEAD)[0]].filter(Boolean).join('\n')) : null;
@@ -805,7 +821,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           packet.text,
           selectedModels,
           args.mode || 'quick',
-          null,
+          callers,
           activeSeats,
           args.quorum ?? null,
           (prog) => publishLive({ owner: args.session_id || null, workspacePath: repo, activity: 'reviewing', liveProgress: prog }),
@@ -832,6 +848,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           workstreamId: args.workstream_id || state.task?.taskId || '',
           sessionId: args.session_id || '',
           parentRunId: args.parent_run_id || '',
+          customCallers: callers,
           asked: rememberAsk(packet, { contextSummary: args.context_summary, diffMode: isGeneral ? 'none' : args.diff_mode, files: isGeneral ? [] : args.files, mode: args.mode }),
           detailLevel: loadDeveloperMemory(councilHome).detailLevel || 'plain',
         });
@@ -851,19 +868,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           councilHome
         );
       }
-      if (args.goal_id) {
-        try {
-          linkIdeaArtifact({
-            repoPath: repo,
-            scope: isGeneral ? 'general' : 'repo',
-            goalId: args.goal_id,
-            runId: saved.runId,
-            stage: 'proposed',
-            nextAction: saved.synthesis?.do_first || '',
-            councilHome,
-          });
-        } catch {}
-      }
+      const notLinked = addToIdeas(repo, { goalId: args.goal_id, after: args.parent_run_id }, answered(saved.runId, saved.synthesis?.do_first));
       const reviewPayload = {
         runId: saved.runId,
         parentRunId: args.parent_run_id || null,
@@ -878,6 +883,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         respondedCount: fan.results.length,
         totalSeats,
         failures: fan.failures || [],
+        notLinked,
         evidenceProvenance: saved.evidenceProvenance,
         decisionBrief: saved.decisionBrief,
         integrityNotes: saved.integrityNotes || [],
@@ -896,7 +902,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           parsed: r.parsed || {},
         })),
       };
-      attachWork(reviewPayload, loadSavedRun(saved.runId));
+      attachWork(reviewPayload, loadSavedRun(saved.runId), canWork);
       nameSources(reviewPayload.decisionBrief?.nextAction, repo);
       // The Lead knows what the Council said when the question came out of a chat
       const chat = args.chat_id && loadChats(repo, councilHome).some((c) => c.id === args.chat_id)
@@ -964,7 +970,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
     if (name === 'council_work_status') {
       const run = loadSavedRun(args.run_id);
       if (run.workspacePath && run.workspacePath !== '__general__') resolveRepo(run.workspacePath);
-      return { structuredContent: { work: showWork(run) } };
+      return { structuredContent: { work: showWork(run, canWork) } };
     }
 
     if (name === 'council_ask_again') {
@@ -993,6 +999,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           seatKey: args.seat_key,
           useInstead: args.use_instead || '',
           repoPath: general ? process.cwd() : repo,
+          callers,
           detailLevel: loadDeveloperMemory(councilHome).detailLevel || 'plain',
         });
       } finally {
@@ -1034,29 +1041,17 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           summary: work ? `Kept: ${work.summary.changed}` : 'Discarded the approved work.',
         }, councilHome);
       }
-      if (args.choice === 'keep' && work) {
-        const goals = loadShiplist(repo, councilHome, 'repo').items || [];
-        const linked = goals.filter((g) => Array.isArray(g.runIds) && g.runIds.includes(run.runId));
-        for (const g of linked) {
-          try {
-            linkIdeaArtifact({
-              repoPath: repo,
-              scope: 'repo',
-              goalId: g.id,
-              stage: 'performed',
-              work: {
-                runId: run.runId,
-                branch: work.details?.branch || '',
-                commit: work.details?.commit || '',
-                keptAt: new Date().toISOString(),
-              },
-              note: work.summary?.changed || 'Work kept',
-              councilHome,
-            });
-          } catch {}
+      const notLinked = addToIdeas(repo, { after: run.runId }, (g) => {
+        if (args.choice === 'keep') {
+          return work && {
+            stage: 'performed',
+            note: work.summary?.changed || '',
+            work: { runId: run.runId, branch: work.details?.branch || '', commit: work.details?.commit || '', keptAt: new Date().toISOString(), visit: visitOf(args) },
+          };
         }
-      }
-      return { structuredContent: { work, left: whatIsWaiting(repo) } };
+        return g.stage === 'authorized' ? { stage: 'proposed', note: 'The work was discarded' } : null;
+      });
+      return { structuredContent: { work, notLinked, left: whatIsWaiting(repo) } };
     }
 
     if (name === 'council_authorize_next_action') {
@@ -1082,9 +1077,9 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         const run = loadSavedRun(runId, { workspacePath: repo });
         const earlier = readWork(runId);
         const next = args.go_on === true ? earlier?.next : '';
-        const worker = workerFor(run, next || earlier?.step);
+        const worker = workerFor(run, next || earlier?.step, canWork.ready);
         if (!worker || worker.id !== args.worker_id) {
-          const { decisionBrief } = attachWork({ runId, decisionBrief: { nextAction: action } }, run);
+          const { decisionBrief } = attachWork({ runId, decisionBrief: { nextAction: action } }, run, canWork);
           return {
             structuredContent: {
               blocked: true,
@@ -1113,6 +1108,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           wants: loadWants(repo, councilHome).map((w) => w.what),
           protectedPaths: state.task?.protectedPaths || [],
           goOn: Boolean(next),
+          ...(standIns?.doWork ? { doWork: standIns.doWork } : {}),
           onDone: (w) => {
             if (!state.task?.taskId) return;
             appendTaskDecision(repo, state.task.taskId, {
@@ -1123,7 +1119,8 @@ document.getElementById('pairForm').onsubmit = async (e) => {
             }, councilHome);
           },
         });
-        return { structuredContent: { work } };
+        const notLinked = work.status === 'working' ? addToIdeas(repo, { after: runId }, () => ({ stage: 'authorized' })) : '';
+        return { structuredContent: { work, notLinked } };
       }
 
       if (action.type === 'create_directive') {
@@ -1335,7 +1332,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           `Secret check blocked verification: ${packet.secretFindings.length} potential secret(s) detected. Redact or remove them before sending to providers.`
         );
       }
-      const fan = await fanOutBlind(packet.text, selectedModels, 'deep', null, state.task?.seats || null);
+      const fan = await fanOutBlind(packet.text, selectedModels, 'deep', callers, state.task?.seats || null);
       const evaluated = await evaluateEvidenceVerification({
         objective: state.task.objective,
         acceptanceCriteria: state.task.acceptanceCriteria,
@@ -1379,28 +1376,19 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         const out = await executeReconvene({
           runId: args.run_id,
           approved: args.approved === true,
+          customCallers: callers,
           detailLevel: loadDeveloperMemory(councilHome).detailLevel || 'plain',
         });
         const totalSeats = (out.results?.length || 0) + (out.failures?.length || 0);
-        if (args.goal_id) {
-        try {
-          linkIdeaArtifact({
-            repoPath: repo,
-            scope: isGeneral ? 'general' : 'repo',
-            goalId: args.goal_id,
-            runId: saved.runId,
-            stage: 'proposed',
-            nextAction: saved.synthesis?.do_first || '',
-            councilHome,
-          });
-        } catch {}
-      }
-      const reviewPayload = {
+        const second = loadSavedRun(out.runId);
+        const notLinked = addToIdeas(second.workspacePath || '__general__', { goalId: args.goal_id, after: args.run_id }, answered(out.runId, out.synthesis?.do_first));
+        const reviewPayload = {
           runId: out.runId,
           parentRunId: out.blindOriginalsRunId || args.run_id,
           influencedRound: 2,
           independentConsensus: false,
-          question: loadSavedRun(out.runId).question,
+          question: second.question,
+          notLinked,
           respondedCount: out.results?.length || 0,
           totalSeats,
           failures: out.failures || [],
@@ -1425,7 +1413,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
             parsed: r.parsed || {},
           })),
         };
-        attachWork(reviewPayload, loadSavedRun(out.runId));
+        attachWork(reviewPayload, second, canWork);
         return {
           structuredContent: {
             view: 'review',
@@ -1516,10 +1504,14 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       const repo = args.scope === 'general' ? '__general__' : resolveRepo(args.repo_path);
       const scope = repo === '__general__' ? 'general' : 'repo';
       if (args.op === 'upsert') {
-        const item = upsertShiplistItem({ ...args, repoPath: repo, scope, councilHome });
+        if (args.chat_id && !loadChats(repo, councilHome).some((c) => c.id === args.chat_id)) throw new Error('That chat is not in this project.');
+        let item = upsertShiplistItem({ ...args, repoPath: repo, scope, councilHome });
+        if (args.chat_id) item = linkIdeaArtifact({ repoPath: repo, scope, goalId: item.id, chatId: args.chat_id, councilHome });
         return { structuredContent: { item, shiplist: loadShiplist(repo, councilHome, scope), left: whatIsWaiting(repo) } };
       }
       if (args.op === 'link') {
+        // Approved, built and confirmed are written down when they happen, never because a request says so
+        if (['authorized', 'performed', 'verified'].includes(args.stage)) throw new Error(`An idea is only marked "${args.stage}" when that really happened.`);
         const item = linkIdeaArtifact({
           repoPath: repo,
           scope,
@@ -1530,7 +1522,6 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           revision: args.revision || '',
           stage: args.stage,
           note: args.note || '',
-          work: args.work,
           nextAction: args.next_action || '',
           councilHome,
         });
@@ -1544,7 +1535,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           answer: args.answer || '',
           note: args.note || '',
           dismissed: Boolean(args.dismissed),
-          askedAt: args.asked_at || '',
+          askedIn: args.asked ? visitOf(args) || 'some visit' : '',
           councilHome,
         });
         return { structuredContent: { item, shiplist: loadShiplist(repo, councilHome, scope), left: whatIsWaiting(repo) } };
@@ -1567,7 +1558,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       const seats = preflight.activeSeats || preflight.selectedModels.map((provider) => ({ provider }));
       const member = leadFor({ seats, providers, catalog: MODEL_CATALOG, pricing: { ...openRouterPrices(seats.map((s) => s.model)), ...currentPricing() } });
       if (!member) throw new Error('Nobody at your table can answer right now.');
-      return { structuredContent: await askLead({ question: args.question, member, guided: args.guided !== false }) };
+      return { structuredContent: await askLead({ question: args.question, member, guided: args.guided !== false, callers }) };
     }
 
     if (name === 'council_left') {
@@ -1661,23 +1652,13 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       try {
         const { turn, open, wants, you } = await talkToLead({
           question: args.question, seat, turns: chat?.turns.filter((t) => !t.runId || saw(t.runId)), open: chat?.open, wants: now.wants, you: now.you, dropped, standing, about: aboutText, images, check,
-          repoPath: isGeneral ? process.cwd() : repo, diffMode: context?.diffMode || 'none', files: context?.files || [], guided: args.guided !== false,
+          repoPath: isGeneral ? process.cwd() : repo, diffMode: context?.diffMode || 'none', files: context?.files || [], guided: args.guided !== false, callers,
           onProgress: (liveProgress) => live({ activity: 'reviewing', liveProgress }),
         });
         changeYou({ councilHome, ...you });
         const savedChat = addToChat({ repo, councilHome, chatId: args.chat_id, turn, context, open, wants });
-        if (args.goal_id && savedChat?.id) {
-          try {
-            linkIdeaArtifact({
-              repoPath: repo,
-              scope: isGeneral ? 'general' : 'repo',
-              goalId: args.goal_id,
-              chatId: savedChat.id,
-              councilHome,
-            });
-          } catch {}
-        }
-        return { structuredContent: { chat: savedChat, left: whatIsWaiting(repo), providers: checkProviderStatus() } };
+        const notLinked = addToIdeas(repo, { goalId: args.goal_id }, () => ({ chatId: savedChat.id }));
+        return { structuredContent: { chat: savedChat, notLinked, left: whatIsWaiting(repo), providers: checkProviderStatus() } };
       } catch (err) {
         if (look) return { structuredContent: { look: true } };
         throw err;
@@ -1687,120 +1668,68 @@ document.getElementById('pairForm').onsubmit = async (e) => {
     }
 
     if (name === 'council_sweep') {
+      // A check of the project as it is. First what would be sent and to whom, and only then, with that same list, the check.
       const repo = resolveRepo(args.repo_path);
       const state = resumeWorkspaceTask({ repoPath: repo, scope: 'repo', sessionId: args.session_id || '', readOnly: true, councilHome });
-      const providers = checkProviderStatus();
-      const preflight = resolveAskPreflight({ state, requestedSeats: args.seats, providers });
+      const preflight = resolveAskPreflight({ state, requestedSeats: args.seats, providers: checkProviderStatus() });
       if (preflight.blocked) throw new Error(preflight.reason);
-      const isDeep = args.depth === 'deep';
-      const isDistill = args.depth === 'distill';
-      const baseSeats = preflight.activeSeats || preflight.selectedModels.map((provider) => ({ provider }));
-      const keyFiles = listProjectFiles(repo).slice(0, 12);
-      const question = isDistill
-        ? 'Distill this codebase: identify dead code, unused exports/imports, duplicate helpers, over-engineered wrappers, and AI-generated bloat that can be safely removed or simplified without changing behavior. Order smallest, safest cuts first.'
-        : isDeep
-          ? 'Deep 3-pass codebase analysis (Red team, Bug hunt, Polish): identify critical security/launch risks, real bugs/broken flows, and UX/clarity polish, then organize one prioritized plan to ship.'
-          : 'Full codebase sweep (Red team, Bug hunt, Polish): identify critical security/launch risks, real bugs/broken flows, and UX/clarity polish, then organize one prioritized plan to ship.';
-      const packet = buildContextPacket({
-        repoPath: repo,
-        question,
-        files: keyFiles,
-        diffMode: 'none',
-        mode: isDeep ? 'deep' : 'normal',
-        allowRedact: true,
-      });
-      if (packet.blocked) throw new Error('Secret gate blocked sweep packet.');
+      const { packet, kind, ...plan } = prepareProjectCheck({ repoPath: repo, depth: args.depth });
+      const rounds = checkRounds(preflight.activeSeats || preflight.selectedModels.map((provider) => ({ provider })), kind);
+      const members = whoChecks(rounds);
+      const seen = crypto.createHash('sha256').update(JSON.stringify([previewKey(packet), kind, members])).digest('hex');
+      if (args.op === 'preview') {
+        return { structuredContent: { ...plan, readWords: filesRead(plan), rounds: rounds.length, members, estimatedTokens: packet.manifest.estimatedTokens, previewKey: seen } };
+      }
+      if (args.preview_key !== seen) throw new Error('Your project or your members changed since you saw the list, so nothing was sent. Have another look and start again.');
       const live = (patch) => publishLive({ owner: args.session_id || null, workspacePath: repo, ...patch });
-      const lanes = [
-        { roleLens: 'red_team', label: 'Red team' },
-        { roleLens: 'root_cause', label: 'Bug hunt' },
-        { roleLens: 'polish', label: 'Polish' },
-      ];
-      let allResults = [];
-      let allFailures = [];
-      let totalDurationMs = 0;
       try {
-        if (isDistill) {
-          live({ activity: 'reviewing', activityMessage: 'Distill: all members hunting dead code, duplicates, and AI bloat blind…' });
-          const distillSeats = baseSeats.map((s) => ({ ...s, roleLens: 'distill' }));
-          const fan = await fanOutBlind({
-            prompt: packet.text,
-            seats: distillSeats,
-            timeoutMs: 120000,
-            onProgress: (liveProgress) => live({ activity: 'reviewing', liveProgress }),
-          });
-          totalDurationMs = fan.totalDurationMs || 0;
-          allResults = fan.results;
-          allFailures = fan.failures;
-        } else if (isDeep) {
-          for (let i = 0; i < lanes.length; i++) {
-            const lane = lanes[i];
-            live({ activity: 'reviewing', activityMessage: `Deep sweep (${i + 1}/3): ${lane.label} — all members reviewing blind…` });
-            const passSeats = baseSeats.map((s) => ({ ...s, roleLens: lane.roleLens }));
-            const fan = await fanOutBlind({
-              prompt: packet.text,
-              seats: passSeats,
-              timeoutMs: 120000,
-              onProgress: (liveProgress) => live({ activity: 'reviewing', liveProgress }),
-            });
-            totalDurationMs += fan.totalDurationMs || 0;
-            allResults.push(...fan.results.map((r) => ({ ...r, seatLabel: `${r.seatLabel || r.provider} (${lane.label})`, roleLens: lane.roleLens })));
-            allFailures.push(...fan.failures);
-          }
-        } else {
-          live({ activity: 'reviewing', activityMessage: 'Full sweep: Red team, Bug hunt, and Polish reviewing blind…' });
-          const splitSeats = baseSeats.map((s, idx) => ({ ...s, roleLens: lanes[idx % lanes.length].roleLens }));
-          const fan = await fanOutBlind({
-            prompt: packet.text,
-            seats: splitSeats,
-            timeoutMs: 120000,
-            onProgress: (liveProgress) => live({ activity: 'reviewing', liveProgress }),
-          });
-          totalDurationMs = fan.totalDurationMs || 0;
-          allResults = fan.results;
-          allFailures = fan.failures;
-        }
-        live({ activity: 'synthesizing', activityMessage: 'Organizing risks, bugs, and polish into one ship plan…' });
+        const fan = await runProjectCheck({
+          packet, rounds, kind, callers, selectedModels: preflight.selectedModels,
+          onRound: (round, i, many) => live({ activity: 'reviewing', activityMessage: many > 1 ? `Checking your project (${i + 1} of ${many}: ${round.job.plain.toLowerCase()})...` : 'Checking your project...' }),
+          onProgress: (liveProgress) => live({ activity: 'reviewing', liveProgress }),
+        });
+        live({ activity: 'synthesizing', activityMessage: 'Converging findings into one direction...' });
         const saved = await synthesizeAndSave({
           sentCode: packet.sentCode,
           safeQuestion: packet.safeQuestion,
           manifest: packet.manifest,
-          results: allResults,
-          failures: allFailures,
-          totalDurationMs,
+          results: fan.results,
+          failures: fan.failures,
+          totalDurationMs: fan.totalDurationMs,
           allowedProviders: preflight.selectedModels,
           workspacePath: repo,
           taskId: state.task?.taskId || '',
           workstreamId: args.workstream_id || state.task?.taskId || '',
           sessionId: args.session_id || '',
           detailLevel: loadDeveloperMemory(councilHome).detailLevel || 'plain',
+          customCallers: callers,
         });
-        const totalSeats = allResults.length + allFailures.length;
-        return {
-          structuredContent: {
-            review: {
-              runId: saved.runId,
-              createdAt: new Date().toISOString(),
-              workspacePath: repo,
-              allowedProviders: preflight.selectedModels,
-              manifest: packet.manifest || null,
-              sentCode: Array.isArray(packet.sentCode) && packet.sentCode.length ? packet.sentCode : null,
-              totalDurationMs,
-              question: packet.safeQuestion,
-              respondedCount: allResults.length,
-              totalSeats,
-              failures: allFailures,
-              evidenceProvenance: saved.evidenceProvenance,
-              decisionBrief: saved.decisionBrief,
-              doFirst: saved.synthesis?.do_first || '',
-              deliverable: saved.synthesis?.deliverable || '',
-              onlyOne: saved.synthesis?.only_one || [],
-              conflicts: saved.synthesis?.conflicts || [],
-              agree: saved.synthesis?.agree || [],
-              rawSeats: allResults.map((r) => ({ id: r.seatKey || r.id, provider: r.seatLabel || r.provider, model: r.model, roleLens: r.roleLens, durationMs: r.durationMs, parsed: r.parsed })),
-            },
-          },
+        const reviewPayload = {
+          runId: saved.runId,
+          createdAt: new Date().toISOString(),
+          workspacePath: repo,
+          workstreamId: args.workstream_id || state.task?.taskId || null,
+          allowedProviders: preflight.selectedModels,
+          manifest: packet.manifest,
+          sentCode: packet.sentCode.length ? packet.sentCode : null,
+          totalDurationMs: fan.totalDurationMs,
+          question: packet.safeQuestion,
+          respondedCount: fan.results.length,
+          totalSeats: fan.results.length + fan.failures.length,
+          failures: fan.failures,
+          evidenceProvenance: saved.evidenceProvenance,
+          decisionBrief: saved.decisionBrief,
+          integrityNotes: saved.integrityNotes || [],
+          doFirst: saved.synthesis?.do_first || '',
+          deliverable: saved.synthesis?.deliverable || '',
+          onlyOne: saved.synthesis?.only_one || [],
+          conflicts: saved.synthesis?.conflicts || [],
+          agree: saved.synthesis?.agree || [],
+          rawSeats: fan.results.map((r) => ({ id: r.seatKey || r.id, provider: r.seatLabel || r.provider, model: r.model, roleLens: r.roleLens || 'neutral', temperature: r.temperature, durationMs: r.durationMs || 0, parsed: r.parsed || {} })),
         };
+        attachWork(reviewPayload, loadSavedRun(saved.runId), canWork);
+        nameSources(reviewPayload.decisionBrief?.nextAction, repo);
+        return { structuredContent: { review: reviewPayload } };
       } finally {
         live({ activity: 'idle', activityMessage: '', liveProgress: null });
       }
@@ -1868,7 +1797,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         live({ activity: 'reviewing', activityMessage: 'Coming up with ideas...' });
         try {
           const { want, round } = await askForIdeas({
-            want: args.want, cast, seen: more ? board.rounds.flatMap((r) => r.ideas.map((i) => i.title)) : [],
+            want: args.want, cast, callers, seen: more ? board.rounds.flatMap((r) => r.ideas.map((i) => i.title)) : [],
             onProgress: (liveProgress) => live({ activity: 'reviewing', liveProgress }),
           });
           if (!round.ideas.length) return { structuredContent: { missed: round.missed, providers: checkProviderStatus() } };

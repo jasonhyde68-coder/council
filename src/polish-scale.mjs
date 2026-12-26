@@ -27,7 +27,7 @@ export const POLISH_SCALE_CSS = String.raw`
 .one-screen .btn:disabled{opacity:.46;cursor:not-allowed;box-shadow:none}
 .one-screen .ico{stroke-width:1.75}
 /* Normalize every sub-12px label up to the 12px floor and clamp radii/shadows to the scale */
-.one-screen :is(.sub,.rail-section,.chair-crown,.chair-name,.chair-model,.chair-pay,.chair-status,.chair-fuel,.chair-fuel-lbl,.fuel-row,.work-item small,.needed-row small,.needed-group h3 small,.talk-by,.talk-next small,.talk-council small,.telemetry-strip,.telemetry-pill,.exec-rec-badge,.exec-rec-reason,.exec-rec-supervision,.rail-chronicle-count,#railToggleBtn b,.kbd,kbd,.footer){font-size:var(--t-xs)}
+.one-screen :is(.sub,.rail-section,.chair-crown,.chair-name,.chair-model,.chair-pay,.chair-status,.chair-fuel,.chair-fuel-lbl,.fuel-row,.fuel-top,.fuel-word,.chair-bubble,.seg-btn,.rail-run-meta,#depthSelect,.team-pill,.team-save-btn,.ws-avatar,.rail-chronicle-bar,.work-item small,.needed-row small,.needed-group h3 small,.talk-by,.talk-next small,.talk-council small,.telemetry-strip,.telemetry-pill,.exec-rec-badge,.exec-rec-reason,.exec-rec-supervision,.rail-chronicle-count,#railToggleBtn b,.kbd,kbd,.footer){font-size:var(--t-xs)}
 .one-screen :is(.chair-name,.work-item span,.rail-btn,#railToggleBtn,.btn){font-size:var(--t-sm)}
 .one-screen :is(#northStar,#leadTalk,.talk-turn,.needed-row>span){font-size:var(--t-base)}
 .one-screen :is(.motto,.rail-brand,.lead-note h2){font-size:var(--t-md)}
@@ -61,6 +61,74 @@ export const POLISH_SCALE_CSS = String.raw`
 /* Remove decorative ambient glows at rest */
 .one-screen .table-chair.orchestrator-chair{box-shadow:var(--sh-1)}
 .one-screen .table-center-surface::before{box-shadow:none;border-color:transparent}
+
+/* ---- FRONT PAGE POLISH (Step 3) ---- */
+/* 1. Distinct green/teal Download app pill — obvious until installed, never competing with --blaze */
+.one-screen #appPill{background:var(--green);color:#ffffff;border:1px solid transparent;font-size:var(--t-xs);font-weight:650;padding:5px var(--s-3);text-decoration:none}
+.one-screen.dark #appPill{color:var(--paper)}
+.one-screen #appPill:hover{filter:brightness(1.06)}
+
+/* 2. Neutral Review | Ideas segmented control and refined ★ Lead badge (never filled --blaze) */
+.one-screen .ask-modes{background:var(--side);border:1px solid var(--line);padding:2px;gap:2px}
+.one-screen .ask-modes .btn{padding:4px var(--s-4);font-size:var(--t-xs);font-weight:600;color:var(--muted);background:transparent;border-color:transparent}
+.one-screen .ask-modes .btn[aria-pressed="true"]{background:var(--card);color:var(--ink);border-color:var(--line);box-shadow:var(--sh-1)}
+.one-screen .chair-crown{background:rgb(var(--glow) / .12);color:var(--accent);border:1px solid rgb(var(--glow) / .42);padding:1px var(--s-2);font-weight:650}
+
+/* 3. Dynamic single strong --blaze button:
+      - Empty box: Lead suggestion (#workStart .btn.primary) is --blaze; disabled Ask buttons are neutral.
+      - Once someone types: enabled Ask button is --blaze; #workStart .btn.primary demotes to secondary. */
+.one-screen .ask-pair .btn.primary:disabled{background:var(--side);color:var(--muted);border-color:var(--line);opacity:.72}
+.one-screen #viewStart:has(.ask-pair .btn.primary:not(:disabled)) #workStart .btn.primary{background:var(--side);color:var(--ink);border-color:var(--line)}
+.one-screen #viewStart:has(.ask-pair .btn.primary:not(:disabled)) #workStart .btn.primary:hover{border-color:var(--accent)}
+.one-screen #mobIdeaBtn{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.one-screen #railToggleBtn b{background:rgb(var(--glow) / .14);color:var(--accent);border:1px solid rgb(var(--glow) / .4)}
+
+/* 4. Remove duplicate "Pay per question" pill on cards that already show Plan/API/Credits; keep Sign in ↗ */
+.one-screen .chair-billing:not(.signin){display:none}
+.one-screen .chair-billing.signin{font-size:var(--t-xs);padding:2px var(--s-2)}
+
+/* 5. Single compact "+ Add a member" pill on the front page instead of 4 wide dashed empty boxes */
+.one-screen #vacantChairs:not([hidden]){display:flex;justify-content:center;margin:var(--s-2) auto 0}
+.one-screen #vacantChairs .table-slot:not(:first-child),
+.one-screen #vacantChairs .vacant b,
+.one-screen #vacantChairs .vacant br{display:none}
+.one-screen #vacantChairs .vacant{width:auto;min-height:36px;padding:0 var(--s-4);gap:var(--s-2);align-items:center;border-radius:var(--r-pill);border:1px dashed var(--line);background:transparent;color:var(--muted);font-size:var(--t-xs);font-weight:600}
+.one-screen #vacantChairs .vacant:is(:hover,:focus-visible){background:var(--card);border-color:var(--accent);color:var(--ink)}
+.one-screen #vacantChairs .add{width:20px;height:20px;line-height:18px;font-size:var(--t-sm);border-color:var(--line)}
+
+/* 6. Resting form of Convergence: crisp connector lines from seated members to the question box */
+@container(min-width:681px){
+.one-screen #councilTableStage:not([data-count="1"]) .table-center-surface::after{
+  content:'';position:absolute;inset:-14px;pointer-events:none;
+  background:
+    linear-gradient(rgb(var(--glow) / .55),rgb(var(--glow) / .55)) top center / 1.5px 12px,
+    linear-gradient(rgb(var(--glow) / .45),rgb(var(--glow) / .45)) left center / 12px 1.5px,
+    linear-gradient(rgb(var(--glow) / .45),rgb(var(--glow) / .45)) right center / 12px 1.5px;
+  background-repeat:no-repeat;
+}
+.one-screen #councilTableStage:is([data-count="4"],[data-count="5"],[data-count="6"],[data-count="7"]) .table-center-surface::after{
+  background:
+    linear-gradient(rgb(var(--glow) / .55),rgb(var(--glow) / .55)) top center / 1.5px 12px,
+    linear-gradient(rgb(var(--glow) / .45),rgb(var(--glow) / .45)) bottom center / 1.5px 12px,
+    linear-gradient(rgb(var(--glow) / .45),rgb(var(--glow) / .45)) left center / 12px 1.5px,
+    linear-gradient(rgb(var(--glow) / .45),rgb(var(--glow) / .45)) right center / 12px 1.5px;
+  background-repeat:no-repeat;
+}
+}
+
+/* 7. Clean one-screen fit at 1396x663, 1280x608 and compact single-row mobile header at 375x740 */
+.one-screen #viewStart:not(.chatting) #councilTableStage{gap:var(--s-3)}
+.one-screen #viewStart:not(.chatting) .table-chair.occupied{min-height:112px;padding:var(--s-2) var(--s-3);gap:3px}
+.one-screen #viewStart:not(.chatting) .chair-fuel{margin-top:2px;gap:2px}
+@media (max-width:640px){
+.one-screen header.topbar{padding:6px var(--s-2);gap:var(--s-1)}
+.one-screen header.topbar .top-left,
+.one-screen header.topbar .top-right{gap:var(--s-1)}
+.one-screen #appPill{padding:4px var(--s-2)}
+.one-screen .table-chair.occupied{min-width:136px;width:auto;padding:var(--s-2)}
+.one-screen .chair-name{max-width:none;gap:4px}
+.one-screen .chair-pay{padding:0 5px;flex-shrink:0}
+}
 @media (prefers-reduced-motion:reduce){
 .one-screen *{animation:none!important;transition-duration:.01ms!important}
 }

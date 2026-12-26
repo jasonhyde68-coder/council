@@ -11134,9 +11134,9 @@ function renderDevInspector() {
   if (!pane) return;
   const isDev = state.detailLevel === 'technical' && state.surface !== 'companion';
   if (toggleBtn) toggleBtn.classList.toggle('hidden', !isDev);
-  // On a smaller window it lies over the page, so it never covers the first screen unasked
-  const covers = state.view === 'start' && window.matchMedia?.('(max-width:1179px)').matches;
-  const shouldOpen = isDev && !(devInspectorDismissed ?? covers);
+  // Stay closed by default when empty, on non-review views, or on smaller windows; once clicked, user choice sticks
+  const defaultClosed = !state.review || !['review', 'direct'].includes(state.view) || window.matchMedia?.('(max-width:1179px)').matches;
+  const shouldOpen = isDev && !(devInspectorDismissed ?? defaultClosed);
   pane.classList.toggle('hidden', !shouldOpen);
   document.body?.classList.toggle('dev-inspector-open', shouldOpen);
   if (!shouldOpen) return;

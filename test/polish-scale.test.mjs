@@ -35,3 +35,13 @@ test('stillness at rest disables continuous idle animations and respects reduced
   assert.match(POLISH_SCALE_CSS, /\.one-screen \.table-chair\.speaking \.chair-mascot/);
   assert.match(POLISH_SCALE_CSS, /prefers-reduced-motion:\s*reduce/);
 });
+
+test('front page enforces one strong --blaze button per moment, green Download app pill, single Add a member pill, and no duplicate Pay per question', () => {
+  assert.match(POLISH_SCALE_CSS, /\.one-screen #appPill\{background:var\(--green\)/);
+  assert.match(POLISH_SCALE_CSS, /\.one-screen \.ask-modes \.btn\[aria-pressed="true"\]\{background:var\(--card\)/);
+  assert.match(POLISH_SCALE_CSS, /\.one-screen \.chair-crown\{background:rgb\(var\(--glow\) \/ \.12\)/);
+  assert.match(POLISH_SCALE_CSS, /\.one-screen \.ask-pair \.btn\.primary:disabled\{background:var\(--side\)/);
+  assert.match(POLISH_SCALE_CSS, /\.one-screen #viewStart:has\(\.ask-pair \.btn\.primary:not\(:disabled\)\) #workStart \.btn\.primary/);
+  assert.match(POLISH_SCALE_CSS, /\.one-screen \.chair-billing:not\(\.signin\)\{display:none\}/);
+  assert.match(POLISH_SCALE_CSS, /\.one-screen #vacantChairs \.table-slot:not\(:first-child\)/);
+});

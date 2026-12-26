@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { addToChat, changeYou, chatText, loadChats, loadWants, loadYou, talkToLead, WANTS_HEAD, wantsText } from '../src/lead-chat.mjs';
 import { renderInteractiveFlightCard } from '../src/card-ui.mjs';
-import { buildContextPacket, filesForLead, fitIn, otherFiles, readNamed, suggestFiles } from '../src/context.mjs';
+import { buildContextPacket, filesForCouncil, filesForLead, fitIn, otherFiles, readNamed, suggestFiles } from '../src/context.mjs';
 import { buildWorkPrompt } from '../src/do-work.mjs';
 import { leadSeat } from '../src/how-to.mjs';
 import { startStandaloneWebApp } from '../src/web-app.mjs';
@@ -212,6 +212,25 @@ test('the Lead gets to know a small project whole, and a big one by what matters
   assert.equal(readNamed(big, ['src/live.mjs', '../shop/price.mjs', 'src/api-keys.mjs']).length, 0);
 });
 
+test('what a project says about itself always goes along, and a file someone names is never dropped', () => {
+  const lines = (n, word) => Array.from({ length: n }, (_, i) => `Line ${i + 1} about the ${word} and how it is meant to work here.`).join('\n');
+  const repo = project('farm', {
+    'farm.md': '# Farm\nRead this first. Nothing is ever saved on the device.\n', 'HANDOFF.md': '# Handoff\nLast updated: May 3\n' + lines(900, 'barn'),
+    'notes/random.md': 'Milk\n', 'src/barn.mjs': 'export const barn = 1;\n', 'SECRETS.md': '# Farm\nread this first\n',
+    ...Object.fromEntries([1, 2, 3, 4].map((i) => [`witness/00${i}/README.md`, `# Prototype ${i}\n` + lines(150, `prototype ${i}`)])),
+  });
+  const names = (found) => found.map((f) => f.replace(/:\d+-\d+$/, ''));
+  const general = filesForCouncil(repo, 'Which parts of this answer are wrong? Add accounts and a database.');
+  assert.deepEqual([names(general.files), general.about], [['farm.md', 'HANDOFF.md'], 0]);
+  assert.match(general.files[1], /^HANDOFF\.md:1-\d+$/, 'from the top, where the rules are');
+  assert.deepEqual(names(filesForCouncil(repo, 'Which parts are wrong?', { without: ['HANDOFF.md'] }).files), ['farm.md'], 'kept back stays back');
+  const asked = filesForCouncil(repo, 'Compare HANDOFF.md with the four README files in the witness folder.');
+  for (const f of ['HANDOFF.md', 'farm.md', ...[1, 2, 3, 4].map((i) => `witness/00${i}/README.md`)]) assert.ok(names(asked.files).includes(f), f + ' is missing from ' + asked.files);
+  assert.ok(asked.files.every((f) => !/\d\.\d/.test(f.split(':')[1] || '')), 'whole line numbers only: ' + asked.files);
+  const { manifest } = buildContextPacket({ question: 'q', repoPath: repo, files: asked.files });
+  assert.deepEqual(manifest.droppedFiles, []);
+});
+
 test('the Lead can ask for a file by name, and one thing comes at a time', async () => {
   const given = { next: 'Save orders in a file', read: ['src/server.mjs', '../../etc/passwd', 'made-up.mjs', 'src/server.mjs'], council: { ask: 'File or database?', why: 'hard to undo' } };
   const { turn, sent } = await say('Why?', given, { others: ['src/server.mjs', 'src/page.html'] });
@@ -259,5 +278,5 @@ test('names are shown once for each AI, and what was unticked is not offered or 
   assert.equal(loadChats(repo, home).length, 3, 'the chats are all still there');
 
   const everyone = await look(undefined, { chat_files: ['src/server.mjs', 'src/live.mjs', 'gone.mjs'] });
-  assert.deepEqual(everyone.suggested, ['src/server.mjs'], 'the Council starts from what the Lead read');
+  assert.deepEqual([everyone.suggested, everyone.notes, everyone.about], [['src/server.mjs', 'README.md'], ['README.md'], 1], 'the Council starts from what the Lead read, and knows the project');
 });

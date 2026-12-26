@@ -109,7 +109,8 @@ async function checkReviewContext(q, lead = '', leadId = '') {
   };
   // Council looks for the files the question is about, on this computer. Nothing is sent until the names have been seen.
   const guess = pickWork(state.work) || 'none';
-  const look = {suggest:true, for_lead:leadId || undefined, chat_files:(!lead && state.chat?.context?.files) || undefined};
+  const talk = lead ? null : state.chat || (state.ideaChat?.goal && state.ideaChat.goal === state.activeGoalId ? state.ideaChat.chat : null);
+  const look = {suggest:true, ...(lead ? {for_lead:leadId} : {for_members:[...new Set((typeof whoIsAsked === 'function' ? whoIsAsked() : state.seats || []).map(s => s.provider))]}), chat_files:talk?.context?.files};
   let first = await preview({...look, diff_mode:guess});
   if (!first.ok && guess !== 'none') first = await preview({...look, diff_mode:'none'});
   const found = first.result?.structuredContent || {};
@@ -122,8 +123,15 @@ async function checkReviewContext(q, lead = '', leadId = '') {
     // Every name was shown before, so the chat is not stopped for it
     if (found.seen && found.suggested?.length && found.diffMode === (along || 'none') && !found.secretCount && !found.droppedFiles.length) return { diff_mode: found.diffMode, files: found.suggested };
   }
+  // What the project says about itself goes along with every question in it. Its names were seen once, so nobody is stopped for them again.
+  const onlyNotes = !lead && !found.about && Boolean(found.suggested?.length);
+  if (!lead && !target && !wanted && !aboutMyCode(q) && !state.pickFiles && !along && (!found.about || (state.parentRunId && found.seen))) {
+    if (found.alone && !codeQuestion) return {};
+    if (found.seen && !found.secretCount && !found.droppedFiles.length) return { diff_mode: 'none', files: found.suggested };
+  }
   // One press on "Review them" means the changes, not files that happen to share a word with it
-  const fits = typeof state.workAlong === 'string' && along ? [] : found.suggested || [];
+  const notes = found.notes || [];
+  const fits = typeof state.workAlong === 'string' && along ? notes : (found.suggested || []).filter(f => state.workAlong !== false || !notes.includes(f)); // kept their work back: then nothing goes along by itself
   let mode = along || 'none';
   const dialog = document.createElement('dialog');
   dialog.className = 'context-check';
@@ -170,7 +178,7 @@ async function checkReviewContext(q, lead = '', leadId = '') {
   if (mode !== found.diffMode || [...selected].join() !== (found.suggested || []).join()) first = null;
   const send = action('Checking…', () => {
     if (!key || send.disabled) return;
-    result = { diff_mode: mode, files: [...selected], preview_key: key, ...(lead ? { kept_back: fits.filter(f => !selected.has(f)) } : {}) };
+    result = { diff_mode: mode, files: [...selected], preview_key: key, kept_back: fits.filter(f => !selected.has(f)) };
     dialog.close();
   }, true, footer);
   send.disabled = true;
@@ -242,7 +250,9 @@ async function checkReviewContext(q, lead = '', leadId = '') {
     if (!options.children.length) {
       const fresh = codeQuestion || wanted || along ? (work?.fresh || []).filter(f => !fits.includes(f)) : [];
       add('p',along ? 'This goes along with your question. Untick anything you want to keep back.'
-        : selected.size ? (lead ? 'From ' + name + ', so ' + lead + ' knows what this is about. Untick any to keep back.' : 'Files from ' + name + ' that fit your question. Untick any to keep back.')
+        : selected.size ? (lead ? 'From ' + name + ', so ' + lead + ' knows what this is about. Untick any to keep back.'
+          : onlyNotes ? 'What ' + name + ' says about itself, so members know its rules and where it stands. Untick any to keep back.'
+          : 'Files from ' + name + ' that fit your question' + (found.notes?.length ? ', and what it says about itself' : '') + '. Untick any to keep back.')
         : (lead || 'Members') + ' cannot open ' + name + ' themselves. If this is about ' + (work ? 'your code' : 'something in it') + ', add the file.',options);
       if (work) workChoices();
       else if (!found.projectFiles?.length) add('p',say('Git changes unavailable here. Choose a repository or send the question alone.'),options);
@@ -257,9 +267,11 @@ async function checkReviewContext(q, lead = '', leadId = '') {
     if (mode !== 'none' && !m.diffFiles.length) add('p',say('No tracked changes available. Uncheck changes to continue.'),manifest);
     if (m.leftOut?.length) add('p','Too much to send in one go. Not included · '+m.leftOut.join(' · '),manifest);
     else if (m.truncated) add('p',say('Only part of the code fits. Narrow the selection for full coverage.'),manifest);
-    if (m.excludedFiles.length || m.droppedFiles.length) add('p','Skipped · '+m.excludedFiles.concat(m.droppedFiles).join(' · '),manifest);
+    if (m.excludedFiles.length) add('p','Skipped · '+m.excludedFiles.join(' · '),manifest);
+    if (m.droppedFiles.length) add('p','Does not fit with the rest: '+m.droppedFiles.map(f => f.replace(/ \(~[^)]*\)$/, '')).join(', ')+'. Untick it, or something else to make room.',manifest);
     if (m.secretCount) add('p',say('Possible secret detected. Remove it before sending.'),manifest);
     if (lead && hasCode) add('small',(found.others ? 'Also goes along: the names of ' + (found.others === 1 ? 'the other file' : 'the other files') + ', so ' + lead + ' can ask for one. ' : '') + 'You see this again only for files that are new to ' + lead + '.',manifest);
+    if (onlyNotes && hasCode) add('small','You see this again only when something in it is new to a member.',manifest);
     add('small','Cost if you send it: '+(lead ? leadCostLabel(m.estimatedTokens) : askCostLabel(m.estimatedTokens)),manifest);
     add('small',say('Local preview · ~'+m.estimatedTokens.toLocaleString()+' tokens · Nothing sent','Nothing has been sent yet.'),manifest);
     key = m.previewKey;
@@ -2558,6 +2570,7 @@ ${POLISH_SCALE_CSS}}
             </div>
             <div tabindex="-1" aria-live="polite" id="reviewDoFirst" class="verdict-title"></div>
             <div id="certaintyReason" class="certainty-reason"></div>
+            <div id="reviewLeftOut" class="certainty-reason hidden"></div>
             <div id="guidedAuthRow" class="guided-auth-row hidden">
               <button id="authorizeProceedBtn" type="button" class="btn primary guided-auth-btn">Authorize &amp; proceed →</button>
               <button id="inspectReasoningBtn" type="button" class="btn ghost guided-sec-link">Inspect reasoning</button>
@@ -3518,7 +3531,21 @@ function questionPrice(model) {
 function knowPrice(m) {
   state.pricing[m.id] = { input: m.input, output: m.output, billing: 'api', checked: 'today' };
 }
-const askedSeats = () => (state.seats || []).map((s) => ({ ...s, onPlan: onPlan(s), onCredits: paidBy(s) === 'credits' }));
+/** Who gets the next question: everyone at the table, or the one member a follow-up is meant for. */
+function whoIsAsked() {
+  const one = state.parentRunId && state.onlyFor?.run === state.parentRunId && seatOf(state.onlyFor.who);
+  return one ? [one] : state.seats || [];
+}
+/** The place at the table of whoever gave this answer, if they still sit there. */
+function seatOf(who) {
+  const answer = (state.review?.rawSeats || []).find((s) => s.provider === who);
+  const from = (id) => (state.seats || []).filter((s) => String(s.provider || '').toLowerCase() === id);
+  const first = (text) => String(text || '').toLowerCase().split(/[ #(-]/)[0];
+  const same = from(first(who)).length ? from(first(who)) : from(first(answer?.id));
+  // Two members can come from the same AI: by model, or else by the number behind the name
+  return same.find((s) => answer?.model && s.model === answer.model) || same[Number(String(who).split('#')[1]?.charAt(0) || 1) - 1];
+}
+const askedSeats = () => whoIsAsked().map((s) => ({ ...s, onPlan: onPlan(s), onCredits: paidBy(s) === 'credits' }));
 
 /** What the app itself says is left of the plan that pays for this member. */
 function planLeft(seat) {
@@ -3843,7 +3870,7 @@ async function selectFolder(path, runId='', transferDraft=false) {
     if (saved) Object.assign(state,saved);
     if (runId || !saved || (!saved.review && !saved.objective && !saved.attachDiff)) {
       Object.assign(state,{review:data.review,view:data.review?'review':'start',chamberReady:false,
-        directive:null,verification:null,proseMode:false,proseMarkdown:'',parentRunId:'',parentRunTitle:'',activeGoalId:''});
+        directive:null,verification:null,proseMode:false,proseMarkdown:'',parentRunId:'',parentRunTitle:'',activeGoalId:data.review && typeof goalOfRun === 'function' ? goalOfRun(data.review.runId) : ''});
       if (!saved || !saved.objective || saved.objective === saved.review?.question) state.objective = data.review?.question || data.savedObjective || '';
     }
     if (transferDraft) Object.assign(state,{objective:draft,view:'start',attachDiff:false,diffManifest:null,
@@ -4203,6 +4230,7 @@ function renderViewSwitch() {
   document.getElementById('viewIdeas')?.classList.toggle('hidden', pausedOn || proseOn || state.view !== 'ideas');
   document.getElementById('viewNeeded')?.classList.toggle('hidden', pausedOn || proseOn || state.view !== 'needed');
   document.getElementById('viewIdea')?.classList.toggle('hidden', pausedOn || proseOn || state.view !== 'idea');
+  document.getElementById('viewChanges')?.classList.toggle('hidden', pausedOn || proseOn || state.view !== 'changes');
   document.getElementById('railNeededBtn')?.classList.toggle('active', state.view === 'needed');
   document.getElementById('railPromptsBtn')?.classList.toggle('active', state.view === 'prompts');
   document.getElementById('railShiplistBtn')?.classList.toggle('active', state.view === 'shiplist');
@@ -4473,6 +4501,13 @@ function renderSides(r) {
       tag.textContent = s.reviewer;
       box.appendChild(tag);
       add(box, 'side-said', s.stance);
+      if (!standaloneCfg || !seatOf(s.reviewer)) return;
+      const ask = document.createElement('button');
+      ask.type = 'button';
+      ask.className = 'btn ghost side-ask';
+      ask.textContent = 'Ask only ' + memberName({ seat: s.reviewer });
+      ask.onclick = () => askOnly(s.reviewer, s.stance);
+      box.appendChild(ask);
     });
   };
   if (answers.length) {
@@ -4482,13 +4517,33 @@ function renderSides(r) {
     grid(answers);
     return;
   }
-  if (splits.length) add(el, 'mini-head', 'Where they disagree');
+  if (splits.length) add(el, 'mini-head', behindStep(r) ? 'They agree on the step, but not on this' : 'Where they disagree');
   splits.forEach((d) => {
     add(el, 'sides-topic', d.topic || 'Disagreement');
     grid(d.sides);
     if (d.silent && d.silent.length) add(el, 'sub', d.silent.join(' and ') + " didn't take a side.");
     if (d.settleCheck) add(el, 'sides-settle', 'To settle it: ' + d.settleCheck);
   });
+  if (splits.length && brief.nextAction?.askAgain && !r.work) {
+    const again = document.createElement('button');
+    again.type = 'button';
+    again.className = 'btn';
+    again.textContent = say('Ask them again about this', 'Ask them again about this');
+    again.onclick = () => askThemAgain(r);
+    el.appendChild(again);
+  }
+}
+
+/** A follow-up for one member. Only that one is asked, and only that one is paid for. */
+function askOnly(who, said) {
+  beginFollowUp();
+  state.onlyFor = { run: state.review.runId, who };
+  state.parentRunTitle = who + say(' follow-up', "'s answer");
+  state.objective = say('Explain your point more clearly and show the exact next step: "', 'Can you explain this more simply, and tell me exactly what to do next? "') + String(said || '').slice(0, 120) + '"';
+  renderAll();
+  const f = document.getElementById('northStar');
+  f.value = state.objective;
+  f.focus();
 }
 
 function extractReviewDeliverable(r) {
@@ -4529,7 +4584,12 @@ function renderReviewView() {
   document.getElementById('reviewRunMeta').textContent = isDev
     ? (r.respondedCount || 0) + '/' + (r.totalSeats || 0) + (r.influencedRound ? ' in round 2 · ' : ' blind · ') + (r.manifest?.filesTotal ? 'read ' + readOf(r.manifest) + ' · ' : '') + (r.runId || '')
     : (r.respondedCount || 0) + ' of ' + (r.totalSeats || 0) + ' answered' + (r.manifest?.filesTotal ? ' · read ' + readOf(r.manifest) : '') + (r.decisionBrief?.cost ? ' · cost ' + r.decisionBrief.cost.label : '');
-  document.getElementById('reviewDoFirst').textContent = r.work?.step || r.doFirst || say('Review findings below.', r.respondedCount ? undefined : 'Get one of the members ready, then ask again.');
+  const headline = document.getElementById('reviewDoFirst');
+  headline.textContent = r.work?.step || r.doFirst || say('Review findings below.', r.respondedCount ? undefined : 'Get one of the members ready, then ask again.');
+  headline.classList.toggle('long', headline.textContent.length > 120);
+  const leftOut = document.getElementById('reviewLeftOut');
+  leftOut.textContent = r.decisionBrief?.leftOut || '';
+  leftOut.classList.toggle('hidden', !leftOut.textContent);
 
   const delivText = extractReviewDeliverable(r);
   const delivBox = document.getElementById('deliverableBox');
@@ -4733,7 +4793,7 @@ function renderReviewView() {
       const brief = r.decisionBrief || {};
       const splits = (brief.disagreements || []).filter((d) => Array.isArray(d.sides)).length;
       const hasHigh = (r.onlyOne || []).some((o) => String(o.severity || '').toLowerCase() === 'high');
-      const revMood = splits > 0 ? 'skeptical' : hasHigh ? 'irritated' : (brief.certainty?.band === 'high' ? 'excited' : 'calm');
+      const revMood = splits > 0 && !behindStep(r) ? 'skeptical' : hasHigh ? 'irritated' : (brief.certainty?.band === 'high' ? 'excited' : 'calm');
       const mini = document.createElement('span');
       mini.className = 'mind-mascot-mini';
       if (typeof buildMascotSvg === 'function') mini.innerHTML = buildMascotSvg(s.provider || s.id, 'medium', revMood);
@@ -4746,7 +4806,7 @@ function renderReviewView() {
       const brief = r.decisionBrief || {};
       const splits = (brief.disagreements || []).filter((d) => Array.isArray(d.sides)).length;
       arr.textContent = splits
-        ? '→ they disagree on ' + splits + (splits === 1 ? ' point' : ' points')
+        ? (behindStep(r) ? '→ same step, ' + splits + (splits === 1 ? ' open point' : ' open points') : '→ they disagree on ' + splits + (splits === 1 ? ' point' : ' points'))
         : brief.comparison === 'not_compared'
           ? '→ not compared'
           : brief.comparison === 'single'
@@ -4801,7 +4861,7 @@ function renderReviewView() {
     if (briefRisks.length > 0 && !state.showFullDetails) {
       const h = document.createElement('div');
       h.className = 'sub';
-      h.style.cssText = 'font-weight:600;margin-bottom:6px;text-transform:uppercase;font-size:11px;letter-spacing:.05em;';
+      h.style.cssText = 'font-weight:600;margin-bottom:6px;text-transform:uppercase;font-size:11px;letter-spacing:.05em;break-after:avoid;';
       h.textContent = say('Key watch-outs');
       topRisksEl.appendChild(h);
       briefRisks.forEach((item) => {
@@ -5645,7 +5705,7 @@ function renderAll() {
     const hasInput = hasQuestion() || (state.scope === 'repo' && state.attachDiff && !forIdeas) || (typeof chatQuestion === 'function' && Boolean(chatQuestion()));
     askBtn.disabled = busy || Boolean(state.chatAsk) || !hasInput || Boolean(state.paused);
     if (!busy) {
-      document.getElementById('askBtnText').textContent = forIdeas ? 'Get ideas' : state.parentRunId ? 'Send follow-up' : 'Ask Council';
+      document.getElementById('askBtnText').textContent = forIdeas ? 'Get ideas' : state.parentRunId ? (state.onlyFor && whoIsAsked().length === 1 ? 'Ask ' + memberName({ seat: state.onlyFor.who }) : 'Send follow-up') : 'Ask Council';
     }
   }
 
@@ -5754,9 +5814,14 @@ document.getElementById('railNewBtn').onclick = () => {
   if (typeof renderContextAttachments === 'function') renderContextAttachments();
   state.view = 'start';
   state.chat = null;
+  const typed = state.objective.trim();
+  const unsent = typed && typed !== String(state.review?.question || '').trim() ? state.objective : '';
+  Object.assign(state, { objective: '', attachDiff: false, workAlong: null });
+  document.getElementById('northStar').value = '';
   toggleRail(false);
   renderAll();
   document.getElementById('northStar').focus();
+  if (unsent) setToast('What you had typed is cleared.', ['Put it back', () => { state.objective = document.getElementById('northStar').value = unsent; renderAll(); }]);
 };
 document.getElementById('openReadyReviewBtn').onclick = () => {
   state.chamberReady = false;
@@ -5789,6 +5854,8 @@ function beginFollowUp(withCode=false) {
     state.diffManifest = null;
   }
   state.parentRunId = state.review.runId;
+  state.onlyFor = null;
+  state.tellLead = '';
   state.parentRunTitle = String(state.review.question || state.review.doFirst || state.review.runId).slice(0, 48);
   state.chamberReady = false;
   state.askMode = 'review';
@@ -6304,8 +6371,8 @@ function openHealth() {
 function presentAnswer(payload, submitted, parent) {
   const open = state.view === 'start' && !state.proseMode && state.objective === submitted && state.parentRunId === parent;
   if (open && payload.review) {
-    // Back in the chat, the next question is still about the step that was saved there
-    state.activeGoalId = state.chat ? goalOfChat(state.chat.id) : '';
+    // The next question is still about the step that was saved in the chat, or the idea this one was asked for
+    state.activeGoalId = state.chat ? goalOfChat(state.chat.id) : state.activeGoalId && openGoals().some((g) => g.id === state.activeGoalId) ? state.activeGoalId : '';
     state.parentRunId = '';
     state.parentRunTitle = '';
     state.objective = state.parkedDraft || '';
@@ -6486,6 +6553,7 @@ async function followJob(ticket, job, answer) {
   if (here && JOBS[job.kind].word) Object.assign(state, { activity: 'idle', activityMessage: '', liveProgress: null, asking: null });
   JOBS[job.kind].done(res, job, here);
   renderAll();
+  if (typeof refreshLeft === 'function') refreshLeft();
   refreshWork();
   refreshPlans(true);
 }
@@ -6530,9 +6598,9 @@ document.getElementById('copyPrompt').onclick = async () => {
       diff_mode: state.scope === 'repo' && state.attachDiff ? 'head' : 'none',
       images: Array.isArray(state.attachedImages) && state.attachedImages.length > 0 ? state.attachedImages : undefined,
       ...(standaloneCfg ? { scope: state.scope, ...context } : {}),
-      seats: state.seats,
+      seats: whoIsAsked(),
       temperature: state.temperature,
-      quorum: state.quorum,
+      quorum: whoIsAsked().length > 1 ? state.quorum : undefined,
     });
     return;
   }
@@ -7231,6 +7299,10 @@ function formatChairLabels(seat) {
 }
 
 let tableWho = 'null';
+/** The step waits for their yes, and that button is with the full answer. */
+function yesIsNext(r) {
+  return Boolean(standaloneCfg && r?.decisionBrief?.nextAction?.buttonLabel && !extractReviewDeliverable(r));
+}
 function renderCouncilTable() {
   const stage = document.getElementById('councilTableStage');
   if (!stage) return;
@@ -7369,7 +7441,7 @@ function renderCouncilTable() {
       const sendPlayBtn = document.getElementById('playbackSendBtn');
       if (sendPlayBtn) {
         const canSend = !standaloneCfg && mcpHostReady && hostCapabilities && hostCapabilities.message;
-        sendPlayBtn.textContent = delivInTable
+        sendPlayBtn.textContent = yesIsNext(r) ? 'Continue →' : delivInTable
           ? (canSend ? say('Send consensus prompt →') : say('Use prompt in table →'))
           : (canSend ? say('Send next step to chat →') : say('Use in table →'));
       }
@@ -7494,7 +7566,7 @@ function renderCouncilTable() {
         const crown = document.createElement('span');
         crown.className = 'chair-crown';
         crown.textContent = say('★ Orchestrator');
-        crown.title = isHostSeat ? say('Host IDE · Orchestrator', 'The lead compares the answers') : '';
+        crown.title = isHostSeat ? say('Host IDE · Orchestrator', 'Talks it through with you') : '';
         btn.appendChild(crown);
       }
 
@@ -7609,13 +7681,13 @@ function renderCouncilTable() {
         const participated = (state.review.rawSeats || []).some((rs) => String(rs.provider || rs.id || '').toLowerCase().includes(provLow));
         const failed = !participated || (state.review.failures || []).some((f) => String(f.provider || f.seatLabel || '').toLowerCase().includes(provLow));
         const uncompared = state.review.decisionBrief?.comparison === 'not_compared';
-        const objected = participated && !uncompared && (
-          (state.review.conflicts || []).some((c) => (c.positions || []).some((p) => String(p.reviewer || '').toLowerCase().includes(provLow)))
-          || (String(state.review.decisionBrief?.caseAgainst?.reviewer || '').toLowerCase().includes(provLow))
-        );
+        const named = (list) => list.some((who) => String(who || '').toLowerCase().includes(provLow));
+        const against = state.review.decisionBrief?.againstStep;
+        const differs = participated && !uncompared && (state.review.conflicts || []).some((c) => named((c.positions || []).map((p) => p.reviewer)));
+        const objected = against ? participated && named(against) : differs;
         const stanceEl = document.createElement('span');
         stanceEl.className = 'chair-stance ' + (failed ? 'silent' : objected ? 'objects' : 'agrees');
-        stanceEl.textContent = failed ? say('⚠ Silent') : objected ? say('⚡ Objects') : uncompared ? '✓ Answered' : '✓ Agrees';
+        stanceEl.textContent = failed ? say('⚠ Silent') : objected ? say('⚡ Objects') : uncompared ? '✓ Answered' : differs ? '✓ Agrees on this step' : '✓ Agrees';
         btn.appendChild(stanceEl);
       }
     } else if (i < places) {
@@ -7633,7 +7705,7 @@ function renderCouncilTable() {
       const note = document.createElement('div');
       note.className = 'orchestrator-note';
       const hostName = state.hostIde?.name && state.hostIde.name !== 'Host IDE' ? state.hostIde.name : 'your IDE';
-      note.textContent = say('Default orchestrator: ' + hostName + ' model — drag any chair here or click to change', 'The lead compares the answers');
+      note.textContent = say('Default orchestrator: ' + hostName + ' model — drag any chair here or click to change', 'Talks it through with you');
       slot.appendChild(note);
     }
     btn.dataset.chair = String(number);
@@ -7705,7 +7777,7 @@ function tickTableBanter() {
   }
   if (Array.isArray(state.review?.conflicts) && state.review.conflicts.length > 0 && state.review.decisionBrief?.comparison !== 'not_compared') {
     const topic = String(state.review.conflicts[0]?.topic || 'an open point').slice(0, 36);
-    clues.push(say('We still disagree on "' + topic + '" — want a second round?', "We don't agree about " + '"' + topic + '". Want us to talk it over?'));
+    if (!behindStep(state.review)) clues.push(say('We still disagree on "' + topic + '" — want a second round?', "We don't agree about " + '"' + topic + '". Want us to talk it over?'));
   }
   if (Array.isArray(state.driftAlerts) && state.driftAlerts.length > 0) {
     clues.push(say('Notice: scope or branch drifted in ' + repo + ' — worth checking first.', 'Something changed in ' + repo + ' since last time. Take a look before you go on.'));
@@ -7802,6 +7874,7 @@ if (typeof window !== 'undefined' && !window.__COUNCIL_BANTER_STARTED__) {
       nsEl.value = '';
       syncClearDraftBtn();
       if (typeof saveDraft === 'function') saveDraft();
+      renderAll();
       nsEl.focus();
     });
   }
@@ -7836,7 +7909,7 @@ if (typeof window !== 'undefined' && !window.__COUNCIL_BANTER_STARTED__) {
     if (state.detailLevel === 'technical') return raw;
     return raw
       .replace(new RegExp('\\\\[[^\\\\]]*\\\\.(?:mjs|js|ts|tsx|py|json|md)[^\\\\]]*\\\\]\\\\s*', 'gi'), '')
-      .replace(/Checked:\\s*\\S+/gi, '')
+      .replace(/Found at \\S+/gi, '')
       .replace(new RegExp('\\\\b(?:src|test)/[\\\\w./-]+(?::\\\\d+)?\\\\b', 'g'), 'your code')
       .replace(/\\s{2,}/g, ' ')
       .trim();
@@ -7954,6 +8027,7 @@ if (typeof window !== 'undefined' && !window.__COUNCIL_BANTER_STARTED__) {
   });
   document.getElementById('playbackSendBtn')?.addEventListener('click', async (e) => {
     const btn = e.currentTarget;
+    if (yesIsNext(state.review)) return document.getElementById('playbackToBriefBtn').click();
     const deliv = typeof extractReviewDeliverable === 'function' ? extractReviewDeliverable(state.review) : '';
     const actionText = String(deliv || state.review?.doFirst || '').trim();
     if (standaloneCfg && actionText) {
@@ -7973,14 +8047,7 @@ if (typeof window !== 'undefined' && !window.__COUNCIL_BANTER_STARTED__) {
     const prevLine = e.currentTarget?.dataset?.line || '';
     state.tablePlayback = false;
     clearTableBubbles();
-    state.parentRunId = state.review?.runId || '';
-    state.parentRunTitle = who + say(' follow-up', "'s answer");
-    state.objective = say('@' + who + ': Explain your point more clearly and show the exact next step — "' + prevLine.slice(0, 80) + '"', '@' + who + ': Can you explain this more simply, and tell me exactly what to do next? "' + prevLine.slice(0, 80) + '"');
-    state.askMode = 'review';
-    state.view = 'start';
-    renderAll();
-    const f = document.getElementById('northStar');
-    if (f) { f.value = state.objective; f.focus(); }
+    askOnly(who, prevLine);
   });
   const calmBtn = document.getElementById('calmModeToggleBtn');
   const syncCalmModeUi = () => {
@@ -10236,8 +10303,9 @@ function renderWorkStart() {
     small = w.branchFiles + (w.branchFiles === 1 ? ' changed file' : ' changed files');
     buttons = [[say('Review this branch', 'Check it'), reviewBranch, 'primary']];
     if (state.files > 0) buttons.push(wholeCheck);
-  } else if (typeof waitingFirst === 'function' && waitingFirst(['split', 'files', 'yes', 'blocked', 'goal'])) {
-    [words, small, buttons] = waitingFirst(['split', 'files', 'yes', 'blocked', 'goal']);
+  } else if (typeof waitingFirst === 'function' && waitingFirst(['split', 'files', 'yes', 'yours', 'blocked', 'goal'])) {
+    [words, small, buttons] = waitingFirst(['split', 'files', 'yes', 'yours', 'blocked', 'goal']);
+    if (state.files > 0 || state.readable > 0) buttons = [...buttons, wholeCheck];
   } else if (state.scope === 'repo' && (state.readable > 0 || (state.files > 0 && !state.left?.earlier?.length))) {
     words = say('Want us to analyze this codebase?', 'Want us to check your project?');
     small = say('Red team, Bug hunt and Polish, then one ordered plan. Files and price come first.', 'Risks, bugs and rough edges, then one plan in order. You see the files and the price first.');
@@ -10621,11 +10689,15 @@ function resolveGuidedNextAction(r) {
 
 /** What the answers add up to, in a few words and without a percentage. */
 function howSure(cert, r = state.review) {
+  if (r?.fromLead) return say('From a chat with the Orchestrator', 'From your chat with your Lead');
   if (cert?.label === 'No response' || (r && !r.respondedCount && !(r.rawSeats || []).length)) return 'Nobody could answer';
   if (cert?.singleVoice) return 'Only one member answered';
   if (r?.decisionBrief?.comparison === 'not_compared') return 'Answers not compared';
-  return (r?.conflicts || []).length ? "They don't all agree" : 'Council has an answer';
+  if (!(r?.conflicts || []).length) return 'Council has an answer';
+  return behindStep(r) ? 'They agree on this step' : "They don't all agree";
 }
+/** Everyone is behind the step, whatever else they differ on. Answers from before this was asked say nothing about it. */
+function behindStep(r) { return r?.decisionBrief?.againstStep?.length === 0; }
 
 function renderGuidedGovernance(r, isDev, cert) {
   const viewEl = document.getElementById('viewReview');
@@ -10674,7 +10746,7 @@ function renderGuidedGovernance(r, isDev, cert) {
   } else {
     const head = document.createElement('div');
     head.className = 'guided-plan-head';
-    head.textContent = isDev ? 'What happens when you approve (separate copy)' : 'What happens when you say yes';
+    head.textContent = action.type === 'your_step' ? 'When it is done' : isDev ? 'What happens when you approve (separate copy)' : 'What happens when you say yes';
     if (action.worker) {
       const who = document.createElement('div');
       who.className = 'work-line';
@@ -10761,6 +10833,7 @@ function renderWork(r) {
       if (w.next) button('Go ahead →', 'primary', () => goAhead(r, row));
       else if (deadEnd) button('Ask a follow-up', 'primary', () => beginFollowUp());
       else if (w.status === 'done' && !w.canRetry) button('Keep it', 'primary', () => finishWork(r, 'keep', row));
+      if (copies && w.status === 'done' && w.details?.changedFiles?.length) button('See what changed', '', () => openChanges(r));
       return copies && button('Discard', 'ghost', () => {
         row.innerHTML = '';
         add(row, 'span', "Remove this work for good? Your project stays as it is.", 'work-line');
@@ -10770,6 +10843,10 @@ function renderWork(r) {
     };
     choices();
     if (r.workProblem) add(box, 'div', r.workProblem, 'work-line work-problem');
+  } else if (standaloneCfg && w.kept && leadNow()) {
+    const next = add(add(box, 'div', '', 'guided-auth-row'), 'button', say('Ask the Orchestrator what is next', 'Ask your Lead what comes next'), 'btn primary');
+    next.type = 'button';
+    next.onclick = () => whatIsNext(r);
   }
   const d = w.details || {};
   const facts = [
@@ -10801,6 +10878,7 @@ async function finishWork(r, choice, row) {
   const res = await callMcpTool('council_finish_work', { ...args, choice, visit: thisVisit() });
   const now = res.ok ? res : await callMcpTool('council_work_status', args);
   if (now.ok) r.work = now.result?.structuredContent?.work || null;
+  if (res.ok && choice === 'keep') state.activeGoalId = ''; // that idea is built now
   r.workProblem = res.ok ? '' : res.error || "That didn't work. Your project was not changed.";
   setToast(!res.ok
     ? r.workProblem
@@ -10889,6 +10967,7 @@ document.getElementById('authorizeProceedBtn')?.addEventListener('click', async 
   }
   const btn = document.getElementById('authorizeProceedBtn');
   if (btn) { btn.disabled = true; btn.textContent = 'Running…'; }
+  if (action.type === 'your_step') return tellWhatHappened(r);
   if (action.type === 'do_work') {
     await approveWork(r, action);
     return renderAll();
@@ -10916,6 +10995,23 @@ document.getElementById('authorizeProceedBtn')?.addEventListener('click', async 
     if (btn) { btn.disabled = false; btn.textContent = action.buttonLabel || 'Go ahead →'; }
   }
 });
+/** They did the step themselves. What they saw goes to the Lead, who knows the answer it came from. */
+function tellWhatHappened(r) {
+  beginFollowUp();
+  state.tellLead = r.runId;
+  state.objective = 'I did this step. What I saw: ';
+  const field = document.getElementById('northStar');
+  field.value = state.objective;
+  renderAll();
+  field.focus();
+  field.setSelectionRange?.(field.value.length, field.value.length);
+}
+function askThemAgain(r) {
+  return takeStep({
+    run_id: r.runId, action_type: 'reconvene', scope: state.scope, repo_path: state.scope === 'general' ? undefined : (state.repoPath || undefined),
+    session_id: sessionForFolder(currentFolder()), seats: state.seats, quorum: state.quorum,
+  }, say('Reconvening reviewers on Round-1 disagreements…'));
+}
 function takeStep(args, message) {
   if (args.action_type === 'collect_and_reconvene' || args.action_type === 'reconvene') {
     state.tablePlayback = false;

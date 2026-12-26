@@ -243,7 +243,9 @@ function chatQuestion() {
 }
 /** What someone told their Lead goes along to the Council. What the Lead thinks does not: every member makes up its own mind. */
 function chatNotes() {
-  const said = (state.chat?.turns || []).filter((t) => !t.runId).slice(-8);
+  // From the page of an idea there is no chat open, but what was said about that idea still counts
+  const from = state.chat || (state.ideaChat?.goal && state.ideaChat.goal === state.activeGoalId ? state.ideaChat.chat : null);
+  const said = (from?.turns || []).filter((t) => !t.runId).slice(-8);
   if (!standaloneCfg || !said.length) return '';
   const step = said[said.length - 1].next;
   return 'What they said while thinking it over:\n' + said.map((t) => '- ' + t.ask.slice(0, 600)).join('\n')
@@ -290,12 +292,17 @@ async function askLead(text = state.objective.trim(), more = {}) {
 function showLeadReply(res, job, here) {
   const out = res.ok && res.result?.structuredContent;
   const field = document.getElementById('northStar');
+  const left = here && !state.chatAsk; // they went on with something else, so their screen stays as it is
   if (here) state.chatAsk = '';
-  if (here && !out?.chat && !state.objective) { state.objective = job.question; field.value = job.question; }
+  if (here && !left && !out?.chat && !state.objective) { state.objective = job.question; field.value = job.question; }
   // Files changed that nobody has seen the names of yet
-  if (here && out?.look) { state.pickFiles = true; return setTimeout(() => askLead(job.question), 0); }
+  if (here && !left && out?.look) { state.pickFiles = true; return setTimeout(() => askLead(job.question), 0); }
   if (!out?.chat) return setToast(res.error || 'Your Lead could not answer just now.', ['See members', openHealth]);
   if (!here) return setToast('Your Lead has answered.', ['Read it', () => selectFolder(job.folder).then(() => openChat(out.chat.id))]);
+  if (left) {
+    state.left = out.left;
+    return setToast('Your Lead has answered.', ['Read it', () => openChat(out.chat.id)]);
+  }
   Object.assign(state, { chat: out.chat, left: out.left, attachedImages: [], attachDiff: false, workAlong: null });
   if (out.providers) state.providers = out.providers;
   renderContextAttachments();
@@ -303,7 +310,9 @@ function showLeadReply(res, job, here) {
   else if (state.view !== 'start' || document.hidden) setToast('Your Lead has answered.', ['Read it', () => { state.view = 'start'; renderAll(); }]);
 }
 /** The step someone last saved from a chat and that is not finished yet. What they ask next in that chat belongs to it. */
-const goalOfChat = (id) => (state.left?.goals || []).filter((g) => id && g.chatIds?.includes(id) && ['observed', 'proposed', 'authorized'].includes(g.stage)).at(-1)?.id || '';
+const openGoals = () => (state.left?.goals || []).filter((g) => ['observed', 'proposed', 'authorized'].includes(g.stage));
+const goalOfChat = (id) => openGoals().filter((g) => id && g.chatIds?.includes(id)).at(-1)?.id || '';
+const goalOfRun = (id) => openGoals().filter((g) => id && g.runIds?.includes(id)).at(-1)?.id || '';
 const isSaved = (t) => Boolean(t.kept || (state.left?.goals || []).some((g) => state.chat?.id && g.chatIds?.includes(state.chat.id) && g.title === t.next));
 async function openChat(id, quiet = false, goalId = '') {
   const res = await callMcpTool('council_lead', { op: 'open', chat_id: id, ...ideaFolder() });
@@ -311,7 +320,12 @@ async function openChat(id, quiet = false, goalId = '') {
   if (!chat) return quiet || setToast('That chat could not be opened.');
   // Coming back after a refresh changes nothing. Opening another chat leaves the idea the last one was about.
   Object.assign(state, { chat, chatAsk: '', askMode: 'review', tablePlayback: false, ...(quiet ? {} : { parentRunId: '', parentRunTitle: '', activeGoalId: goalId || goalOfChat(id) }) });
-  if (!quiet) { state.view = 'start'; toggleRail(false); }
+  if (!quiet) {
+    // An answer that was open puts its question in the box. That one was asked already.
+    if (state.objective && state.objective.trim() === String(state.review?.question || '').trim()) state.objective = document.getElementById('northStar').value = '';
+    state.view = 'start';
+    toggleRail(false);
+  }
   renderAll();
   if (!quiet) document.getElementById('northStar').focus();
 }
@@ -339,24 +353,24 @@ function addProse(box, text) {
     flush();
   });
 }
-function talkBox(look, head, words, label, go) {
+function talkBox(look, head, words, label, go, first = look === 'talk-council') {
   const box = el('div', look);
   const text = el('span');
   text.append(el('small', '', head), words);
   box.append(text);
-  if (label) { const b = el('button', 'btn' + (look === 'talk-council' ? ' primary' : ''), label); b.type = 'button'; b.onclick = () => go(b); box.append(b); }
+  if (label) { const b = el('button', 'btn' + (first ? ' primary' : ''), label); b.type = 'button'; b.onclick = () => go(b); box.append(b); }
   return box;
 }
 function drawTurn(t, i, all) {
   const last = i === all.length - 1 && !state.chatAsk;
   const turn = el('article', 'talk-turn');
   if (t.runId) {
-    turn.append(talkBox('talk-council', 'The Council answered', t.step, 'See the full answer', () => openWork(t)));
+    turn.append(talkBox('talk-council', 'The Council answered', t.step, 'See the full answer', () => openWork(t), last && !state.parentRunId));
     return turn;
   }
   turn.append(el('p', 'talk-me', t.ask));
   // The step comes before the reasons, so nobody has to read down to it
-  if (t.next) turn.append(talkBox('talk-next', 'Next step', t.next, last && !isSaved(t) ? 'Save to your work' : '', (b) => saveStep(t, b)));
+  if (t.next) turn.append(stepBox(t, last));
   addProse(turn, t.answer);
   if (last && t.read?.length) turn.append(talkBox('talk-council', 'Could change this answer', inWords(t.read), 'Show ' + (t.read.length === 1 ? 'it' : 'them') + ' to ' + t.by, () => askLead(say('Read ', 'Have a look at ') + inWords(t.read) + '.', { read_asked: true })));
   if (last && t.council) {
@@ -370,13 +384,39 @@ function drawTurn(t, i, all) {
   }
   if (last) {
     const had = state.chat.context?.read || [];
-    const by = el('small', 'talk-by', 'One opinion, from ' + t.by + (had.length ? ', who read ' + (had.length > 3 ? had.slice(0, 2).join(', ') + ' and ' + (had.length - 2) + ' more' : inWords(had)) : '') + '. Nobody else has checked it.');
+    const by = el('small', 'talk-by', 'One opinion, from ' + t.by + (had.length ? ', who read ' + (had.length > 3 ? had.slice(0, 2).join(', ') + ' and ' + (had.length - 2) + ' more' : inWords(had)) : '') + '. Nobody else has checked it.' + (state.chat.context?.missed?.length ? ' It did not get ' + inWords(state.chat.context.missed.slice(0, 3)) + ', which did not fit with the rest.' : ''));
     if (had.length > 3) by.title = had.join('\n');
     const open = (state.chat.open || []).length;
     if (open) { const more = el('button', 'rail-add', open + ' still needed from this chat'); more.type = 'button'; more.onclick = openNeeded; by.append(' ', more); }
     turn.append(by);
   }
   return turn;
+}
+/** The step the Lead left. A change to the project can be done from right here, and then the box says how that is going. */
+function stepBox(t, last) {
+  if (t.workRunId) {
+    const now = workOf(t.workRunId);
+    return talkBox('talk-next', now ? workWords(now) : 'This was done', t.next, now?.state === 'working' ? 'See how it goes' : now ? 'Look at it' : 'See what was done', () => openWork({ runId: t.workRunId }), ['keep', 'fix', 'stuck'].includes(now?.state));
+  }
+  const save = last && !isSaved(t);
+  if (!last || !t.worker) return talkBox('talk-next', 'Next step', t.next, save ? 'Save to your work' : '', (b) => saveStep(t, b));
+  const box = talkBox('talk-next', 'Next step', t.next, say('Do it', 'Do it'), (b) => doStep(t, b), true);
+  if (save) { const b = el('button', 'btn', 'Save to your work'); b.type = 'button'; b.onclick = () => saveStep(t, b); box.append(b); }
+  box.firstChild.append(el('small', 'talk-who', say(t.worker.name + ' does it in a separate worktree. You keep or discard it.', t.worker.name + ' does it on a separate copy. You decide whether to keep it.')));
+  return box;
+}
+const workOf = (runId) => (state.left?.waiting || []).find((w) => w.runId === runId);
+async function doStep(t, button) {
+  button.disabled = true;
+  const res = await callMcpTool('council_lead', { op: 'do', chat_id: state.chat?.id, at: t.at, worker_id: t.worker.id, goal_id: state.activeGoalId || undefined, ...ideaFolder() });
+  const out = res.result?.structuredContent || {};
+  if (out.chat && out.chat.id === state.chat?.id) state.chat = out.chat;
+  if (out.left) state.left = out.left;
+  if (out.runId) watchWork(out.runId);
+  button.disabled = false;
+  renderAll();
+  if (!out.runId) setToast(out.blocker || res.error || "The work couldn't be started.");
+  else if (out.notLinked) setToast(out.notLinked);
 }
 function fillFromChat() {
   state.objective = document.getElementById('northStar').value = chatQuestion();
@@ -424,7 +464,7 @@ function renderLeadChat() {
   document.getElementById('northStar').placeholder = boxHint();
   if (!on) return;
   const turns = state.chat?.turns || [];
-  const key = JSON.stringify([state.chat?.id, state.chat?.open?.length, turns.length, state.chatAsk, isGuided(), turns.at(-1) && isSaved(turns.at(-1))]);
+  const key = JSON.stringify([state.chat?.id, state.parentRunId, state.chat?.open?.length, turns.length, state.chatAsk, isGuided(), turns.at(-1) && isSaved(turns.at(-1)), turns.at(-1)?.worker?.id, turns.map((t) => t.workRunId && (workOf(t.workRunId)?.state || 'done'))]);
   if (key === talkShown) return;
   talkShown = key;
   talk.replaceChildren(...turns.map(drawTurn));
@@ -434,13 +474,17 @@ function renderLeadChat() {
     talk.append(turn);
   }
 }
-/** Which page of the chat to open on: the one where the latest message starts. */
-function talkPage(area) { return pageWith(area, area.el.lastElementChild); }
+/** Which page of the chat to open on: the one with the latest step, or else where the latest message starts. */
+function talkPage(area) { const turn = area.el.lastElementChild; return pageWith(area, turn?.querySelector('.talk-next') || turn); }
 function pageWith(area, inside) {
   const at = inside?.getClientRects()[0];
   return at ? Math.max(0, Math.round((at.left - area.el.getBoundingClientRect().left + area.el.scrollLeft) / pageStep(area.el))) : 0;
 }
 
+/** They already chose everyone: an answer from another AI app to check, "Ask Council" on an idea, or a follow-up on a Council answer. */
+function forTheCouncil() {
+  return isBroughtIn(state.objective) || Boolean((state.parentRunId && state.tellLead !== state.parentRunId) || (state.forEveryone && state.forEveryone === state.activeGoalId && !state.chat));
+}
 /** In Guided the Lead comes first and the Council is there for what matters. In Developer it is the other way round. */
 function renderAskPair() {
   const lead = document.getElementById('askLeadBtn');
@@ -448,7 +492,7 @@ function renderAskPair() {
   if (!lead || !standaloneCfg) return;
   const ideas = state.askMode === 'ideas';
   lead.classList.toggle('hidden', ideas || !leadNow());
-  const checking = isBroughtIn(state.objective); // an answer from another AI app: having it checked is what the Council is for
+  const checking = forTheCouncil();
   lead.classList.toggle('primary', isGuided() && !checking);
   council.classList.toggle('primary', ideas || !isGuided() || checking);
   const last = inChat() && lastSaid();
@@ -484,6 +528,7 @@ const WORK_WORDS = {
   stuck: ['Work failed', 'This did not finish', 'See why'],
   fix: ['Follow-up fix', 'One thing left to fix', 'See it'],
   yes: ['Next step, not started', 'Your next step', 'Open it'],
+  yours: ['Needs a person', 'A step only you can do', 'Open it'],
   split: ['Members disagree', 'They did not agree', 'Settle it'],
   files: ['Needs files', 'They need to see some files', 'Show them'],
   blocked: ['Needs your decision', 'This one needs your decision', 'Open it'],
@@ -493,6 +538,7 @@ const workWords = (item) => say(WORK_WORDS[item.state][0], WORK_WORDS[item.state
 function openWork(item) {
   if (item.chatId) return openChat(item.chatId);
   if (item.goalId) return openIdeaPath(item.goalId);
+  reviewPage = 'decision'; // the step and its button, also when another part of this answer was open last
   const opening = selectFolder(state.scope === 'general' ? '__general__' : state.repoPath, item.runId);
   if (item.ideaId) opening?.then?.(() => { state.activeGoalId = item.ideaId; renderAll(); });
   return opening;
@@ -573,9 +619,15 @@ async function answerCheckIn(goalId, answer, note = '', dismissed = false) {
   else if (answer === 'drop') setToast('Idea dropped cleanly.');
 }
 /** Puts what an idea says now in the question box, and keeps the question with that idea. */
-function askAboutIdea(g, chat) {
+async function askAboutIdea(g, chat, everyone = false) {
   const text = g.revisions?.at(-1)?.text || g.originalIntent || g.title;
-  Object.assign(state, { activeGoalId: g.id, chat, parentRunId: '', parentRunTitle: '', askMode: 'review', objective: text, view: 'start' });
+  let ideaChat = null;
+  if (everyone && g.chatIds?.length) {
+    const res = await callMcpTool('council_lead', { op: 'open', chat_id: g.chatIds.at(-1), ...ideaFolder() });
+    const said = res.result?.structuredContent?.chat;
+    if (said) ideaChat = { goal: g.id, chat: said };
+  }
+  Object.assign(state, { activeGoalId: g.id, chat, ideaChat, forEveryone: everyone ? g.id : '', parentRunId: '', parentRunTitle: '', askMode: 'review', objective: text, view: 'start' });
   const f = document.getElementById('northStar');
   if (f) f.value = text;
   renderAll();
@@ -622,6 +674,7 @@ function renderIdeaPage() {
   });
   if ((g.stageHistory || []).some((h, i) => i && h.stage === 'observed')) strip.append(el('span', 'sub', say('Returned to refine', 'Came back to refine')));
   host.append(strip);
+  if (g.title && g.title !== g.originalIntent) host.append(el('h2', 'change-title', g.title));
 
   const body = el('div', 'idea-page-body');
   const section = (title, ...inside) => { const s = el('div', 'idea-section'); s.append(el('small', 'idea-kicker', title), ...inside); body.append(s); };
@@ -654,11 +707,59 @@ function renderIdeaPage() {
     const last = ['proposed', 'authorized'].includes(g.stage) && g.runIds?.at(-1);
     if (last) row.append(button(g.stage === 'proposed' ? say('Open latest run', 'See your next step') : say('Open the work', 'See the work'), ' primary', () => openRun(last)));
     row.append(button(say('Continue with Orchestrator', 'Continue with your Lead'), last || !isGuided() ? '' : ' primary', () => askAboutIdea(g, state.chat && g.chatIds?.includes(state.chat.id) ? state.chat : null)));
-    row.append(button('Ask Council', last || isGuided() ? '' : ' primary', () => askAboutIdea(g, null)));
+    row.append(button('Ask Council', last || isGuided() ? '' : ' primary', () => askAboutIdea(g, null, true)));
   }
   if (asks === 'later') foot.append(el('span', 'sub', 'You just kept this work. Council asks how it went the next time you are here.'));
   foot.append(row);
   host.append(foot);
+}
+// ---- What finished work changed, to read before keeping it ----
+let changesOf = null;
+async function openChanges(r) {
+  const res = await callMcpTool('council_work_changes', { run_id: r.runId });
+  const files = res.result?.structuredContent?.files;
+  if (!files) return setToast(res.error || 'The changes could not be opened.');
+  changesOf = { r, files };
+  state.view = 'changes';
+  renderAll();
+}
+function renderChangesPage() {
+  const host = document.getElementById('viewChanges');
+  if (!host || state.view !== 'changes') return;
+  if (!changesOf || changesOf.r.runId !== state.review?.runId) { state.view = 'review'; return renderAll(); }
+  const { r, files } = changesOf;
+  if (host.dataset.shown === r.runId + isGuided()) return;
+  host.dataset.shown = r.runId + isGuided();
+  const button = (text, look, go) => { const b = el('button', 'btn' + look, text); b.type = 'button'; b.onclick = go; return b; };
+  const back = () => { host.dataset.shown = ''; state.view = 'review'; renderAll(); };
+  const top = el('div', 'idea-page-top');
+  top.append(button('‹ Back', ' ghost', back), el('span', 'sub', files.length + (files.length === 1 ? ' file' : ' files')));
+  const body = el('div', 'idea-page-body');
+  const lines = (n, word) => (n ? n + (n === 1 ? ' line ' : ' lines ') + word : '');
+  files.forEach((f) => {
+    const part = el('div', 'change-file');
+    const what = { new: 'New file', gone: 'File taken out' }[f.state] || [lines(f.added, 'added'), lines(f.removed, 'taken out')].filter(Boolean).join(', ') || 'Changed';
+    const head = el('div', 'change-head');
+    head.append(el('strong', '', f.file), el('small', '', what));
+    part.append(head, ...f.lines.map((l) => el('div', 'change-line ' + l.kind, l.kind === 'gap' ? '…' : ({ added: '+ ', removed: '− ' }[l.kind] || '  ') + l.text)));
+    if (f.cut) part.append(el('small', 'sub', 'And ' + f.cut + ' more lines.'));
+    body.append(part);
+  });
+  const foot = el('div', 'idea-foot');
+  const row = el('div', 'idea-actions');
+  if (r.work?.status === 'done' && !r.work.canRetry && !r.work.kept) row.append(button('Keep it', ' primary', () => { back(); finishWork(r, 'keep', document.createElement('div')); }));
+  row.append(button('Go back', ' ghost', back));
+  foot.append(row);
+  host.replaceChildren(el('h2', 'change-title', r.work?.step || ''), body, foot);
+  host.prepend(top);
+  pageArea(body, () => r.runId);
+}
+/** The work is in. The Lead knows the chat it came from and what is still open, so it says what follows. */
+async function whatIsNext(r) {
+  const from = r.chatId || '';
+  if (from) await openChat(from, false); else newChat();
+  state.activeGoalId = '';
+  askLead(from ? 'That is done and in my project now. What comes next?' : 'This is done and in my project now: "' + String(r.work?.step || r.doFirst).slice(0, 300) + '". What comes next?', { whole: true });
 }
 async function markWork(item, op = 'done') {
   const res = await callMcpTool('council_left', { op, run_id: item.key ? undefined : item.runId, goal_id: item.goalId, point: item.key, want: item.want, note: item.note, ...ideaFolder() });
@@ -678,6 +779,7 @@ async function refreshLeft() {
   renderYourWork();
   renderNeeded();
   renderWorkStart();
+  renderLeadChat(); // a step from the chat says there how it is going
 }
 function renderYourWork() {
   const box = document.getElementById('workWaiting');
@@ -747,6 +849,7 @@ function openNeeded() {
 async function takeUp(p, s) {
   if (s.chatId) await openChat(s.chatId); else newChat();
   if (p.kind === 'step' && s.chatId) return;
+  state.activeGoalId = ''; // a loose end from that chat is not the step that was saved there
   const words = (p.where ? '[' + p.where + '] ' : '') + p.what;
   state.objective = say('Open from an earlier review: "' + words + '" Does it still hold, and what closes it?', 'Still open from earlier: "' + words + '" Does it still matter, and what is the next step?');
   Object.assign(state, { view: 'start', askMode: 'review', tablePlayback: false, attachDiff: false, workAlong: null });
@@ -922,7 +1025,7 @@ function tableSays() {
   }
   if (state.objective.trim() || state.parentRunId || state.chat) return null;
   const next = choosingView() ? []
-    : state.scope === 'repo' && state.readable > 0 ? [[say('Analyze codebase', 'Check my project'), () => checkProject('quick'), 'primary']]
+    : state.scope === 'repo' && (state.readable > 0 || state.files > 0) ? [[say('Analyze codebase', 'Check my project'), () => checkProject('quick'), 'primary']]
     : [...(standaloneCfg.browse ? [[say('Add a folder', 'Add your project'), browseFolder, 'primary']] : []), [say('Brainstorm', 'Think of something to build'), () => setAskMode('ideas')]];
   if (next.length && table.how[table.by[0]] === 'plan' && table.by.length < 3) next.push(another);
   return ['Your table is set', whoSits(table), next];
@@ -980,7 +1083,8 @@ function setUpLead() {
   byId('railNeededBtn').onclick = openNeeded;
   byId('neededBackBtn').onclick = () => { state.view = 'start'; renderAll(); };
   const ideaView = el('section', 'stage hidden'); ideaView.id = 'viewIdea';
-  byId('viewNeeded')?.after(ideaView);
+  const changesView = el('section', 'stage hidden'); changesView.id = 'viewChanges';
+  byId('viewNeeded')?.after(ideaView, changesView);
   byId('neededLeadBtn').onclick = () => {
     newChat();
     askLead(say('Rank everything still open in this project. What comes first, what can be dropped, and why?', 'Out of everything still open in this project, what comes first, and what can I let go of?'), { whole: true });
@@ -1003,7 +1107,7 @@ function setUpLead() {
   byId('northStar').addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || !isGuided() || !isWide() || state.askMode === 'ideas') return;
     e.preventDefault();
-    if (isBroughtIn(state.objective)) return byId('copyPrompt').click();
+    if (forTheCouncil()) return byId('copyPrompt').click();
     if (!byId('askLeadBtn').disabled) askLead();
   });
   const teams = el('div'); teams.id = 'teamsInMembers';
@@ -1047,6 +1151,7 @@ function renderLead() {
   renderYourWork();
   renderNeeded();
   renderIdeaPage();
+  renderChangesPage();
   placeTeams();
 }
 `;

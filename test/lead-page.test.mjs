@@ -47,7 +47,7 @@ test('both prices are said, and what waits for a yes comes before anything new',
   const { waitingFirst, WORK_WORDS } = lead({ left: { waiting: [{ runId: 'b', state: 'yes', step: 'Ship it' }, { runId: 'a', state: 'keep', step: 'Totals add up' }] } });
   assert.deepEqual([...waitingFirst(['stuck', 'keep', 'fix'])].slice(0, 2), ['Done, and waiting for your yes', 'Totals add up']);
   assert.equal(waitingFirst(['stuck']), undefined);
-  assert.deepEqual(Object.keys(WORK_WORDS).sort(), ['blocked', 'files', 'fix', 'goal', 'keep', 'split', 'stuck', 'working', 'yes'], 'every state has words and a button');
+  assert.deepEqual(Object.keys(WORK_WORDS).sort(), ['blocked', 'files', 'fix', 'goal', 'keep', 'split', 'stuck', 'working', 'yes', 'yours'], 'every state has words and a button');
 });
 
 test('what is asked after saving a step belongs to that step, also after coming back to the chat', async () => {

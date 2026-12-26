@@ -219,13 +219,28 @@ export const POLISH_SCALE_CSS = String.raw`
 }
 
 /* ---- IDEA PATH ONE-SCREEN PAGE (Step 3) ---- */
-.one-screen #viewIdea{max-width:860px;width:100%;margin:0 auto;padding:var(--s-3) var(--s-4);gap:var(--s-3)}
+.one-screen :is(#viewIdea,#viewChanges){max-width:860px;width:100%;margin:0 auto;padding:var(--s-3) var(--s-4);gap:var(--s-3)}
 .one-screen .idea-page-top{display:flex;align-items:center;justify-content:space-between;gap:var(--s-2)}
 .one-screen .idea-stage-strip{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2)}
 .one-screen .idea-stage-node{padding:3px var(--s-3);border-radius:var(--r-pill);border:1px solid var(--line);font-size:var(--t-xs);color:var(--muted)}
 .one-screen .idea-stage-node.done{border-color:var(--green);color:var(--ink)}
 .one-screen .idea-stage-node.active{border-color:var(--blaze);background:rgb(var(--glow) / .14);color:var(--ink);font-weight:650}
-.one-screen #viewIdea>.idea-page-body{display:block;flex:1 1 0;min-height:0}
+.one-screen :is(#viewIdea,#viewChanges)>.idea-page-body{display:block;flex:1 1 0;min-height:0}
+.one-screen .change-title{margin:0;font-size:var(--t-md);font-weight:650;line-height:1.4}
+.one-screen .change-file{margin-bottom:var(--s-4)}
+.one-screen .change-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px var(--s-3);margin-bottom:var(--s-2);break-after:avoid}
+.one-screen .change-head small{color:var(--muted)}
+.one-screen .change-line{padding:2px var(--s-2);border-left:3px solid transparent;font:12.5px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--muted)}
+.one-screen .change-line.added{border-color:var(--green);color:var(--ink);background:color-mix(in srgb,var(--green) 11%,transparent)}
+.one-screen .change-line.removed{border-color:var(--rose);color:var(--ink);background:color-mix(in srgb,var(--rose) 11%,transparent)}
+.one-screen :is(.mini-head,.sides-topic){break-after:avoid}
+/* The label above already says what this follows up on */
+.one-screen #viewStart.chatting #priorContext{display:none}
+@media (max-width:640px){.one-screen #viewStart.fit-5 #priorContext{display:none}}
+.one-screen .side-ask{margin-top:6px;padding:3px 8px;font-size:12px}
+.one-screen #reviewDoFirst.long{font-size:15px;line-height:1.4}
+.one-screen .talk-who{margin-top:3px;font-weight:500!important;color:var(--muted)!important}
+@media (max-width:500px){.one-screen #reviewDoFirst.long{font-size:14px;line-height:1.35}}
 .one-screen .idea-foot{display:flex;flex-direction:column;gap:var(--s-2);padding-top:var(--s-3);border-top:1px solid var(--line)}
 .one-screen .idea-section{-webkit-box-decoration-break:clone;box-decoration-break:clone;margin-bottom:var(--s-3);padding:var(--s-3) var(--s-4);border:1px solid var(--line);border-radius:var(--r-md);background:var(--card);display:flex;flex-direction:column;gap:var(--s-1)}
 .one-screen .idea-kicker{font-size:var(--t-xs);font-weight:650;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}

@@ -62,7 +62,7 @@ test('approved work lands on a separate copy and comes back as three plain lines
   assert.equal(git(repo, 'show', '--stat', '--format=', end.details.branch).includes('draft.txt'), false);
   assert.equal(end.details.leftOut, true);
   assert.equal(heard.worker.model, 'sonnet');
-  assert.match(heard.prompt, /do this and nothing more\):\nShow the price in euros/);
+  assert.match(heard.prompt, /THE STEP:\nShow the price in euros[^]*WHAT HAPPENED IN THIS PROJECT LATELY[^]*- \d{4}-\d\d-\d\d start\n[^]*Do the whole job[^]*never ask the owner to run, open, copy or send/);
   assert.match(heard.prompt, /Keep the old price format\./);
   assert.deepEqual(readWork(work.runId, { runsDir }), end);
 });
@@ -109,6 +109,21 @@ test('no change, a crash or running out of time leaves nothing behind and says s
   }
 });
 
+test('who is behind the step decides what comes next, not a detail they differ on', () => {
+  const results = ['Claude', 'Codex'].map((name) => ({ provider: name, seatLabel: name, parsed: { verdict: 'ok' } }));
+  const conflicts = [{ topic: 'How to word the date', positions: [{ reviewer: 'Claude', stance: 'short' }, { reviewer: 'Codex', stance: 'long' }] }];
+  const next = (synthesis, more = {}) => prepareNextAction(review('Correct the date in the notes.', { results, ...more, synthesis: { conflicts, ...synthesis } }));
+  assert.equal(next({}).type, 'reconvene', 'an older answer never said who is behind the step');
+  assert.equal(next({ against_step: ['Codex'] }).type, 'reconvene');
+  const agreed = next({ against_step: [] });
+  assert.deepEqual([agreed.type, agreed.askAgain], ['do_work', true]);
+  assert.match(agreed.why, /^Everyone who answered is behind this step\. They still differ on "How to word the date"\.$/);
+  assert.equal(next({ against_step: [], conflicts: [] }).askAgain, undefined);
+  const mine = next({ against_step: [], conflicts: [], step_by: 'person' });
+  assert.deepEqual([mine.type, mine.executable, mine.buttonLabel], ['your_step', true, "I've done this →"]);
+  assert.equal(next({ against_step: [], conflicts: [], step_by: 'person' }, { workspacePath: '/x/__general__' }).type, 'your_step', 'also without a project');
+});
+
 test('a check that finds something leads straight to the fix', async (t) => {
   const { repo, start, runsDir, copies } = project(t, { files: { 'price.txt': '5\n' } });
   const found = await start(() => ({ changed: '', decide: '', next: ' Change the price\nto 6. ' })).done;
@@ -118,6 +133,8 @@ test('a check that finds something leads straight to the fix', async (t) => {
     decide: 'Whether to go ahead with this: Change the price to 6.',
   });
   assert.equal((await start(() => assert.fail('a plain click must not start it')).done).next, found.next);
+  const told = await project(t).start(() => ({ changed: '', decide: 'Two of the four dates are wrong.', next: 'Correct both dates.' })).done;
+  assert.equal(told.summary.proof, 'It looked through your project. Two of the four dates are wrong.', 'what it found is never lost');
 
   // The fix may need someone else than the check did, and the page says so before it is approved
   const run = review('Show the price in euros');
@@ -228,7 +245,7 @@ test('the screen shows three lines, with everything technical under Details', as
   const box = make();
   const finished = { status: 'done', worker: 'Sonnet', summary: {}, copies: [{}] };
   const page = (standaloneCfg) => runInNewContext(`${src};({ renderWork, workMessage })`, { document: { getElementById: () => box, createElement: make }, standaloneCfg, Set, setTimeout() {},
-    ...pageWords(), state: {}, setToast() {}, renderAll() {}, currentFolder() {}, sessionForFolder() {}, thisVisit: () => 'visit-1',
+    ...pageWords(), state: {}, setToast() {}, renderAll() {}, currentFolder() {}, sessionForFolder() {}, thisVisit: () => 'visit-1', leadNow: () => ({ name: 'Sonnet' }), openChanges() {}, whatIsNext() {},
     callMcpTool: async (_, args) => (args.choice ? { ok: false, error: 'Not now.' } : { ok: true, result: { structuredContent: { work: finished } } }) });
   const { renderWork, workMessage } = page(null);
   const text = (n) => [n.textContent, ...n.children.map(text)].filter(Boolean).join(' | ');
@@ -259,7 +276,8 @@ test('the screen shows three lines, with everything technical under Details', as
   await new Promise(setImmediate);
   app.renderWork(refused);
   assert.match(text(box), /Not now\./, 'the reason stays next to the buttons');
-  for (const [work, shows] of [[{ canRetry: true }, ['Discard']], [{ status: 'failed' }, ['Discard']], [{ kept: true }, []], [{ status: 'working' }, []],
+  for (const [work, shows] of [[{ canRetry: true }, ['Discard']], [{ status: 'failed' }, ['Discard']], [{ kept: true }, ['Ask your Lead what comes next']], [{ status: 'working' }, []],
+    [{ details: { changedFiles: ['a.js'] } }, ['Keep it', 'See what changed', 'Discard']],
     [{ copies: [] }, ['Ask a follow-up']], [{ copies: [], next: 'Fix it.' }, ['Go ahead →']], [{ canRetry: true, next: 'Fix it.' }, ['Go ahead →', 'Discard']]]) {
     app.renderWork({ work: { ...finished, ...work } });
     assert.deepEqual(labels(), shows, JSON.stringify(work));

@@ -198,14 +198,14 @@ test('your code goes along by itself, and you see it before it is sent', async (
   put(repo, 'src/cart.mjs', 'export const total = 1;\n');
   put(repo, 'src/new.mjs', 'export const fresh = 1;\n');
   const mine = await sendingWindow(t, repo, 'Review my changes');
-  assert.deepEqual(mine.rows, ['[x] Your changes since the last commit · 1 file', '[ ] Everything on this branch that main does not have · 1 commit, 1 file', '[x] src/new.mjs · new']);
+  assert.deepEqual(mine.rows, ['[x] Your changes since the last commit · 1 file', '[ ] Everything on this branch that main does not have · 1 commit, 1 file', '[x] notes.md', '[x] src/new.mjs · new'], 'what the project says about itself goes along too');
   assert.equal(mine.button, 'Send with code');
   const sent = await mine.send();
-  assert.deepEqual([sent.diff_mode, [...sent.files], typeof sent.preview_key], ['head', ['src/new.mjs'], 'string']);
+  assert.deepEqual([sent.diff_mode, [...sent.files], typeof sent.preview_key], ['head', ['notes.md', 'src/new.mjs'], 'string']);
 
   const merge = await sendingWindow(t, repo, 'Is this safe to merge?', { detailLevel: 'plain' });
-  assert.deepEqual(merge.rows, ['[ ] My latest changes · 1 file', '[x] All my work that is not in the main project yet · 1 file', '[x] src/new.mjs · new']);
-  assert.deepEqual(await merge.tick(0, true), [true, false, true], 'one or the other, as the whole already holds the latest');
+  assert.deepEqual(merge.rows, ['[ ] My latest changes · 1 file', '[x] All my work that is not in the main project yet · 1 file', '[x] notes.md', '[x] src/new.mjs · new']);
+  assert.deepEqual(await merge.tick(0, true), [true, false, true, true], 'one or the other, as the whole already holds the latest');
   assert.equal((await merge.send()).diff_mode, 'head');
 });
 
@@ -216,9 +216,31 @@ test('your code stays here when you say so, or when the question is about someth
   assert.ok(out.rows.every((r) => r.startsWith('[ ]')), out.rows.join());
   assert.equal(out.button, 'Send question only');
   assert.equal((await out.send()).diff_mode, 'none');
-  assert.deepEqual({ ...(await sendingWindow(t, repo, 'What is a good gift for my mum?')).sent }, {}, 'no window for a question that needs nothing');
   const asked = await sendingWindow(t, repo, 'What is a good gift for my mum?', { workAlong: true });
   assert.match(asked.rows[0], /^\[x\] Your changes/);
+});
+
+test('every member gets what the project says about itself, and the window for it comes once', async (t) => {
+  const repo = path.join(own, 'farm');
+  put(repo, 'HANDOFF.md', 'Never save anything on the device.\n');
+  for (let i = 0; i < 14; i++) put(repo, `src/part${i}.mjs`, `export const part${i} = ${i};\n`);
+  const seats = [{ provider: 'claude' }, { provider: 'codex' }];
+  const q = 'Another AI app gave me the answer below. Which parts of that answer are wrong?\n\nNEXT STEP: Add accounts and a database.';
+  const first = await sendingWindow(t, repo, q, { seats });
+  assert.deepEqual(first.rows, ['[x] HANDOFF.md']);
+  assert.match(first.words, /says about itself, so members know its rules[^]*You see this again only when something in it is new to a member/);
+  const sent = await first.send();
+  assert.deepEqual([[...sent.files], [...sent.kept_back]], [['HANDOFF.md'], []]);
+
+  const councilHome = process.env.COUNCIL_HOME;
+  rememberRead({ repo, councilHome, provider: 'claude', names: ['HANDOFF.md'] });
+  assert.ok((await sendingWindow(t, repo, q, { seats })).rows, 'one member never got it, so it is shown again');
+  rememberRead({ repo, councilHome, provider: 'codex', names: ['HANDOFF.md'] });
+  const again = await sendingWindow(t, repo, 'What is a good gift for my mum?', { seats });
+  assert.deepEqual([again.window, [...again.sent.files]], [null, ['HANDOFF.md']], 'no window, and it still goes along');
+  assert.ok((await sendingWindow(t, repo, 'Is there a bug in src/part3.mjs?', { seats })).rows.length, 'a question about the code always shows it');
+  rememberRead({ repo, councilHome, provider: 'council', names: [], keptBack: ['HANDOFF.md'] });
+  assert.deepEqual({ ...(await sendingWindow(t, repo, q, { seats })).sent }, {}, 'unticked once, so it stays back');
 });
 
 test('the Lead gets the project from the first message on, and a chat is stopped only for names nobody saw yet', async (t) => {
@@ -248,7 +270,7 @@ test('the Lead gets the project from the first message on, and a chat is stopped
   assert.ok((await sendingWindow(t, repo, 'Is there a bug in src/list.mjs?', {}, lead)).rows.length, 'a question about the code asks again');
 
   const everyone = await sendingWindow(t, repo, q, { chat: { context: { files: ['src/page.mjs'] } } });
-  assert.deepEqual(everyone.rows, ['[x] src/page.mjs'], 'the Council starts from what the Lead read');
+  assert.deepEqual(everyone.rows, ['[x] src/page.mjs', '[x] README.md'], 'the Council starts from what the Lead read, and knows the project');
   assert.match(everyone.words, /What members will see/);
 });
 

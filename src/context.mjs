@@ -351,7 +351,11 @@ export function suggestFiles(repoPath, question, { limit = 4, maxTokens = 5000 }
   const asked = String(question || '').toLowerCase();
   const wanted = wordsIn(question);
   const names = listProjectFiles(repoPath).filter((f) => !SOUNDS_PRIVATE_RE.test(f));
-  const named = (f) => asked.includes(f.toLowerCase()) || asked.split(/[^\p{L}\p{N}_./-]+/u).includes(path.basename(f).toLowerCase());
+  const words = asked.split(/[^\p{L}\p{N}_./-]+/u).map((w) => w.replace(/[./]+$/, ''));
+  // "The README files in the witness folder" names them just as well
+  const inFolder = /\b(?:files?|folder|directory)\b/.test(asked) ? new Set(words.flatMap((w) => [w, w.replace(/s$/, '')]).filter((w) => w.length > 2)) : null;
+  const named = (f) => asked.includes(f.toLowerCase()) || words.includes(path.basename(f).toLowerCase())
+    || Boolean(inFolder && f.includes('/') && inFolder.has(path.parse(f).name.toLowerCase()) && path.dirname(f).toLowerCase().split('/').some((d) => inFolder.has(d)));
   const inName = new Map(names.map((f) => [f, [...wordsIn(f)].filter((w) => wanted.has(w))]));
   // Likely ones first, so a huge project stays quick
   names.sort((a, b) => named(b) - named(a) || inName.get(b).length - inName.get(a).length);
@@ -390,17 +394,19 @@ export function suggestFiles(repoPath, question, { limit = 4, maxTokens = 5000 }
   const ranked = rated.filter((f) => f.about && scanSecrets(f.text).findings.length === 0).sort((a, b) => b.score - a.score);
 
   const picked = [];
-  let left = maxTokens;
-  const take = (f) => {
-    const part = estimateTokens(f.text) <= Math.min(left, 2500) ? { spec: f.file, text: f.text } : bestPart(f, wanted);
-    const cost = estimateTokens(part.text);
-    if (cost > left) return;
-    left -= cost;
+  // Files someone names are the ones they mean, so there is room for more of those
+  const most = anyNamed ? Math.max(limit, Math.min(8, ranked.length)) : limit;
+  let left = anyNamed ? Math.max(maxTokens, Math.min(8000, maxTokens * 1.6)) : maxTokens;
+  const take = (f, room = Math.min(left, 2500)) => {
+    const part = partThatFits(f, wanted, room);
+    if (!part) return;
+    left -= estimateTokens(part.text);
     picked.push(part.spec);
   };
-  for (const f of ranked) {
-    if (picked.length >= limit || (!anyNamed && f.score < ranked[0].score * 0.4)) break;
-    take(f);
+  for (const [i, f] of ranked.entries()) {
+    if (picked.length >= most || (!anyNamed && f.score < ranked[0].score * 0.4)) break;
+    // Each named one gets its share, so the last is not the one left out
+    take(f, anyNamed ? Math.min(2500, left / Math.min(ranked.length - i, most - picked.length)) : undefined);
   }
   // A README often tells the whole story in the same words as the question, but what goes wrong is in the code
   if (picked.length && !anyNamed && ranked.slice(0, picked.length).every((f) => DOCS_RE.test(f.file))) {
@@ -430,14 +436,69 @@ export function readNamed(repoPath, names, about = '', { maxTokens = 6000 } = {}
   }).filter((f) => !scanSecrets(f.text).findings.length);
   const wanted = wordsIn(about);
   let left = maxTokens;
-  return files.flatMap((f, i) => {
-    const room = left / (files.length - i);
-    let part = { spec: f.file, text: f.text };
-    for (let size = 240; size >= 15 && estimateTokens(part.text) > room; size = Math.floor(size / 2)) part = bestPart(f, wanted, size);
-    if (estimateTokens(part.text) > room) return [];
+  // The short ones first, so what they leave over goes to the long ones. They come back in the order they were asked for.
+  const part = new Map();
+  for (const [i, f] of [...files].sort((a, b) => a.text.length - b.text.length).entries()) {
+    const fits = partThatFits(f, wanted, left / (files.length - i), 240);
+    if (!fits) continue;
+    left -= estimateTokens(fits.text);
+    part.set(f.file, fits.spec);
+  }
+  return files.flatMap((f) => part.get(f.file) || []);
+}
+
+/** The names a project gives the page that says what it is, what its rules are, or where it stands. */
+const NOTES_RE = /^(readme|start[-_ ]?here|overview|about|project|vision|brief|rules|claude|agents|gemini|handoff|hand[-_ ]off|status|state|progress|roadmap|todo|plan|next|notes|spec)(?:[-_ .].*)?\.(?:md|txt)$/i;
+const NOTES_WORTH = { readme: 8, 'start here': 9, handoff: 7, 'hand off': 7, status: 7, state: 7, progress: 7, claude: 6, agents: 6, gemini: 6, rules: 6 };
+
+/**
+ * What a project says about itself: what it is, its rules and where it stands. Everyone who is asked something in a project
+ * gets these, whatever the question is, so nobody advises against rules they never saw. The top of a long page goes along.
+ */
+export function projectNotes(repoPath, { maxTokens = 3500, most = 4, without = [] } = {}) {
+  const ownName = path.basename(path.resolve(repoPath)).toLowerCase();
+  const found = listProjectFiles(repoPath).filter((f) => !f.includes('/') && /\.(?:md|txt)$/i.test(f) && !SOUNDS_PRIVATE_RE.test(f) && !without.includes(f)).flatMap((file) => {
+    try {
+      const at = path.join(repoPath, file);
+      if (fs.statSync(at).size > 1_000_000) return [];
+      const text = fs.readFileSync(at, 'utf8');
+      const kind = file.match(NOTES_RE)?.[1].toLowerCase().replace(/[-_]/g, ' ');
+      const worth = /\b(?:read (?:this|me) first|start here)\b/i.test(text.slice(0, 600)) ? 10 : path.parse(file).name.toLowerCase() === ownName ? 9 : kind ? NOTES_WORTH[kind] || 4 : 0;
+      return worth && text.trim() && !scanSecrets(text).findings.length ? [{ file, text, worth }] : [];
+    } catch {
+      return [];
+    }
+  }).sort((a, b) => b.worth - a.worth || a.file.localeCompare(b.file)).slice(0, most);
+  let left = maxTokens;
+  return found.flatMap((f, i) => {
+    // The first says the most, so it gets the most
+    const part = topOf(f, i === found.length - 1 ? left : Math.max(left * 0.6, 600));
+    if (!part || left < 200) return [];
     left -= estimateTokens(part.text);
     return [part.spec];
   });
+}
+
+/** As much of a page as there is room for, from the top. */
+function topOf({ file, text }, room) {
+  if (estimateTokens(text) <= room) return { spec: file, text };
+  const lines = text.split(/\r?\n/);
+  let n = 0;
+  for (let used = 0; n < lines.length; n++) {
+    used += estimateTokens(lines[n] + '\n');
+    if (used > room) break;
+  }
+  return n ? { spec: `${file}:1-${n}`, text: lines.slice(0, n).join('\n') } : null;
+}
+
+/** The whole file when there is room, or else the stretch that says most about the question, cut to size. */
+function partThatFits(f, wanted, room, longest = 120) {
+  if (estimateTokens(f.text) <= room) return { spec: f.file, text: f.text };
+  for (let size = longest; size >= 1; size = Math.floor(size / 2)) {
+    const part = bestPart(f, wanted, size);
+    if (estimateTokens(part.text) <= room) return part;
+  }
+  return null;
 }
 
 /**
@@ -446,9 +507,23 @@ export function readNamed(repoPath, names, about = '', { maxTokens = 6000 } = {}
  */
 export function filesForLead(repoPath, question, { maxTokens = LEAD_ROOM, most = 12, without = [] } = {}) {
   const key = pickKeyFiles(repoPath, { maxTokens, most }).files;
-  const fits = suggestFiles(repoPath, question, { maxTokens: maxTokens * 0.6 }).map((s) => (key.includes(bareName(s)) ? bareName(s) : s));
-  return fitIn(repoPath, [...fits, ...key].filter((s) => !without.includes(bareName(s))), { maxTokens, most });
+  const allowed = (s) => !without.includes(bareName(s));
+  const whole = (s) => (key.includes(bareName(s)) ? bareName(s) : s);
+  const fits = suggestFiles(repoPath, question, { maxTokens: maxTokens * 0.6 }).filter(allowed).map(whole);
+  const notes = projectNotes(repoPath, { maxTokens: Math.min(maxTokens * 0.45, roomLeft(repoPath, fits, maxTokens)), without }).map(whole);
+  return fitIn(repoPath, [...fits, ...notes, ...key].filter(allowed), { maxTokens, most });
 }
+
+/**
+ * What the members get for a question in a project: the files it is about, and always what the project says about itself.
+ * `about` says how many of them the question itself called for.
+ */
+export function filesForCouncil(repoPath, question, { without = [], had = null, notesRoom = 3500 } = {}) {
+  const fits = (had?.length ? fitIn(repoPath, had) : suggestFiles(repoPath, question)).filter((s) => !without.includes(bareName(s)));
+  const notes = projectNotes(repoPath, { maxTokens: notesRoom, without: [...without, ...fits.map(bareName)] });
+  return { files: [...fits, ...notes], notes, about: fits.length };
+}
+const roomLeft = (repoPath, specs, maxTokens) => maxTokens - specs.reduce((sum, s) => sum + estimateTokens(readSpec(repoPath, s)), 0);
 
 /** As many of these as there is room for, in this order, each file once, and none that holds a secret or is gone. */
 export function fitIn(repoPath, specs, { maxTokens = LEAD_ROOM, most = 12 } = {}) {
@@ -527,9 +602,11 @@ export function pickKeyFiles(repoPath, { maxTokens = 15000, most = 24 } = {}) {
     for (const w of words) leansOn.set(w, (leansOn.get(w) || 0) + 1);
   }
   const started = found.filter((f) => ABOUT_PROJECT_RE.test(f.file)).map((f) => f.text).join('\n');
+  const about = new Set(projectNotes(repoPath, { most: 2 }).map(bareName));
+  const saysWhatItIs = (file) => ABOUT_PROJECT_RE.test(file) || about.has(file);
   const score = (f) => {
     const { name, base } = path.posix.parse(f.file);
-    if (ABOUT_PROJECT_RE.test(f.file)) return 6;
+    if (saysWhatItIs(f.file)) return 6;
     if (!SOURCE_RE.test(f.file)) return 0;
     return (ENTRY_RE.test(name) && deep(f.file) < 4 ? 2 : 0) + (started.includes(f.file) || (deep(f.file) === 1 && started.includes(base)) ? 2 : 0)
       + Math.log2(1 + (leansOn.get(calledBy(f.file)) || 0)) + RISKY.filter((r) => r.test(f.text)).length * 0.5
@@ -541,11 +618,11 @@ export function pickKeyFiles(repoPath, { maxTokens = 15000, most = 24 } = {}) {
   let left = maxTokens;
   for (const f of ranked) {
     if (picked.length >= most || left < 200) break;
-    const room = Math.min(left, ABOUT_PROJECT_RE.test(f.file) ? 700 : Math.max(1500, maxTokens / 6));
+    const room = Math.min(left, saysWhatItIs(f.file) ? 700 : Math.max(1500, maxTokens / 6));
     let part = { spec: f.file, text: f.text };
-    if (f.tokens > room && ABOUT_PROJECT_RE.test(f.file)) {
-      const lines = f.text.split(/\r?\n/).slice(0, 50);
-      part = { spec: f.file + ':1-' + lines.length, text: lines.join('\n') };
+    if (f.tokens > room && saysWhatItIs(f.file)) {
+      part = topOf(f, room);
+      if (!part) continue;
     } else if (f.tokens > room) {
       for (let size = 160; size >= 20 && estimateTokens(part.text) > room; size = Math.floor(size / 2)) part = bestPart(f, RISKY_WORDS, size);
     }
@@ -576,7 +653,7 @@ function bestPart({ file, text }, wanted, size = 120) {
   const on = new Map();
   for (const w of hits.flat()) on.set(w, (on.get(w) || 0) + 1);
   let top = { at: 0, score: -1 };
-  for (let at = 0; at < lines.length; at += size / 4) {
+  for (let at = 0; at < lines.length; at += Math.max(1, Math.floor(size / 4))) { // whole lines only: "38.5" is no line
     // A word that is all over the file says little about where to look
     const near = hits.slice(at, at + size);
     const score = [...new Set(near.flat())].reduce((sum, w) => sum + 1 / on.get(w), 0)

@@ -1583,6 +1583,27 @@ export function saveLeadStep({ turn, said, chatId, workspacePath, allowedProvide
   return { run, undo: () => fs.rmSync(dir, { recursive: true, force: true }) };
 }
 
+/**
+ * Something found earlier that someone pressed "Fix it" for, saved like an approved step, so doing it, looking at it and
+ * keeping it work the same. `points` are what was found, in the words of whoever found it.
+ */
+export function saveFix({ points, workspacePath, allowedProviders, runsDir = getDefaultRunsDir() }) {
+  const createdAt = new Date().toISOString();
+  const runId = `${createdAt.slice(0, 16).replace(/[-:T]/g, '')}-${crypto.randomBytes(2).toString('hex')}`;
+  const told = (p) => `${p.what}${p.where ? ` (seen at ${p.where})` : ''}`;
+  const step = points.length === 1 ? `Fix: ${told(points[0])}` : `Fix these ${points.length} things: ${points.map((p, i) => `${i + 1}) ${told(p)}`).join(' ')}`;
+  const run = {
+    runId, createdAt, workspacePath, from: 'fix', question: points[0].question, allowedProviders, manifest: null, failures: [], highFindings: [],
+    fixes: points.map(({ key, what }) => ({ key, what })), foundIn: points[0].runId,
+    synthesis: { do_first: step, step_by: 'member', agree: [], conflicts: [], only_one: [], missing_context: [] },
+    results: [{ id: points[0].by || 'Council', provider: points[0].by || 'Council', seatLabel: points[0].by || 'Council', parsed: { verdict: points.map((p) => p.what).join(' '), recommended_action: step } }],
+  };
+  const dir = path.join(runsDir, runId);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'run.json'), JSON.stringify(run, null, 2));
+  return { run, undo: () => fs.rmSync(dir, { recursive: true, force: true }) };
+}
+
 function makeShortRunTitle(question = '', fallback = '') {
   let clean = String(question || '')
     .replace(/\s+/g, ' ')
@@ -1618,7 +1639,7 @@ export function listRecentRuns({ limit = 15, runsDir = getDefaultRunsDir() } = {
       runs.push({
         runId: r.runId || ent.name,
         createdAt: r.createdAt || '',
-        title: makeShortRunTitle(r.from === 'lead' ? '' : r.question, r.synthesis?.do_first || r.runId), // a step from the chat is known by what it does
+        title: makeShortRunTitle(r.from ? '' : r.question, r.synthesis?.do_first || r.runId), // a step from the chat, or a fix, is known by what it does
         question: truncateWords(r.question || '', 180),
         doFirst: truncateWords(r.synthesis?.do_first || '', 260),
         workspacePath: r.workspacePath || '',
@@ -1733,7 +1754,7 @@ export function searchSavedRuns({
         matches.push({
           runId: r.runId || ent.name,
           createdAt: r.createdAt || '',
-          title: makeShortRunTitle(r.from === 'lead' ? '' : r.question, r.synthesis?.do_first || r.runId),
+          title: makeShortRunTitle(r.from ? '' : r.question, r.synthesis?.do_first || r.runId),
           question: String(r.question || '').slice(0, 120),
           workspacePath: r.workspacePath || '',
           repoName: r.workspacePath && r.workspacePath !== '__general__' ? path.basename(r.workspacePath) : 'General',

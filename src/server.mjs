@@ -27,6 +27,7 @@ import {
   captureRepoSnapshot,
   detectHostIde,
   enforceProviderCeiling,
+  getCouncilHome,
   getLastActiveSession,
   getProgressiveSummary,
   listKnownWorkspaces,
@@ -42,6 +43,10 @@ import {
   startWorkspaceTask,
 } from './workspace.mjs';
 import { formatUsageOneLiner, getUsageSummary } from './usage.mjs';
+import { leftToDo } from './left-to-do.mjs';
+import { markDone } from './journal.mjs';
+import { putAway, putBack } from './sessions.mjs';
+import { weight } from './still-needed.mjs';
 import { detectTaskTopic, loadVerifyStats, recordVerificationOutcome } from './model-intel.mjs';
 import { renderMcpAppHtml } from './card-ui.mjs';
 
@@ -233,6 +238,8 @@ export function createCouncilMcpServer({ allowedWorkspaces = null, readOnlyRemot
   const server = new McpServer({
     name: 'council',
     version: '0.8.0',
+  }, readOnlyRemote ? {} : {
+    instructions: 'Council keeps what is still open in each project: warnings, next steps and ideas from earlier sessions. When work in this chat takes care of one of them, or the user drops it, tell Council with council_open_points, so it stops offering it. That asks no AI and costs nothing. Do not read the list out unless the user asks for it.',
   });
 
   if (readOnlyRemote) {
@@ -1392,6 +1399,48 @@ server.tool(
 );
 
 /* 8. council_merge */
+/* What is still open, for the AI in an editor: what gets solved or dropped there has to show in Council too */
+server.registerTool(
+  'council_open_points',
+  {
+    description:
+      'What this project still has open in Council: warnings, next steps nobody took and ideas someone moved on from. Call it with op "solved" as soon as work in this chat took care of one of them, or "not_needed" when the user drops it or the idea went another way, so Council stops offering it. "list" gives the ids. Saved versions (commits) are noticed without this. Asks no AI and costs nothing.',
+    inputSchema: {
+      repo_path: z.string().optional().describe('Optional workspace path within authorized boundary.'),
+      op: z.enum(['list', 'solved', 'not_needed', 'reopen']).optional().default('list'),
+      points: z.array(z.string().min(1).max(400)).max(30).optional().describe('The ids of the points, as "list" gives them.'),
+      note: z.string().max(240).optional().describe('In a few everyday words, what took care of it.'),
+      commit: z.string().regex(/^[0-9a-f]{7,40}$/).optional().describe('The commit it is in, when there is one.'),
+    },
+  },
+  async ({ repo_path, op, points = [], note = '', commit = '' }) => {
+    const repo = authorizedRepo(repo_path);
+    const councilHome = getCouncilHome();
+    const mine = (folder) => (folder || '__general__') === repo || (repo !== '__general__' && Boolean(folder) && folder !== '__general__' && path.relative(folder, repo) === '');
+    const now = () => leftToDo({ repo, councilHome, mine });
+    const before = now();
+    const all = before.needed.flatMap((s) => s.points.map((p) => ({ ...p, from: s.title })));
+    let head = '';
+    if (op !== 'list') {
+      const known = op === 'reopen' ? before.away : [...all, ...before.waiting.filter((w) => w.runId && !w.fix).map((w) => ({ key: w.runId, kind: 'step', what: w.step }))];
+      const chosen = points.map((key) => known.find((p) => p.key === key));
+      const missing = points.filter((_, i) => !chosen[i]);
+      if (!points.length || missing.length) {
+        return { isError: true, content: [{ type: 'text', text: missing.length ? `Not on the list: ${missing.join(', ')}. Use op "list" to see the ids.` : 'Say which points, by the ids that "list" gives.' }] };
+      }
+      const by = detectHostIde(server.server.getClientVersion?.() || null).label.match(/\((.+)\)/)?.[1] || 'your editor';
+      if (op === 'reopen') for (const p of chosen) { putBack({ repo, councilHome, key: p.key }); markDone({ key: p.key, done: false, councilHome }); }
+      else putAway({ repo, councilHome, points: chosen, why: op === 'solved' ? 'solved' : 'dropped', by, note, hash: commit.slice(0, 10) });
+      head = `${{ solved: 'Marked as solved', not_needed: 'Taken off the list', reopen: 'Back on the list' }[op]}: ${chosen.map((p) => p.what).join(' | ')}\n\n`;
+    }
+    const left = op === 'list' ? all : now().needed.flatMap((s) => s.points);
+    const said = { agreed: 'Several members warned', warned: 'One member warned', step: 'Next step not taken', idea: 'Saved idea', said: 'Their own idea', raised: 'Raised by the Lead' };
+    const rows = [...left].sort((a, b) => weight(a) - weight(b)).slice(0, 30).map((p) => `- ${p.key} · ${said[p.kind]}: ${p.what}${p.where ? ` (${p.where})` : ''}${p.fixing ? ' [being fixed in Council]' : ''}`);
+    const text = left.length ? `Still open in this project: ${left.length}${op === 'list' ? `\n${rows.join('\n')}${left.length > rows.length ? `\n(and ${left.length - rows.length} more)` : ''}` : ''}` : 'Nothing is open in this project.';
+    return { content: [{ type: 'text', text: head + text }] };
+  }
+);
+
 server.tool(
   'council_merge',
   'Fail-closed verified merge gate: merges a Council task branch (council/<slug>) back into its base branch ONLY after fresh independent verification passes with 0 failures, 0 unverified requirements, 0 demonstrated regressions, clean working tree, and explicit developer approval.',

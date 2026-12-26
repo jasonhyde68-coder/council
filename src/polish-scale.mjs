@@ -219,13 +219,15 @@ export const POLISH_SCALE_CSS = String.raw`
 }
 
 /* ---- IDEA PATH ONE-SCREEN PAGE (Step 3) ---- */
-.one-screen :is(#viewIdea,#viewChanges){max-width:860px;width:100%;margin:0 auto;padding:var(--s-3) var(--s-4);gap:var(--s-3)}
+.one-screen :is(#viewIdea,#viewChanges,#viewSession){max-width:860px;width:100%;margin:0 auto;padding:var(--s-3) var(--s-4);gap:var(--s-3)}
 .one-screen .idea-page-top{display:flex;align-items:center;justify-content:space-between;gap:var(--s-2)}
 .one-screen .idea-stage-strip{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2)}
 .one-screen .idea-stage-node{padding:3px var(--s-3);border-radius:var(--r-pill);border:1px solid var(--line);font-size:var(--t-xs);color:var(--muted)}
 .one-screen .idea-stage-node.done{border-color:var(--green);color:var(--ink)}
 .one-screen .idea-stage-node.active{border-color:var(--blaze);background:rgb(var(--glow) / .14);color:var(--ink);font-weight:650}
-.one-screen :is(#viewIdea,#viewChanges)>.idea-page-body{display:block;flex:1 1 0;min-height:0}
+.one-screen :is(#viewIdea,#viewChanges,#viewSession)>.idea-page-body{display:block;flex:1 1 0;min-height:0}
+.one-screen .fix-ticked{margin-left:var(--s-2);text-transform:none;letter-spacing:0}
+.one-screen .finding-act-btn.fix-now:not(:disabled){border-color:rgb(var(--glow) / .6);font-weight:650}
 .one-screen .change-title{margin:0;font-size:var(--t-md);font-weight:650;line-height:1.4}
 .one-screen .change-file{margin-bottom:var(--s-4)}
 .one-screen .change-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px var(--s-3);margin-bottom:var(--s-2);break-after:avoid}

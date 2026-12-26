@@ -37,8 +37,9 @@ export async function appWith(t, { repo, home, say, port = 0 }) {
   const members = standIns(say);
   const app = await startStandaloneWebApp({ port, allowedWorkspaces: [repo], councilHome: home, standIns: members.options });
   t?.after(() => app.server.close());
+  // A new connection every time: the app runs in this same process, and a kept one can time out while Git holds both up
   const ask = async (name, args = {}) => (await fetch(app.url + '/api/tool', {
-    method: 'POST', headers: { 'content-type': 'application/json', 'x-council-token': app.sessionToken },
+    method: 'POST', headers: { connection: 'close', 'content-type': 'application/json', 'x-council-token': app.sessionToken },
     body: JSON.stringify({ name, arguments: { repo_path: repo, ...args } }),
   })).json();
   const call = async (name, args) => {

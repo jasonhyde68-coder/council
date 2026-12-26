@@ -84,10 +84,10 @@ test('every session gets a short list, a point that comes back is listed once, a
     runs: [{ runId: 'r2', title: 'Is it safe?', createdAt: day(22), points }, { runId: 'r1', title: 'Is it safe yet?', createdAt: day(10), openStep: 'Turn off the test shop', points: [{ key: 'r1#warned0', kind: 'warned', what: 'The log file has passwords written in it' }] }],
   };
   const list = stillNeeded(all);
-  assert.deepEqual(list.map((s) => [s.runId || s.chatId || 'ideas', s.points.map((p) => p.kind).join()]), [['r2', 'warned,warned,warned'], ['chat-1', 'step,said,raised'], ['r1', 'step'], ['ideas', 'idea']]);
+  assert.deepEqual(list.map((s) => [s.runId || s.chatId || 'ideas', s.points.map((p) => p.kind).join()]), [['r2', 'warned,warned,warned,warned'], ['chat-1', 'step,said,raised'], ['r1', 'step'], ['ideas', 'idea']]);
   assert.equal(list[1].points[0].what, 'Ask three regulars first', 'only the newest step of a chat');
   const done = { 'r2#warned0': 1, r1: 1, 'idea#i1': 1, [chatPointKey('chat-1', chat.open[0].what)]: 1 };
-  assert.deepEqual(stillNeeded({ ...all, done }).map((s) => [s.runId || s.chatId, s.points.map((p) => p.what.split(' ')[0]).join()]), [['r2', 'Refunds,Every,Backups'], ['chat-1', 'Ask,Check'], ['r1', 'The']]);
+  assert.deepEqual(stillNeeded({ ...all, done }).map((s) => [s.runId || s.chatId, s.points.map((p) => p.what.split(' ')[0]).join()]), [['r2', 'Refunds,Every,Backups'], ['chat-1', 'Ask,Check']], 'ticked off in one session, so the older wording of it goes too');
   assert.ok(!stillNeeded({ ...all, listed: ['Turn off the test shop'] }).some((s) => s.runId === 'r1'), 'not twice on one page');
 });
 

@@ -80,6 +80,7 @@ Restart your AI app (Claude Code, Codex, Cursor, or Antigravity), open any repo 
 | `council_verify` | Evidence-based verification bound to exact repository snapshot (including untracked files). |
 | `council_inspect` | Inspect raw model answers (workspace-isolated). |
 | `council_status` | Show active task, live member presence, cooldowns, and provider readiness. |
+| `council_open_points` | What a project still has open; an editor chat says here what it solved or what is no longer needed, so Council's list stays true. |
 
 ---
 

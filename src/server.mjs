@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { buildContextPacket, formatPreviewManifest } from './context.mjs';
 import { buildVarianceSeats, checkProviderStatus, describeAskCost, fanOutBlind, ROLE_LENS_PROMPTS } from './providers.mjs';
 import { rememberAsk } from './ask-again.mjs';
+import { openTable } from './open-table.mjs';
 import { deleteTeam, findTeam, JOB_NAMES, describeTeams, listTeams, saveTeam, seatTeam, withTeam } from './teams.mjs';
 import {
   evaluateEvidenceVerification,
@@ -851,6 +852,28 @@ server.registerTool(
     };
   }
 );
+
+/* 3a-2. council_open_table: the page itself, for a bare /council. Nothing on this computer opens for someone who is elsewhere. */
+if (!remoteDefaultGeneral) {
+  server.registerTool(
+    'council_open_table',
+    {
+      description:
+        'Open the Council table in its own window on this computer. Call it when the user types /council with nothing after it, or asks to open Council. On a first visit the table has one thing to do: "Establish my table", which finds the plans and keys the user has and seats the AIs that can answer. Asks no model and costs nothing.',
+      inputSchema: {},
+    },
+    async () => {
+      const { url } = await openTable();
+      const isNew = !loadDeveloperMemory().preferredSeats && !listRecentRuns({ limit: 1 }).length;
+      return {
+        content: [{ type: 'text', text: isNew
+          ? `The table is open at ${url}. It is their first visit: "Establish my table" is the one thing to do there. Tell them that in one short sentence.`
+          : `The table is open at ${url}. Tell them in one short sentence.` }],
+        structuredContent: { url, firstVisit: isNew },
+      };
+    }
+  );
+}
 
 /* 3b. council_teams */
 server.registerTool(

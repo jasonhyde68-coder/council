@@ -9,13 +9,15 @@ import { PLAIN_WORDS } from './plain-words.mjs';
 import { defaultModels } from './providers.mjs';
 import { aboutCouncil, findHowTo, HOW_TO, howWords, leadFor, leadSeat } from './how-to.mjs';
 import { LEAD_CSS, LEAD_HTML, LEAD_JS } from './lead-page.mjs';
+import { CONNECT_CSS, CONNECT_HTML, CONNECT_JS } from './connect-page.mjs';
+import { CHAT_MESSAGE } from './setup.mjs';
 import { POLISH_SCALE_CSS } from './polish-scale.mjs';
 import { ideaCast, soundsLikeReview } from './ideas.mjs';
 import { askTime, currentPricing, estimateAskCost, formatUsageOneLiner, planPays, whoPays } from './usage.mjs';
 import { openRouterPrices } from './plan-models.mjs';
 import { memberChoices } from './member-choices.mjs';
 import { styleButtons, styleCss } from './styles.mjs';
-import { aboutMyCode, CODE_WORDS, workFor } from './your-work.mjs';
+import { aboutMyCode, checkInDue, CODE_WORDS, filesRead, workFor } from './your-work.mjs';
 
 function esc(str) {
   return String(str ?? '')
@@ -66,6 +68,9 @@ export const ROLE_LENSES = [
   { value: 'neutral', label: 'Neutral' },
   { value: 'architect', label: 'Architect' },
   { value: 'red_team', label: 'Red-Team' },
+  { value: 'root_cause', label: 'Bug hunt' },
+  { value: 'polish', label: 'Polish & UX' },
+  { value: 'distill', label: 'Distill (Cut bloat)' },
   { value: 'minimalist', label: 'Minimalist' },
   { value: 'security', label: 'Security' },
 ];
@@ -87,7 +92,7 @@ function reviewTarget(question, workspaces, current) {
   return matches.length === 1 && matches[0].path !== current ? matches[0] : null;
 }
 
-async function checkReviewContext(q, lead = '') {
+async function checkReviewContext(q, lead = '', leadId = '') {
   const repo = state.repoPath;
   const target = reviewTarget(q, state.knownWorkspaces || [], repo);
   const codeQuestion = Boolean(state.parentRunId) || aboutMyCode(q);
@@ -99,17 +104,24 @@ async function checkReviewContext(q, lead = '') {
     if (typeof state.workAlong === 'string' && !state.attachDiff) return state.workAlong;
     if (state.attachDiff && work.edited.length) return 'head';
     const changed = files.some(f => work.edited.includes(f.replace(/:\d+-\d+$/, '')));
-    return wanted || aboutMyCode(q) || changed ? workFor(q, work) : null;
+    // The Lead reads whole files, so what changed in them goes along only when the question is about that
+    return wanted || aboutMyCode(q) || (changed && !lead) ? workFor(q, work) : null;
   };
   // Council looks for the files the question is about, on this computer. Nothing is sent until the names have been seen.
   const guess = pickWork(state.work) || 'none';
-  let first = await preview({suggest:true, diff_mode:guess});
-  if (!first.ok && guess !== 'none') first = await preview({suggest:true, diff_mode:'none'});
+  const look = {suggest:true, for_lead:leadId || undefined, chat_files:(!lead && state.chat?.context?.files) || undefined};
+  let first = await preview({...look, diff_mode:guess});
+  if (!first.ok && guess !== 'none') first = await preview({...look, diff_mode:'none'});
   const found = first.result?.structuredContent || {};
-  // A chat is not stopped for files that only share a word with it
-  if (!target && !wanted && !codeQuestion && !state.pickFiles && (lead || !found.suggested?.length)) return {};
+  if (!target && !wanted && !codeQuestion && !state.pickFiles && !found.suggested?.length) return {};
   const work = found.work;
   const along = pickWork(work, found.suggested);
+  if (lead && !target && !wanted && !state.pickFiles) {
+    // They sent the question alone last time. A question about the code asks again.
+    if (found.alone && !codeQuestion) return {};
+    // Every name was shown before, so the chat is not stopped for it
+    if (found.seen && found.suggested?.length && found.diffMode === (along || 'none') && !found.secretCount && !found.droppedFiles.length) return { diff_mode: found.diffMode, files: found.suggested };
+  }
   // One press on "Review them" means the changes, not files that happen to share a word with it
   const fits = typeof state.workAlong === 'string' && along ? [] : found.suggested || [];
   let mode = along || 'none';
@@ -158,7 +170,7 @@ async function checkReviewContext(q, lead = '') {
   if (mode !== found.diffMode || [...selected].join() !== (found.suggested || []).join()) first = null;
   const send = action('Checking…', () => {
     if (!key || send.disabled) return;
-    result = { diff_mode: mode, files: [...selected], preview_key: key };
+    result = { diff_mode: mode, files: [...selected], preview_key: key, ...(lead ? { kept_back: fits.filter(f => !selected.has(f)) } : {}) };
     dialog.close();
   }, true, footer);
   send.disabled = true;
@@ -230,8 +242,8 @@ async function checkReviewContext(q, lead = '') {
     if (!options.children.length) {
       const fresh = codeQuestion || wanted || along ? (work?.fresh || []).filter(f => !fits.includes(f)) : [];
       add('p',along ? 'This goes along with your question. Untick anything you want to keep back.'
-        : selected.size ? 'Files from ' + name + ' that fit your question. Untick any to keep back.'
-        : 'Members cannot open ' + name + ' themselves. If this is about ' + (work ? 'your code' : 'something in it') + ', add the file.',options);
+        : selected.size ? (lead ? 'From ' + name + ', so ' + lead + ' knows what this is about. Untick any to keep back.' : 'Files from ' + name + ' that fit your question. Untick any to keep back.')
+        : (lead || 'Members') + ' cannot open ' + name + ' themselves. If this is about ' + (work ? 'your code' : 'something in it') + ', add the file.',options);
       if (work) workChoices();
       else if (!found.projectFiles?.length) add('p',say('Git changes unavailable here. Choose a repository or send the question alone.'),options);
       for (const file of fits) fileChoice(file,true);
@@ -240,14 +252,15 @@ async function checkReviewContext(q, lead = '') {
     }
     const hasCode = m.diffFiles.length || m.includedFiles.length;
     const blocked = m.secretCount || (mode !== 'none' && !m.diffFiles.length) || m.droppedFiles.length || selected.size !== m.includedFiles.length;
-    add('strong',hasCode ? 'Members will read' : say('Only your question. No code is sent.'),manifest);
+    add('strong',hasCode ? (lead || 'Members') + ' will read' : say('Only your question. No code is sent.'),manifest);
     if (hasCode) add('p',[...new Set(m.diffFiles.concat(m.includedFiles))].join(' · '),manifest);
     if (mode !== 'none' && !m.diffFiles.length) add('p',say('No tracked changes available. Uncheck changes to continue.'),manifest);
     if (m.leftOut?.length) add('p','Too much to send in one go. Not included · '+m.leftOut.join(' · '),manifest);
     else if (m.truncated) add('p',say('Only part of the code fits. Narrow the selection for full coverage.'),manifest);
     if (m.excludedFiles.length || m.droppedFiles.length) add('p','Skipped · '+m.excludedFiles.concat(m.droppedFiles).join(' · '),manifest);
     if (m.secretCount) add('p',say('Possible secret detected. Remove it before sending.'),manifest);
-    add('small','Cost if you send it: '+askCostLabel(m.estimatedTokens),manifest);
+    if (lead && hasCode) add('small',(found.others ? 'Also goes along: the names of ' + (found.others === 1 ? 'the other file' : 'the other files') + ', so ' + lead + ' can ask for one. ' : '') + 'You see this again only for files that are new to ' + lead + '.',manifest);
+    add('small','Cost if you send it: '+(lead ? leadCostLabel(m.estimatedTokens) : askCostLabel(m.estimatedTokens)),manifest);
     add('small',say('Local preview · ~'+m.estimatedTokens.toLocaleString()+' tokens · Nothing sent','Nothing has been sent yet.'),manifest);
     key = m.previewKey;
     send.textContent = blocked ? say('Check selection') : hasCode ? say('Send with code') : say('Send question only');
@@ -336,6 +349,8 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
       { id: 'everyday', name: 'Everyday', line: 'A plain second opinion', seats: null, ready: true },
       { id: 'red-team', name: 'Red team', line: 'Everyone tries to break it', seats: [{ provider: 'claude', roleLens: 'red_team' }, { provider: 'codex', roleLens: 'security' }, { provider: 'gemini', roleLens: 'red_team' }], ready: true },
       { id: 'bug-hunt', name: 'Bug hunt', line: 'Likely causes and quick tests', seats: [{ provider: 'claude', roleLens: 'root_cause' }, { provider: 'codex', roleLens: 'root_cause' }, { provider: 'gemini', roleLens: 'root_cause' }], ready: true },
+      { id: 'full-sweep', name: 'Full sweep', line: 'Red team, Bug hunt, and Polish — then one ordered plan to ship', seats: [{ provider: 'claude', roleLens: 'red_team' }, { provider: 'codex', roleLens: 'root_cause' }, { provider: 'gemini', roleLens: 'polish' }], ready: true },
+      { id: 'distill', name: 'Distill', line: 'Cut dead code, duplicate helpers, and AI bloat without changing behavior', seats: [{ provider: 'claude', roleLens: 'distill' }, { provider: 'codex', roleLens: 'distill' }, { provider: 'gemini', roleLens: 'distill' }], ready: true },
     ],
     activeTeamId: 'everyday',
     tablePlayback: false,
@@ -374,6 +389,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     savedObjective: objective,
     tier,
     recommended,
+    tableSet: state.tableSet !== false,
     autoRosterNote: autoRoster.note,
     autoRosterMode: autoRoster.mode,
     connectedProviders: autoRoster.connected,
@@ -977,6 +993,8 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   }
   .followup-pill {
     display: inline-flex;
+    align-self: center;
+    max-width: 100%;
     align-items: center;
     gap: 6px;
     font-size: 12px;
@@ -1162,7 +1180,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .chair-billing.signin { color:#fecdd3; background:rgba(255,95,115,.16); border:1px solid rgba(255,95,115,.5); animation:actionRadiateRose 2.1s ease-in-out infinite; }
   .chair-fuel { width:100%; box-sizing:border-box; padding:0 5px; margin-top:2px; display:flex; flex-direction:column; align-items:center; gap:3px; }
   .fuel-row { display:block; width:100%; }
-  .fuel-top { display:flex; justify-content:space-between; font-size:10.5px; line-height:1.3; color:var(--muted); white-space:nowrap; }
+  .fuel-top { display:flex; gap:6px; justify-content:space-between; font-size:10.5px; line-height:1.3; color:var(--muted); white-space:nowrap; }
   .fuel-top b { font-weight:600; color:var(--fg); }
   .chair-fuel-bar { display:block; width:100%; height:3px; border-radius:999px; background:rgba(255,255,255,.1); overflow:hidden; }
   .chair-fuel-fill { display:block; height:100%; border-radius:999px; background:var(--green); transition:width .35s ease; }
@@ -2013,6 +2031,8 @@ ${styleCss()}
 .one-screen .dev-insp-body .dev-insp-card{margin-bottom:10px}
 .one-screen .dev-inspector .pager{border-top:1px solid var(--line);padding:6px 0}
 ${LEAD_CSS}
+${CONNECT_CSS}
+.one-screen .to-connect #appPill{display:none}
 ${POLISH_SCALE_CSS}}
 
 </style>
@@ -2121,6 +2141,7 @@ ${POLISH_SCALE_CSS}}
 
       <div class="top-right">
         <a id="appPill" class="app-pill hidden" download>Download app</a>
+        <button id="connectPill" type="button" class="app-pill hidden">Connect your apps</button>
         <div class="segmented" role="tablist" aria-label="View mode">
           <button id="tonePlainBtn" class="seg-btn ${detailLevel === 'plain' ? 'active' : ''}" data-tone="plain" title="Plain language outcome, why it matters, and one next action">Guided</button>
           <button id="toneTechBtn" class="seg-btn ${detailLevel === 'technical' ? 'active' : ''}" data-tone="technical" title="Paths, lines, evidence, dissent, and cost up front">Developer</button>
@@ -2170,6 +2191,10 @@ ${POLISH_SCALE_CSS}}
             <div class="prefs-row">
               <span>Output view</span>
               <button id="toggleProseBtn" class="btn" style="padding:3px 9px;font-size:11.5px;">Prose</button>
+            </div>
+            <div id="connectRow" class="prefs-row hidden">
+              <span>Your AI apps</span>
+              <button id="connectBtn" type="button" class="btn" style="padding:3px 10px;font-size:11.5px;">Connect</button>
             </div>
             <div id="appRow" class="prefs-row hidden">
               <span>Desktop app</span>
@@ -2332,7 +2357,7 @@ ${POLISH_SCALE_CSS}}
       </div>
 
       <div id="followUpPill" class="followup-pill hidden">
-        <span id="followUpLabel">Following up on review</span>
+        <button type="button" id="followUpLabel" class="btn ghost" style="padding:0;color:inherit;font:inherit">Following up on review</button>
         <button id="clearFollowUpBtn" class="btn ghost" style="padding:0 4px;color:inherit;" aria-label="Clear follow-up">×</button>
       </div>
 
@@ -2818,6 +2843,8 @@ ${POLISH_SCALE_CSS}}
   </div>
 </dialog>
 
+${CONNECT_HTML}
+
 <dialog id="sessionBriefCard" class="guide-dialog" aria-labelledby="sessionBriefTitle">
   <div class="guide-head">
     <div>
@@ -2882,7 +2909,7 @@ ${POLISH_SCALE_CSS}}
     </div>
     <div class="guide-pane hidden" data-guide-pane="questions"><div id="howList" class="how-list"></div></div>
     <div class="guide-pane for-guided hidden" data-guide-pane="ide">
-      <p style="margin:0 0 10px;color:var(--muted);font-size:12.5px;">Council also works inside Claude Code, Codex and Antigravity. These go in your chat there:</p>
+      <div class="connect-do" style="margin:0 0 12px"><p>Council also works inside Claude Code, Codex, Antigravity and Cursor. These go in your chat there:</p><button type="button" class="btn" data-open-connect>Connect your apps</button></div>
       <div class="guide-cmd-list">
         <div class="guide-cmd-row">
           <div class="guide-cmd-meta">
@@ -2913,7 +2940,7 @@ ${POLISH_SCALE_CSS}}
           <button type="button" class="btn guide-copy-btn" data-copy-cmd="keep it simple" style="padding:4px 10px;font-size:11.5px;">Copy</button>
         </div>
       </div>
-      <p style="margin:12px 0 0;color:var(--muted);font-size:12.5px;">Council also works from ChatGPT or Claude in a web browser. That takes some technical setup, and this page in <strong>Developer</strong> has the details.</p>
+      <p style="margin:12px 0 0;color:var(--muted);font-size:12.5px;">For ChatGPT or Claude in a web browser, <strong>Developer</strong> has a technical setup on this page.</p>
     </div>
     <div class="guide-pane for-guided hidden" data-guide-pane="safety">
       <div class="guide-step">
@@ -2968,7 +2995,7 @@ ${POLISH_SCALE_CSS}}
     </div>
 
     <div class="guide-pane for-dev hidden" data-guide-pane="ide">
-      <p style="margin:0 0 10px;color:var(--muted);font-size:12.5px;">Copy any command straight into Antigravity, Claude Code, or Codex:</p>
+      <div class="connect-do" style="margin:0 0 12px"><p>Copy any command straight into Antigravity, Claude Code, Codex or Cursor:</p><button type="button" class="btn" data-open-connect>Connect hosts</button></div>
       <div class="guide-cmd-list">
         <div class="guide-cmd-row">
           <div class="guide-cmd-meta">
@@ -3547,12 +3574,14 @@ ${leadSeat.toString()}
 const CODE_WORDS = ${CODE_WORDS};
 ${aboutMyCode.toString()}
 ${workFor.toString()}
+${filesRead.toString()}
+${checkInDue.toString()}
 ${estimateAskCost.toString()}
 
-function askCostLabel(packetTokens) {
+function askCostLabel(packetTokens, seats = askedSeats()) {
   const typed = String(state.objective || '').length + (typeof askContext === 'function' ? askContext() : previousRecommendation()).length;
   return sayCost(estimateAskCost({
-    seats: askedSeats(),
+    seats,
     packetTokens: packetTokens ?? Math.ceil(typed / 4) + codeTokens(),
     pricing: state.pricing,
     compareModels: state.compareModels,
@@ -3617,7 +3646,8 @@ function pickModelsForConnectedProviders(tierName) {
   for (let i = 0; i < 3; i++) {
     const prov = connected[i % connected.length];
     const candidates = state.catalog.filter((c) => c.provider === prov && paidBy({ provider: prov, model: c.value }) !== 'credits');
-    candidates.sort((a, b) => Math.abs((a.weight || 2) - wantWeight) - Math.abs((b.weight || 2) - wantWeight));
+    const key = (c) => (paidBy({ provider: prov, model: c.value }) === 'plan' ? 0 : 1);
+    candidates.sort((a, b) => key(a) - key(b) || Math.abs((a.weight || 2) - wantWeight) - Math.abs((b.weight || 2) - wantWeight));
     const chosen = candidates[0] || state.catalog[0];
     result.push({
       id: prov + '-' + lenses[i],
@@ -3770,7 +3800,7 @@ async function selectFolder(path, runId='', transferDraft=false) {
   if (typeof renderContextAttachments === 'function') renderContextAttachments();
   const field = document.getElementById('northStar');
   const draft = state.objective;
-  const empty = { parkedDraft:'', objective:'', view:'start', review:null, directive:null, verification:null,
+  const empty = { activeGoalId:'', ideaOpen:'', parkedDraft:'', objective:'', view:'start', review:null, directive:null, verification:null,
     parentRunId:'', parentRunTitle:'', proseMarkdown:'', proseMode:false, chamberReady:false,
     unreadReview:false, unreadDirect:false, unreadShip:false, activeRawSeatIdx:0, showFullDetails:false,
     diffManifest:null, attachDiff:false, workAlong:null, pickFiles:false, dismissedResume:false, scroll:0, ideaBoard:null, ideaProblem:'', chat:null, chatAsk:'' };
@@ -3789,7 +3819,7 @@ async function selectFolder(path, runId='', transferDraft=false) {
   if (!general) lastRepo = path;
   const repoName = general ? 'General' : state.knownWorkspaces.find(w=>folderKey(w.path)===dest)?.name || path;
   Object.assign(state,empty,{repoPath:general?'':path,repoName,scope:general?'general':'repo',
-    activity:'idle',activityMessage:'',liveProgress:null,branch:'',boundaries:[],driftAlerts:[],lastActiveSession:null,savedObjective:'',work:undefined,readable:undefined});
+    activity:'idle',activityMessage:'',liveProgress:null,branch:'',boundaries:[],driftAlerts:[],lastActiveSession:null,savedObjective:'',work:undefined,readable:undefined,files:undefined});
   field.value = '';
   folderLoading = true;
   field.disabled = true;
@@ -3813,11 +3843,11 @@ async function selectFolder(path, runId='', transferDraft=false) {
     if (saved) Object.assign(state,saved);
     if (runId || !saved || (!saved.review && !saved.objective && !saved.attachDiff)) {
       Object.assign(state,{review:data.review,view:data.review?'review':'start',chamberReady:false,
-        directive:null,verification:null,proseMode:false,proseMarkdown:'',parentRunId:'',parentRunTitle:''});
+        directive:null,verification:null,proseMode:false,proseMarkdown:'',parentRunId:'',parentRunTitle:'',activeGoalId:''});
       if (!saved || !saved.objective || saved.objective === saved.review?.question) state.objective = data.review?.question || data.savedObjective || '';
     }
     if (transferDraft) Object.assign(state,{objective:draft,view:'start',attachDiff:false,diffManifest:null,
-      parentRunId:'',parentRunTitle:'',chamberReady:false,proseMode:false});
+      parentRunId:'',parentRunTitle:'',activeGoalId:'',chamberReady:false,proseMode:false});
     setToast(say('Opened ' + repoName, general ? 'Your question is not about a project now.' : undefined));
   }
   field.value = state.objective;
@@ -4172,6 +4202,7 @@ function renderViewSwitch() {
   document.getElementById('viewShiplist')?.classList.toggle('hidden', pausedOn || proseOn || state.view !== 'shiplist');
   document.getElementById('viewIdeas')?.classList.toggle('hidden', pausedOn || proseOn || state.view !== 'ideas');
   document.getElementById('viewNeeded')?.classList.toggle('hidden', pausedOn || proseOn || state.view !== 'needed');
+  document.getElementById('viewIdea')?.classList.toggle('hidden', pausedOn || proseOn || state.view !== 'idea');
   document.getElementById('railNeededBtn')?.classList.toggle('active', state.view === 'needed');
   document.getElementById('railPromptsBtn')?.classList.toggle('active', state.view === 'prompts');
   document.getElementById('railShiplistBtn')?.classList.toggle('active', state.view === 'shiplist');
@@ -4496,8 +4527,8 @@ function renderReviewView() {
   document.getElementById('reviewCodeBtn').classList.toggle('hidden', !needsCode);
   document.getElementById('followUpFromReviewBtn').classList.toggle('primary', !needsCode);
   document.getElementById('reviewRunMeta').textContent = isDev
-    ? (r.respondedCount || 0) + '/' + (r.totalSeats || 0) + (r.influencedRound ? ' in round 2 · ' : ' blind · ') + (r.runId || '')
-    : (r.respondedCount || 0) + ' of ' + (r.totalSeats || 0) + ' answered' + (r.decisionBrief?.cost ? ' · cost ' + r.decisionBrief.cost.label : '');
+    ? (r.respondedCount || 0) + '/' + (r.totalSeats || 0) + (r.influencedRound ? ' in round 2 · ' : ' blind · ') + (r.manifest?.filesTotal ? 'read ' + readOf(r.manifest) + ' · ' : '') + (r.runId || '')
+    : (r.respondedCount || 0) + ' of ' + (r.totalSeats || 0) + ' answered' + (r.manifest?.filesTotal ? ' · read ' + readOf(r.manifest) : '') + (r.decisionBrief?.cost ? ' · cost ' + r.decisionBrief.cost.label : '');
   document.getElementById('reviewDoFirst').textContent = r.work?.step || r.doFirst || say('Review findings below.', r.respondedCount ? undefined : 'Get one of the members ready, then ask again.');
 
   const delivText = extractReviewDeliverable(r);
@@ -4885,8 +4916,8 @@ function renderReviewView() {
       const refLine = Number(fileMatch[2]) || 1;
       mkAct('Open ' + refFile + ':' + refLine, async () => {
         try {
-          const res = await callHostTool('council_read_file', { repo_path: r.workspacePath, file: refFile, line: refLine });
-          const sc = res?.structuredContent;
+          const res = await callMcpTool('council_read_file', { repo_path: r.workspacePath, file: refFile, line: refLine });
+          const sc = res.result?.structuredContent;
           if (!sc?.ok) throw new Error(res?.error || 'Could not open file');
           let dlg = document.getElementById('filePreviewDialog');
           if (!dlg) {
@@ -5107,9 +5138,12 @@ function renderRepoSelector() {
   document.getElementById('priorText').textContent = prior;
   const fuPill = document.getElementById('followUpPill');
   if (fuPill) {
-    fuPill.classList.toggle('hidden', !state.parentRunId);
-    if (state.parentRunId) {
-      document.getElementById('followUpLabel').textContent = 'Following up on: ' + (state.parentRunTitle || state.parentRunId);
+    const idea = !state.parentRunId && state.activeGoalId && (state.left?.goals || []).find((g) => g.id === state.activeGoalId);
+    fuPill.classList.toggle('hidden', !state.parentRunId && !idea);
+    if (state.parentRunId || idea) {
+      const label = document.getElementById('followUpLabel');
+      label.textContent = idea ? 'About your idea: ' + idea.title : 'Following up on: ' + (state.parentRunTitle || state.parentRunId);
+      label.onclick = () => (idea ? openIdeaPath(idea.id) : selectFolder(state.scope === 'general' ? '__general__' : state.repoPath, state.parentRunId));
     }
   }
 
@@ -5250,7 +5284,7 @@ function renderAll() {
     .concat(runningLow().map((m) => m.words));
   const avail = document.getElementById('availNote');
   avail.textContent = limits
-    .concat(state.autoRosterMode === 'single_account' && state.autoRosterNote ? [state.autoRosterNote] : [])
+    .concat(state.autoRosterMode === 'single_account' && state.autoRosterNote && !isGuided() ? [state.autoRosterNote] : [])
     .join(' · ');
   if (runningLow().some((m) => m.id === 'money')) {
     [['Add credits ↗', () => window.open('https://openrouter.ai/settings/credits', '_blank', 'noopener')], planReady() && ['Use my plan instead', useMyPlan]].filter(Boolean).forEach(([label, go]) => {
@@ -5712,6 +5746,7 @@ document.getElementById('railNewBtn').onclick = () => {
   state.proseMode = false;
   state.parentRunId = '';
   state.parentRunTitle = '';
+  state.activeGoalId = '';
   state.chamberReady = false;
   state.tablePlayback = false;
   state.attachedImages = [];
@@ -5768,6 +5803,7 @@ function beginFollowUp(withCode=false) {
 document.getElementById('reviewCodeBtn').onclick = () => beginFollowUp(true);
 document.getElementById('followUpFromReviewBtn').onclick = () => beginFollowUp();
 document.getElementById('clearFollowUpBtn').onclick = () => {
+  state.activeGoalId = '';
   state.parentRunId = '';
   state.parentRunTitle = '';
   if (!state.objective && state.parkedDraft) {
@@ -6155,6 +6191,7 @@ async function restartCouncilPanel() {
   state.chamberReady = false;
   state.parentRunId = '';
   state.parentRunTitle = '';
+  state.activeGoalId = '';
   state.attachDiff = false;
   state.workAlong = null;
   state.diffManifest = null;
@@ -6267,6 +6304,8 @@ function openHealth() {
 function presentAnswer(payload, submitted, parent) {
   const open = state.view === 'start' && !state.proseMode && state.objective === submitted && state.parentRunId === parent;
   if (open && payload.review) {
+    // Back in the chat, the next question is still about the step that was saved there
+    state.activeGoalId = state.chat ? goalOfChat(state.chat.id) : '';
     state.parentRunId = '';
     state.parentRunTitle = '';
     state.objective = state.parkedDraft || '';
@@ -6358,6 +6397,7 @@ const JOBS = {
       state.attachedImages = [];
       if (typeof renderContextAttachments === 'function') renderContextAttachments();
       presentAnswer(payload, job.submitted, job.parent);
+      if (payload.review?.notLinked) setToast(payload.review.notLinked);
     },
   },
   ideas: {
@@ -6393,7 +6433,7 @@ const JOBS = {
       state.attachedImages = [];
       if (typeof renderContextAttachments === 'function') renderContextAttachments();
       applyStructuredPayload(payload, { autoSwitchView: true });
-      setToast('Second round done. The first answers are kept.', document.hidden && toAnswer(payload.review));
+      setToast(payload.review?.notLinked || 'Second round done. The first answers are kept.', document.hidden && toAnswer(payload.review));
     },
   },
   again: {
@@ -6485,6 +6525,7 @@ document.getElementById('copyPrompt').onclick = async () => {
       repo_path: state.scope === 'general' ? undefined : state.repoPath || undefined,
       session_id: sessionForFolder(),
       parent_run_id: state.parentRunId || undefined,
+      goal_id: state.activeGoalId || undefined,
       ...(standaloneCfg ? {context_summary:askContext(), chat_id:state.chat?.id} : {}),
       diff_mode: state.scope === 'repo' && state.attachDiff ? 'head' : 'none',
       images: Array.isArray(state.attachedImages) && state.attachedImages.length > 0 ? state.attachedImages : undefined,
@@ -6778,7 +6819,8 @@ function chairNumbers(seats) {
   return occupied.map(n => n || free.shift()).concat(free);
 }
 
-function chooseChair(index, openAt) {
+/** whenReady is for someone who still needs an AI: once it can answer, the window closes and the table is set again. */
+function chooseChair(index, openAt, whenReady) {
   const current = state.seats[index];
   const numbers = chairNumbers(state.seats);
   const number = numbers[index];
@@ -6796,7 +6838,7 @@ function chooseChair(index, openAt) {
   };
   function start(title) {
     dialog.replaceChildren();
-    line('small',say('COUNCIL   /   CHAIR ' + number, index === 0 ? 'THE LEAD' : 'PLACE ' + number + ' AT THE TABLE'));
+    line('small',whenReady ? say('COUNCIL   /   PROVIDERS', 'YOUR TABLE') : say('COUNCIL   /   CHAIR ' + number, index === 0 ? 'THE LEAD' : 'PLACE ' + number + ' AT THE TABLE'));
     line('h2',title).id = 'memberTitle';
   }
   function commit(provider, model) {
@@ -6861,7 +6903,7 @@ function chooseChair(index, openAt) {
     return g;
   }
   /** The next step, when something has to happen before a model can be picked. */
-  function nextStep(words, steps) {
+  function nextStep(words, steps, main = 0) {
     const box = document.createElement('div');
     box.className = 'pick-next';
     const p = document.createElement('p');
@@ -6870,7 +6912,7 @@ function chooseChair(index, openAt) {
     steps.filter(Boolean).forEach(([label, go], i) => {
       const b = document.createElement('button');
       b.type = 'button';
-      if (!i) b.className = 'main';
+      if (i === main) b.className = 'main';
       b.textContent = label;
       b.onclick = go;
       box.appendChild(b);
@@ -6903,8 +6945,16 @@ function chooseChair(index, openAt) {
   async function checkAgain(key, label) {
     const res = await callMcpTool('council_plan_usage', { after_answer: true });
     if (res.result?.structuredContent?.providers) state.providers = res.result.structuredContent.providers;
+    if (whenReady && dialog.isConnected) {
+      const info = state.providers;
+      if (key ? info[key]?.cliSignedIn : ['claude', 'codex', 'gemini', 'openrouter'].some((id) => info[id]?.apiAvailable || (id === 'openrouter' && info[id]?.ready))) {
+        dialog.close();
+        return whenReady();
+      }
+      setToast(key ? label + ' is not signed in yet.' : 'No key found yet.');
+    }
     renderAll();
-    if (dialog.isConnected) models(key, label);
+    if (dialog.isConnected) (key ? models(key, label) : keys());
   }
   async function signIn(key, label) {
     const res = await callMcpTool('council_cli_login', { provider: key });
@@ -6925,13 +6975,23 @@ function chooseChair(index, openAt) {
     await copyReviewText('npm install -g ' + { claude: '@anthropic-ai/claude-code', codex: '@openai/codex', gemini: '@google/gemini-cli' }[key]);
     setToast(say('Copied the install command for ' + label + '.', 'Copied. This command, in a terminal window, sets up ' + label + '.'));
   }
+  /** Where a key goes. Council reads it from a file, so nobody has to paste one into a page. */
+  function keys() {
+    start('Use a key');
+    const copy = (name) => async () => { await copyReviewText(name + '=your-key-here'); setToast('Copied. This line goes into the file .env in the folder .council, with your own key in it.'); };
+    nextStep(say('Set a key in ~/.council/.env, one per line, then check again. Calls are billed per use.', 'Council reads your key from the file .env, in the folder .council of your user folder. These copy the line for each kind of key. You pay per question.'), [
+      ['OpenRouter', copy('OPENROUTER_API_KEY')], ['Claude', copy('ANTHROPIC_API_KEY')], ['ChatGPT', copy('OPENAI_API_KEY')], ['Gemini', copy('GEMINI_API_KEY')],
+      ['Check again', () => checkAgain('', '')]], 4);
+    foot(['Cancel', () => dialog.close()]);
+    done();
+  }
   function models(key, label, page) {
     start(label);
     const info = state.providers?.[key] || {};
     const has = memberChoices(key, info, state.catalog, questionPrice);
     const mark = (items) => items.map((item) => ({ ...item, on: isOn(key, item) }));
     const choose = (item) => commit(key, item.value);
-    const back = [say('← All connections'), menu];
+    const back = whenReady ? ['Cancel', () => dialog.close()] : [say('← All connections'), menu];
     const other = [say('Pick another provider', 'Choose another AI'), menu];
     const again = ['Check again', () => checkAgain(key, label)];
     const own = ['claude', 'codex', 'gemini'].includes(key);
@@ -6974,6 +7034,10 @@ function chooseChair(index, openAt) {
 
     if (own && info.cliAvailable && !info.cliSignedIn) {
       nextStep('Sign in, and the ' + label + ' plan you already pay for covers its models.', [['Sign in to ' + label + ' ↗', () => signIn(key, label)]]);
+      if (whenReady) {
+        foot(back);
+        return done();
+      }
       has.covered = [];
       has.more = [];
     }
@@ -7091,7 +7155,8 @@ function chooseChair(index, openAt) {
     done();
   }
   dialog.showModal();
-  if (openAt) models(openAt, names[openAt]);
+  if (openAt === 'key') keys();
+  else if (openAt) models(openAt, names[openAt]);
   else menu();
 }
 
@@ -7173,7 +7238,8 @@ function renderCouncilTable() {
   const activeSeats = Array.isArray(state.seats) ? state.seats : [];
   const numbers = chairNumbers(activeSeats);
   const bench = document.getElementById('vacantChairs');
-  stage.dataset.count = String(activeSeats.length);
+  const places = activeSeats.length + (typeof freePlaces === 'function' ? freePlaces() : 0);
+  stage.dataset.count = String(places);
   if (bench) bench.hidden = activeSeats.length >= 7;
   const isLive = state.activity === 'reviewing' || state.activity === 'synthesizing';
   const liveSeats = Array.isArray(state.liveProgress?.seats) ? state.liveProgress.seats : [];
@@ -7332,7 +7398,7 @@ function renderCouncilTable() {
     slot.innerHTML = '';
     const number = numbers[i];
     // The Lead sits next to what it says
-    const parent = i >= activeSeats.length ? bench : (i === 0 && document.querySelector('.lead-side')) || stage;
+    const parent = i >= places ? bench : (i === 0 && document.querySelector('.lead-side')) || stage;
     if (parent && slot.parentElement !== parent) parent[i === 0 ? 'prepend' : 'appendChild'](slot);
     const angle = (-Math.PI / 2) + ((i * 2 * Math.PI) / 7);
     const works = only ? only.find((m) => m.chair === i) : null;
@@ -7457,6 +7523,15 @@ function renderCouncilTable() {
       const stEl = document.createElement('span');
       stEl.className = 'chair-status';
       const hasUsageWarn = Boolean(info.sessionWarning || pq?.lowWarning || money?.low);
+      const lensTag = ({
+        red_team: say('Red team', 'Checks risks'),
+        root_cause: say('Bug hunt', 'Hunts bugs'),
+        polish: say('Polish', 'Polishes UX'),
+        distill: say('Distill', 'Cuts clutter'),
+        security: say('Security', 'Checks security'),
+        architect: say('Architect', 'Big picture'),
+        minimalist: say('Simple', 'Keeps it simple'),
+      })[seat.roleLens] || '';
       stEl.textContent = needsSignIn
         ? 'Not signed in'
         : inCooldown
@@ -7467,11 +7542,13 @@ function renderCouncilTable() {
               ? say('Speaking…')
               : hasUsageWarn
                 ? money?.low ? '⚠ $' + money.left.toFixed(2) + ' left' : (pq?.lowWarning ? '⚠ ' + pq.minPct + '% left' : say('⚠ Usage warning'))
-                : effort === 'high'
-                  ? say('Seat ' + number + ' · Deep', 'Thinks hard')
-                  : effort === 'low'
-                    ? say('Seat ' + number + ' · Fast', 'Thinks quickly')
-                    : say('Seat ' + number + ' · Filled', 'Ready');
+                : lensTag
+                  ? lensTag
+                  : effort === 'high'
+                    ? say('Seat ' + number + ' · Deep', 'Thinks hard')
+                    : effort === 'low'
+                      ? say('Seat ' + number + ' · Fast', 'Thinks quickly')
+                      : say('Seat ' + number + ' · Filled', 'Ready');
 
       // The tag by the name says who pays. This line only adds what to do about it, or what API means.
       const billEl = document.createElement('span');
@@ -7541,6 +7618,11 @@ function renderCouncilTable() {
         stanceEl.textContent = failed ? say('⚠ Silent') : objected ? say('⚡ Objects') : uncompared ? '✓ Answered' : '✓ Agrees';
         btn.appendChild(stanceEl);
       }
+    } else if (i < places) {
+      btn.className = 'table-chair occupied free-place';
+      btn.tabIndex = -1;
+      btn.setAttribute('aria-hidden', 'true');
+      btn.innerHTML = (i ? '' : '<span class="chair-crown">' + say('★ Orchestrator') + '</span>') + '<span class="chair-face"></span><span class="chair-name">' + say('Open seat', 'Free place') + '</span>';
     } else {
       btn.className = 'table-chair vacant';
       btn.title = say('Add a member to Chair ' + number, 'Add a member here');
@@ -8827,6 +8909,7 @@ const HOW_GO = {
   health: () => openHealth(),
   privacy: () => openGuideDialog('safety'),
   ide: () => openGuideDialog('ide'),
+  connect: () => openConnect(),
   past: () => { if (isWide() ? document.body.classList.contains('rail-closed') : true) (isWide() ? pressRailButton : () => toggleRail(true))(); document.getElementById('railSearchInput').focus(); },
   ideas: () => { state.view = 'start'; setAskMode('ideas'); },
   colors: () => document.getElementById('railThemeBtn').click(),
@@ -9008,6 +9091,8 @@ function exampleAnswer(box) {
 }
 
 ${LEAD_JS}
+const CHAT_MESSAGE = ${JSON.stringify(CHAT_MESSAGE)};
+${CONNECT_JS}
 // ---- Ideas: say what you want ideas for, see a few side by side, save the one you like ----
 const ideaFolder = () => ({ scope: state.scope, repo_path: state.scope === 'general' ? undefined : (state.repoPath || undefined), session_id: sessionForFolder() });
 const castForIdeas = (want, more) => ideaCast({
@@ -9573,6 +9658,7 @@ document.addEventListener('keydown', (e) => {
     state.proseMode = false;
     state.parentRunId = '';
     state.parentRunTitle = '';
+    state.activeGoalId = '';
     state.chamberReady = false;
     state.chat = null;
     state.view = 'start';
@@ -9770,7 +9856,7 @@ window.addEventListener('pagehide', () => { persistTabState(); leavingPage = tru
 window.addEventListener('pageshow', () => { leavingPage = false; });
 function persistTabState() {
   if (!standaloneCfg || folderLoading || tabRestoring || leavingPage) return;
-  const persistableViews = ['start', 'review', 'ideas', 'direct', 'ship', 'prompts', 'shiplist', 'needed'];
+  const persistableViews = ['start', 'review', 'ideas', 'direct', 'ship', 'prompts', 'shiplist', 'needed', 'idea'];
   try {
     sessionStorage.setItem('council-tab-state', JSON.stringify({
       scope: state.scope,
@@ -9782,6 +9868,8 @@ function persistTabState() {
       objective: state.objective || '',
       parentRunId: state.parentRunId || '',
       parentRunTitle: state.parentRunTitle || '',
+      activeGoalId: state.activeGoalId || '',
+      ideaOpen: state.view === 'idea' ? state.ideaOpen : '',
       askMode: state.askMode,
       chatId: state.chat?.id || '',
       waiting: [...waiting],
@@ -9825,6 +9913,8 @@ async function restoreTabState() {
     Object.assign(state, data, mine);
     state.parentRunId = saved.parentRunId || '';
     state.parentRunTitle = saved.parentRunTitle || '';
+    state.activeGoalId = saved.activeGoalId || '';
+    state.ideaOpen = saved.ideaOpen || '';
     if (state.askMode === 'ideas' || saved.view === 'ideas') await loadIdeaBoard();
     if (saved.chatId && !state.chat) await openChat(saved.chatId, true);
     if (saved.view === 'direct' && (data.directive || saved.directive)) {
@@ -9834,7 +9924,7 @@ async function restoreTabState() {
       state.view = 'review';
     } else if (saved.view === 'ship' && data.verification) {
       state.view = 'ship';
-    } else if (saved.view === 'prompts' || saved.view === 'shiplist' || saved.view === 'needed' || (saved.view === 'ideas' && state.ideaBoard)) {
+    } else if (saved.view === 'prompts' || saved.view === 'shiplist' || saved.view === 'needed' || (saved.view === 'idea' && state.ideaOpen) || (saved.view === 'ideas' && state.ideaBoard)) {
       state.view = saved.view;
     } else {
       state.view = 'start';
@@ -9977,6 +10067,7 @@ document.getElementById('sessionAuditBtn')?.addEventListener('click', () => {
 
 document.getElementById('sessionWrapUpBtn')?.addEventListener('click', () => {
   closeSessionBriefDialog();
+  state.activeGoalId = '';
   state.parentRunId = '';
   state.parentRunTitle = '';
   state.objective = '';
@@ -10038,9 +10129,9 @@ async function refreshWork() {
   const res = state.scope === 'repo' && state.repoPath ? await callMcpTool('council_preview', { repo_path: state.repoPath, work_only: true }) : {};
   if (asked !== workAsked || folder !== currentFolder()) return;
   const work = res.result?.structuredContent?.work || null;
-  const readable = res.result?.structuredContent?.readable;
-  if (JSON.stringify([work, readable]) === JSON.stringify([state.work, state.readable])) return;
-  Object.assign(state, { work, readable });
+  const { readable, files } = res.result?.structuredContent || {};
+  if (JSON.stringify([work, readable, files]) === JSON.stringify([state.work, state.readable, state.files])) return;
+  Object.assign(state, { work, readable, files });
   renderWorkStart();
   renderAskCost();
   if (typeof fitStart === 'function') fitStart();
@@ -10095,6 +10186,8 @@ function renderWorkStart() {
   const on = known && state.askMode !== 'ideas' && !state.attachDiff && !state.paused && !state.tablePlayback && (!state.activity || state.activity === 'idle');
   box.classList.toggle('hidden', !on);
   if (!on) return;
+  const table = typeof tableSays === 'function' && tableSays();
+  if (table) { box.classList.remove('quiet'); return showStart(box, ...table); }
   const files = w ? [...w.edited, ...w.fresh] : [];
   const n = files.length;
   const typed = Boolean(state.objective.trim());
@@ -10107,6 +10200,7 @@ function renderWorkStart() {
   box.classList.toggle('quiet', rest);
   if (rest) return;
   let words, small, buttons;
+  const wholeCheck = [say('Analyze codebase', 'Check my project'), () => checkProject('quick')];
   if (how) {
     const lead = how === 'lead' && leadMember();
     words = lead ? 'Only ' + lead.name + ' answers this' : 'Council can tell you that right away';
@@ -10129,17 +10223,30 @@ function renderWorkStart() {
     buttons = [along ? ['Leave out', () => { state.workAlong = false; renderWorkStart(); renderAskCost(); }] : ['Send along', () => { state.workAlong = true; renderWorkStart(); renderAskCost(); }]];
   } else if (typeof waitingFirst === 'function' && waitingFirst(['stuck', 'keep', 'fix'])) {
     [words, small, buttons] = waitingFirst(['stuck', 'keep', 'fix']);
+  } else if (typeof checkInNow === 'function' && checkInNow()) {
+    [words, small, buttons] = checkInNow();
   } else if (n) {
     words = 'You have ' + n + (n === 1 ? ' changed file' : ' changed files');
     small = fewNames(files) + (w.branch ? say(' · on ' + w.branch, '') : '');
     buttons = [[n === 1 ? 'Review it' : 'Review them', () => startWith(say('Review my changes. What is wrong, and what should I fix first?', 'Check my latest changes. What is wrong, and what should I fix first?'), w.edited.length ? 'head' : true), 'primary']];
     if (w.commits) buttons.push([say('Review the whole branch', 'Check all my work'), reviewBranch]);
+    if (state.files > 0) buttons.push(wholeCheck);
   } else if (w?.commits) {
     words = say(commits(w.commits) + ' on ' + (w.branch || 'this branch') + (w.commits === 1 ? ' is' : ' are') + ' not in ' + w.base + ' yet', 'You have finished work that is not in the main project yet');
     small = w.branchFiles + (w.branchFiles === 1 ? ' changed file' : ' changed files');
     buttons = [[say('Review this branch', 'Check it'), reviewBranch, 'primary']];
+    if (state.files > 0) buttons.push(wholeCheck);
   } else if (typeof waitingFirst === 'function' && waitingFirst(['split', 'files', 'yes', 'blocked', 'goal'])) {
     [words, small, buttons] = waitingFirst(['split', 'files', 'yes', 'blocked', 'goal']);
+  } else if (state.scope === 'repo' && (state.readable > 0 || (state.files > 0 && !state.left?.earlier?.length))) {
+    words = say('Want us to analyze this codebase?', 'Want us to check your project?');
+    small = say('Red team, Bug hunt and Polish, then one ordered plan. Files and price come first.', 'Risks, bugs and rough edges, then one plan in order. You see the files and the price first.');
+    buttons = [
+      [...wholeCheck, 'primary'],
+      [say('Deep sweep (3×3)', 'Deeper check'), () => checkProject('deep')],
+      [say('Distill codebase', 'Find clutter'), () => checkProject('distill')],
+    ];
+    if (!tourTaken() && !state.recentRuns?.length) buttons.push(['Show me around', startTour, 'ghost']);
   } else {
     words = typeof leadNow === 'function' && isGuided() ? 'What are you working on?' : 'Where do you want to start?';
     small = w ? say('No changes to review in this project', 'Nothing new in this project since you last saved it') : 'Pick one, or type your question';
@@ -10152,6 +10259,7 @@ function renderWorkStart() {
       small = 'It reads text and code files, not Word or PDF';
       if (standaloneCfg.browse) buttons = [['Pick another folder', browseFolder, 'primary'], ...buttons.slice(-1)];
     }
+    if (w && state.files > 0) buttons.splice(1, 1, wholeCheck);
     // Someone new gets shown around first. It goes away once they took the tour or asked something.
     if (!tourTaken() && !state.recentRuns?.length && !(state.scope === 'repo' && state.readable === 0)) {
       return showStart(box, words, small, [...buttons.slice(0, 2), ['Show me around', startTour, 'ghost']]);
@@ -10176,6 +10284,58 @@ function showStart(box, words, small, buttons, edited) {
 }
 function reviewBranch() {
   startWith(say('Review this branch. Is it safe to merge, and what should I fix first?', 'Check all the work I have not added to the main project yet. Is it ready, and what should I fix first?'), 'branch');
+}
+const readOf = (m) => filesRead({ read: m.filesRead, total: m.filesTotal, inPart: m.filesInPart });
+/** A check of the project: first who looks for what, in which files, and the price. Nothing is sent until that was seen. */
+async function checkProject(depth = 'quick') {
+  if (!standaloneCfg || state.paused || folderLoading || checkingContext || !isIdle()) return;
+  const folder = currentFolder();
+  const args = { repo_path: state.repoPath, depth, seats: state.seats, session_id: sessionForFolder() };
+  checkingContext = true;
+  let res;
+  try {
+    res = await callMcpTool('council_sweep', { ...args, op: 'preview' });
+  } finally {
+    checkingContext = false;
+  }
+  const plan = res.result?.structuredContent;
+  if (folder !== currentFolder()) return;
+  if (!plan) return setToast(res.error || 'Council could not read this project.');
+  if (!(await showProjectCheck(plan))) return;
+  return doJob({ kind: 'review', submitted: state.objective, parent: state.parentRunId }, 'council_sweep', { ...args, preview_key: plan.previewKey });
+}
+function showProjectCheck(plan) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'context-check project-check';
+  dialog.setAttribute('aria-labelledby', 'projectCheckHeading');
+  const add = (tag, text, parent = dialog) => { const node = Object.assign(document.createElement(tag), { textContent: text }); parent.append(node); return node; };
+  add('h2', 'What members will see').id = 'projectCheckHeading';
+  const lower = (j) => say(j.label, j.plain.toLowerCase());
+  const who = add('ul', '');
+  who.className = 'check-who';
+  plan.members.forEach((m) => {
+    const row = add('li', '', who);
+    add('strong', formatChairLabels({ provider: m.provider, model: m.model || undefined }).fullLabel, row);
+    add('span', say(m.jobs.map(lower).join(', '), 'looks for ' + m.jobs.map(lower).join(', ').replace(/, ([^,]*)$/, ' and $1')), row);
+  });
+  if (plan.rounds > 1) add('p', 'Everyone looks ' + plan.rounds + ' times, once for each of these.');
+  const files = add('div', '');
+  files.setAttribute('role', 'status');
+  add('strong', 'They read ' + plan.readWords, files);
+  add('p', plan.files.join(' · '), files);
+  pageArea(files);
+  if (plan.hidden) add('p', say(plan.hidden + (plan.hidden === 1 ? ' possible secret' : ' possible secrets') + ' found in these files, redacted before sending.', 'These files seem to hold ' + (plan.hidden === 1 ? 'a password or secret key' : plan.hidden + ' passwords or secret keys') + '. Council hides that, so members do not see it.')).className = 'check-hidden';
+  const asked = askedSeats().filter((s) => plan.members.some((m) => m.provider === String(s.provider).toLowerCase()));
+  add('small', 'Cost if you send it: ' + askCostLabel(plan.estimatedTokens, Array.from({ length: plan.rounds }, () => asked).flat()));
+  add('small', say('Local preview · ~' + plan.estimatedTokens.toLocaleString() + ' tokens each · Nothing sent', 'Nothing has been sent yet.'));
+  const footer = add('footer', '');
+  let go = false;
+  const button = (text, look, fn) => { const b = add('button', text, footer); b.type = 'button'; b.className = look; b.onclick = fn; };
+  button('Not now', 'btn', () => dialog.close());
+  button('Start the check', 'btn primary', () => { go = true; dialog.close(); });
+  document.body.append(dialog);
+  dialog.showModal();
+  return new Promise((done) => { dialog.onclose = () => { dialog.remove(); done(go); }; });
 }
 
 function selectGuideTab(tabName) {
@@ -10638,7 +10798,7 @@ async function goAhead(r, row) {
 async function finishWork(r, choice, row) {
   row.textContent = choice === 'keep' ? 'Adding it to your project…' : 'Removing it…';
   const args = { run_id: r.runId, session_id: sessionForFolder(currentFolder()) };
-  const res = await callMcpTool('council_finish_work', { ...args, choice });
+  const res = await callMcpTool('council_finish_work', { ...args, choice, visit: thisVisit() });
   const now = res.ok ? res : await callMcpTool('council_work_status', args);
   if (now.ok) r.work = now.result?.structuredContent?.work || null;
   r.workProblem = res.ok ? '' : res.error || "That didn't work. Your project was not changed.";
@@ -10648,6 +10808,7 @@ async function finishWork(r, choice, row) {
       ? 'Kept. The work is in your project now.'
       : 'Discarded. Your project is as it was.');
   if (state.review?.runId === r.runId) Object.assign(state.review, { work: r.work, workProblem: r.workProblem });
+  if (res.result?.structuredContent?.notLinked) setToast((choice === 'keep' ? 'Kept. ' : 'Discarded. ') + res.result.structuredContent.notLinked);
   renderAll();
   if (typeof refreshLeft === 'function') refreshLeft();
 }
@@ -10708,6 +10869,7 @@ async function approveWork(r, action) {
   if (data.work) {
     r.work = data.work;
     r.workProblem = '';
+    if (data.notLinked) setToast(data.notLinked);
   } else {
     if (data.nextAction && r.decisionBrief) r.decisionBrief.nextAction = data.nextAction;
     if (data.nextWorker && r.work) r.work.nextWorker = data.nextWorker;
@@ -11129,7 +11291,10 @@ if (standaloneCfg) {
   const missed = document.createElement('div');
   missed.id = 'missedMembers';
   byId('certaintyReason').after(missed);
-  pageArea(document.querySelector('#viewReview > .stage'), () => [state.review?.runId, reviewPage, state.activeRawSeatIdx].join());
+  // Once the work is on, it is what someone came to see: the page it is on comes up, not the one above it
+  const workNow = () => { const w = state.review?.work; return w ? [w.status, w.kept, w.next, state.review.workProblem].join() : ''; };
+  pageArea(document.querySelector('#viewReview > .stage'), () => [state.review?.runId, reviewPage, state.activeRawSeatIdx, workNow()].join());
+  pagedAreas.at(-1).startAt = (area) => pageWith(area, byId('workBox'));
   pageArea(byId('railHistory'), () => state.searchQuery || '');
   pageArea(byId('activityLogList'));
   document.querySelectorAll('.guide-body').forEach((el) => pageArea(el, () => [document.querySelector('.guide-tab.active')?.dataset.guideTab, state.review?.runId].join()));

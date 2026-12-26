@@ -43,19 +43,26 @@ export function sortWork({ runs = [], goals = [], chats = [], ideas = [], done =
     const stepOpen = left && !work && next.type !== 'human_decision' && !followed.has(run.runId);
     sessions.push({ ...run, points, openStep: stepOpen ? left.step : '' });
   }
-  const wanted = goals.filter((g) => ['observed', 'proposed', 'authorized'].includes(g.stage)).map((g) => ({ goalId: g.id, state: 'goal', step: g.title }));
+  // An answer or work that already waits for them is that goal's next step, so it is listed once
+  const isNext = (g) => { const row = [...begun, ...open].find((r) => g.runIds?.includes(r.runId)); if (row) row.ideaId = g.id; return row; };
+  const wanted = goals.filter((g) => ['observed', 'proposed', 'authorized'].includes(g.stage) && !isNext(g)).map((g) => ({ goalId: g.id, state: 'goal', step: g.title }));
+  // Only about work that was really kept. Which visit it may show in is for checkInDue to say.
+  const checkIns = goals
+    .filter((g) => g.stage === 'performed' && g.work?.keptAt && !g.checkIn?.answeredAt && !g.checkIn?.dismissed)
+    .map((g) => ({ goalId: g.id, title: g.title, originalIntent: g.originalIntent || g.title, keptAt: g.work.keptAt, keptIn: g.work.visit || '', askedIn: g.checkIn?.askedIn || '', runId: g.work.runId || '' }));
   for (const c of chats) {
     const first = c.turns.find((t) => t.ask);
     if (first) earlier.push({ chatId: c.id, state: 'chat', createdAt: c.at, title: first.ask.slice(0, 160), question: first.ask, step: c.turns.at(-1).next || '' });
   }
   earlier.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
   const waiting = [...begun, ...open, ...wanted];
-  const needed = stillNeeded({ runs: sessions, chats, ideas, done, listed: waiting.map((w) => w.step).filter(Boolean) });
+  // A step that became a goal is followed there, also once it is built or dropped
+  const needed = stillNeeded({ runs: sessions, chats, ideas, done, listed: [...waiting.map((w) => w.step), ...goals.map((g) => g.title)].filter(Boolean) });
   for (const row of earlier) {
     const n = needed.find((s) => (row.chatId ? s.chatId === row.chatId : s.runId === row.runId))?.points.length;
     if (n) row.needs = n;
   }
-  return { waiting, earlier, needed };
+  return { waiting, earlier, needed, checkIns, goals };
 }
 
 /** What waits for someone in one project ("__general__" for questions without one). `mine` says whether a question belongs to it. */

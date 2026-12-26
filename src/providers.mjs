@@ -61,6 +61,8 @@ export const ROLE_LENS_PROMPTS = {
   minimalist: '\nROLE LENS (MINIMALIST): Push for the simplest, smallest, fastest-to-ship solution that solves the root problem with zero over-engineering.',
   security: '\nROLE LENS (SECURITY): Focus strictly on auth, privilege boundaries, injection risks, secret leaks, and fail-closed error handling.',
   root_cause: '\nROLE LENS (ROOT CAUSE): Something already broke. In bugs_or_risks, list up to 4 possible causes, likeliest first, and put the cheapest test that would confirm or rule out each one in "check". Never state a cause as fact without evidence; say what you still need to see in missing_context.',
+  polish: '\nROLE LENS (POLISH): Focus on clarity, user experience, rough edges, confusing flows, naming, and small high-leverage improvements that make the product feel finished.',
+  distill: '\nROLE LENS (DISTILL): Hunt for dead code, unused exports/imports, duplicate helpers, over-abstracted wrappers, and AI-generated bloat. Recommend only safe deletions and simplifications that preserve exact behavior, smallest safe cuts first.',
 };
 
 export function buildSeatSystemPrompt(basePrompt = REVIEWER_SYSTEM_PROMPT, roleLens = 'neutral') {
@@ -531,14 +533,16 @@ export function checkCliSignedIn(provider) {
       if (fs.existsSync(credPath)) {
         const creds = JSON.parse(fs.readFileSync(credPath, 'utf8'));
         const oauth = creds?.claudeAiOauth || creds?.oauth || null;
-        if (oauth && oauth.accessToken && (!oauth.expiresAt || Number(oauth.expiresAt) > Date.now())) {
-          return true;
-        }
+        // The pass itself runs out within hours. The app renews it for as long as its other token is good.
+        const good = (token, until) => Boolean(token) && (!until || Number(until) > Date.now());
+        if (good(oauth?.accessToken, oauth?.expiresAt) || good(oauth?.refreshToken, oauth?.refreshTokenExpiresAt)) return true;
       }
       return false;
     }
     if (p === 'codex') {
-      return fs.existsSync(path.join(home, '.codex', 'auth.json'));
+      const file = path.join(home, '.codex', 'auth.json');
+      const auth = fs.existsSync(file) && JSON.parse(fs.readFileSync(file, 'utf8'));
+      return Boolean(auth) && auth.auth_mode !== 'apikey' && !(auth.OPENAI_API_KEY && !auth.tokens); // signed in with a key is not a plan
     }
     if (p === 'gemini') {
       const agyExe = findLocalAgyExe();

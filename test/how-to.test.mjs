@@ -21,6 +21,7 @@ test('Council recognizes questions about using it, however loosely they are type
     connect: ['how do i log into codex'], colors: ['how do i change the background'], views: ['what is developer mode'], who: ['who are these robots'], time: ['how long does it take'],
     again: ['how do i start over'], pause: ['how do i turn council off'], elsewhere: ['how do i use council in claude code'], ideas: ['how do i get ideas'],
     needed: ['what did i leave unfinished', 'what did i forget', 'what is still needed', 'show me what i never finished'], talk: ['when do i ask my lead and when the council', 'whats the difference between the lead and the council', 'should i ask the lead or everyone, which is better'],
+    idea_path: ['how does council follow an idea', 'how do you track my ideas'],
     lead: ['does council work on a mac?', 'can council help me run a bakery', 'how does council decide who to ask'],
   };
   for (const [id, list] of Object.entries(asked)) for (const q of list) assert.equal(topicOf(q), id, q);

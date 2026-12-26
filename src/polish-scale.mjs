@@ -133,11 +133,31 @@ export const POLISH_SCALE_CSS = String.raw`
 .one-screen #viewStart:not(.chatting) #councilTableStage{gap:var(--s-3)}
 .one-screen #viewStart:not(.chatting) .table-chair.occupied{min-height:112px;padding:var(--s-2) var(--s-3);gap:3px}
 .one-screen #viewStart:not(.chatting) .chair-fuel{margin-top:2px;gap:2px}
+.one-screen .check-who{list-style:none;margin:0;padding:0;display:grid;gap:var(--s-1)}
+.one-screen .check-who li{display:flex;flex-wrap:wrap;gap:2px var(--s-3);justify-content:space-between;align-items:baseline;padding:var(--s-2) var(--s-3);border:1px solid var(--line);border-radius:var(--r-sm);font-size:var(--t-sm)}
+.one-screen .check-who span{color:var(--muted)}
+.one-screen :is(#phoneMenuBtn,#headerProject){display:none}
 @media (max-width:640px){
-.one-screen header.topbar{padding:6px var(--s-2);gap:var(--s-1)}
-.one-screen header.topbar .top-left,
-.one-screen header.topbar .top-right{gap:var(--s-1)}
-.one-screen #appPill{padding:4px var(--s-2)}
+.one-screen header.topbar{flex-wrap:nowrap;padding:6px var(--s-2);gap:var(--s-1)}
+.one-screen header.topbar .top-left{flex:none;gap:0}
+.one-screen header.topbar > .header-brand{flex:1 1 0;order:0;padding:0}
+.one-screen header.topbar > .header-brand .rail-brand{max-width:100%}
+.one-screen #headerProject{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--t-xs);font-weight:500;color:var(--muted)}
+.one-screen #headerProject:not(:empty)::before{content:'· '}
+.one-screen:not(.picking) #phoneMenuBtn{display:inline-flex;flex:none;width:36px;height:32px;border-color:var(--line);background:var(--card);color:var(--ink)}
+.one-screen header.topbar:has(:is(#healthTogglePill:is(.alert,.warn),#activityBadge:not(.hidden))) #phoneMenuBtn::before{content:'';position:absolute;top:-3px;right:-3px;width:9px;height:9px;border-radius:50%;background:var(--blaze)}
+.one-screen header.topbar .top-right{display:none;position:absolute;top:calc(100% + 6px);left:var(--s-2);right:var(--s-2);z-index:40;flex-wrap:wrap;gap:var(--s-2);padding:var(--s-3);background:var(--card);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--sh-2)}
+.one-screen:not(.picking) header.topbar:is(.menu-open,:has(#prefsMenu:not(.hidden))) .top-right{display:flex}
+.one-screen .top-right>:is(.segmented,#repoSelectorWrap,#appPill){flex:1 1 100%;margin:0;justify-content:center;text-align:center}
+.one-screen .top-right .segmented .seg-btn{flex:1}
+.one-screen .top-right :is(#repoSelect,#customRepoInput){flex:1;max-width:none!important;height:36px}
+.one-screen .top-right>:is(.icon-btn,.prefs-wrap){flex:1 1 calc(50% - var(--s-2))}
+.one-screen .top-right .icon-btn:not(.hidden){display:flex;width:100%;height:38px;padding:0 var(--s-3);gap:var(--s-2);justify-content:flex-start;border-color:var(--line);color:var(--ink);font-size:var(--t-sm)}
+.one-screen .top-right .icon-btn[data-tip]::after{position:static;visibility:visible;opacity:1;width:auto;padding:0;background:none;color:inherit;font-size:inherit;font-weight:500;box-shadow:none;transform:none;white-space:nowrap}
+.one-screen .top-right .icon-btn[data-word]::after{content:attr(data-word)}
+.one-screen .top-right:has(#prefsMenu:not(.hidden)){padding:0;border:0;background:none;box-shadow:none}
+.one-screen .top-right:has(#prefsMenu:not(.hidden))>:not(.prefs-wrap),.one-screen .prefs-wrap:has(#prefsMenu:not(.hidden))>#prefsBtn{display:none!important}
+.one-screen .top-right .prefs-menu{position:static;width:100%}
 .one-screen .table-chair.occupied{min-width:136px;width:auto;padding:var(--s-2)}
 .one-screen .chair-name{max-width:none;gap:4px}
 .one-screen .chair-pay{padding:0 5px;flex-shrink:0}
@@ -197,4 +217,19 @@ export const POLISH_SCALE_CSS = String.raw`
 @media (max-width:640px){
 .one-screen #viewStart:not(.chatting) #leadRow .table-chair.occupied{min-width:0;max-width:100%;padding:6px var(--s-3);column-gap:var(--s-2)}
 }
+
+/* ---- IDEA PATH ONE-SCREEN PAGE (Step 3) ---- */
+.one-screen #viewIdea{max-width:860px;width:100%;margin:0 auto;padding:var(--s-3) var(--s-4);gap:var(--s-3)}
+.one-screen .idea-page-top{display:flex;align-items:center;justify-content:space-between;gap:var(--s-2)}
+.one-screen .idea-stage-strip{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2)}
+.one-screen .idea-stage-node{padding:3px var(--s-3);border-radius:var(--r-pill);border:1px solid var(--line);font-size:var(--t-xs);color:var(--muted)}
+.one-screen .idea-stage-node.done{border-color:var(--green);color:var(--ink)}
+.one-screen .idea-stage-node.active{border-color:var(--blaze);background:rgb(var(--glow) / .14);color:var(--ink);font-weight:650}
+.one-screen #viewIdea>.idea-page-body{display:block;flex:1 1 0;min-height:0}
+.one-screen .idea-foot{display:flex;flex-direction:column;gap:var(--s-2);padding-top:var(--s-3);border-top:1px solid var(--line)}
+.one-screen .idea-section{-webkit-box-decoration-break:clone;box-decoration-break:clone;margin-bottom:var(--s-3);padding:var(--s-3) var(--s-4);border:1px solid var(--line);border-radius:var(--r-md);background:var(--card);display:flex;flex-direction:column;gap:var(--s-1)}
+.one-screen .idea-kicker{font-size:var(--t-xs);font-weight:650;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.one-screen .idea-first-words{margin:0;font-size:var(--t-md);font-weight:600;line-height:1.4}
+.one-screen .idea-hist-list{margin:0;padding-left:18px;font-size:var(--t-sm);line-height:1.45;display:flex;flex-direction:column;gap:3px}
+.one-screen .idea-links,.one-screen .idea-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2)}
 `;

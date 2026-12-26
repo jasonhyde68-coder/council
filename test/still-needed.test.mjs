@@ -28,6 +28,8 @@ test('what a question still needs: finished work first, then a fix, then the ste
 test('the list on the left: begun work, the newest open answers, then goals; the rest stays findable', () => {
   const STEPS = { a: 'Print fresh menus', b: 'Repair the oven', c: 'Hire a baker', d: 'Paint the window', e: 'Order green tea', f: 'Clean the terrace', g: 'Email every supplier', w: 'Check the totals' };
   const run = (id, d, more = {}) => ({ runId: id, createdAt: day(d), title: `Question ${id}`, next: step(STEPS[id]), ...more });
+  const same = sortWork({ runs: [{ runId: 'r9', createdAt: new Date().toISOString(), next: { type: 'do_work', headline: 'Save orders' } }], goals: [{ id: 'g', title: 'Save orders', stage: 'proposed', runIds: ['r9'] }, { id: 'h', title: 'Open in spring', stage: 'observed' }] });
+  assert.deepEqual(same.waiting.map((w) => [w.state, w.ideaId || w.goalId]), [['yes', 'g'], ['goal', 'h']], 'a goal whose answer waits is listed once, as that next step');
   const { waiting, earlier, needed } = sortWork({
     now, done: { e: day(24) },
     runs: [run('g', 24), run('f', 23, { parentRunId: 'd' }), run('e', 22), run('d', 21), run('c', 20), run('b', 19), run('a', 1), run('w', 2, { work: { status: 'done', copies: ['x'], summary: { changed: 'Totals add up' } } })],

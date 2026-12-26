@@ -10,10 +10,10 @@ const page = renderInteractiveFlightCard();
 function lead(over = {}) {
   const state = { askMode: 'review', activity: 'idle', objective: '', detailLevel: 'plain', left: { waiting: [], earlier: [], needed: [], wants: [] }, seats: [], ...over };
   const opened = [];
-  const page = runInNewContext(`${LEAD_JS}\n({ inChat, chatQuestion, chatNotes, askContext, costOfBoth, waitingFirst, boxHint, countNeeded, WORK_WORDS, POINT_WORDS })`, {
+  const page = runInNewContext(`${LEAD_JS}\n({ inChat, chatQuestion, chatNotes, askContext, costOfBoth, waitingFirst, boxHint, countNeeded, WORK_WORDS, POINT_WORDS, goalOfChat, isSaved, saveStep, openChat, askLead })`, {
     state, standaloneCfg: {}, isGuided: () => state.detailLevel === 'plain', say: (words, plain) => (state.detailLevel === 'plain' ? plain ?? words : words),
     previousRecommendation: () => '', leadSeat: () => over.lead ?? { provider: 'claude', name: 'Claude' }, onPlan: (s) => !s.paid, sayCost: () => 'about $0.01', estimateAskCost: () => ({ usd: 0.01, unknown: [] }),
-    selectFolder: (...a) => opened.push(a), openHistoricalRun: (id) => opened.push([id]),
+    selectFolder: (...a) => opened.push(a), openHistoricalRun: (id) => opened.push([id]), ...over.page,
   });
   return { ...page, state, opened };
 }
@@ -50,6 +50,26 @@ test('both prices are said, and what waits for a yes comes before anything new',
   assert.deepEqual(Object.keys(WORK_WORDS).sort(), ['blocked', 'files', 'fix', 'goal', 'keep', 'split', 'stuck', 'working', 'yes'], 'every state has words and a button');
 });
 
+test('what is asked after saving a step belongs to that step, also after coming back to the chat', async () => {
+  const sent = [];
+  const step = (id, title, stage) => ({ id, title, stage, chatIds: ['c'] });
+  const page = {
+    callMcpTool: async (name, args) => { sent.push([name, args]); return { ok: true, result: { structuredContent: args.op === 'open' ? { chat } : { item: { id: 'ship-2' }, left: { goals: [step('ship-1', 'Wait', 'performed'), step('ship-2', 'Test the demand at a market', 'observed')] } } } }; },
+    ideaFolder: () => ({}), renderAll() {}, setToast() {}, toggleRail() {}, document: { getElementById: () => ({ focus() {} }) },
+  };
+  const { state, saveStep, goalOfChat, isSaved, openChat } = lead({ chat, page });
+  assert.equal(isSaved(chat.turns[1]), false);
+  await saveStep({ ...chat.turns[1] }, { remove() {} });
+  assert.deepEqual([sent[0][1].title, sent[0][1].chat_id, state.activeGoalId], ['Test the demand at a market', 'c', 'ship-2']);
+  assert.equal(isSaved(chat.turns[1]), true, 'saved once, also after a refresh');
+  assert.equal(goalOfChat('other'), '');
+  state.activeGoalId = '';
+  await openChat('c');
+  assert.equal(state.activeGoalId, 'ship-2', 'the one that is not finished');
+  state.left.goals[1].stage = 'dropped';
+  assert.equal(goalOfChat('c'), '');
+});
+
 test('the page has every part it refers to, and one button that opens and closes the left side', () => {
   for (const [, id] of LEAD_JS.matchAll(/(?:byId|getElementById)\('([\w-]+)'\)/g)) assert.ok(page.includes(`id="${id}"`) || LEAD_JS.includes(`id = '${id}'`), id);
   for (const part of Object.values(LEAD_HTML)) assert.ok(page.includes(part));
@@ -59,7 +79,7 @@ test('the page has every part it refers to, and one button that opens and closes
 });
 
 test('the first choice is about how someone likes to work, never about how much they know', () => {
-  const pick = LEAD_JS.slice(LEAD_JS.indexOf('const cards ='), LEAD_JS.indexOf("document.body.classList.add('picking')"));
+  const pick = LEAD_JS.slice(LEAD_JS.indexOf('const cards ='), LEAD_JS.indexOf("byId('composerCard').before(pick)"));
   assert.match(pick, /How do you like to work\?/);
   assert.match(pick, /Work with your Lead/);
   assert.match(pick, /Go straight to the table/);

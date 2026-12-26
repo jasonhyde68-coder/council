@@ -47,7 +47,7 @@ export const LEAD_CSS = String.raw`
 .one-screen aside.rail{grid-area:2/1/3/-1;position:absolute;inset:0 auto 0 0;width:min(300px,86vw)}
 .one-screen main.workspace{grid-column:1/-1}
 }
-@media (max-width:640px){.one-screen .rail-brand span,.one-screen #railWord{display:none}.one-screen #railToggleBtn{padding:0 8px}}
+@media (max-width:640px){.one-screen #railWord{display:none}.one-screen #railToggleBtn{padding:0 8px}}
 
 /* Your work: what waits for its owner first, everything else under it. Projects, colors and members are in the header. */
 .one-screen .your-work{display:contents}
@@ -105,7 +105,7 @@ export const LEAD_CSS = String.raw`
 .one-screen #leadRow .work-start::before{content:'';position:absolute;left:-6px;top:50%;width:10px;height:10px;border:inherit;border-width:0 0 1px 1px;background:inherit;transform:translateY(-50%) rotate(45deg)}
 .one-screen.guided #leadRow .work-words strong{font-size:15.5px;line-height:1.3}
 .one-screen.guided #leadRow .work-words span{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:12.5px}
-.one-screen #leadRow .work-do{flex-wrap:wrap}
+.one-screen #leadRow .work-do{flex-shrink:1;flex-wrap:wrap;max-width:100%}
 @container(min-width:681px){
 .one-screen #councilTableStage[data-count]{grid-template-rows:none;grid-auto-rows:auto}
 .one-screen #councilTableStage[data-count="1"],.one-screen #councilTableStage[data-count="2"]{grid-template-areas:"mode mode mode mode" "c1 c1 c1 c1" "tbl tbl tbl tbl" "c2 c2 c2 c2"}
@@ -181,7 +181,9 @@ export const LEAD_CSS = String.raw`
 .one-screen .chatting .lead-talk-box{padding:10px 12px 6px}
 .one-screen .chatting #councilTableStage[data-count]{gap:8px;margin:0 auto}
 .one-screen .chatting .mode-row .ask-modes,.one-screen .chatting .composer-bar :is(#craftPromptBtn,#trackSessionBtn){display:none}
-.one-screen .chatting #leadRow .table-chair.occupied{display:grid;grid-template-columns:auto auto 1fr;gap:0 10px;align-items:center;width:auto;min-width:236px;min-height:0;padding:6px 12px}
+.one-screen .chatting #leadRow .table-chair.occupied{display:grid;grid-template-columns:auto auto 1fr;gap:0 10px;align-items:center;flex:0 1 auto;width:auto;min-width:0;min-height:0;padding:6px 12px}
+.one-screen .chatting #councilTableStage #leadRow .table-slot{flex:0 1 auto;min-width:0}
+.one-screen .chatting #newChatBtn{flex:none;padding-left:8px;padding-right:8px}
 .one-screen .chatting #leadRow :is(.chair-crown,.chair-status){display:none}
 .one-screen .chatting #leadRow .chair-face{grid-area:1/1/3/2;margin:0}
 .one-screen .chatting #northStar{height:46px;min-height:46px}
@@ -192,19 +194,34 @@ export const LEAD_CSS = String.raw`
 .one-screen .chatting #leadRow :is(.chair-name,.chair-model){grid-column:2;justify-content:flex-start;text-align:left}
 }
 
-/* The first screen: one choice, on the page itself. */
-.one-screen:not(.picking) #viewPick{display:none!important}
-.one-screen.picking #viewPick{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center}
-.one-screen.picking :is(main.workspace>:not(#viewPick),aside.rail,#railToggleBtn,.top-left,.top-right>:not(.segmented)){display:none!important}
-.one-screen #viewPick h1{margin:0;font-size:26px;letter-spacing:-.4px}
-.one-screen #viewPick>p{max-width:600px;margin:-8px 0 0;color:var(--muted);font-size:15px;line-height:1.5}
-.one-screen .pick-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;width:min(780px,100%)}
-.one-screen .pick-card{display:flex;flex-direction:column;gap:8px;padding:22px;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);font:inherit;text-align:left}
+/* The first screen: a table with free places, and one thing to do. Then one choice, in the middle of that table. */
+.one-screen:is(.no-table,.picking) :is(aside.rail,#railToggleBtn,.view-tabs,#councilTableStage .mode-row,#composerCard,#vacantChairs,#estMeta,#expectBox,#availNote,#phoneMenuBtn,#mobileActionDock,.top-left .segmented,#repoSelectorWrap,.top-right>:not(.segmented)){display:none!important}
+.one-screen:not(.picking) #viewPick{display:none}
+.one-screen.no-table #councilTableStage .table-center-surface::after{display:none}
+@media (min-width:641px){.one-screen:is(.no-table,.picking) header.topbar>.top-right{position:absolute;right:20px}}
+.one-screen .free-place{border:1px dashed var(--line)!important;background:none!important;box-shadow:none!important;cursor:default}
+.one-screen .free-place .chair-face{width:34px;height:34px;border:1px dashed var(--line);border-radius:50%}
+@media (max-width:640px){.one-screen .free-place .chair-face{width:24px;height:24px}}
+.one-screen .free-place .chair-name{color:var(--muted);font-weight:500}
+.one-screen.no-table #councilTableStage #leadRow{display:contents}
+.one-screen.no-table #leadRow .lead-side{grid-area:c1;justify-self:center}
+.one-screen.no-table #leadRow .lead-talk-box{display:none}
+.one-screen.no-table #leadRow .work-start{grid-area:tbl;width:100%;flex-direction:column;justify-content:center;gap:14px;padding:28px 22px;text-align:center}
+.one-screen.no-table #leadRow .work-start::before{display:none}
+.one-screen.no-table #leadRow .work-words{flex:none;width:min(560px,100%)}
+.one-screen.no-table #leadRow .work-words strong{font-size:24px;letter-spacing:-.3px}
+.one-screen.no-table #leadRow .work-words span{display:block;margin-top:6px;overflow:visible;white-space:normal;font-size:14.5px;line-height:1.5}
+.one-screen.no-table #leadRow .work-do{justify-content:center;gap:8px}
+.one-screen.no-table #leadRow .work-do .btn{padding:10px 18px;font-size:15px}
+.one-screen #viewPick{grid-area:tbl;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
+.one-screen #viewPick h1{margin:0;font-size:22px;letter-spacing:-.3px}
+.one-screen .pick-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;width:100%}
+.one-screen .pick-card{display:flex;flex-direction:column;gap:7px;padding:16px 18px;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);font:inherit;text-align:left}
 .one-screen .pick-card:is(:hover,:focus-visible){border-color:var(--blaze);box-shadow:0 0 0 3px rgb(var(--glow) / .2)}
-.one-screen .pick-card h2{margin:0;font-size:19px}
-.one-screen .pick-card span{font-size:14px;line-height:1.5}
-.one-screen .pick-card b{margin-top:auto;padding-top:8px;color:var(--accent);font-size:14px}
-@media (max-width:640px){.one-screen .pick-cards{grid-template-columns:1fr}.one-screen .pick-card{padding:16px}.one-screen #viewPick{gap:12px}}
+.one-screen .pick-card h2{margin:0;font-size:18px}
+.one-screen .pick-card span{font-size:13.5px;line-height:1.45}
+.one-screen .pick-card b{margin-top:auto;padding-top:6px;color:var(--accent);font-size:14px}
+@media (max-width:640px){.one-screen .pick-cards{grid-template-columns:1fr;gap:8px}.one-screen .pick-card{gap:4px;padding:10px 12px}.one-screen #viewPick{gap:8px}}
 `;
 
 export const LEAD_JS = String.raw`
@@ -247,12 +264,12 @@ async function askLead(text = state.objective.trim(), more = {}) {
   const lead = leadNow();
   if (!lead) return setToast('Nobody at your table can answer right now.', ['See members', openHealth]);
   let along = {};
-  // Files are looked at once per chat. After that the same ones stay with it.
-  const code = state.attachDiff || state.pickFiles || state.workAlong || (!state.chat?.context && aboutMyCode(text));
+  // An open project is what the chat is about. Its files are looked at once per chat, and after that the same ones stay with it.
+  const code = !more.read_asked && (state.attachDiff || state.pickFiles || state.workAlong || (!state.chat?.context && (!more.whole || aboutMyCode(text))));
   if (state.scope === 'repo' && code) {
     checkingContext = true;
     try {
-      along = await checkReviewContext(text, lead.name);
+      along = await checkReviewContext(text, lead.name, lead.provider);
     } finally {
       checkingContext = false;
     }
@@ -261,9 +278,9 @@ async function askLead(text = state.objective.trim(), more = {}) {
   }
   const job = { kind: 'lead', question: text, chatId: state.chat?.id || '', members: [{ chair: lead.chair, model: lead.model, name: lead.name }] };
   const args = {
-    question: text, chat_id: job.chatId || undefined, seats: state.seats, guided: isGuided(), ...ideaFolder(),
+    question: text, chat_id: job.chatId || undefined, goal_id: state.activeGoalId || undefined, seats: state.seats, guided: isGuided(), ...ideaFolder(),
     parent_run_id: state.parentRunId || undefined, context_summary: previousRecommendation() || undefined,
-    images: state.attachedImages?.length ? state.attachedImages : undefined, diff_mode: along.diff_mode, files: along.files, ...more,
+    images: state.attachedImages?.length ? state.attachedImages : undefined, diff_mode: along.diff_mode, files: along.files, kept_back: along.kept_back, ...more,
   };
   if (state.objective.trim() === text) { state.objective = ''; field.value = ''; }
   state.view = 'start';
@@ -282,19 +299,24 @@ function showLeadReply(res, job, here) {
   Object.assign(state, { chat: out.chat, left: out.left, attachedImages: [], attachDiff: false, workAlong: null });
   if (out.providers) state.providers = out.providers;
   renderContextAttachments();
-  if (state.view !== 'start' || document.hidden) setToast('Your Lead has answered.', ['Read it', () => { state.view = 'start'; renderAll(); }]);
+  if (out.notLinked) setToast(out.notLinked);
+  else if (state.view !== 'start' || document.hidden) setToast('Your Lead has answered.', ['Read it', () => { state.view = 'start'; renderAll(); }]);
 }
-async function openChat(id, quiet = false) {
+/** The step someone last saved from a chat and that is not finished yet. What they ask next in that chat belongs to it. */
+const goalOfChat = (id) => (state.left?.goals || []).filter((g) => id && g.chatIds?.includes(id) && ['observed', 'proposed', 'authorized'].includes(g.stage)).at(-1)?.id || '';
+const isSaved = (t) => Boolean(t.kept || (state.left?.goals || []).some((g) => state.chat?.id && g.chatIds?.includes(state.chat.id) && g.title === t.next));
+async function openChat(id, quiet = false, goalId = '') {
   const res = await callMcpTool('council_lead', { op: 'open', chat_id: id, ...ideaFolder() });
   const chat = res.result?.structuredContent?.chat;
   if (!chat) return quiet || setToast('That chat could not be opened.');
-  Object.assign(state, { chat, chatAsk: '', askMode: 'review', tablePlayback: false, parentRunId: '', parentRunTitle: '' });
+  // Coming back after a refresh changes nothing. Opening another chat leaves the idea the last one was about.
+  Object.assign(state, { chat, chatAsk: '', askMode: 'review', tablePlayback: false, ...(quiet ? {} : { parentRunId: '', parentRunTitle: '', activeGoalId: goalId || goalOfChat(id) }) });
   if (!quiet) { state.view = 'start'; toggleRail(false); }
   renderAll();
   if (!quiet) document.getElementById('northStar').focus();
 }
 function newChat() {
-  Object.assign(state, { chat: null, chatAsk: '', parentRunId: '', parentRunTitle: '' });
+  Object.assign(state, { chat: null, chatAsk: '', parentRunId: '', parentRunTitle: '', activeGoalId: '' });
   renderAll();
   document.getElementById('northStar').focus();
 }
@@ -334,8 +356,9 @@ function drawTurn(t, i, all) {
   }
   turn.append(el('p', 'talk-me', t.ask));
   // The step comes before the reasons, so nobody has to read down to it
-  if (t.next) turn.append(talkBox('talk-next', 'Next step', t.next, last && !t.kept ? 'Save to your work' : '', (b) => saveStep(t, b)));
+  if (t.next) turn.append(talkBox('talk-next', 'Next step', t.next, last && !isSaved(t) ? 'Save to your work' : '', (b) => saveStep(t, b)));
   addProse(turn, t.answer);
+  if (last && t.read?.length) turn.append(talkBox('talk-council', 'Could change this answer', inWords(t.read), 'Show ' + (t.read.length === 1 ? 'it' : 'them') + ' to ' + t.by, () => askLead(say('Read ', 'Have a look at ') + inWords(t.read) + '.', { read_asked: true })));
   if (last && t.council) {
     const cBox = talkBox('talk-council', 'Worth more than one opinion' + (t.council.why ? ': ' + t.council.why : ''), t.council.ask, 'Ask Council', () => askCouncilFromChat());
     const moveBtn = el('button', 'btn', 'Move to Council ↓');
@@ -346,7 +369,9 @@ function drawTurn(t, i, all) {
     turn.append(cBox);
   }
   if (last) {
-    const by = el('small', 'talk-by', 'One opinion, from ' + t.by + '. Nobody else has checked it.');
+    const had = state.chat.context?.read || [];
+    const by = el('small', 'talk-by', 'One opinion, from ' + t.by + (had.length ? ', who read ' + (had.length > 3 ? had.slice(0, 2).join(', ') + ' and ' + (had.length - 2) + ' more' : inWords(had)) : '') + '. Nobody else has checked it.');
+    if (had.length > 3) by.title = had.join('\n');
     const open = (state.chat.open || []).length;
     if (open) { const more = el('button', 'rail-add', open + ' still needed from this chat'); more.type = 'button'; more.onclick = openNeeded; by.append(' ', more); }
     turn.append(by);
@@ -375,12 +400,16 @@ function askCouncilFromChat() {
 }
 async function saveStep(t, button) {
   button.disabled = true;
-  const res = await callMcpTool('council_shiplist', { op: 'upsert', title: t.next, originalIntent: t.ask, sessionTitle: '', ...ideaFolder() });
+  const res = await callMcpTool('council_shiplist', { op: 'upsert', title: t.next, originalIntent: t.ask, sessionTitle: '', chat_id: state.chat?.id || undefined, ...ideaFolder() });
   if (!res.ok) { button.disabled = false; return setToast(res.error || 'Could not save that.'); }
   t.kept = true;
+  const { item, left } = res.result?.structuredContent || {};
+  if (left) state.left = left;
+  // From here on this is what the chat is about, so what the Council says and what gets built end up with this step
+  if (item) state.activeGoalId = item.id;
   button.remove();
-  await refreshLeft();
-  setToast('Saved to your work.');
+  renderAll();
+  setToast('Saved to your work. What you ask here now belongs to it.');
 }
 const IDEA_HINT = 'A name for my bakery, a birthday surprise, ways to find my first customers…';
 function boxHint() {
@@ -395,7 +424,7 @@ function renderLeadChat() {
   document.getElementById('northStar').placeholder = boxHint();
   if (!on) return;
   const turns = state.chat?.turns || [];
-  const key = JSON.stringify([state.chat?.id, state.chat?.open?.length, turns.length, state.chatAsk, isGuided(), turns.at(-1)?.kept]);
+  const key = JSON.stringify([state.chat?.id, state.chat?.open?.length, turns.length, state.chatAsk, isGuided(), turns.at(-1) && isSaved(turns.at(-1))]);
   if (key === talkShown) return;
   talkShown = key;
   talk.replaceChildren(...turns.map(drawTurn));
@@ -406,8 +435,9 @@ function renderLeadChat() {
   }
 }
 /** Which page of the chat to open on: the one where the latest message starts. */
-function talkPage(area) {
-  const at = area.el.lastElementChild?.getClientRects()[0];
+function talkPage(area) { return pageWith(area, area.el.lastElementChild); }
+function pageWith(area, inside) {
+  const at = inside?.getClientRects()[0];
   return at ? Math.max(0, Math.round((at.left - area.el.getBoundingClientRect().left + area.el.scrollLeft) / pageStep(area.el))) : 0;
 }
 
@@ -418,8 +448,9 @@ function renderAskPair() {
   if (!lead || !standaloneCfg) return;
   const ideas = state.askMode === 'ideas';
   lead.classList.toggle('hidden', ideas || !leadNow());
-  lead.classList.toggle('primary', isGuided());
-  council.classList.toggle('primary', ideas || !isGuided());
+  const checking = isBroughtIn(state.objective); // an answer from another AI app: having it checked is what the Council is for
+  lead.classList.toggle('primary', isGuided() && !checking);
+  council.classList.toggle('primary', ideas || !isGuided() || checking);
   const last = inChat() && lastSaid();
   council.classList.toggle('called', Boolean(last?.council && isIdle() && last === state.chat.turns.at(-1)));
   if (!isIdle()) { lead.disabled = true; return; }
@@ -429,12 +460,19 @@ function renderAskPair() {
   lead.title = say('One quick opinion from the Orchestrator only', 'Talk it through with one member. It answers in a chat (Enter)');
   council.title = say('Run a one-shot blind review (Ctrl+Enter)', 'Everyone at the table answers on their own, and you get one next step (Ctrl+Enter)');
 }
+/** What one message to the Lead costs with this much going along. */
+function leadCostLabel(tokens) {
+  const lead = leadNow();
+  return !lead || onPlan(lead) ? say('in plan', 'nothing extra, your plan covers it') : sayCost(estimateAskCost({ seats: [lead], packetTokens: tokens, pricing: state.pricing, chat: true }));
+}
 /** The Lead and the whole Council can cost something different, so both are said. */
 function costOfBoth(everyone) {
   const lead = state.askMode !== 'ideas' && leadNow();
   if (!lead) return everyone;
   const said = [state.objective, ...(state.chat?.turns || []).flatMap((t) => [t.ask, t.answer, t.next])].join(' ').length;
-  const ask = onPlan(lead) ? null : estimateAskCost({ seats: [lead], packetTokens: Math.ceil(said / 4) + (typeof codeTokens === 'function' ? codeTokens() : 0), pricing: state.pricing, chat: true });
+  // Before a chat has its files, what can go along at most, so the price is never higher than what it says here
+  const files = state.chat?.context ? state.chat.context.tokens || 0 : state.scope === 'repo' ? Math.min(8000, (state.files || 0) * 800) : 0;
+  const ask = onPlan(lead) ? null : estimateAskCost({ seats: [lead], packetTokens: Math.ceil(said / 4) + files + (typeof codeTokens === 'function' ? codeTokens() : 0), pricing: state.pricing, chat: true });
   const one = !ask ? say('in plan', 'covered by your plan') : ask.unknown?.length ? 'price not known' : sayCost(ask);
   return say('Orchestrator: ', 'Your Lead: ') + one + ' · Council: ' + everyone.replace(/^(?:Cost|API credits): /, '').replace(/^This may/, 'may');
 }
@@ -454,8 +492,173 @@ const WORK_WORDS = {
 const workWords = (item) => say(WORK_WORDS[item.state][0], WORK_WORDS[item.state][1]);
 function openWork(item) {
   if (item.chatId) return openChat(item.chatId);
-  if (item.goalId) return document.getElementById('railShiplistBtn').click();
-  return selectFolder(state.scope === 'general' ? '__general__' : state.repoPath, item.runId);
+  if (item.goalId) return openIdeaPath(item.goalId);
+  const opening = selectFolder(state.scope === 'general' ? '__general__' : state.repoPath, item.runId);
+  if (item.ideaId) opening?.then?.(() => { state.activeGoalId = item.ideaId; renderAll(); });
+  return opening;
+}
+const IDEA_STAGE_WORDS = {
+  observed: ['Observed', 'Spark'],
+  proposed: ['Proposed', 'Challenged'],
+  authorized: ['Authorized', 'Approved'],
+  performed: ['Performed', 'Built & kept'],
+  verified: ['Verified', 'Confirmed'],
+  dropped: ['Dropped', 'Dropped'],
+};
+function openIdeaPath(goalId) {
+  toggleRail(false);
+  Object.assign(state, { proseMode: false, ideaOpen: goalId, view: 'idea' });
+  renderAll();
+  refreshLeft();
+}
+/**
+ * One visit is a stretch of using Council in this window. A refresh is the same visit. Closing the window ends it, and so
+ * do four hours without touching it.
+ */
+let visitHere = null;
+function thisVisit(touched = false) {
+  const now = Date.now();
+  let v = visitHere;
+  try { v = JSON.parse(sessionStorage.getItem('council_visit')) || v; } catch {}
+  const fresh = !v?.id || (touched && now - v.seen > 4 * 60 * 60 * 1000);
+  if (fresh) v = { id: now.toString(36) + Math.random().toString(36).slice(2, 8), seen: now };
+  if (fresh || (touched && now - v.seen > 60000)) {
+    v.seen = now;
+    try { sessionStorage.setItem('council_visit', JSON.stringify(v)); } catch {}
+  }
+  visitHere = v;
+  return v.id;
+}
+function watchVisit() {
+  const touched = () => { const before = visitHere?.id; if (thisVisit(true) !== before && before) renderWorkStart(); };
+  ['pointerdown', 'keydown'].forEach((kind) => document.addEventListener(kind, touched, true));
+  window.addEventListener('focus', touched);
+}
+/** "Did this do what you wanted?" for the box on the front page, or null when it is not the time for it. */
+const checkInsAsked = new Set();
+function checkInNow() {
+  const ci = isGuided() && (state.left?.checkIns || []).find((it) => checkInDue(it, thisVisit()));
+  if (!ci) return null;
+  if (!ci.askedIn && !checkInsAsked.has(ci.goalId + ci.keptAt)) {
+    checkInsAsked.add(ci.goalId + ci.keptAt);
+    callMcpTool('council_shiplist', { op: 'check_in', goal_id: ci.goalId, asked: true, visit: thisVisit(), ...ideaFolder() })
+      .then((res) => { if (!res.ok) checkInsAsked.delete(ci.goalId + ci.keptAt); });
+  }
+  const day = new Date(ci.keptAt).toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
+  return ['Did "' + ci.title + '" do what you wanted?', 'You kept this work on ' + day + '. Council asks this once.', [
+    ['Yes', () => answerCheckIn(ci.goalId, 'yes'), 'primary'],
+    ['Not quite', () => answerCheckIn(ci.goalId, 'not_quite')],
+    ['Drop it', () => answerCheckIn(ci.goalId, 'drop'), 'ghost'],
+    ['Ignore', () => answerCheckIn(ci.goalId, '', '', true), 'ghost'],
+  ]];
+}
+async function answerCheckIn(goalId, answer, note = '', dismissed = false) {
+  const res = await callMcpTool('council_shiplist', { op: 'check_in', goal_id: goalId, answer, note, dismissed, ...ideaFolder() });
+  if (!res.ok) return setToast(res.error || 'Could not save that.');
+  state.left = res.result?.structuredContent?.left || state.left;
+  if (answer === 'not_quite') {
+    const g = res.result?.structuredContent?.item;
+    Object.assign(state, { activeGoalId: goalId, chat: null, parentRunId: '', parentRunTitle: '', view: 'start' });
+    const prompt = note
+      ? 'We tried "' + (g?.title || 'this') + '" and it was not quite right: ' + note + '. How should we reshape it?'
+      : 'We tried "' + (g?.title || 'this') + '" and it did not quite do what I hoped. Let us reshape it from my first words.';
+    state.objective = prompt;
+    const f = document.getElementById('northStar');
+    if (f) { f.value = prompt; f.focus(); }
+    renderAll();
+    return;
+  }
+  renderAll();
+  if (answer === 'yes') setToast('Confirmed and recorded in your own words.');
+  else if (answer === 'drop') setToast('Idea dropped cleanly.');
+}
+/** Puts what an idea says now in the question box, and keeps the question with that idea. */
+function askAboutIdea(g, chat) {
+  const text = g.revisions?.at(-1)?.text || g.originalIntent || g.title;
+  Object.assign(state, { activeGoalId: g.id, chat, parentRunId: '', parentRunTitle: '', askMode: 'review', objective: text, view: 'start' });
+  const f = document.getElementById('northStar');
+  if (f) f.value = text;
+  renderAll();
+  f?.focus();
+}
+/** The stages an idea really went through since it last came back, in order. */
+function stagesOf(g) {
+  const past = (g.stageHistory || []).map((h) => h.stage);
+  if (past.at(-1) !== g.stage) past.push(g.stage);
+  return new Set(past.slice(Math.max(0, past.lastIndexOf('observed'))));
+}
+const stageWord = (g, st) => {
+  // Ticked off by hand is done, not built by Council
+  if (st === 'performed' && !g.work) return say('Done', 'Done');
+  const pair = IDEA_STAGE_WORDS[st] || [st, st];
+  return say(pair[0], pair[1]);
+};
+/** Whether the page of an idea asks how the kept work turned out: 'now', 'later' (it was only just kept), or not at all. */
+function howItWent(g, visit) {
+  if (g.stage !== 'performed' || !g.work?.keptAt || g.checkIn?.answeredAt || g.checkIn?.dismissed) return '';
+  return g.work.visit === visit ? 'later' : 'now';
+}
+function renderIdeaPage() {
+  const host = document.getElementById('viewIdea');
+  if (!host || state.view !== 'idea') return;
+  const g = (state.left?.goals || []).find((it) => it.id === state.ideaOpen) || null;
+  const asks = g && isGuided() ? howItWent(g, thisVisit()) : '';
+  const showing = JSON.stringify([g, state.ideaOpen, isGuided(), asks]);
+  if (host.dataset.shown === showing) return;
+  host.dataset.shown = showing;
+  host.innerHTML = '';
+  const button = (text, look, go) => { const b = el('button', 'btn' + look, text); b.type = 'button'; b.onclick = go; return b; };
+  const day = (at) => (at ? new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '');
+  const top = el('div', 'idea-page-top');
+  top.append(button('‹ Back to table', ' ghost', () => { state.view = 'start'; renderAll(); }));
+  host.append(top);
+  if (!g) return host.append(el('p', 'work-none', 'This idea could not be found in the current project.'));
+  top.append(el('span', 'pill-seat', stageWord(g, g.stage) + say(' · ' + g.id, '')));
+
+  const went = stagesOf(g);
+  const strip = el('div', 'idea-stage-strip');
+  ['observed', 'proposed', 'authorized', 'performed', 'verified'].forEach((st) => {
+    strip.append(el('span', 'idea-stage-node' + (st === g.stage ? ' active' : went.has(st) ? ' done' : ''), stageWord(g, st)));
+  });
+  if ((g.stageHistory || []).some((h, i) => i && h.stage === 'observed')) strip.append(el('span', 'sub', say('Returned to refine', 'Came back to refine')));
+  host.append(strip);
+
+  const body = el('div', 'idea-page-body');
+  const section = (title, ...inside) => { const s = el('div', 'idea-section'); s.append(el('small', 'idea-kicker', title), ...inside); body.append(s); };
+  section(say('Original intent', 'Your first words') + (g.createdAt ? ' · ' + day(g.createdAt) : ''), el('p', 'idea-first-words', g.originalIntent || g.title));
+  const hist = [...(g.revisions || []).map((r) => ({ at: r.at, text: 'Refined: ' + r.text })), ...(g.stageHistory || []).slice(1).map((h) => ({ at: h.at, text: stageWord(g, h.stage) + (h.note ? ': ' + h.note : '') }))]
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  if (hist.length) {
+    const list = el('ul', 'idea-hist-list');
+    hist.forEach((h) => list.append(el('li', '', (h.at ? day(h.at) + ' · ' : '') + h.text)));
+    section(say('History', 'How it changed'), list);
+  }
+  const links = el('div', 'idea-links');
+  const openRun = (rid) => selectFolder(state.scope === 'general' ? '__general__' : state.repoPath, rid);
+  (g.chatIds || []).forEach((cid, i) => links.append(button(say('Lead chat ' + cid, 'Lead chat ' + (i + 1)), ' ghost', () => openChat(cid, false, g.id))));
+  (g.runIds || []).forEach((rid, i) => links.append(button(say('Run ' + rid, 'Council answer ' + (i + 1)), ' ghost', () => openRun(rid))));
+  if (!isGuided() && g.work?.branch) links.append(el('span', 'sub', 'Branch: ' + g.work.branch + (g.work.commit ? ' (' + g.work.commit.slice(0, 7) + ')' : '')));
+  if (!isGuided() && (g.evidence || []).length) links.append(el('span', 'sub', 'Evidence: ' + g.evidence.join(' · ')));
+  if (!links.childNodes.length) links.append(el('span', 'sub', say('No linked runs or chats yet.', 'No chats or Council answers linked yet.')));
+  section(say('Linked artifacts', 'Chats and answers'), links);
+  host.append(body);
+  pageArea(body, () => g.id);
+
+  // The next step stays below, however much there is to read above it
+  const foot = el('div', 'idea-foot');
+  const row = el('div', 'idea-actions');
+  if (asks === 'now') {
+    foot.append(el('strong', '', 'Did this do what you wanted?'));
+    row.append(button('Yes, it worked', ' primary', () => answerCheckIn(g.id, 'yes')), button('Not quite', '', () => answerCheckIn(g.id, 'not_quite')), button('Drop it', ' ghost', () => answerCheckIn(g.id, 'drop')));
+  } else {
+    const last = ['proposed', 'authorized'].includes(g.stage) && g.runIds?.at(-1);
+    if (last) row.append(button(g.stage === 'proposed' ? say('Open latest run', 'See your next step') : say('Open the work', 'See the work'), ' primary', () => openRun(last)));
+    row.append(button(say('Continue with Orchestrator', 'Continue with your Lead'), last || !isGuided() ? '' : ' primary', () => askAboutIdea(g, state.chat && g.chatIds?.includes(state.chat.id) ? state.chat : null)));
+    row.append(button('Ask Council', last || isGuided() ? '' : ' primary', () => askAboutIdea(g, null)));
+  }
+  if (asks === 'later') foot.append(el('span', 'sub', 'You just kept this work. Council asks how it went the next time you are here.'));
+  foot.append(row);
+  host.append(foot);
 }
 async function markWork(item, op = 'done') {
   const res = await callMcpTool('council_left', { op, run_id: item.key ? undefined : item.runId, goal_id: item.goalId, point: item.key, want: item.want, note: item.note, ...ideaFolder() });
@@ -635,14 +838,140 @@ function waitingFirst(states) {
   return item && [workWords(item), item.step, [[WORK_WORDS[item.state][2], () => openWork(item), 'primary']]];
 }
 
-// ---- The first screen: how someone wants to work. Asked once, and the switch stays in the header ----
+// ---- The table: Council finds out which AIs someone has and seats them. On a first visit this is the one thing to do ----
+let table = null; // 'looking', or what was found
+let sitting = 0; // places still free while members walk in
+let payingFor = false; // whether the list of plans to sign in to is open
+const tableUnset = () => Boolean(standaloneCfg && !state.tableSet);
+const freePlaces = () => (tableUnset() ? 3 : sitting);
+const sofar = () => (state.recentRuns?.length || 0) + (state.left?.earlier?.length || 0);
+const AIS = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', openrouter: 'OpenRouter' };
+const inWords = (list, last = ' and ') => (list.length < 2 ? list.join('') : list.slice(0, -1).join(', ') + last + list.at(-1));
+async function setMyTable(useKeys) {
+  if (table === 'looking') return;
+  payingFor = false;
+  table = 'looking';
+  renderAll();
+  const res = await callMcpTool('council_my_table', { use_keys: useKeys === true }).catch(() => null);
+  const found = res?.ok && res.result?.structuredContent;
+  table = found ? { ...found, at: sofar() } : null;
+  if (!found) setToast(say('Provider check failed.', 'Council could not look just now.'), ['Try again', () => setMyTable(useKeys)]);
+  else {
+    state.providers = found.providers;
+    Object.assign(state.pricing, found.pricing);
+    if (found.state === 'set') await takeSeats(found.seats);
+  }
+  renderAll();
+}
+/** One after the other, so it shows who is there. */
+async function takeSeats(seats) {
+  const atOnce = state.calmMode || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  state.tableSet = true;
+  state.seats = [];
+  for (let i = atOnce ? seats.length : 1; i <= seats.length; i++) {
+    state.seats = seats.slice(0, i);
+    sitting = seats.length - i;
+    renderAll();
+    if (sitting) await new Promise((r) => setTimeout(r, 450));
+  }
+  sitting = 0;
+}
+/** Who can answer now, and what that costs. */
+function whoSits({ by, how, seats }) {
+  const names = inWords(by.map((id) => AIS[id]));
+  if (how[by[0]] !== 'plan') return say(names + ' via API key · billed per call', names + ' can answer now. You pay per question, with your own key.');
+  const plans = by.map((id) => state.providers[id]?.planName || AIS[id]).join(' · ');
+  const kinds = new Set(seats.map((s) => s.model)).size;
+  return say(plans + ' · all seats in plan',
+    by.length > 2 ? names + ' can answer now, all on plans you already have.'
+    : by.length === 2 ? names + ' can answer now, both on plans you already have.'
+    : names + (kinds > 1 ? ' answers with ' + (kinds === 2 ? 'two' : 'three') + ' different models, all on the plan you already have.' : ' gives three separate answers, all on the plan you already have.'));
+}
+const signInFor = (id) => () => chooseChair(0, id, () => setMyTable(id === 'key'));
+/** What the box above the table says while the table is the thing to do: words, more words, buttons. */
+function tableSays() {
+  if (!standaloneCfg) return null;
+  if (table === 'looking') return [say('Checking providers…', 'Looking at what you can use…'), say('CLI sign-ins, plan models and keys. No model calls.', 'Plans first, then keys. This takes a few seconds.'), []];
+  if (sitting) return [say('Seating the table…', 'They are taking their places…'), '', []];
+  const now = tableUnset() ? table?.state || 'new' : table?.state;
+  if (!tableUnset() && table && table.at !== sofar()) { table = null; payingFor = false; }
+  if (!table && !tableUnset()) {
+    // Came back before choosing how to work
+    return choosingView() ? ['Your table is set', inWords([...new Set(state.seats.map((s) => AIS[s.provider] || s.provider))]) + ' can answer now.', []] : null;
+  }
+  if (payingFor || now === 'none') {
+    const open = ['claude', 'codex', 'gemini'].filter((id) => table.how[id] !== 'plan');
+    return [say('Connect a provider', 'Which of these do you already pay for?'),
+      now === 'none' ? say('No signed-in CLI or key found on this machine.', 'Nothing is signed in on this computer yet. You sign in once, in its own window.') : say('Sign in to its CLI, or add a key.', 'You sign in once, in its own window.'),
+      [...open.map((id) => [id === 'codex' ? 'ChatGPT' : AIS[id], signInFor(id)]), ['I have a key', signInFor('key')],
+        ...(now === 'none' ? [] : [['Not now', () => { payingFor = false; renderAll(); }, 'ghost']])]];
+  }
+  const another = [say('Connect another', now === 'keys' ? 'I pay for a plan' : 'I pay for another one'), () => { payingFor = true; renderAll(); }, 'ghost'];
+  if (now === 'new') return [say('Seat the table from your own providers', 'Several AIs, one table'),
+    say('Detects signed-in CLIs, plan models and API keys. Plans first, no model calls.', 'Council finds the ones you already have, on a plan or with a key, and gives each a place. Looking is free.'),
+    [['Establish my table', () => setMyTable(), 'primary']]];
+  if (now === 'keys') {
+    const ask = estimateAskCost({ seats: table.seats, packetTokens: 500, pricing: state.pricing, compareModels: state.compareModels });
+    return ['You have a key for ' + inWords(table.by.map((id) => AIS[id])),
+      say('No plan available. ', 'There is no plan to use here right now. ') + (ask.unknown.length ? 'With a key you pay per question.' : 'With your key, a question costs ' + sayCost(ask) + '.'),
+      [['Use my key', () => setMyTable(true), 'primary'], another]];
+  }
+  if (now === 'resting') {
+    const back = Object.keys(AIS).filter((id) => table.how[id] === 'resting').map((id) => AIS[id] + ' is back ' + atTime(state.providers[id].cooldownUntil || state.providers[id].planQuota?.backLabel || 'later'));
+    return [say('All plans at their limit', 'Your plans are at their limit for now'), back.join(' · '), [['Look again', () => setMyTable(), 'primary'], another]];
+  }
+  if (state.objective.trim() || state.parentRunId || state.chat) return null;
+  const next = choosingView() ? []
+    : state.scope === 'repo' && state.readable > 0 ? [[say('Analyze codebase', 'Check my project'), () => checkProject('quick'), 'primary']]
+    : [...(standaloneCfg.browse ? [[say('Add a folder', 'Add your project'), browseFolder, 'primary']] : []), [say('Brainstorm', 'Think of something to build'), () => setAskMode('ideas')]];
+  if (next.length && table.how[table.by[0]] === 'plan' && table.by.length < 3) next.push(another);
+  return ['Your table is set', whoSits(table), next];
+}
+/** While the table is the thing to do, the page shows nothing else that asks for attention. */
+function renderTableStep() {
+  document.body.classList.toggle('no-table', tableUnset() || sitting > 0);
+  document.body.classList.toggle('picking', !tableUnset() && !sitting && table !== 'looking' && choosingView());
+}
+
+// ---- How someone wants to work. Asked once, when the table is set, and the switch stays in the header ----
 const viewPicked = () => { try { return Boolean(localStorage.getItem('council_view')); } catch { return true; } };
+const choosingView = () => Boolean(standaloneCfg && isGuided() && !state.recentRuns?.length && !viewPicked());
 function rememberView() { try { localStorage.setItem('council_view', 'picked'); } catch {} document.body.classList.remove('picking'); }
+/** On a phone the header is one row. What does not fit there is in its menu, each thing under its own name. */
+function setUpPhoneMenu() {
+  const byId = (id) => document.getElementById(id);
+  const header = document.querySelector('header.topbar');
+  const inside = header.querySelector('.top-right');
+  const project = el('span'); project.id = 'headerProject';
+  document.querySelector('.rail-brand').append(project);
+  const menu = el('button', 'icon-btn'); menu.id = 'phoneMenuBtn'; menu.type = 'button';
+  menu.innerHTML = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
+  menu.setAttribute('aria-label', 'Menu');
+  const show = (on) => { header.classList.toggle('menu-open', on); menu.setAttribute('aria-expanded', String(on)); };
+  menu.onclick = () => { byId('prefsMenu').classList.add('hidden'); show(!header.classList.contains('menu-open')); };
+  header.append(menu);
+  byId('modeBadge').dataset.word = 'Members';
+  byId('healthTogglePill').dataset.word = 'Member health';
+  document.addEventListener('click', (e) => {
+    const at = e.target.closest?.('.top-right, #phoneMenuBtn');
+    // Settings open in the same place, so the menu stays for those
+    if (!at || (at === inside && e.target.closest('.icon-btn:not(#prefsBtn), .seg-btn:not(.prefs-menu *)'))) show(false);
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') show(false); });
+  byId('repoSelect').addEventListener('change', () => show(false));
+  const where = [byId('scopeRepoBtn').parentElement, byId('repoSelectorWrap')];
+  const phone = window.matchMedia('(max-width:640px)');
+  const place = () => { if (phone.matches) inside.prepend(...where); else byId('railToggleBtn').after(...where); show(false); };
+  phone.addEventListener('change', place);
+  place();
+}
 function setUpLead() {
   const byId = (id) => document.getElementById(id);
+  watchVisit();
   const app = document.querySelector('.app');
   app.prepend(document.querySelector('header.topbar'));
   document.querySelector('.top-left').prepend(byId('railToggleBtn'));
+  setUpPhoneMenu();
   byId('railToggleBtn').insertAdjacentHTML('beforeend', '<svg class="shut" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg><span id="railWord"></span><b id="railCount" class="hidden"></b>');
   const extras = el('div', 'rail-extras');
   byId('railPromptsBtn').before(extras);
@@ -650,6 +979,8 @@ function setUpLead() {
   byId('railNeededBtn').classList.remove('hidden');
   byId('railNeededBtn').onclick = openNeeded;
   byId('neededBackBtn').onclick = () => { state.view = 'start'; renderAll(); };
+  const ideaView = el('section', 'stage hidden'); ideaView.id = 'viewIdea';
+  byId('viewNeeded')?.after(ideaView);
   byId('neededLeadBtn').onclick = () => {
     newChat();
     askLead(say('Rank everything still open in this project. What comes first, what can be dropped, and why?', 'Out of everything still open in this project, what comes first, and what can I let go of?'), { whole: true });
@@ -672,6 +1003,7 @@ function setUpLead() {
   byId('northStar').addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || !isGuided() || !isWide() || state.askMode === 'ideas') return;
     e.preventDefault();
+    if (isBroughtIn(state.objective)) return byId('copyPrompt').click();
     if (!byId('askLeadBtn').disabled) askLead();
   });
   const teams = el('div'); teams.id = 'teamsInMembers';
@@ -681,8 +1013,9 @@ function setUpLead() {
   try { saved = localStorage.getItem('council_sidebar'); } catch {}
   if (!saved && !state.left?.waiting.length && !state.left?.earlier.length) document.body.classList.add('rail-closed');
   syncRailButton();
-  if (viewPicked() || !isGuided() || state.recentRuns?.length) return;
-  const pick = el('section', 'stage'); pick.id = 'viewPick';
+  if (tableUnset()) state.seats = []; // nobody sits down before Council knows who can answer
+  if (!choosingView()) return;
+  const pick = el('section'); pick.id = 'viewPick';
   const card = (name, words, go, level) => {
     const c = el('button', 'pick-card'); c.type = 'button';
     c.append(el('h2', '', name), el('span', '', words), el('b', '', go));
@@ -693,11 +1026,8 @@ function setUpLead() {
   cards.append(
     card('Guided', 'Your Lead talks it through with you, points out weak spots, and leaves you with one clear next step. When more views matter, it brings in the whole Council.', 'Work with your Lead →', 'plain'),
     card('Developer', 'You drive. Questions go straight to the whole Council, with every answer in full: files and lines, evidence, who disagreed, and what it cost.', 'Go straight to the table →', 'technical'));
-  pick.append(el('p', 'motto', document.querySelector('.motto').textContent), el('h1', '', 'How do you like to work?'),
-    el('p', '', 'Council puts several AIs around one table, on the plans you already have. They answer your question on their own, and you get one direction.'), cards,
-    el('small', 'sub', 'Same members and same prices either way. The switch stays at the top.'));
-  document.querySelector('main.workspace').prepend(pick);
-  document.body.classList.add('picking');
+  pick.append(el('h1', '', 'How do you like to work?'), cards, el('small', 'sub', 'Same members and same prices either way. You can switch any time.'));
+  byId('composerCard').before(pick);
 }
 /** The ready-made groups are about who sits at the table. In Guided they are with the members, in Developer on the left. */
 function placeTeams() {
@@ -709,10 +1039,14 @@ function placeTeams() {
 }
 function renderLead() {
   if (!standaloneCfg) return;
+  renderTableStep();
+  document.getElementById('activityBtn').dataset.word = say('Activity log', 'Messages');
+  document.getElementById('headerProject').textContent = state.scope === 'general' ? say('General', 'No project') : state.repoName || '';
   renderLeadChat();
   renderAskPair();
   renderYourWork();
   renderNeeded();
+  renderIdeaPage();
   placeTeams();
 }
 `;

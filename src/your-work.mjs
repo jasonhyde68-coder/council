@@ -32,3 +32,18 @@ export function workFor(question = '', work = null) {
   if (work.edited.length) return 'head';
   return work.back && !work.fresh.length && /\b(?:commit(?:s|ted)?|changed?|changes|merged?|broke|break|ship|release)\b/.test(q) ? 'HEAD~1' : 'none';
 }
+
+/**
+ * "Did this do what you wanted?" waits for a later visit than the one the work was kept in. Once shown it stays for that
+ * visit, and after that it is not asked again. The page runs this same function.
+ */
+export function checkInDue(item, visit) {
+  return item.keptIn !== visit && (!item.askedIn || item.askedIn === visit);
+}
+
+/** "Read 12 of 99 files", so a check of some files never passes for a check of all of them. */
+export function filesRead({ read = 0, total = 0, inPart = 0 } = {}) {
+  const files = (n) => `${n} ${n === 1 ? 'file' : 'files'}`;
+  const what = read === total ? `all ${files(total)}` : `${read} of ${files(total)}`;
+  return what + (inPart ? `, ${inPart === read ? 'each' : `${inPart} of them`} in part` : '');
+}

@@ -4,13 +4,13 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import http from 'node:http';
 import { pipeline } from 'node:stream';
-import { execFile, execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { MODEL_CATALOG, renderInteractiveFlightCard } from './card-ui.mjs';
-import { buildContextPacket, filterGitDiff, findBase, findWork, isExcludedPath, listProjectFiles, loadCouncilIgnore, scanSecrets, suggestFiles } from './context.mjs';
+import { buildContextPacket, filterGitDiff, filesForLead, findBase, findWork, fitIn, isExcludedPath, listProjectFiles, loadCouncilIgnore, otherFiles, readNamed, scanSecrets, suggestFiles } from './context.mjs';
 import {
   buildVarianceSeats,
   checkImageCompatibility,
-  checkProviderStatus,
+  checkProviderStatus as readProviderStatus,
   fanOutBlind,
   findLocalClaudeExe,
   findLocalCodexExe,
@@ -30,6 +30,7 @@ import {
 } from './synthesizer.mjs';
 import { computeNextAction } from './orchestrator.mjs';
 import { appToOffer } from './desktop-app.mjs';
+import { appsHere, connectApps } from './setup.mjs';
 import { askAgain, isGeneral as isGeneralRun, rememberAsk } from './ask-again.mjs';
 import { askForIdeas, ideaCast } from './ideas.mjs';
 import { attachWork, discardWork, keepWork, readWork, showWork, startApprovedWork, workerFor } from './do-work.mjs';
@@ -59,8 +60,10 @@ import {
 } from './model-intel.mjs';
 import {
   captureIdea,
+  linkIdeaArtifact,
   loadIdeasInbox,
   loadShiplist,
+  recordIdeaCheckIn,
   saveIdeaRound,
   searchWorkspaceMemory,
   updateIdeaStatus,
@@ -70,9 +73,11 @@ import {
 import { currentPricing, formatUsageOneLiner, getUsageSummary } from './usage.mjs';
 import { canPickFolder, pickFolder } from './pick-folder.mjs';
 import { askLead, leadFor, leadSeat } from './how-to.mjs';
-import { addToChat, changeYou, dropWant, loadChats, loadWants, loadYou, talkToLead, WANTS_HEAD } from './lead-chat.mjs';
+import { addToChat, changeYou, dropWant, letRead, loadChats, loadWants, loadYou, rememberRead, talkToLead, WANTS_HEAD } from './lead-chat.mjs';
 import { leftToDo } from './left-to-do.mjs';
-import { aboutMyFiles } from './your-work.mjs';
+import { checkRounds, prepareProjectCheck, runProjectCheck, whoChecks } from './project-check.mjs';
+import { aboutMyFiles, filesRead } from './your-work.mjs';
+import { openBrowserUrl } from './open-table.mjs';
 import { getOpenRouterModels, openRouterPrices } from './plan-models.mjs';
 import {
   addTrustedWorkspace,
@@ -92,6 +97,7 @@ import {
   resolveAuthorizedWorkspace,
   resumeWorkspaceTask,
   saveDeveloperMemory,
+  findTable,
   saveTaskVerification,
   setCouncilPaused,
   startWorkspaceTask,
@@ -102,20 +108,6 @@ const renderWrongAddressHtml = (port) => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Council</title>
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#003740;color:#eef7f8;font:16px/1.5 system-ui,sans-serif}main{max-width:430px;padding:24px;text-align:center}h1{margin:0 0 10px;font-size:23px}p{margin:0 0 20px}a{display:inline-block;padding:10px 20px;border-radius:10px;background:#fe6700;color:#00262c;font-weight:700;text-decoration:none}</style></head>
 <body><main><h1>Council is at another address</h1><p>It only opens at this computer's own address. That keeps other websites away from your questions and files.</p><a href="http://127.0.0.1:${port}/">Open Council</a></main></body></html>`;
-
-function openBrowserUrl(url) {
-  try {
-    if (process.platform === 'win32') {
-      execFile('cmd.exe', ['/c', 'start', '', url], { windowsHide: true });
-    } else if (process.platform === 'darwin') {
-      execFile('open', [url]);
-    } else {
-      execFile('xdg-open', [url]);
-    }
-  } catch {
-    // Non-fatal if browser cannot be opened automatically
-  }
-}
 
 /**
  * Starts the standalone local Council web app (loopback 127.0.0.1 only,
@@ -128,8 +120,13 @@ export function startStandaloneWebApp({
   openBrowser = false,
   remoteAuth = false,
   offerApp = appToOffer,
+  appsHome, // where the other AI apps keep their settings; this person's own folder unless a test says otherwise
   chooseFolder = canPickFolder() ? pickFolder : null, // tests stand in for the person here
+  standIns = null, // tests put made-up members and a made-up worker here: { callers, providers, doWork }. No request can reach it.
 } = {}) {
+  const callers = standIns?.callers || null;
+  const checkProviderStatus = () => standIns?.providers || readProviderStatus();
+  const canWork = standIns?.doWork ? { ready: () => true } : {};
   const atThisComputer = (req) => /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(req.headers.host || '');
   // The folder window opens on this computer, so only a page on this computer offers it. A Council that was started for
   // certain folders keeps to those.
@@ -284,6 +281,29 @@ document.getElementById('pairForm').onsubmit = async (e) => {
     ...leftToDo({ repo, councilHome, mine: (folder) => sameFolder(folder || '__general__', repo) }),
     you: loadYou(councilHome).notes,
   });
+  /**
+   * Adds what just happened to the ideas it belongs to: the one someone came from, and the ones that already hold the
+   * answer it follows from. `change` says what is new for one idea. What went wrong comes back in words for the page,
+   * because by now the answer or the work is there, and that must not be lost over a note about it.
+   */
+  const addToIdeas = (repo, { goalId = '', after = '' }, change) => {
+    const scope = repo === '__general__' ? 'general' : 'repo';
+    try {
+      const goals = loadShiplist(repo, councilHome, scope).items;
+      if (goalId && !goals.some((g) => g.id === goalId)) return 'The idea this belongs to is not in this project any more.';
+      for (const g of goals.filter((it) => it.id === goalId || (after && it.runIds?.includes(after)))) {
+        const patch = change(g);
+        if (patch) linkIdeaArtifact({ ...patch, repoPath: repo, scope, goalId: g.id, councilHome });
+      }
+      return '';
+    } catch (err) {
+      return `This could not be added to your idea: ${err?.message || err}`;
+    }
+  };
+  /** One stretch of someone using Council, as their page names it. */
+  const visitOf = (args) => String(args.visit || '').slice(0, 40);
+  /** An answer challenges an idea once. A later question about it does not undo that it was approved or built. */
+  const answered = (runId, doFirst) => (g) => ({ runId, nextAction: doFirst || '', ...(g.stage === 'observed' ? { stage: 'proposed' } : {}) });
   /** Every project Council remembers, plus the ones opened since it started, which may be new here. */
   const opened = new Set();
   const listProjects = () => {
@@ -477,7 +497,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           parsed: r.parsed || {},
         })),
       };
-      attachWork(reviewPayload, run);
+      attachWork(reviewPayload, run, canWork);
       nameSources(reviewPayload.decisionBrief?.nextAction, run.workspacePath);
       if (!args.folder) {
         publishLive({
@@ -500,10 +520,16 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       if (args.work_only) {
         const work = await findWork(repo);
         // Without Git there are no changes to show, so the page says how much there is to read instead.
-        return { structuredContent: { work, ...(work ? {} : { readable: listProjectFiles(repo).length }) } };
+        const files = listProjectFiles(repo).length;
+        return { structuredContent: { work, files, ...(work ? {} : { readable: files }) } };
       }
       const work = args.suggest ? await findWork(repo) : null;
-      let suggested = args.suggest ? suggestFiles(repo, [args.question, String(args.context_summary || '').split(WANTS_HEAD)[0]].filter(Boolean).join('\n')) : null;
+      const about = [args.question, String(args.context_summary || '').split(WANTS_HEAD)[0]].filter(Boolean).join('\n');
+      const alongWork = args.diff_mode && args.diff_mode !== 'none';
+      const allowed = args.for_lead ? letRead(repo, councilHome, String(args.for_lead)) : null;
+      // For the Lead: what it needs to know this project. For everyone after a chat: what the Lead already read there.
+      let suggested = !args.suggest ? null : allowed ? filesForLead(repo, about, { without: allowed.back, ...(alongWork ? { maxTokens: 3500 } : {}) })
+        : args.chat_files?.length ? fitIn(repo, args.chat_files.map(String)) : suggestFiles(repo, about);
       // "What is in this folder?" shares no word with any file, so the first few are offered
       if (suggested && !suggested.length && !work && aboutMyFiles(args.question)) suggested = suggestFiles(repo, listProjectFiles(repo).slice(0, 4).join('\n'));
       const packet = buildContextPacket({
@@ -515,13 +541,15 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         mode: 'quick',
         allowRedact: false,
       });
+      const inDiff = [...packet.text.slice(('# QUESTION\n' + packet.safeQuestion).length).split('\n# FILE: ')[0].matchAll(/^diff --git .+? b\/(.+)$/gm)].map((m) => m[1]);
       return {
         structuredContent: {
           ...(suggested ? { work, suggested, projectFiles: listProjectFiles(repo).slice(0, 2000) } : {}),
+          // Whether every name was shown before to the same AI's owner, and whether they keep this project to themselves
+          ...(allowed ? { seen: allowed.all([...packet.manifest.includedFiles, ...inDiff]), alone: allowed.none, others: otherFiles(repo, packet.manifest.includedFiles).length } : {}),
           ...(args.check_context ? {
             previewKey: previewKey(packet),
-            diffFiles: [...packet.text.slice(('# QUESTION\n' + packet.safeQuestion).length)
-              .split('\n# FILE: ')[0].matchAll(/^diff --git .+? b\/(.+)$/gm)].map(m => m[1]),
+            diffFiles: inDiff,
           } : {}),
           diffMode: packet.manifest.diffMode,
           diffHunks: packet.manifest.diffHunks,
@@ -790,7 +818,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           packet.text,
           selectedModels,
           args.mode || 'quick',
-          null,
+          callers,
           activeSeats,
           args.quorum ?? null,
           (prog) => publishLive({ owner: args.session_id || null, workspacePath: repo, activity: 'reviewing', liveProgress: prog }),
@@ -817,6 +845,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           workstreamId: args.workstream_id || state.task?.taskId || '',
           sessionId: args.session_id || '',
           parentRunId: args.parent_run_id || '',
+          customCallers: callers,
           asked: rememberAsk(packet, { contextSummary: args.context_summary, diffMode: isGeneral ? 'none' : args.diff_mode, files: isGeneral ? [] : args.files, mode: args.mode }),
           detailLevel: loadDeveloperMemory(councilHome).detailLevel || 'plain',
         });
@@ -836,6 +865,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           councilHome
         );
       }
+      const notLinked = addToIdeas(repo, { goalId: args.goal_id, after: args.parent_run_id }, answered(saved.runId, saved.synthesis?.do_first));
       const reviewPayload = {
         runId: saved.runId,
         parentRunId: args.parent_run_id || null,
@@ -850,6 +880,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         respondedCount: fan.results.length,
         totalSeats,
         failures: fan.failures || [],
+        notLinked,
         evidenceProvenance: saved.evidenceProvenance,
         decisionBrief: saved.decisionBrief,
         integrityNotes: saved.integrityNotes || [],
@@ -868,7 +899,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           parsed: r.parsed || {},
         })),
       };
-      attachWork(reviewPayload, loadSavedRun(saved.runId));
+      attachWork(reviewPayload, loadSavedRun(saved.runId), canWork);
       nameSources(reviewPayload.decisionBrief?.nextAction, repo);
       // The Lead knows what the Council said when the question came out of a chat
       const chat = args.chat_id && loadChats(repo, councilHome).some((c) => c.id === args.chat_id)
@@ -924,8 +955,22 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       return { structuredContent: { path: repo, knownWorkspaces: listProjects() } };
     }
 
+    if (name === 'council_connect_apps') {
+      // Changes the settings of other apps, so only a press in Council's own window gets here, never a model.
+      return { structuredContent: connectApps({ home: appsHome }) };
+    }
+
     if (name === 'council_models') {
       return { structuredContent: { models: getOpenRouterModels() } };
+    }
+
+    if (name === 'council_my_table') {
+      // Asks the apps on this computer what they cover, never a model. Only its own page can call this.
+      if (!standIns) await askPlansWhatIsLeft({ afterAnswer: true }).catch(() => {});
+      const providers = checkProviderStatus();
+      const table = findTable(providers, { useKeys: args.use_keys === true });
+      if (table.state === 'set') saveDeveloperMemory({ preferredSeats: table.seats, preferredQuorum: undefined }, councilHome);
+      return { structuredContent: { ...table, providers, pricing: openRouterPrices(table.seats.map((s) => s.model)) } };
     }
 
     if (name === 'council_plan_usage') {
@@ -936,7 +981,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
     if (name === 'council_work_status') {
       const run = loadSavedRun(args.run_id);
       if (run.workspacePath && run.workspacePath !== '__general__') resolveRepo(run.workspacePath);
-      return { structuredContent: { work: showWork(run) } };
+      return { structuredContent: { work: showWork(run, canWork) } };
     }
 
     if (name === 'council_ask_again') {
@@ -965,6 +1010,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           seatKey: args.seat_key,
           useInstead: args.use_instead || '',
           repoPath: general ? process.cwd() : repo,
+          callers,
           detailLevel: loadDeveloperMemory(councilHome).detailLevel || 'plain',
         });
       } finally {
@@ -1006,7 +1052,17 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           summary: work ? `Kept: ${work.summary.changed}` : 'Discarded the approved work.',
         }, councilHome);
       }
-      return { structuredContent: { work } };
+      const notLinked = addToIdeas(repo, { after: run.runId }, (g) => {
+        if (args.choice === 'keep') {
+          return work && {
+            stage: 'performed',
+            note: work.summary?.changed || '',
+            work: { runId: run.runId, branch: work.details?.branch || '', commit: work.details?.commit || '', keptAt: new Date().toISOString(), visit: visitOf(args) },
+          };
+        }
+        return g.stage === 'authorized' ? { stage: 'proposed', note: 'The work was discarded' } : null;
+      });
+      return { structuredContent: { work, notLinked, left: whatIsWaiting(repo) } };
     }
 
     if (name === 'council_authorize_next_action') {
@@ -1032,9 +1088,9 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         const run = loadSavedRun(runId, { workspacePath: repo });
         const earlier = readWork(runId);
         const next = args.go_on === true ? earlier?.next : '';
-        const worker = workerFor(run, next || earlier?.step);
+        const worker = workerFor(run, next || earlier?.step, canWork.ready);
         if (!worker || worker.id !== args.worker_id) {
-          const { decisionBrief } = attachWork({ runId, decisionBrief: { nextAction: action } }, run);
+          const { decisionBrief } = attachWork({ runId, decisionBrief: { nextAction: action } }, run, canWork);
           return {
             structuredContent: {
               blocked: true,
@@ -1063,6 +1119,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           wants: loadWants(repo, councilHome).map((w) => w.what),
           protectedPaths: state.task?.protectedPaths || [],
           goOn: Boolean(next),
+          ...(standIns?.doWork ? { doWork: standIns.doWork } : {}),
           onDone: (w) => {
             if (!state.task?.taskId) return;
             appendTaskDecision(repo, state.task.taskId, {
@@ -1073,7 +1130,8 @@ document.getElementById('pairForm').onsubmit = async (e) => {
             }, councilHome);
           },
         });
-        return { structuredContent: { work } };
+        const notLinked = work.status === 'working' ? addToIdeas(repo, { after: runId }, () => ({ stage: 'authorized' })) : '';
+        return { structuredContent: { work, notLinked } };
       }
 
       if (action.type === 'create_directive') {
@@ -1285,7 +1343,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           `Secret check blocked verification: ${packet.secretFindings.length} potential secret(s) detected. Redact or remove them before sending to providers.`
         );
       }
-      const fan = await fanOutBlind(packet.text, selectedModels, 'deep', null, state.task?.seats || null);
+      const fan = await fanOutBlind(packet.text, selectedModels, 'deep', callers, state.task?.seats || null);
       const evaluated = await evaluateEvidenceVerification({
         objective: state.task.objective,
         acceptanceCriteria: state.task.acceptanceCriteria,
@@ -1329,15 +1387,19 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         const out = await executeReconvene({
           runId: args.run_id,
           approved: args.approved === true,
+          customCallers: callers,
           detailLevel: loadDeveloperMemory(councilHome).detailLevel || 'plain',
         });
         const totalSeats = (out.results?.length || 0) + (out.failures?.length || 0);
+        const second = loadSavedRun(out.runId);
+        const notLinked = addToIdeas(second.workspacePath || '__general__', { goalId: args.goal_id, after: args.run_id }, answered(out.runId, out.synthesis?.do_first));
         const reviewPayload = {
           runId: out.runId,
           parentRunId: out.blindOriginalsRunId || args.run_id,
           influencedRound: 2,
           independentConsensus: false,
-          question: loadSavedRun(out.runId).question,
+          question: second.question,
+          notLinked,
           respondedCount: out.results?.length || 0,
           totalSeats,
           failures: out.failures || [],
@@ -1362,7 +1424,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
             parsed: r.parsed || {},
           })),
         };
-        attachWork(reviewPayload, loadSavedRun(out.runId));
+        attachWork(reviewPayload, second, canWork);
         return {
           structuredContent: {
             view: 'review',
@@ -1453,8 +1515,46 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       const repo = args.scope === 'general' ? '__general__' : resolveRepo(args.repo_path);
       const scope = repo === '__general__' ? 'general' : 'repo';
       if (args.op === 'upsert') {
-        const item = upsertShiplistItem({ ...args, repoPath: repo, scope, councilHome });
-        return { structuredContent: { item, shiplist: loadShiplist(repo, councilHome, scope) } };
+        if (args.chat_id && !loadChats(repo, councilHome).some((c) => c.id === args.chat_id)) throw new Error('That chat is not in this project.');
+        let item = upsertShiplistItem({ ...args, repoPath: repo, scope, councilHome });
+        if (args.chat_id) item = linkIdeaArtifact({ repoPath: repo, scope, goalId: item.id, chatId: args.chat_id, councilHome });
+        return { structuredContent: { item, shiplist: loadShiplist(repo, councilHome, scope), left: whatIsWaiting(repo) } };
+      }
+      if (args.op === 'link') {
+        // Approved, built and confirmed are written down when they happen, never because a request says so
+        if (['authorized', 'performed', 'verified'].includes(args.stage)) throw new Error(`An idea is only marked "${args.stage}" when that really happened.`);
+        const item = linkIdeaArtifact({
+          repoPath: repo,
+          scope,
+          goalId: args.goal_id || args.id,
+          chatId: args.chat_id || '',
+          runId: args.run_id || '',
+          ideaId: args.idea_id || '',
+          revision: args.revision || '',
+          stage: args.stage,
+          note: args.note || '',
+          nextAction: args.next_action || '',
+          councilHome,
+        });
+        return { structuredContent: { item, shiplist: loadShiplist(repo, councilHome, scope), left: whatIsWaiting(repo) } };
+      }
+      if (args.op === 'check_in') {
+        const item = recordIdeaCheckIn({
+          repoPath: repo,
+          scope,
+          goalId: args.goal_id || args.id,
+          answer: args.answer || '',
+          note: args.note || '',
+          dismissed: Boolean(args.dismissed),
+          askedIn: args.asked ? visitOf(args) || 'some visit' : '',
+          councilHome,
+        });
+        return { structuredContent: { item, shiplist: loadShiplist(repo, councilHome, scope), left: whatIsWaiting(repo) } };
+      }
+      if (args.op === 'get' && (args.goal_id || args.id)) {
+        const list = loadShiplist(repo, councilHome, scope);
+        const item = list.items.find((g) => g.id === (args.goal_id || args.id)) || null;
+        return { structuredContent: { item, shiplist: list } };
       }
       return { structuredContent: { shiplist: loadShiplist(repo, councilHome, scope) } };
     }
@@ -1469,7 +1569,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       const seats = preflight.activeSeats || preflight.selectedModels.map((provider) => ({ provider }));
       const member = leadFor({ seats, providers, catalog: MODEL_CATALOG, pricing: { ...openRouterPrices(seats.map((s) => s.model)), ...currentPricing() } });
       if (!member) throw new Error('Nobody at your table can answer right now.');
-      return { structuredContent: await askLead({ question: args.question, member, guided: args.guided !== false }) };
+      return { structuredContent: await askLead({ question: args.question, member, guided: args.guided !== false, callers }) };
     }
 
     if (name === 'council_left') {
@@ -1518,7 +1618,15 @@ document.getElementById('pairForm').onsubmit = async (e) => {
 
       // Files stay with the chat once their names were seen. New names have to be seen first.
       const fresh = args.diff_mode || args.files;
-      const context = isGeneral ? null : fresh ? { diffMode: args.diff_mode || 'none', files: args.files || [] } : chat?.context || null;
+      const context = isGeneral ? null : fresh ? { diffMode: args.diff_mode || 'none', files: args.files || [] } : chat?.context ? { ...chat.context } : null;
+      // The files it asked for in its last answer: their names were on the button that was pressed
+      const asked = !fresh && args.read_asked ? chat?.turns.filter((t) => !t.runId).at(-1) : null;
+      if (asked?.read?.length && context) {
+        const more = readNamed(repo, asked.read, [asked.ask, asked.answer].join('\n'));
+        const isMore = (f) => more.some((m) => m.replace(/:\d+-\d+$/, '') === f.replace(/:\d+-\d+$/, ''));
+        // The new ones first, so they are not the ones left out when it gets full
+        Object.assign(context, { files: [...more, ...context.files.filter((f) => !isMore(f))], names: [...(context.names || []), ...more] });
+      }
       const namesIn = (packet) => [...new Set([...packet.manifest.includedFiles, ...[...packet.text.matchAll(/^diff --git .+? b\/(.+)$/gm)].map((m) => m[1])])];
       let look = false;
       const check = (packet) => {
@@ -1526,7 +1634,11 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         const names = namesIn(packet);
         look = !fresh && names.some((n) => !context.names.includes(n));
         if (look) throw new Error('look');
-        context.names = names;
+        // One that did not fit this time was shown all the same
+        context.names = [...new Set([...names, ...context.files, ...(fresh ? [] : context.names)])];
+        context.read = names;
+        context.tokens = Math.ceil(packet.sentCode.reduce((sum, c) => sum + c.text.length, 0) / 4);
+        if (fresh || asked) rememberRead({ repo, councilHome, provider: seat.provider, names: context.names, keptBack: (args.kept_back || []).map(String) });
       };
       // What is waiting here, as long as this AI was one of those who saw it
       const saw = (id) => {
@@ -1548,17 +1660,99 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       const dropped = Object.keys(loadJournalMeta(councilHome).done).filter((k) => chat && k.startsWith(`${chat.id}#`)).map((k) => k.slice(chat.id.length + 1)).slice(-12);
       const live = (patch) => publishLive({ owner: args.session_id || null, workspacePath: repo, ...patch });
       live({ activity: 'reviewing', activityMessage: `${seat.name} is answering...` });
+      const goalCtx = (() => {
+        if (!args.goal_id) return '';
+        const g = loadShiplist(repo, councilHome, isGeneral ? 'general' : 'repo').items.find((it) => it.id === args.goal_id);
+        if (!g) return '';
+        const parts = [`Original idea: ${g.originalIntent || g.title}`];
+        if (g.revisions?.length) parts.push(`Latest wording: ${g.revisions.at(-1).text}`);
+        if (g.checkIn?.note) parts.push(`After trying it: ${g.checkIn.note}`);
+        const visibleRuns = (g.runIds || []).filter(saw);
+        if (visibleRuns.length) parts.push(`Linked Council runs you participated in: ${visibleRuns.join(', ')}`);
+        return parts.join('\n');
+      })();
+      const aboutText = [args.context_summary || '', goalCtx].filter(Boolean).join('\n\n');
       try {
         const { turn, open, wants, you } = await talkToLead({
-          question: args.question, seat, turns: chat?.turns.filter((t) => !t.runId || saw(t.runId)), open: chat?.open, wants: now.wants, you: now.you, dropped, standing, about: args.context_summary || '', images, check,
-          repoPath: isGeneral ? process.cwd() : repo, diffMode: context?.diffMode || 'none', files: context?.files || [], guided: args.guided !== false,
+          question: args.question, seat, turns: chat?.turns.filter((t) => !t.runId || saw(t.runId)), open: chat?.open, wants: now.wants, you: now.you, dropped, standing, about: aboutText, images, check,
+          repoPath: isGeneral ? process.cwd() : repo, diffMode: context?.diffMode || 'none', files: context?.files || [], others: context?.files.length ? otherFiles(repo, [...context.files, ...letRead(repo, councilHome, seat.provider).back, ...(args.kept_back || [])]) : [], guided: args.guided !== false, callers,
           onProgress: (liveProgress) => live({ activity: 'reviewing', liveProgress }),
         });
         changeYou({ councilHome, ...you });
-        return { structuredContent: { chat: addToChat({ repo, councilHome, chatId: args.chat_id, turn, context, open, wants }), left: whatIsWaiting(repo), providers: checkProviderStatus() } };
+        const savedChat = addToChat({ repo, councilHome, chatId: args.chat_id, turn, context, open, wants });
+        const notLinked = addToIdeas(repo, { goalId: args.goal_id }, () => ({ chatId: savedChat.id }));
+        return { structuredContent: { chat: savedChat, notLinked, left: whatIsWaiting(repo), providers: checkProviderStatus() } };
       } catch (err) {
         if (look) return { structuredContent: { look: true } };
         throw err;
+      } finally {
+        live({ activity: 'idle', activityMessage: '', liveProgress: null });
+      }
+    }
+
+    if (name === 'council_sweep') {
+      // A check of the project as it is. First what would be sent and to whom, and only then, with that same list, the check.
+      const repo = resolveRepo(args.repo_path);
+      const state = resumeWorkspaceTask({ repoPath: repo, scope: 'repo', sessionId: args.session_id || '', readOnly: true, councilHome });
+      const preflight = resolveAskPreflight({ state, requestedSeats: args.seats, providers: checkProviderStatus() });
+      if (preflight.blocked) throw new Error(preflight.reason);
+      const { packet, kind, ...plan } = prepareProjectCheck({ repoPath: repo, depth: args.depth });
+      const rounds = checkRounds(preflight.activeSeats || preflight.selectedModels.map((provider) => ({ provider })), kind);
+      const members = whoChecks(rounds);
+      const seen = crypto.createHash('sha256').update(JSON.stringify([previewKey(packet), kind, members])).digest('hex');
+      if (args.op === 'preview') {
+        return { structuredContent: { ...plan, readWords: filesRead(plan), rounds: rounds.length, members, estimatedTokens: packet.manifest.estimatedTokens, previewKey: seen } };
+      }
+      if (args.preview_key !== seen) throw new Error('Your project or your members changed since you saw the list, so nothing was sent. Have another look and start again.');
+      const live = (patch) => publishLive({ owner: args.session_id || null, workspacePath: repo, ...patch });
+      try {
+        const fan = await runProjectCheck({
+          packet, rounds, kind, callers, selectedModels: preflight.selectedModels,
+          onRound: (round, i, many) => live({ activity: 'reviewing', activityMessage: many > 1 ? `Checking your project (${i + 1} of ${many}: ${round.job.plain.toLowerCase()})...` : 'Checking your project...' }),
+          onProgress: (liveProgress) => live({ activity: 'reviewing', liveProgress }),
+        });
+        live({ activity: 'synthesizing', activityMessage: 'Converging findings into one direction...' });
+        const saved = await synthesizeAndSave({
+          sentCode: packet.sentCode,
+          safeQuestion: packet.safeQuestion,
+          manifest: packet.manifest,
+          results: fan.results,
+          failures: fan.failures,
+          totalDurationMs: fan.totalDurationMs,
+          allowedProviders: preflight.selectedModels,
+          workspacePath: repo,
+          taskId: state.task?.taskId || '',
+          workstreamId: args.workstream_id || state.task?.taskId || '',
+          sessionId: args.session_id || '',
+          detailLevel: loadDeveloperMemory(councilHome).detailLevel || 'plain',
+          customCallers: callers,
+        });
+        const reviewPayload = {
+          runId: saved.runId,
+          createdAt: new Date().toISOString(),
+          workspacePath: repo,
+          workstreamId: args.workstream_id || state.task?.taskId || null,
+          allowedProviders: preflight.selectedModels,
+          manifest: packet.manifest,
+          sentCode: packet.sentCode.length ? packet.sentCode : null,
+          totalDurationMs: fan.totalDurationMs,
+          question: packet.safeQuestion,
+          respondedCount: fan.results.length,
+          totalSeats: fan.results.length + fan.failures.length,
+          failures: fan.failures,
+          evidenceProvenance: saved.evidenceProvenance,
+          decisionBrief: saved.decisionBrief,
+          integrityNotes: saved.integrityNotes || [],
+          doFirst: saved.synthesis?.do_first || '',
+          deliverable: saved.synthesis?.deliverable || '',
+          onlyOne: saved.synthesis?.only_one || [],
+          conflicts: saved.synthesis?.conflicts || [],
+          agree: saved.synthesis?.agree || [],
+          rawSeats: fan.results.map((r) => ({ id: r.seatKey || r.id, provider: r.seatLabel || r.provider, model: r.model, roleLens: r.roleLens || 'neutral', temperature: r.temperature, durationMs: r.durationMs || 0, parsed: r.parsed || {} })),
+        };
+        attachWork(reviewPayload, loadSavedRun(saved.runId), canWork);
+        nameSources(reviewPayload.decisionBrief?.nextAction, repo);
+        return { structuredContent: { review: reviewPayload } };
       } finally {
         live({ activity: 'idle', activityMessage: '', liveProgress: null });
       }
@@ -1626,7 +1820,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         live({ activity: 'reviewing', activityMessage: 'Coming up with ideas...' });
         try {
           const { want, round } = await askForIdeas({
-            want: args.want, cast, seen: more ? board.rounds.flatMap((r) => r.ideas.map((i) => i.title)) : [],
+            want: args.want, cast, callers, seen: more ? board.rounds.flatMap((r) => r.ideas.map((i) => i.title)) : [],
             onProgress: (liveProgress) => live({ activity: 'reviewing', liveProgress }),
           });
           if (!round.ideas.length) return { structuredContent: { missed: round.missed, providers: checkProviderStatus() } };
@@ -1854,6 +2048,8 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         // default general state
       }
       const work = inProject && state.snapshot?.repoPath ? await findWork(state.snapshot.repoPath) : undefined;
+      const recentRuns = listRecentRuns({ limit: 15 });
+      const left = whatIsWaiting(inProject && state.snapshot?.repoPath ? state.snapshot.repoPath : '__general__');
       const rawHtml = renderInteractiveFlightCard(
         {
           ...state,
@@ -1873,13 +2069,15 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           prompts: listPrompts({ councilHome }),
           teams: listTeams(councilHome),
           journalMeta: loadJournalMeta(councilHome),
-          recentRuns: listRecentRuns({ limit: 15 }),
-          left: whatIsWaiting(inProject && state.snapshot?.repoPath ? state.snapshot.repoPath : '__general__'),
+          recentRuns,
+          left,
+          // Someone who picked members or asked something before is not new
+          tableSet: Boolean(devMem.preferredSeats || recentRuns.length || left?.earlier?.length),
         },
         providers,
         listProjects()
       );
-      const bootstrap = `<script>window.__COUNCIL_STANDALONE__ = { token: ${JSON.stringify(sessionToken)}, browse: ${canBrowse(req)}, app: ${JSON.stringify(offer(req)?.link || '')} };</script>`;
+      const bootstrap = `<script>window.__COUNCIL_STANDALONE__ = { token: ${JSON.stringify(sessionToken)}, browse: ${canBrowse(req)}, apps: ${JSON.stringify(atThisComputer(req) ? appsHere({ home: appsHome }) : null)}, app: ${JSON.stringify(offer(req)?.link || '')} };</script>`;
       const html = rawHtml.replace('<script>', `${bootstrap}\n<script>`);
       res.writeHead(200, {
         'content-type': 'text/html; charset=utf-8',
@@ -1929,6 +2127,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       try {
         const call = JSON.parse(body || '{}');
         if (call.name === 'council_browse_folder' && !canBrowse(req)) throw new Error('The folder window only opens on the computer Council runs on.');
+        if (call.name === 'council_connect_apps' && !atThisComputer(req)) throw new Error('Apps can only be connected from the computer Council runs on.');
         const answer = await answerCall(call);
         res.writeHead(answer.ok ? 200 : 400, { 'content-type': 'application/json' });
         res.end(JSON.stringify(answer));

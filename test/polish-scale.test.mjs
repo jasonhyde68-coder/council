@@ -75,3 +75,11 @@ test('Files & Diff reads manifest.includedFiles, shows redacted sentCode or "Not
   assert.ok(html.includes('if (c.severity)'), 'Severity is shown only where a member gave one');
   assert.ok(html.includes("callHostTool('council_read_file'"), 'Findings with file:line can open trusted non-secret files');
 });
+
+test('Triangle front page stacks Lead centered over the Lead box above Council Table and offers Move to Council handoff', () => {
+  assert.match(POLISH_SCALE_CSS, /\.one-screen #viewStart:not\(\.chatting\) #leadRow\{flex-direction:column;align-items:center/);
+  assert.match(POLISH_SCALE_CSS, /\.one-screen #viewStart:not\(\.chatting\) #leadRow \.work-start::before\{left:50%;top:-6px/);
+  const html = renderInteractiveFlightCard({ detailLevel: 'plain', snapshot: { repoName: 'council', branch: 'main', repoPath: process.cwd() } }, {}, []);
+  assert.ok(html.includes('Move to Council ↓'), 'Lead chat offers Move to Council ↓ handoff into the Council box');
+  assert.ok(html.includes('function moveToCouncilFromChat('), 'Move to Council helper populates Council box and returns to Triangle');
+});

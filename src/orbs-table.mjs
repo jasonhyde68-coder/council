@@ -430,6 +430,54 @@ function orbWords(who, left) {
   return words;
 }
 /** Puts every orb exactly on the edge, whatever the size and shape of the table. */
+// Project each socket onto the same rounded rectangle as the light. Colors
+// interpolate through a clear patch between sockets, including across the seam.
+function trackColors(w,h,r,lights,neutral) {
+  const edge = w-2*r, side = h-2*r, bend = Math.PI*r/2;
+  const half = edge+side+2*bend, length = half*2;
+  const frames = [];
+  const add = (distance,color) => frames.push({offset:((distance%length)+length)%length/length,color});
+  for (const {x,y,color} of lights) {
+    let d;
+    if (x>=r && x<=w-r) d = y<h/2 ? x-r : half+w-r-x;
+    else {
+      const right = x>w/2;
+      const v = right ? y : h-y;
+      const u = right ? x-(w-r) : r-x;
+      const arc = v<r ? r*Math.atan2(u,r-v) : v>h-r
+        ? bend+side+r*Math.atan2(v-h+r,u) : bend+v-r;
+      d = (right?0:half)+edge+arc;
+    }
+    const span = Math.min(155,length*.056);
+    add(d-span,neutral);
+    add(d,color);
+    add(d+span,neutral);
+  }
+  frames.sort((a,b)=>a.offset-b.offset);
+  if (!frames.length) return [{offset:0,color:neutral},{offset:1,color:neutral}];
+  const first=frames[0], last=frames[frames.length-1];
+  const share=(1-last.offset)/(1-last.offset+first.offset);
+  const seam='color-mix(in srgb, '+first.color+' '+(share*100)+'%, '+last.color+')';
+  return [{offset:0,color:seam},...frames,{offset:1,color:seam}];
+}
+function shadeTrack(rim,wide,high,round,lights) {
+  const track=rim.querySelector('.track-haze'), pool=track?.firstElementChild;
+  if (!pool || !pool.animate) return;
+  const css=getComputedStyle(rim);
+  const dx=parseFloat(css.paddingLeft)/2, dy=parseFloat(css.paddingTop)/2;
+  const r=Math.max(0,round-(dx+dy)/2);
+  const geometry=JSON.stringify([wide,high,r,dx,dy,lights,document.body.classList.contains('dark')]);
+  if (track.geometry===geometry) return;
+  track.geometry=geometry;
+  track.style.setProperty('--track-x',dx+'px');
+  track.style.setProperty('--track-y',dy+'px');
+  track.style.setProperty('--track-radius',r+'px');
+  const stops=trackColors(wide-2*dx,high-2*dy,r,lights.map(p=>({...p,x:p.x-dx,y:p.y-dy})),
+    document.body.classList.contains('dark')?'#c4eaff':'#86b6ec');
+  for (const stop of stops) stop.offsetDistance = (100*stop.offset)+'%';
+  if (track.tint) track.tint.effect.setKeyframes(stops);
+  else track.tint=pool.animate(stops,{duration:40000,delay:-4000,iterations:Infinity});
+}
 function placeOrbs() {
   const view = document.getElementById('viewStart');
   const rim = document.querySelector('#councilTableStage .table-center-surface');
@@ -438,7 +486,7 @@ function placeOrbs() {
   if (!wide || !view.classList.contains('orbs')) return;
   const round = Math.min(high / 2, parseFloat(getComputedStyle(rim).borderTopLeftRadius) || 0);
   const inset = 7;
-  const shine = [];
+  const shine = [], lights = [];
   for (const slot of rim.querySelectorAll('.table-slot.on-rim')) {
     const at = slot.dataset.at;
     const side = at.includes('right') ? 1 : at.includes('left') ? -1 : 0;
@@ -453,15 +501,20 @@ function placeOrbs() {
     }
     slot.style.setProperty('--x', Math.round(x) + 'px');
     slot.style.setProperty('--y', Math.round(y) + 'px');
-    shine.push(orbShine(slot, Math.round(x), Math.round(y)));
+    const color = socketColor(slot);
+    if (color) lights.push({x,y,color});
+    shine.push(orbShine(color,Math.round(x),Math.round(y)));
   }
+  shadeTrack(rim,wide,high,round,lights);
   rim.style.setProperty('--orb-shine-on', shine.filter(Boolean).join(',') || 'none');
   lightRim();
 }
 /** The color an orb throws on the rim beside it. Only a metal rim shows it (see space-look.mjs). */
-function orbShine(slot, x, y) {
+function socketColor(slot) {
   const face = !slot.classList.contains('resting') && slot.querySelector('.table-chair.occupied:not(.cooldown) .orb-air')?.className.split('face-')[1];
-  const color = face && (ORB_COLORS[face] || ORB_COLORS.claude);
+  return face && (ORB_COLORS[face] || ORB_COLORS.claude);
+}
+function orbShine(color,x,y) {
   return color && 'radial-gradient(circle calc(var(--orb)*1.5) at ' + x + 'px ' + y + 'px,' + color + 'a6 28%,' + color + '38 62%,transparent)';
 }
 /** After the members are drawn: who sits where, and what goes along with this way of showing the table. */

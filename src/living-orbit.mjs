@@ -50,28 +50,27 @@ export const orbitCss = `
 body.one-screen:has(>#livingSky){isolation:isolate}
 .one-screen #livingSky{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1}
 .one-screen #viewStart.orbs .table-center-surface::before{background-image:var(--sky-reflection,none)}
-/* Follow the midpoint of the tray padding. The seat sockets stack above it. */
-.one-screen .track-glint{display:none;pointer-events:none}
+/* A soft pool of light inside the glass. Mask out the writing surface. */
+.one-screen .track-haze{display:none;pointer-events:none}
 @media (prefers-reduced-motion:no-preference){
-@supports (offset-path:inset(1px round 1px)){
+@supports (offset-path:inset(1px round 1px)) and (mask-composite:exclude){
 .one-screen.has-glass-track:not(.no-sky-rim,.calm-mode,.picking,.no-table,.orbs-rest)
- #viewStart.orbs:not(.hidden) #councilTableStage:not(.live) .table-center-surface:not(:has(#tablePlaybackCard:not(.hidden)))>.track-glint{
-  --track-y:var(--short-track,calc(var(--orb)*.275));--track-x:calc(var(--orb)*.31);
-  --curve:clamp(118px,18vh,170px);
-  position:absolute;display:block;top:0;left:0;z-index:0;
-  width:68px;height:18px;opacity:.76;
-  offset-path:inset(var(--track-y) var(--track-x) round calc(var(--curve) - var(--track-x)) / calc(var(--curve) - var(--track-y)));
-  offset-anchor:76% 50%;offset-rotate:auto;
-  background:radial-gradient(ellipse 9px 1.7px at 76% 50%,#fff,transparent),
-    radial-gradient(ellipse 27px 7px at 68% 50%,#cef3ff88,transparent),
-    radial-gradient(ellipse 32px 1.8px at 48% 50%,#d6f5ff99,transparent);
-  animation:glassLap 36s linear -3s infinite;
+ #viewStart.orbs:not(.hidden) #councilTableStage:not(.live) .table-center-surface:not(:has(#tablePlaybackCard:not(.hidden)))>.track-haze{
+  position:absolute;display:block;inset:0;border-radius:inherit;overflow:hidden;z-index:0;
+  box-sizing:border-box;padding:inherit;
+  mask:linear-gradient(black 0 0) content-box,linear-gradient(black 0 0);
+  mask-composite:exclude;
 }
-.one-screen.has-glass-track #viewStart.orbs.orb-3 #councilTableStage .table-center-surface>.track-glint{--short-track:11px}
-.one-screen.has-glass-track:not(.dark) #viewStart.orbs .track-glint{filter:drop-shadow(0 0 2px #4077dca6)}
+.one-screen .track-haze i{
+  position:absolute;display:block;left:0;top:0;width:clamp(210px,26%,320px);height:calc(var(--orb)*1.5);
+  offset-path:inset(var(--track-y) var(--track-x) round var(--track-radius));
+  offset-rotate:auto;offset-anchor:center;
+  background:radial-gradient(ellipse closest-side,currentColor 0%,transparent 100%);
+  opacity:.48;
+}
+.one-screen:not(.dark) .track-haze i{opacity:.39}
 }
 }
-@keyframes glassLap{from{offset-distance:0%}to{offset-distance:100%}}
 .one-screen.no-sky-orbs :is(.orb-life,.orb-life *,.orb-turn,.chair-face,.chair-mascot),
 .one-screen.no-sky-rim :is(.rim-light *,.table-center-surface,.table-center-surface::before){animation:none!important;transition:none!important}
 `;

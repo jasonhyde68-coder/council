@@ -95,14 +95,25 @@ test('three-hour flight keeps one sky and smoothly advances a tracked star', asy
   assert.equal(layers,1);
 });
 
-test('the glint follows the middle of the tray and leaves the seats operable', async () => {
+test('the haze follows the middle of the tray and leaves the seats operable', async () => {
   const { orbitCss } = await import('../src/living-orbit.mjs');
   const { renderInteractiveFlightCard } = await import('../src/card-ui.mjs');
   const html = renderInteractiveFlightCard();
-  assert.match(html, /class="table-center-surface">\s*<span class="track-glint" aria-hidden="true"/);
-  assert.match(orbitCss,/track-glint\{display:none;pointer-events:none/);
+  assert.match(html, /class="table-center-surface">\s*<span class="track-haze" aria-hidden="true"/);
+  assert.match(orbitCss,/track-haze\{display:none;pointer-events:none/);
   assert.match(orbitCss,/prefers-reduced-motion:no-preference/);
   assert.match(orbitCss,/offset-path:inset\(var\(--track-y\) var\(--track-x\)/);
-  assert.match(orbitCss,/glassLap 36s linear/);
-  assert.match(orbitCss,/--short-track:11px/);
+  assert.match(orbitCss,/mask-composite:exclude/);
+  assert.match(html,/duration:40000/);
+});
+
+test('the haze takes its color from each socket and blends across the lap boundary',async()=>{
+  const {ORBS_TABLE_JS}=await import('../src/orbs-table.mjs');
+  const colors=Function(ORBS_TABLE_JS+';return trackColors')();
+  const lights=[{x:500,y:4,color:'gold'},{x:980,y:200,color:'teal'},{x:15,y:200,color:'violet'}];
+  const stops=colors(1000,400,125,lights,'white');
+  assert.deepEqual(stops.filter(s=>['gold','teal','violet'].includes(s.color)).map(s=>s.color),['gold','teal','violet']);
+  assert.equal(stops[0].color,stops.at(-1).color);
+  assert.ok(stops.every((s,i)=>s.offset>=0 && s.offset<=1 && (!i || s.offset>=stops[i-1].offset)));
+  assert.ok(colors(1000,400,125,[],'white').every(s=>s.color==='white'));
 });

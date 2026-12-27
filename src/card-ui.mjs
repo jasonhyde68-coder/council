@@ -1940,6 +1940,10 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
 .one-screen .tour-spot{position:absolute;border:2px solid var(--blaze);border-radius:16px;box-shadow:0 0 0 200vmax rgba(0,0,0,.62);pointer-events:none;transition:left .25s,top .25s,width .25s,height .25s}
 .one-screen .tour.no-spot .tour-spot{border:0}
 .one-screen .tour-card{position:absolute;box-sizing:border-box;width:min(400px,calc(100vw - 16px));padding:18px 20px;border:1px solid var(--line);border-radius:16px;background:var(--card);box-shadow:0 18px 50px rgba(0,0,0,.4)}
+.one-screen .tour-card{display:flex;flex-direction:column;max-height:calc(100dvh - 16px);overflow:auto}
+.one-screen .tour-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.one-screen .tour-card .tour-say{min-height:0;overflow:auto;overscroll-behavior:contain}
+.one-screen .tour-card .tour-exit{padding:6px 10px;font-size:13px;color:var(--ink);border:1px solid var(--line)}
 .one-screen .tour-card h2{margin:2px 0 8px;font-size:19px}
 .one-screen .tour-card small{color:var(--muted);font-size:12px}
 .one-screen .tour-card p{margin:7px 0;line-height:1.45}
@@ -2411,7 +2415,7 @@ ${orbitCss}
           <div id="tableChairSlot5" class="table-slot table-slot-5"></div>
           <div id="tableChairSlot6" class="table-slot table-slot-6"></div>
           <div class="table-center-surface">
-            <span class="track-glint" aria-hidden="true"></span>
+            <span class="track-haze" aria-hidden="true"><i></i></span>
             <div id="tablePlaybackCard" class="table-playback-card hidden">
               <div class="playback-head">
                 <span id="playbackCertPill" class="certainty-pill high">Consensus</span>
@@ -9192,8 +9196,14 @@ function startTour() {
   const dialog = document.createElement('dialog');
   dialog.className = 'tour';
   dialog.setAttribute('aria-labelledby', 'tourTitle');
-  dialog.innerHTML = '<div class="tour-spot"></div><div class="tour-card"><small></small><h2 id="tourTitle"></h2><div class="tour-say" aria-live="polite"></div><footer></footer></div>';
+  dialog.innerHTML = '<div class="tour-spot"></div><div class="tour-card"><div class="tour-head"><small></small><button type="button" class="btn ghost tour-exit">Exit tour ×</button></div><h2 id="tourTitle"></h2><div class="tour-say" aria-live="polite"></div><footer></footer></div>';
   const [spot, card] = dialog.children;
+  const exitTour = () => dialog.close();
+  card.querySelector('.tour-exit').onclick = exitTour;
+  dialog.addEventListener('click', e => { if (e.target === dialog) exitTour(); });
+  dialog.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); exitTour(); }
+  });
   let at = 0;
   let keep = false;
   const place = () => {
@@ -9222,6 +9232,7 @@ function startTour() {
     card.querySelector('h2').textContent = step.title;
     const words = card.querySelector('.tour-say');
     words.replaceChildren();
+    words.scrollTop = 0;
     if (step.example) exampleAnswer(words);
     step.say.forEach((text) => addWords(words, 'p', typeof text === 'function' ? text() : text));
     const footer = card.querySelector('footer');
@@ -9233,9 +9244,8 @@ function startTour() {
     footer.replaceChildren();
     const last = n === steps.length - 1;
     if (last) button('Keep the example', '', () => { keep = true; dialog.close(); });
-    else button('Skip', 'ghost', () => dialog.close());
-    if (n && !last) button('Back', '', () => show(n - 1));
-    button(last ? 'Write my own' : 'Next', 'primary', () => (last ? dialog.close() : show(n + 1))).focus();
+    if (n) button('Back', '', () => show(n - 1));
+    button(last ? (before.objective ? 'Return to draft' : 'Write my own') : 'Next', 'primary', () => (last ? dialog.close() : show(n + 1))).focus();
     place();
   };
   window.addEventListener('resize', place);

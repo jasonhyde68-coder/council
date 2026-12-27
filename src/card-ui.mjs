@@ -5753,7 +5753,7 @@ function renderAll() {
         let changed = 0;
         state.seats.forEach((s) => {
           const p = String(s.provider || '').toLowerCase();
-          if (cliMap[p] && (state.providers || {})[p]?.cliAvailable && s.model !== cliMap[p]) {
+          if (cliMap[p] && (state.providers || {})[p]?.cliAvailable && s.model !== cliMap[p] && !(onPlan(s) && s.model?.startsWith(cliMap[p] + ':'))) {
             s.model = cliMap[p];
             changed += 1;
           }
@@ -7377,11 +7377,15 @@ function formatChairLabels(seat) {
   } else {
     modelLabel = say('Default');
   }
-  if (isGuided()) modelLabel = /[(]Default[)]$|^Default$/.test(modelLabel) ? 'Default model' : modelLabel.replace(/ [(][^)]*[)]$/, '');
+  const automatic = !picked || picked === id + '-cli' || picked === 'cursor:auto';
+  if (automatic && !usual) modelLabel = 'Auto · model unconfirmed';
+  else if (isGuided()) modelLabel = modelLabel.replace(/ [(][^)]*[)]$/, '');
   else if (/^Gemini .*[(]/.test(modelLabel) && !/Default/.test(modelLabel)) modelLabel = modelLabel.slice(7); // with its thinking level it is too long for a card, and the card says Gemini above it
   return {
     providerLabel,
-    modelLabel: modelLabel || say('Default'),
+    modelSource: usual ? (state.providers?.[id]?.usualModelSource || 'Plan selection') : '',
+    modelId: told?.id || usual || picked,
+    modelLabel: modelLabel || 'Model unconfirmed',
     fullLabel: providerLabel + ' · ' + (modelLabel || say('Default')),
   };
 }
@@ -7680,9 +7684,9 @@ function renderCouncilTable() {
 
       const modelEl = document.createElement('span');
       modelEl.className = 'chair-model';
-      modelEl.textContent = chairLabels.modelLabel;
+      modelEl.textContent = (chairLabels.modelSource ? chairLabels.modelSource + ' · ' : '') + chairLabels.modelLabel;
       if (chairLabels.modelLabel.length > 16) modelEl.className += ' long';
-      modelEl.title = say(seat.model || chairLabels.modelLabel, chairLabels.modelLabel);
+      modelEl.title = [modelEl.textContent,chairLabels.modelId].filter(Boolean).join(' · ');
 
       const stEl = document.createElement('span');
       stEl.className = 'chair-status';
@@ -7729,10 +7733,13 @@ function renderCouncilTable() {
       fuelWrap.className = 'chair-fuel';
       fuelWrap.title = pq ? planLeftWords(pq, true) : '';
       const limitRow = (name, left) => {
+        if (!Number.isFinite(left) || left < 0 || left > 100) return;
         const row = document.createElement('span');
         row.className = 'fuel-row ' + fuelTone(left);
         row.innerHTML = '<span class="fuel-top"><span></span><b><span></span><span class="fuel-word"> left</span></b></span><span class="chair-fuel-bar"><span class="chair-fuel-fill"></span></span>';
         row.querySelector('.fuel-top > span').textContent = name;
+        row.setAttribute('aria-label', name + ' · ' + left + '% left');
+        row.setAttribute('role','img');
         row.querySelector('b > span').textContent = left + '%';
         row.querySelector('.chair-fuel-fill').style.width = left ? 'max(3px,' + left + '%)' : '0';
         fuelWrap.appendChild(row);
@@ -7750,17 +7757,17 @@ function renderCouncilTable() {
         const back = info.cooldownUntil || pq?.backLabel;
         fuelNote(back ? say('Reset ' + back, 'Back ' + atTime(back)) : say('At limit'), 'low');
       } else if (pq) {
-        if (pq.fiveHourPct !== null) limitRow(say('5h', 'Now'), pq.fiveHourPct);
-        if (pq.weeklyPct !== null) limitRow(say('Wk', 'Week'), pq.weeklyPct);
+        if (pq.fiveHourPct !== null) limitRow('5h', pq.fiveHourPct);
+        if (pq.weeklyPct !== null) limitRow('Week', pq.weeklyPct);
         if (pq.seenLabel) fuelNote('as of ' + pq.seenLabel);
       } else if (sw) {
         fuelNote(say(sw.resetLabel ? '⚠ Limit · ' + sw.resetLabel : '⚠ Session warning', '⚠ Near its limit'), 'warn');
       } else if (isPlanSeat && !needsSignIn) {
         fuelNote(id === 'claude'
-          ? say('Usage after first run', 'Shows what is left after it answers')
+          ? say('Usage after first run', 'Usage after next reply')
           : (uToday.calls || 0) > 0
             ? say('Session: ' + uToday.calls + (uToday.calls === 1 ? ' run' : ' runs'), 'Used ' + uToday.calls + '× today')
-            : say('Session: Ready'));
+            : say('Quota unavailable', 'Usage unavailable'));
       } else if (!needsSignIn) {
         if (rl) limitRow(say('Quota', 'Now'), rl.pctRemaining);
         const spent = 'Today: $' + Number(uToday.costUsd || 0).toFixed(2);

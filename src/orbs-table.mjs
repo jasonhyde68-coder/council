@@ -341,6 +341,40 @@ export const ORBS_TABLE_CSS = String.raw`
 @@ [data-side="lead"] .orb-who::after{left:calc(100% + 5px)}
 @@ [data-side="lead"] .orb-left::after{right:calc(100% + 5px)}
 
+/* Plan instruments. The numeric label stays readable independently of color. */
+@@ #councilTableStage .on-rim .occupied .chair-fuel:has(.fuel-row){
+  display:flex;flex-flow:column nowrap;gap:4px;align-items:stretch;max-width:100%;margin-top:3px;
+  font-variant-numeric:tabular-nums;font-size:11.5px
+}
+@@ #councilTableStage .on-rim .occupied .chair-fuel .fuel-row{
+  display:grid;grid-template-columns:minmax(0,1fr);gap:4px;min-width:0;box-sizing:border-box;
+  padding:4px 8px 5px;border-radius:10px;--charge:var(--green);
+  border:1px solid color-mix(in srgb,var(--charge) 26%,var(--line));
+  background:linear-gradient(110deg,color-mix(in srgb,var(--charge) 8%,transparent),transparent),color-mix(in srgb,var(--card) 76%,transparent);
+  box-shadow:inset 0 1px rgb(255 255 255 / .09)
+}
+@@ #councilTableStage .on-rim .occupied .chair-fuel .fuel-row.warn{--charge:#dc9419}
+@@ #councilTableStage .on-rim .occupied .chair-fuel .fuel-row.low{--charge:var(--spent)}
+@@ #councilTableStage .on-rim .occupied .fuel-row .fuel-top{display:flex;align-items:baseline;justify-content:space-between;gap:7px;line-height:1.15}
+@@ #councilTableStage .on-rim .occupied .fuel-row .fuel-top b{color:var(--ink);font-size:12px}
+@@ #councilTableStage .on-rim .occupied .fuel-row .fuel-word{display:inline;font-size:10.5px;font-weight:500;color:var(--muted)}
+@@ #councilTableStage .on-rim .occupied .fuel-row .chair-fuel-bar{
+  height:5px;border-radius:1px;background:color-mix(in srgb,var(--muted) 22%,transparent);
+  mask:linear-gradient(90deg,#000 calc(100% - 1.5px),transparent 0) 0 0/10% 100% repeat-x
+}
+@@ #councilTableStage .on-rim .occupied .fuel-row .chair-fuel-fill{
+  background:linear-gradient(180deg,color-mix(in srgb,var(--charge) 82%,white),var(--charge));border-radius:0
+}
+@@ #councilTableStage .on-rim:is([data-side="lead"],[data-side="below"]) .occupied .chair-fuel:has(.fuel-row){
+  flex-flow:row wrap;justify-content:center;gap:3px 6px
+}
+@@ #councilTableStage .on-rim:is([data-side="lead"],[data-side="below"]) .occupied .chair-fuel .fuel-row{width:auto;min-width:108px}
+@@ #councilTableStage .on-rim .chair-fuel:has(.fuel-row) .chair-fuel-lbl{flex-basis:100%;font-size:10.5px;text-align:center}
+@@ #orbsBench .bench-ai:has(small .plan-readout){
+  background:color-mix(in srgb,var(--card) 66%,transparent);border-color:var(--line);padding-right:12px
+}
+@@ #orbsBench .plan-readout{font-variant-numeric:tabular-nums;font-size:12px;font-weight:600}
+@@ #orbsBench .plan-readout + .plan-readout{margin-left:7px;padding-left:7px;border-left:1px solid var(--line)}
 /* Matching switches at the two shoulders of the full table. */
 @@:not(.snug) #councilTableStage .table-center-surface > :is(.mode-row,.segmented){
   position:absolute;top:-50px;z-index:2;width:174px;height:36px;margin:0;
@@ -744,12 +778,12 @@ function drawBench(show) {
     const has = state.providers?.[id] || {};
     if (!has.cliAvailable && !has.apiAvailable && !has.ready) continue;
     const plan = has.cliAvailable && has.cliSignedIn ? has.planQuota : null;
-    const parts = plan ? [plan.fiveHourPct, plan.weeklyPct].map((n, i) => typeof n === 'number' && [say(['5h ', 'wk '][i] + n + '%', n + ['% now', '% week'][i]), fuelTone(n)]).filter(Boolean) : [];
+    const parts = plan ? [plan.fiveHourPct, plan.weeklyPct].map((n, i) => Number.isFinite(n) && n >= 0 && n <= 100 && [['5h ', 'Week '][i] + n + '%', fuelTone(n)]).filter(Boolean) : [];
     const left = parts.map(([words]) => words).join(' · ');
     const note = has.cooldownUntil || plan?.backAtIso ? say('At limit') : left || (has.cliAvailable && has.cliSignedIn === false ? 'Sign in' : has.cliAvailable ? 'Plan' : has.balance ? '$' + has.balance.left.toFixed(2) : 'API');
     const button = add(name, note, buildOrbSvg(id, '', '', '', false), () => chooseChair(seat, id), say('Add ' + name + ' to the table', 'Add ' + name + ' to the table') + (left ? '. ' + planLeftWords(plan, true) : ''));
     // Every number has its own color, the same as on the seats
-    if (left && note === left) button.lastChild.innerHTML = parts.map(([words, tone]) => '<span class="' + tone + '">' + words + '</span>').join(' · ');
+    if (left && note === left) button.lastChild.innerHTML = parts.map(([words, tone]) => '<span class="plan-readout ' + tone + '">' + words + '</span>').join('') + ' left' + (plan.seenLabel ? ' · last seen' : '');
     else button.classList.toggle('low', Boolean(has.balance?.low || note === 'Sign in' || has.cooldownUntil || plan?.backAtIso));
   }
   add(say('+ Connect', '+ Connect another'), '', '', () => chooseChair(seat), say('Connect another provider', 'Every AI Council can work with'));

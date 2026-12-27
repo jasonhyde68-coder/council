@@ -96,7 +96,8 @@ test('between two open sides the table gets narrower and stays a table', () => {
 test('what is left stands on two lines, the week under the 5-hour limit, yellow from half and red under 30%', () => {
   const tone = new Function(page.match(/function fuelTone\(left\) \{[\s\S]*?\n\}/)[0] + '; return fuelTone;')();
   assert.deepEqual([100, 51, 50, 30, 29, 0].map(tone), ['', '', 'warn', 'warn', 'low', 'low']);
-  assert.ok(page.indexOf("limitRow(say('5h', 'Now')") < page.indexOf("limitRow(say('Wk', 'Week')"));
+  assert.match(page, /limitRow\('5h', pq.fiveHourPct\)[\s\S]*limitRow\('Week', pq.weeklyPct\)/);
+  assert.ok(ORBS_TABLE_CSS.includes('0 0/10% 100% repeat-x'));
   const css = ORBS_TABLE_CSS;
   assert.match(css, /\.on-rim \.chair-fuel\{display:grid;grid-template-columns:auto auto 52px/, 'name, number and bar, then the next line');
   assert.match(css, /\.on-rim :is\(\.fuel-row,\.fuel-top\)\{display:contents/);

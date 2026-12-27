@@ -1302,7 +1302,7 @@ function waitingFirst(states) {
 let table = null; // 'looking', or what was found
 let sitting = 0; // places still free while members walk in
 let payingFor = false; // whether the list of plans to sign in to is open
-const tableUnset = () => Boolean(standaloneCfg && !state.tableSet);
+const tableUnset = () => Boolean(standaloneCfg ? !state.tableSet : inEditor && nobodyYet());
 const freePlaces = () => (tableUnset() ? 3 : sitting);
 const sofar = () => (state.recentRuns?.length || 0) + (state.left?.earlier?.length || 0);
 const AIS = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', openrouter: 'OpenRouter' };
@@ -1473,7 +1473,7 @@ function setUpLead() {
   const teams = el('div'); teams.id = 'teamsInMembers';
   byId('seatMapCenter').append(teams); // a group is who sits around this table
   syncRailButton();
-  if (tableUnset()) state.seats = []; // nobody sits down before Council knows who can answer
+  if (standaloneCfg && tableUnset()) state.seats = []; // nobody sits down before Council knows who can answer
 }
 /** The ready-made groups are about who sits at the table, so they are with the members. */
 function placeTeams() {
@@ -1483,8 +1483,8 @@ function placeTeams() {
   if (bar.parentElement !== members) members.append(bar);
 }
 function renderLead() {
-  if (!standaloneCfg) return;
   renderTableStep();
+  if (!standaloneCfg) return;
   document.getElementById('activityBtn').dataset.word = say('Activity log', 'Messages');
   document.getElementById('headerProject').textContent = state.scope === 'general' ? say('General', 'No project') : state.repoName || '';
   renderLeadChat();

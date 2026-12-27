@@ -74,7 +74,7 @@ test('a seat is green behind the step, partly amber when it differs on a point, 
   for (const color of Object.values(VERDICT_LIGHT)) assert.match(color, /^#[0-9a-f]{6}$/);
 });
 
-test('the answer has a place beside it in the app, and none in the side panel of an editor', () => {
+test('the answer has a place beside it in the app; in an editor it opens on the lines', () => {
   const app = renderInteractiveFlightCard(), panel = renderMcpAppHtml();
   assert.match(app, /<div id="saidPane" role="region"/);
   assert.match(app, /scrollArea\(byId\('saidPane'\)/, 'long text scrolls in its own box');

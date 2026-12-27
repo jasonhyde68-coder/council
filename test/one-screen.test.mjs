@@ -10,7 +10,7 @@ const between = (from, to) => script.slice(script.indexOf(from), script.indexOf(
 test('what is longer than its space scrolls: it opens on the newest part, keeps the place, and shows when there is more', () => {
   const el = { clientHeight: 300, scrollHeight: 900, scrollTop: 0, on: {}, dataset: {}, classList: { add() {} }, addEventListener(what, go) { this.on[what] = go; }, getBoundingClientRect: () => ({ top: 100 }) };
   const at = { key: 'one', start: null };
-  const { fitScroll, scrollAreas, scrollArea } = runInNewContext(`${between('const scrollAreas = []', '/** Trims the Ask screen')}; ({ fitScroll, scrollAreas, scrollArea })`, { standaloneCfg: {} });
+  const { fitScroll, scrollAreas, scrollArea } = runInNewContext(`${between('const scrollAreas = []', '/** Trims the Ask screen')}; ({ fitScroll, scrollAreas, scrollArea })`, { appLook: true });
   scrollArea(el, () => at.key, () => at.start);
   const look = () => { fitScroll(scrollAreas[0]); return [el.scrollTop, el.dataset.more]; };
   assert.deepEqual(look(), [0, 'below']);
@@ -44,11 +44,13 @@ test('a review only offers the parts it has', () => {
   assert.equal(parts({ onlyOne: [{}], rawSeats: [{}] }, true, { text: 'x', prompt: true }), 'decision,prompt,views,findings,raw,about');
 });
 
-test('the one-screen layout is for the app only, never the card inside a chat', () => {
-  assert.match(script, /if \(standaloneCfg\) \{\s+document\.body\.classList\.add\('one-screen'\)/);
+test('the app and the panel in a code editor are one page, and it only shows once it is set up', () => {
+  assert.match(script, /if \(appLook\) \{\s+document\.body\.classList\.add\('one-screen'\)/);
+  assert.match(script, /const appLook = Boolean\(standaloneCfg\) \|\| inEditor;/);
+  assert.match(html, /body\[data-surface="companion"\]:not\(\.one-screen\)>\*\{visibility:hidden\}/, 'nothing old is seen first');
   for (const page of [html, renderMcpAppHtml()]) assert.doesNotMatch(page.match(/<body[^>]*>/)[0], /one-screen/);
   const css = html.split('/* ONE SCREEN')[1].split('</style>')[0].split('@media screen{')[1];
-  const loose = css.split('\n').filter((l) => /^[.#a-z]/.test(l) && !/^(body)?\.one-screen/.test(l) && !/^(?:#flow|\.flow-|\.ring|\.strand|\.calm-mode #flow)/.test(l));
-  for (const id of ['flow', 'flowStage']) assert.ok(!renderMcpAppHtml().split('<script>')[0].includes(`id="${id}"`), 'the main screen of the app is not in the panel');
-  assert.deepEqual(loose, [], 'every rule is tied to the app window');
+  const loose = css.split('\n').filter((l) => /^[.#a-z]/.test(l) && !/^(body)?\.one-screen/.test(l) && !/^(body)?\[data-surface="companion"\]/.test(l) && !/^(?:#flow|\.flow-|\.ring|\.strand|\.calm-mode #flow)/.test(l));
+  for (const id of ['flow', 'flowStage']) assert.ok(renderMcpAppHtml().split('<script>')[0].includes(`id="${id}"`), 'the panel has the same main screen');
+  assert.deepEqual(loose, [], 'every rule is tied to this page');
 });

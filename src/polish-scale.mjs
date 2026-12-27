@@ -146,7 +146,7 @@ body.one-screen header.topbar{position:relative;align-items:flex-start;gap:0 var
 /* Everything that is not needed at every moment is behind one button, each thing under its own name */
 .one-screen:not(.no-table) #phoneMenuBtn{display:inline-flex;flex:none;width:38px;height:36px;border-color:var(--line);border-radius:12px;background:none;color:var(--ink)}
 .one-screen header.topbar:has(:is(#healthTogglePill:is(.alert,.warn),#activityBadge:not(.hidden))) #phoneMenuBtn::before{content:'';position:absolute;top:-3px;right:-3px;width:9px;height:9px;border-radius:50%;background:var(--blaze)}
-.one-screen:not(.no-table) header.topbar .top-right{display:none;position:absolute;top:calc(100% + 6px);right:12px;z-index:40;box-sizing:border-box;width:330px;margin:0;flex-wrap:wrap;gap:var(--s-2);padding:var(--s-3);background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--sh-2)}
+.one-screen:not(.no-table) header.topbar .top-right{display:none;position:absolute;top:calc(100% + 6px);right:12px;z-index:40;box-sizing:border-box;width:410px;margin:0;flex-wrap:wrap;gap:var(--s-2);padding:var(--s-3);background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--sh-2)}
 .one-screen:not(.no-table) header.topbar:is(.menu-open,:has(#prefsMenu:not(.hidden))) .top-right{display:flex}
 .one-screen .top-right>:is(.segmented,#repoSelectorWrap,.app-pill){flex:1 1 100%;margin:0;justify-content:center;text-align:center}
 .one-screen .top-right .segmented .seg-btn{flex:1}
@@ -165,7 +165,7 @@ body.one-screen header.topbar{position:relative;align-items:flex-start;gap:0 var
 .one-screen header.topbar{padding:6px var(--s-2);gap:var(--s-1)}
 .one-screen header.topbar .top-left{gap:0}
 .one-screen:not(.no-table) header.topbar .top-right{left:var(--s-2);right:var(--s-2);width:auto}
-@media (max-width:339px){.one-screen:not(.no-table) .top-right>:is(.icon-btn,.prefs-wrap){flex-basis:100%}}
+@media (max-width:419px){.one-screen:not(.no-table) .top-right>:is(.icon-btn,.prefs-wrap){flex-basis:100%}}
 .one-screen .table-chair.occupied{min-width:136px;width:auto;padding:var(--s-2)}
 .one-screen .chair-name{max-width:none;gap:4px}
 .one-screen .chair-pay{padding:0 5px;flex-shrink:0}

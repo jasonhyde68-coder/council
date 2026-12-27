@@ -22,7 +22,7 @@ function fixture(){
     slice('function openLate(', "document.getElementById('dismissLateReviewBtn')"),
     slice('const DESIGN_GUIDE = ', "document.getElementById('copyReviewBtn').onclick"),
     '({beginFollowUp, previousRecommendation, presentAnswer, copyReviewText})'
-  ].join('\n'),{document,state,...pageWords(state),navigator,standaloneCfg:true,renderAll(){},setToast(words,news){if(news)alerts.push([words,news]);},
+  ].join('\n'),{document,state,...pageWords(state),navigator,standaloneCfg:true,inEditor:false,renderAll(){},setToast(words,news){if(news)alerts.push([words,news]);},
     folderKey:p=>p,currentFolder:()=>state.repoPath,selectFolder:(...a)=>opened.push(a),
     applyStructuredPayload(payload,{autoSwitchView}){
       state.review=payload.review;

@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runInNewContext } from 'node:vm';
-import { renderInteractiveFlightCard } from '../src/card-ui.mjs';
+import fs from 'node:fs';
+import { renderInteractiveFlightCard, renderMcpAppHtml } from '../src/card-ui.mjs';
 import { appIcon, strandsSvg } from '../src/flow-page.mjs';
 import { openingHtml } from '../src/opening.mjs';
 
@@ -52,4 +53,66 @@ test('Details of an answer: files, evidence, exact models, time and cost, and no
   assert.deepEqual([full.Models[0].where, full.Models[0].what, full.Cost[0].what, full['Disagreed on'][0].what], ['claude-cli:claude-opus-5-6', '1.5 s', 'Covered by your plans', 'Which currency']);
   const bare = lines({ rawSeats: [] }).map(([name]) => name);
   assert.deepEqual([...bare], ['Cost', 'Folder']);
+});
+
+test('the panel asks its editor for one calm height, and for more only when there is something to read', () => {
+  const asks = (over) => runInNewContext(between('function panelHeight(', '/** An answer in the panel') + '; panelHeight()', { innerWidth: 420, state: { view: 'start', details: false }, flow: { mode: 'ask' }, flowEl: () => null, ...over });
+  for (const mode of ['ask', 'work', 'answer']) assert.equal(asks({ flow: { mode } }), 620);
+  assert.equal(asks({ flow: { mode: 'answer' }, innerWidth: 900 }), 520);
+  for (const reads of [{ flow: { mode: 'behind' } }, { state: { view: 'review' } }, { flow: { mode: 'answer' }, state: { view: 'start', details: true } }, { flowEl: () => ({ open: true }) }]) assert.equal(asks(reads), 760);
+  assert.doesNotMatch(between('function panelHeight(', '\n}'), /scrollHeight|innerHeight|clientHeight/, 'its own height would chase itself');
+});
+
+test('an answer that was asked for in the chat opens by itself, but never over what someone is doing', () => {
+  const after = (over) => {
+    const state = { view: 'start', objective: '', review: { runId: 'r2' }, repoName: 'shop', ...over };
+    runInNewContext(between('function answerOnLines(', '/** The panel has no left menu') + '; answeredInChat()', { state, flow: { behind: 'r1' }, renderAll() {}, currentFolder: () => '/shop', Object });
+    return [Boolean(state.tablePlayback), state.lateReview?.runId || ''];
+  };
+  assert.deepEqual(after({}), [true, '']);
+  assert.deepEqual(after({ objective: 'My own question' }), [false, 'r2']);
+  assert.deepEqual(after({ view: 'review' }), [false, 'r2']);
+  assert.match(page, /if \(inEditor && ran && isIdle\(\) && !waiting\.size && state\.review && state\.review\.runId !== shown\) answeredInChat\(\)/, 'only an answer the panel saw being made, and not its own');
+});
+
+test('the panel has the same screen as the app, without what only the app can do', () => {
+  const panel = renderMcpAppHtml();
+  assert.ok(panel.includes(strandsSvg()));
+  assert.match(panel, /<title>Council<\/title>|<title>Council/);
+  assert.match(page, /byHand \? \['Copy this step for my chat', copy, 'primary'\]/, 'an editor that takes no messages still has a next step');
+  assert.match(page, /cb\(\{ ok: !msg\.error, result: msg\.result, cause: msg\.error \}\)/, 'an error of the editor is never put on the screen as it is');
+  const server = fs.readFileSync(new URL('../src/server.mjs', import.meta.url), 'utf8');
+  assert.match(server, /"Set up my Council"/);
+  assert.doesNotMatch(server, /Establish my table/, 'an AI only names a button that is there');
+  assert.ok(page.includes("'Set up my Council'"));
+});
+
+test('in an editor where no AI can answer yet, there is one button, and it leads to the window that sets it up', async () => {
+  const run = (providers, ok = true) => {
+    const state = { providers }, did = [];
+    const api = runInNewContext(between('const nobodyYet = ', '/** The panel has no left menu') + '; ({ nobodyYet, panelSetUp, openSetUp })', { state, Object, renderAll() {}, chooseChair: (i) => did.push('member ' + i), callMcpTool: async (name) => { did.push(name); return { ok }; } });
+    return { ...api, did };
+  };
+  const none = { ready: false, cliAvailable: false, apiAvailable: false };
+  assert.equal(run({}).nobodyYet(), false, 'not known yet is not the same as nobody');
+  assert.equal(run({ claude: none, codex: none }).nobodyYet(), true);
+  for (const one of [{ ready: true }, { cliAvailable: true }, { cooldownUntil: '9 PM' }]) assert.equal(run({ claude: none, codex: { ...none, ...one } }).nobodyYet(), false);
+  const first = run({ claude: none });
+  assert.deepEqual([...first.panelSetUp()[2]].map((b) => b[0]), ['Set up my Council']);
+  await first.openSetUp();
+  assert.deepEqual(first.did, ['council_open_table']);
+  assert.equal(first.panelSetUp()[0], 'Go on in the window that just opened');
+  const far = run({ claude: none }, false);
+  await far.openSetUp();
+  assert.deepEqual(far.did, ['council_open_table', 'member 0'], 'where no window can open, it is done here');
+});
+
+test('the icon for a Windows shortcut has every size, and the largest is the icon of the app', () => {
+  const file = (name) => fs.readFileSync(new URL('../desktop/assets/' + name, import.meta.url));
+  const ico = file('icon.ico'), png = file('icon.png'), count = ico.readUInt16LE(4);
+  assert.deepEqual([ico.readUInt16LE(0), ico.readUInt16LE(2)], [0, 1]);
+  const all = Array.from({ length: count }, (_, i) => { const at = 6 + 16 * i; return { size: ico[at] || 256, bytes: ico.subarray(ico.readUInt32LE(at + 12), ico.readUInt32LE(at + 12) + ico.readUInt32LE(at + 8)) }; });
+  assert.deepEqual(all.map((p) => p.size), [16, 20, 24, 32, 40, 48, 64, 256]);
+  for (const { size, bytes } of all.slice(0, -1)) assert.deepEqual([bytes.readUInt32LE(0), bytes.readInt32LE(4), bytes.readInt32LE(8), bytes.length], [40, size, size * 2, 40 + size * size * 4 + Math.ceil(size / 32) * 4 * size]);
+  assert.ok(all.at(-1).bytes.equals(png));
 });

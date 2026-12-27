@@ -300,8 +300,8 @@ test('standalone Health shows readiness, warnings, sign-in and missing status, a
   const document = {getElementById:id=>id==='healthPillLabel'?label:control};
   const info = {ready:true};
   const state = {seats:[{provider:'codex'}],providers:{codex:info}};
-  const draw = new Function('document','state','standaloneCfg','nameIcon','onPlan','creditLeft','planLeft','say',
-    body+';return syncPulseGridVisibility')(document,state,{},()=>{},()=>true,()=>null,()=>info.planQuota,x=>x);
+  const draw = new Function('document','state','appLook','nameIcon','onPlan','creditLeft','planLeft','say',
+    body+';return syncPulseGridVisibility')(document,state,true,()=>{},()=>true,()=>null,()=>info.planQuota,x=>x);
   draw();
   assert.equal(label.textContent,'Health · All ready');
   info.planQuota={lowWarning:'18% left'};

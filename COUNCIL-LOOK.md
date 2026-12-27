@@ -56,7 +56,13 @@ The lines end at the next step, never at the Lead. A new screen gets its place i
 - Alerts only for what matters. One member at most explains something, and only who works shows it.
 - The Lead organizes the room and reports. It never decides who was right, and no screen may suggest that it does.
 
-The side panel inside an editor still has the table and the badges from before. It follows later.
+The panel inside a code editor is the same page, not a copy of it. What is different there, and why:
+
+- The editor gives it its height. The panel asks for one calm height for asking and answering, and for more only when there is something to read. That height never follows from its own size.
+- It has no left side and no chat with the Lead, because the editor's own chat is right beside it. Earlier questions are in the menu.
+- A question asked in that chat shows here while the members work, and its answer opens by itself. When someone is typing or reading, it waits behind one button.
+- The main button sends the step to the chat. In an editor that takes no messages it copies the step.
+- The styles with a space picture are left out: the pictures only come with the app.
 
 ## The scale to use
 

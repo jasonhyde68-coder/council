@@ -67,6 +67,8 @@ body.one-screen.flow-on .footer{border:0;background:none;backdrop-filter:none}
 body.one-screen.flow-on .footer>div{display:none!important} /* the keys are under the question mark in the menu */
 body.one-screen .footer .toast{color:var(--muted);font-family:inherit;font-size:12.5px}
 body.one-screen.flow-on .footer .toast{margin:0 auto}
+@media (max-width:480px){body.one-screen #memberPulseGrid{top:72px}} /* under the motto, which stands lower here */
+@media (max-width:600px){body.one-screen.went-wrong .footer{display:flex;position:fixed;inset:auto 10px 10px;z-index:30;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);pointer-events:none}body.one-screen.went-wrong .footer>:not(.toast){display:none!important}body.one-screen.went-wrong .footer .toast{margin:0;color:var(--ink);white-space:normal}}
 body.one-screen.flow-on main.workspace>#flow{display:flex;flex:1 1 0;min-height:0;color:var(--ink)}
 #flowStage{position:relative;isolation:isolate;display:grid;grid-template-columns:23fr 19fr 58fr;grid-template-rows:minmax(0,1fr);align-items:center;box-sizing:border-box;width:min(1200px,92%);height:100%;margin:0 auto;padding:10px 0 14px;transition:grid-template-columns .42s cubic-bezier(.23,1,.32,1)}
 #flowStage::before{content:'';position:absolute;inset:4% 46% 4% 4%;z-index:-1;background:radial-gradient(color-mix(in srgb,var(--ink) 46%,transparent) .7px,transparent 1px) 0 0/16px 16px;opacity:.2;mask-image:radial-gradient(ellipse 50% 50%,#000 20%,transparent)}
@@ -153,6 +155,7 @@ body.one-screen.flow-on main.workspace>#flow{display:flex;flex:1 1 0;min-height:
 #flowTop button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #flowHead{color:var(--ink);font:400 var(--head,clamp(30px,3.1vw,44px))/1.12 var(--serif);letter-spacing:-.032em;text-wrap:balance;overflow-wrap:anywhere;white-space:pre-line;outline:none}
 #flowHead.scrolls{text-wrap:wrap}
+#flowHead.scrolls:not([data-more]){overflow:visible!important} /* a part of a pixel is not worth a scroll bar */
 #flowHead.long{font-family:inherit;font-size:16px;line-height:1.55;letter-spacing:0;text-wrap:wrap}
 #flowSub{max-width:56ch;color:var(--muted);font-size:15.5px;line-height:23px;text-wrap:pretty}
 #flowPane{flex:0 1 auto;min-height:0;font-size:14.5px;line-height:1.5}
@@ -233,6 +236,7 @@ body.one-screen.flow-on main.workspace>#flow{display:flex;flex:1 1 0;min-height:
 #flow.tall .flow-seat{flex:1 1 0;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;align-content:end;justify-items:center;gap:5px;max-width:112px;height:auto;padding:2px 0 0;text-align:center}
 #flow.tall .flow-who{width:100%}
 #flow.tall .flow-name{font-size:12.5px;line-height:16px}
+#flow.tall.snug .flow-name{font-size:11px;letter-spacing:-.045em}
 #flow.tall .flow-name i{display:block;margin:0;font-size:10.5px;line-height:13px}
 #flow.tall .flow-name em{margin-left:3px;padding:0 3px;font-size:9px}
 #flow.tall .flow-model{font-size:11px;line-height:14px;white-space:normal;text-wrap:balance}
@@ -290,14 +294,76 @@ body.one-screen.flow-on main.workspace>#flow{display:flex;flex:1 1 0;min-height:
 @media (prefers-reduced-motion:reduce){#flow *,#flowStage{animation:none!important;transition:none!important}.flow-thread .run{display:none}}
 `;
 
+/** The sign while Council is off: at rest, so without its light. */
+export const OFF_CSS = '.one-screen .off-sign{opacity:.55}.one-screen .off-sign svg{width:56px;height:56px}';
+/** The same screen in the panel of a code editor. The editor gives the panel its height, so the page fills that and never less than it needs. */
+export const PANEL_CSS = String.raw`
+/* Nothing to see until it is the page it is meant to be */
+body[data-surface="companion"]:not(.one-screen){background:#101317}
+body[data-surface="companion"]:not(.one-screen)>*{visibility:hidden}
+body.one-screen[data-surface="companion"]{height:max(100dvh,440px)}
+body.one-screen[data-surface="companion"] :is(#companionOverview,#mobileActionDock,.panel-recent:not(:has(button))){display:none}
+/* The pictures of the space styles come with the app, and so does what moves in them */
+[data-surface="companion"] :is(.style-pick:nth-child(-n+5),#orbitSettings){display:none!important}
+[data-surface="companion"] header.topbar .top-right{max-height:calc(100dvh - 78px);overflow:hidden auto;scrollbar-width:thin}
+[data-surface="companion"] .panel-recent{flex:1 1 100%;box-sizing:border-box;min-width:0;max-width:100%;margin:0;padding:8px 12px;border:1px solid var(--line);border-radius:12px}
+[data-surface="companion"] .panel-recent summary{color:var(--ink);font-size:13px;font-weight:600}
+[data-surface="companion"] .panel-recent button{min-width:0;padding:7px 0;border:0;border-radius:0;background:none;transform:none}
+[data-surface="companion"] .panel-recent button>:first-child{min-width:0}
+[data-surface="companion"] .companion-recent{gap:0;margin-top:4px}
+`;
+
 export const FLOW_JS = String.raw`
+/* ---- In a code editor ---- */
+/**
+ * The height the panel asks for. It follows from what is on it and never from its own height, or the two would chase each other.
+ * One height for asking and answering, so the chat around it stays still. Only what is there to be read gets more.
+ */
+function panelHeight() {
+  const reads = state.view !== 'start' || flow.mode === 'behind' || (flow.mode === 'answer' && state.details) || flowEl('advancedPanel')?.open;
+  return innerWidth > 760 ? (reads ? 660 : 520) : (reads ? 760 : 620);
+}
+/** An answer in the panel: its next step first, with a line from each member. The whole of it is one press further. */
+function answerOnLines() {
+  Object.assign(state, { tablePlayback: true, playbackStep: 0, view: 'start' });
+  flow.behind = '';
+  renderAll();
+}
+/** The chat beside the panel asked Council, and here is the answer. It waits for someone who is typing or reading something else. */
+function answeredInChat() {
+  if (state.view === 'start' && !state.objective.trim()) return answerOnLines();
+  state.lateReview = { runId: state.review.runId, folder: currentFolder(), repoName: state.repoName || '', review: state.review };
+  renderAll();
+}
+/** Whether there is no AI on this computer at all that could answer. One that rests, or that only needs a sign-in, says so at its seat. */
+const nobodyYet = () => Object.keys(state.providers || {}).length > 0 && !Object.values(state.providers).some((p) => p && (p.ready || p.cliAvailable || p.apiAvailable || p.cooldownUntil));
+let setsUp = false; // Council's own window is open to do it
+/** Finding or signing in to an AI happens in one place: Council's own window. The panel only leads there, and follows by itself. */
+function panelSetUp() {
+  if (setsUp) return ['Go on in the window that just opened', 'This follows by itself as soon as someone can answer.', [['Open it again', openSetUp]]];
+  return ['Several AIs, one next step', 'Council finds the ones you already have, on a plan or with a key, and gives each a place. Looking is free.', [['Set up my Council', openSetUp, 'primary']]];
+}
+async function openSetUp() {
+  const res = await callMcpTool('council_open_table', {});
+  if (!res?.ok || res.result?.isError) return chooseChair(0); // an editor somewhere else cannot open a window here
+  setsUp = true;
+  renderAll();
+}
+/** The panel has no left menu, so earlier questions are in the one menu it has. */
+function setUpPanel() {
+  flowEl('activityBtn').dataset.word = 'Messages';
+  const recent = document.querySelector('.companion-recent-toggle');
+  recent.classList.add('panel-recent');
+  document.querySelector('header.topbar .top-right').prepend(recent);
+  recent.addEventListener('click', (e) => { if (e.target.closest('button')) { recent.open = false; document.querySelector('header.topbar').classList.remove('menu-open'); } });
+}
 /* ---- The main screen: a thread from every member to the one next step ---- */
 const flow = { on: false, mode: '', behind: '', built: '', words: '', shown: '', details: '', pick: -1 };
 const flowEl = (id) => document.getElementById(id);
 /** It is the start page, from the very first visit on. Models and everything else keep their own page. */
 function flowShows() {
   const start = document.getElementById('viewStart');
-  return Boolean(standaloneCfg && flowEl('flow') && start && !start.classList.contains('hidden') && !flowEl('advancedPanel')?.open);
+  return Boolean(appLook && flowEl('flow') && start && !start.classList.contains('hidden') && !flowEl('advancedPanel')?.open);
 }
 function flowMode() {
   if (document.body.classList.contains('no-table')) return 'setup';
@@ -352,7 +418,7 @@ function drawRing(sign, seat) {
   svg.lastChild.setAttribute('stroke-dasharray', (ring?.[0] || 0) + ' 100');
 }
 function drawFlowSeats(mode) {
-  const box = flowEl('flowSeats'), seats = state.seats || [], only = onlyThese();
+  const box = flowEl('flowSeats'), seats = inEditor && mode === 'setup' ? [] : state.seats || [], only = onlyThese();
   const at = mode === 'answer' || mode === 'behind' ? answersAtSeats() : null;
   // On a first visit the places are there before anyone sits in them
   const free = mode === 'setup' ? freePlaces() : (mode === 'ask' || mode === 'ideas') && isIdle() && seats.length < 7 ? 1 : 0;
@@ -433,10 +499,11 @@ function flowWords(mode) {
     const seats = state.liveProgress?.seats || [], total = state.asking?.length || seats.length || state.seats.length;
     const done = seats.filter((s) => s.status === 'complete').length;
     const joining = state.activity === 'synthesizing' || state.liveProgress?.phase === 'synthesizing';
-    return { joining, head: state.objective.trim(), sub: joining ? say('Everyone has answered. Converging on one direction', 'Everyone has answered. Making one next step of it')
+    // Asked in the chat beside the panel, the question comes along with the news of who has answered
+    return { joining, head: (state.liveProgress?.question || state.objective).trim() || 'A question from your chat', sub: joining ? say('Everyone has answered. Converging on one direction', 'Everyone has answered. Making one next step of it')
       : state.askMode === 'ideas' ? 'Thinking of many, keeping the best three' : state.asking?.length === 1 ? state.asking[0].name + ' is answering' : done + ' of ' + total + ' have answered' };
   }
-  const table = tableSays();
+  const table = inEditor && mode === 'setup' ? panelSetUp() : tableSays();
   if (mode === 'setup' && table) return { head: table[0], sub: table[1], buttons: table[2], joining: table[2].length === 0 };
   if (mode === 'ideas') return { head: 'What do you want ideas for?' };
   if (state.parentRunId) return { head: 'What do you want to ask about it?' };
@@ -476,13 +543,15 @@ function drawFlowWords(mode) {
 const flowDid = (id) => () => document.getElementById(id).click();
 function drawFlowButtons(mode) {
   const box = flowEl('flowDo'), r = state.review;
+  const copy = (b) => copyReviewText(String(extractReviewDeliverable(r) || r.doFirst || '').trim()).then(() => flashCopiedBtn(b, '✓ Copied'));
+  const byHand = inEditor && !hostCapabilities?.message; // an editor that takes no messages: the step goes into its chat by hand
   const list = mode === 'answer' ? [
-    [yesIsNext(r) ? 'Continue →' : document.getElementById('playbackSendBtn').textContent, flowDid('playbackSendBtn'), 'primary'],
+    byHand ? ['Copy this step for my chat', copy, 'primary'] : [yesIsNext(r) ? 'Continue →' : document.getElementById('playbackSendBtn').textContent, flowDid('playbackSendBtn'), 'primary'],
     ['What is behind it', () => { flow.behind = r.runId; renderAll(); flowEl('flowPane').focus({ preventScroll: true }); }],
     ['Ask a follow-up', flowDid('playbackFollowUpBtn')],
-    ['Copy', (b) => copyReviewText(String(extractReviewDeliverable(r) || r.doFirst || '').trim()).then(() => flashCopiedBtn(b, '✓ Copied')), 'plain'],
+    byHand || ['Copy', copy, 'plain'],
     ['Details', () => showDetails(!state.details), 'plain more'],
-  ] : mode === 'behind' ? [
+  ].filter(Array.isArray) : mode === 'behind' ? [
     ['← ' + (readsOf(r) && flow.behind === r.runId ? 'Everyone' : 'The next step'), () => { if (readsOf(r)) return readSeat(''); flow.behind = ''; renderAll(); }],
     [say('Full report', 'Full answer'), flowDid('playbackToBriefBtn'), 'plain'],
   ] : (flowWords(mode).buttons || []).map(([label, go, look]) => [label, go, look === 'ghost' ? 'plain' : look === 'primary' && mode === 'ask' && state.objective.trim() ? '' : look]);
@@ -530,9 +599,10 @@ function fitFlow() {
   const page = flowEl('flow'), stage = flowEl('flowStage'), say = flowEl('flowSay'), head = flowEl('flowHead'), mode = flow.mode;
   const room = page.parentElement.clientWidth, n = state.seats.length, count = flowEl('flowSeats').childElementCount;
   page.classList.toggle('tall', room <= 760);
+  const cut = () => page.matches('.tall') && [...page.querySelectorAll('.flow-name')].some((name) => name.scrollWidth > name.clientWidth + 1);
   page.classList.toggle('many', room / Math.max(1, count) < 64);
-  page.classList.remove('bare');
-  if (page.matches('.tall.many') && [...page.querySelectorAll('.flow-name')].some((name) => name.scrollWidth > name.clientWidth + 1)) page.classList.add('bare');
+  page.classList.remove('bare', 'snug');
+  if (cut()) page.classList.add(page.matches('.many') ? 'bare' : 'snug'); // smaller letters first, so every name stays whole
   const pitch = Math.max(46, Math.min(88, Math.floor((stage.clientHeight - 40) / Math.max(1, count))));
   stage.style.setProperty('--pitch', pitch + 'px');
   stage.style.setProperty('--sign', Math.min(56, Math.round(pitch * .74)) + 'px');
@@ -540,7 +610,13 @@ function fitFlow() {
   head.style.maxHeight = '';
   stage.style.removeProperty('--gap');
   const tall = page.classList.contains('tall');
-  const over = () => say.scrollHeight - say.clientHeight;
+  // From where the parts stand, not from what scrolls: while the words slide in, that counts the slide as well
+  const css = getComputedStyle(say), inside = () => say.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom);
+  const over = () => {
+    const parts = [...say.children].filter((p) => p.offsetHeight), last = parts[parts.length - 1];
+    const more = last ? last.offsetTop + last.offsetHeight - parts[0].offsetTop - inside() : 0;
+    return more > 1 ? more : 0;
+  };
   if (mode !== 'answer' && mode !== 'work') {
     // With little height the threads get shorter first
     for (const gap of [44, 30, 22]) if (tall && over() > 0) stage.style.setProperty('--gap', gap + 'px');

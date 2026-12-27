@@ -498,7 +498,7 @@ function orbRing(role, color, stuck) {
 /** A member's badge. The Lead is the one with the gold ring, whichever AI it is. */
 function buildOrbSvg(provider, effort, mood, roleLens, lead) {
   const kind = orbKind(provider);
-  if (typeof signature === 'function' && standaloneCfg) return signature(kind, 'chair-mascot orb');
+  if (typeof signature === 'function' && appLook) return signature(kind, 'chair-mascot orb');
   const stuck = mood === 'irritated';
   const [highs, light, deep] = VOICES[kind];
   const bars = highs.map((high, i) => '<rect class="voice-bar" style="--n:' + i + ';--light:' + (70 - i * 10) + '%" x="' + (22 + i * 6.2).toFixed(1) + '" y="' + (36 - high / 2) + '" width="3.2" height="' + high + '" rx="1.6"/>').join('');

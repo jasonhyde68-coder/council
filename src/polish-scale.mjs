@@ -41,10 +41,6 @@ export const POLISH_SCALE_CSS = String.raw`
 .one-screen .table-chair.arriving,
 .one-screen .table-chair.seated-idle,
 .one-screen .table-chair.seated-idle .chair-mascot,
-.one-screen .table-chair.seated-idle .m-arm-l,
-.one-screen .table-chair.seated-idle .m-arm-r,
-.one-screen .table-chair.seated-idle .m-leg-l,
-.one-screen .table-chair.seated-idle .m-leg-r,
 .one-screen .dot-live,
 .one-screen .pulse-dot,
 .one-screen .companion-live-dot,
@@ -55,10 +51,7 @@ export const POLISH_SCALE_CSS = String.raw`
 .one-screen .table-center-surface::after,
 .one-screen #composerCard,
 .one-screen:not(.is-thinking) .rail-brand svg{animation:none!important}
-.one-screen .table-chair.seated-idle .m-eye{animation:mascotBlink 11s ease-in-out infinite;animation-delay:var(--blink-delay,2s)}
 .one-screen .table-chair.speaking .chair-mascot{animation:mascotBreathe 2.2s var(--ease) infinite}
-.one-screen .table-chair.speaking .m-arm-l{animation:mascotTypeL 1.6s var(--ease) infinite}
-.one-screen .table-chair.speaking .m-arm-r{animation:mascotTypeR 1.6s var(--ease) infinite .2s}
 /* Remove decorative ambient glows at rest */
 .one-screen .table-chair.orchestrator-chair{box-shadow:var(--sh-1)}
 .one-screen .table-center-surface::before{box-shadow:none;border-color:transparent}

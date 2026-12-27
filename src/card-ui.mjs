@@ -12,7 +12,7 @@ import { LEAD_CSS, LEAD_HTML, LEAD_JS } from './lead-page.mjs';
 import { CONNECT_CSS, CONNECT_HTML, CONNECT_JS } from './connect-page.mjs';
 import { CHAT_MESSAGE } from './setup.mjs';
 import { POLISH_SCALE_CSS } from './polish-scale.mjs';
-import { ORBS_TABLE_CSS, ORBS_TABLE_JS } from './orbs-table.mjs';
+import { BADGE_CSS, ORBS_TABLE_CSS, ORBS_TABLE_JS, PANEL_SEATS_CSS } from './orbs-table.mjs';
 import { DESIGN_GUIDE, soundsLikeDesign, toldTheLead } from './design-taste.mjs';
 import { ideaCast, soundsLikeReview } from './ideas.mjs';
 import { askTime, currentPricing, estimateAskCost, formatUsageOneLiner, planPays, whoPays } from './usage.mjs';
@@ -1169,9 +1169,9 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   body[data-surface="companion"] #railToggleBtn,
   body[data-surface="companion"] .intro { display:none !important; }
   body[data-surface="companion"] .companion-only { display:block; }
+  body[data-surface="companion"] main.workspace { overflow-x:clip; } /* a speech bubble that is not shown still takes its place beside the last seat */
   body[data-surface="companion"] .workspace { width:100%; }
   body[data-surface="companion"] .stage { max-width:100%; padding:14px 16px; }
-  body[data-surface="companion"] #composerCard.companion-collapsed { display:none; }
   .companion-card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:8px 12px; margin-bottom:8px; }
   .companion-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:4px; }
   .companion-recent-toggle { margin-top:6px; }
@@ -1269,9 +1269,8 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     .table-slot { width:auto; }
     .table-chair { width:92px; }
   }
-  body[data-surface="companion"] .council-table-stage { display:grid; grid-template-columns:86px minmax(0,1fr) minmax(0,1fr) 86px; grid-template-rows:auto auto auto; grid-template-areas:"c7 c1 c1 c2" "c6 tbl tbl c3" ". c5 c4 ."; gap:6px; align-items:center; justify-items:center; }
+  body[data-surface="companion"] .council-table-stage { display:grid; grid-template-columns:96px minmax(0,1fr) minmax(0,1fr) 96px; grid-template-rows:auto auto auto; grid-template-areas:"c7 c1 c1 c2" "c6 tbl tbl c3" ". c5 c4 ."; gap:6px; align-items:center; justify-items:center; }
   body[data-surface="companion"] .table-chair { width:84px; padding:4px 4px; }
-  body[data-surface="companion"] .chair-mascot { width:32px; height:36px; }
   body[data-surface="companion"] .chair-name { font-size:11px !important; max-width:94px !important; display:block !important; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:center; }
   body[data-surface="companion"] .chair-status, body[data-surface="companion"] .chair-billing { font-size:9px; }
   body[data-surface="companion"] .table-center-surface .composer textarea { min-height:54px; font-size:12.5px; }
@@ -1295,34 +1294,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .table-chair.speaking .chair-status { color:var(--accent); font-weight:600; }
   .table-chair.finished .chair-status { color:var(--green); font-weight:600; }
   .table-chair.cooldown .chair-status { color:var(--rose); }
-  /* ANIMATED PROVIDER LOGO MASCOTS WITH ARMS & LEGS */
-  .chair-mascot { width:34px; height:36px; overflow:visible; display:block; margin-bottom:1px; }
-  .chair-mascot .m-arm-l, .chair-mascot .m-arm-r, .chair-mascot .m-leg-l, .chair-mascot .m-leg-r { transform-box:fill-box; transform-origin:top center; }
   .table-chair.arriving .chair-mascot { animation:mascotWalkIn .85s cubic-bezier(.22,1,.36,1) both; }
-  .table-chair.arriving .m-leg-l { animation:mascotStrideA .24s ease-in-out 3; }
-  .table-chair.arriving .m-leg-r { animation:mascotStrideB .24s ease-in-out 3; }
-  .table-chair.arriving .m-arm-l { animation:mascotStrideB .24s ease-in-out 3; }
-  .table-chair.arriving .m-arm-r { animation:mascotStrideA .24s ease-in-out 3; }
-  .table-chair.effort-high .chair-mascot { filter:drop-shadow(0 0 6px rgb(var(--glow) / .32)); }
-  .table-chair.buff-flex .chair-mascot { animation:mascotFlex .45s ease-out; }
-  @keyframes mascotFlex { 0% { transform:scale(1); } 45% { transform:scale(1.14); } 100% { transform:scale(1); } }
-  .table-chair.speaking .m-arm-l { animation:mascotTalkL 1.1s ease-in-out infinite; }
-  .table-chair.speaking .m-arm-r { animation:mascotTalkR 1.1s ease-in-out infinite .18s; }
-  .table-chair.speaking .chair-mascot { animation:mascotBob 1.6s ease-in-out infinite; }
-  .table-chair.seated-idle .m-leg-l, .table-chair.seated-idle .m-leg-r { transform:scaleY(.82); }
-  /* LIVING MASCOT PERSONALITIES: blink, breathe, wave on hover, type when listening */
-  .chair-mascot .m-eye { transform-box:fill-box; transform-origin:center; animation:mascotBlink 5.2s ease-in-out infinite; animation-delay:var(--blink-delay, 0s); }
-  .table-chair.seated-idle .chair-mascot { animation:mascotBreathe 4.2s ease-in-out infinite; animation-delay:var(--idle-delay, 0s); }
-  .table-chair.seated-idle.personality-claude .m-arm-r { animation:mascotIdleWave 7.5s ease-in-out infinite; animation-delay:var(--idle-delay, 1s); }
-  .table-chair.seated-idle.personality-codex .m-arm-l { animation:mascotTypeL 2.8s ease-in-out infinite; }
-  .table-chair.seated-idle.personality-codex .m-arm-r { animation:mascotTypeR 2.8s ease-in-out infinite .35s; }
-  .table-chair.seated-idle.personality-gemini .chair-mascot { animation:mascotSparkBob 4.8s ease-in-out infinite; animation-delay:var(--idle-delay, .6s); }
-  .table-chair.occupied:hover .m-arm-r { animation:mascotWave .65s ease-in-out 2 !important; }
-  .council-table-stage.user-typing .table-chair.occupied .chair-mascot { transform:translateY(-2px) scale(1.04); transition:transform .2s; }
-  .council-table-stage.user-typing .table-chair.occupied .m-arm-l { animation:mascotTypeL .55s ease-in-out infinite !important; }
-  .council-table-stage.user-typing .table-chair.occupied .m-arm-r { animation:mascotTypeR .55s ease-in-out infinite .15s !important; }
-  .m-laptop { opacity:.85; }
-  .council-table-stage.user-typing .m-laptop, .table-chair.speaking .m-laptop { opacity:1; filter:drop-shadow(0 0 4px rgba(95,227,184,.55)); }
   .chair-bubble { position:absolute; top:50%; left:calc(100% + 12px); transform:translateY(-50%) scale(.92); width:max-content; min-width:144px; max-width:206px; padding:8px 13px; border-radius:20px 20px 20px 6px; background:linear-gradient(135deg, var(--line), var(--card)); border:1.5px solid rgba(255,255,255,.16); color:var(--fg); font-size:11.5px; font-style:italic; font-weight:500; line-height:1.38; text-align:left; white-space:normal; pointer-events:none; opacity:0; transition:opacity .32s ease, transform .38s cubic-bezier(.34,1.56,.64,1); box-shadow:0 10px 24px rgba(0,0,0,.38); z-index:12; }
   .chair-bubble.visible { opacity:1; transform:translateY(-50%) scale(1); }
   .chair-bubble::after { content:''; position:absolute; bottom:10px; left:-7px; width:10px; height:10px; background:inherit; border-left:1.5px solid rgba(255,255,255,.16); border-bottom:1.5px solid rgba(255,255,255,.16); transform:rotate(45deg); border-radius:0 0 0 3px; }
@@ -1341,7 +1313,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .chair-bubble[data-side="left"]::after { left:auto; right:-7px; transform:rotate(225deg); }
   .chair-bubble:is([data-side="above"], [data-side="below"]) { left:50%; transform:translateX(-50%) scale(.92); border-radius:18px; }
   .chair-bubble:is([data-side="above"], [data-side="below"]).visible { transform:translateX(-50%) scale(1); }
-  .chair-bubble[data-side="above"] { top:auto; bottom:calc(100% + 12px); }
+  .chair-bubble[data-side="above"] { top:auto; bottom:calc(100% + 12px + var(--rise, 0px)); }
   .chair-bubble[data-side="below"] { top:calc(100% + 12px); }
   .chair-bubble:is([data-side="above"], [data-side="below"])::after { left:calc(50% - var(--slide, 0px)); bottom:-7px; transform:translateX(-50%) rotate(-45deg); }
   .chair-bubble[data-side="below"]::after { top:-7px; bottom:auto; transform:translateX(-50%) rotate(135deg); }
@@ -1386,53 +1358,26 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .seat-card.vacant-slot { color:var(--muted); }
   .seat-card.vacant-slot:hover { color:var(--ink); }
   @media (max-width: 720px) { .seat-grid.table-map { grid-template-columns:minmax(0, 1fr); grid-template-areas:none; gap:8px; } .seat-grid.table-map > * { grid-area:auto; min-height:0; } .seat-map-center { order:9; border-radius:22px; } .vacant-slot ~ .vacant-slot { display:none; } }
-  @keyframes mascotBlink { 0%,44%,48%,100% { transform:scaleY(1); } 46% { transform:scaleY(.12); } }
   @keyframes mascotBreathe { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-1.5px); } }
-  @keyframes mascotSparkBob { 0%,100% { transform:translateY(0) rotate(0deg); } 35% { transform:translateY(-2.5px) rotate(-2deg); } 70% { transform:translateY(-1px) rotate(2deg); } }
-  @keyframes mascotWave { 0%,100% { transform:rotate(0deg); } 25% { transform:rotate(-118deg); } 55% { transform:rotate(-88deg); } 80% { transform:rotate(-122deg); } }
-  @keyframes mascotIdleWave { 0%,82%,100% { transform:rotate(0deg); } 87% { transform:rotate(-95deg); } 92% { transform:rotate(-68deg); } 96% { transform:rotate(-100deg); } }
-  @keyframes mascotTypeL { 0%,100% { transform:rotate(0deg); } 50% { transform:rotate(-18deg) translateY(1px); } }
-  @keyframes mascotTypeR { 0%,100% { transform:rotate(0deg); } 50% { transform:rotate(18deg) translateY(1px); } }
-  /* EXPRESSIVE MOOD ANIMATIONS TIED TO REAL WORK STATE */
-  .table-chair.mood-excited .chair-mascot { animation:mascotCheer 1.3s ease-in-out infinite; }
-  .table-chair.mood-excited .m-arm-l { animation:mascotTalkL .7s ease-in-out infinite; }
-  .table-chair.mood-excited .m-arm-r { animation:mascotTalkR .7s ease-in-out infinite; }
-  .table-chair.mood-irritated .chair-mascot { animation:mascotGrump 2.6s ease-in-out infinite; }
-  .table-chair.mood-skeptical .chair-mascot { animation:mascotTilt 3.8s ease-in-out infinite; }
-  @keyframes mascotCheer { 0%,100% { transform:translateY(0) scale(1); } 45% { transform:translateY(-4px) scale(1.06); } }
-  @keyframes mascotGrump { 0%,78%,100% { transform:translateX(0); } 82% { transform:translateX(-2px) rotate(-3deg); } 88% { transform:translateX(2px) rotate(3deg); } 94% { transform:translateX(-1.5px); } }
-  @keyframes mascotTilt { 0%,100% { transform:rotate(0deg); } 50% { transform:rotate(-5deg); } }
-  .mind-mascot-mini { width:18px; height:18px; display:inline-flex; align-items:center; justify-content:center; vertical-align:middle; margin-right:4px; flex-shrink:0; }
-  .mind-mascot-mini svg { width:18px; height:18px; }
-  .chair-mascot { width:26px; height:28px; overflow:visible; display:block; margin-bottom:0; }
+  .mind-badge { display:inline-flex; flex-shrink:0; margin-right:4px; }
+  .mind-badge svg { width:26px; height:26px; margin:-4px; }
+  .chair-mascot { width:26px; height:28px; overflow:visible; display:block; }
+  .confess-stage svg { width:46px; height:46px; margin:-5px; }
   .scroll-more-cue { position:fixed; right:22px; bottom:46px; z-index:35; padding:5px 11px; border-radius:999px; border:1px solid rgba(255,255,255,.22); background:color-mix(in srgb, var(--side) 94%, transparent); color:var(--fg); font-size:11.5px; font-weight:600; cursor:pointer; box-shadow:0 6px 18px rgba(0,0,0,.38); backdrop-filter:blur(6px); transition:opacity .2s ease, transform .2s ease; }
   .scroll-more-cue:hover { border-color:var(--accent); transform:translateY(1px); }
   .scroll-more-cue.hidden { opacity:0; pointer-events:none; }
   /* SHAKE & CONFESS MINI-SCENE (when a seat drops out or hits a limit) */
   .confess-scene { display:flex; align-items:center; gap:10px; margin-top:6px; padding:8px 10px; border-radius:11px; background:color-mix(in srgb, var(--side) 55%, transparent); border:1px solid rgba(255,95,115,.28); flex-wrap:wrap; }
   .confess-stage { display:inline-flex; align-items:center; gap:2px; flex-shrink:0; }
-  .confess-shaker { width:38px; height:40px; animation:shakerNudge 1.2s ease-in-out infinite; }
-  .confess-culprit { width:38px; height:40px; animation:culpritShake .35s ease-in-out infinite; }
   .confess-bubble { flex:1; min-width:160px; padding:7px 11px; border-radius:14px 14px 14px 4px; background:var(--card); border:1px solid rgba(255,95,115,.42); font-size:12px; color:var(--fg); line-height:1.38; }
-  @keyframes shakerNudge { 0%,100% { transform:translateX(0); } 50% { transform:translateX(4px) rotate(4deg); } }
-  @keyframes culpritShake { 0%,100% { transform:translateX(0) rotate(0deg); } 25% { transform:translateX(-3px) rotate(-6deg); } 75% { transform:translateX(3px) rotate(6deg); } }
   @keyframes mascotWalkIn {
     0% { transform:translate(var(--walk-dx, 0px), var(--walk-dy, -26px)) scale(.9); opacity:.25; }
     65% { transform:translate(0px, -4px) scale(1.03); opacity:1; }
     82% { transform:translate(0px, 3px) scale(.96, .92); }
     100% { transform:translate(0px, 0px) scale(1); opacity:1; }
   }
-  @keyframes mascotStrideA { 0%,100% { transform:rotate(0deg); } 50% { transform:rotate(24deg); } }
-  @keyframes mascotStrideB { 0%,100% { transform:rotate(0deg); } 50% { transform:rotate(-24deg); } }
-  @keyframes mascotTalkL { 0%,100% { transform:rotate(8deg); } 50% { transform:rotate(-28deg); } }
-  @keyframes mascotTalkR { 0%,100% { transform:rotate(-8deg); } 50% { transform:rotate(28deg); } }
-  @keyframes mascotBob { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-2px); } }
   @media (prefers-reduced-motion: reduce) {
-    .table-chair.arriving .chair-mascot, .table-chair.arriving .m-leg-l, .table-chair.arriving .m-leg-r,
-    .table-chair.arriving .m-arm-l, .table-chair.arriving .m-arm-r,
-    .table-chair.speaking .chair-mascot, .table-chair.speaking .m-arm-l, .table-chair.speaking .m-arm-r,
-    .table-chair.seated-idle .chair-mascot, .table-chair.seated-idle .m-arm-l, .table-chair.seated-idle .m-arm-r,
-    .chair-mascot .m-eye, .table-chair.occupied:hover .m-arm-r { animation:none !important; }
+    .table-chair.arriving .chair-mascot, .speaking .voice-bar { animation:none !important; }
   }
   /* CALM MODE (1-click Animations Off for serious distraction-free building) */
   body.calm-mode *, body.calm-mode *::before, body.calm-mode *::after { animation:none !important; transition:none !important; }
@@ -1806,6 +1751,8 @@ body:not(.dark) .bb-stance.kept{color:var(--amber)}
 .bb-plain li{margin-bottom:4px}
 .bb-mind{margin-bottom:8px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--side);break-inside:avoid}
 .bb-mind.changed{border-left:3px solid var(--green)}
+${BADGE_CSS}
+${PANEL_SEATS_CSS}
 ${PLAN_ROW_CSS}
 ${SEAT_VERDICTS_CSS}
 ${CARRY_ORBS_CSS}
@@ -2383,7 +2330,6 @@ ${LONG_TABLE_CSS}
             <strong>Council Companion</strong>
             <span id="companionLivePill" class="companion-live-pill"><span class="companion-live-dot"></span><span id="companionLiveLabel">Ready · listening</span></span>
           </div>
-          <button id="toggleCompanionComposerBtn" class="btn ghost" style="padding:3px 8px;font-size:11.5px;">Quick ask</button>
         </div>
         <div id="companionStatusText" class="sub" style="font-size:11.5px;">Ready alongside your conversation.</div>
         <details class="companion-recent-toggle">
@@ -2466,7 +2412,7 @@ ${LONG_TABLE_CSS}
                 <button id="playbackFollowUpBtn" type="button" class="btn ghost" style="font-size:12px;">Ask whole table</button>
               </div>
             </div>
-            <div id="composerCard" class="composer ${surface === 'companion' ? 'companion-collapsed' : ''}">
+            <div id="composerCard" class="composer">
               <textarea id="northStar" rows="3" placeholder="Write on the Council Table — ask a question, compare approaches, or describe a decision…"></textarea>
               <div id="startLine" class="start-line hidden" role="group" aria-label="Ways to start"><span></span><div class="start-do"></div></div>
               <div class="composer-bar">
@@ -4821,22 +4767,14 @@ function renderReviewView() {
       h.textContent = cert.singleVoice ? say('Why only 1 seat responded:') : say('Why not all seated members responded:');
       whyEl.appendChild(h);
       if (missing.length > 0) {
-        const chairOneProv = (state.seats && state.seats[0]?.provider) || 'claude';
         missing.forEach((m) => {
           const scene = document.createElement('div');
           scene.className = 'confess-scene';
           const stageWrap = document.createElement('span');
           stageWrap.className = 'confess-stage';
           const prettySeat = String(m.seat || 'Seat').replace(/^[a-z]/, (c) => c.toUpperCase());
-          if (typeof buildMascotSvg === 'function') {
-            const shaker = document.createElement('span');
-            shaker.className = 'confess-shaker';
-            shaker.innerHTML = buildMascotSvg(chairOneProv, 'high', 'irritated', 0);
-            const culprit = document.createElement('span');
-            culprit.className = 'confess-culprit';
-            culprit.innerHTML = buildMascotSvg(m.provider || m.seat, 'low', 'irritated', 2);
-            stageWrap.append(shaker, culprit);
-          }
+          // Its badge, with the red ring of someone who is stuck
+          if (typeof buildOrbSvg === 'function') stageWrap.innerHTML = buildOrbSvg(m.provider || m.seat, '', 'irritated');
           const bubble = document.createElement('div');
           bubble.className = 'confess-bubble';
           const whoStrong = document.createElement('strong');
@@ -4914,13 +4852,9 @@ function renderReviewView() {
       const node = document.createElement('span');
       const tone = seatToneClass(s.provider || s.id);
       node.className = 'mind-node ' + tone;
-      const brief = r.decisionBrief || {};
-      const splits = (brief.disagreements || []).filter((d) => Array.isArray(d.sides)).length;
-      const hasHigh = (r.onlyOne || []).some((o) => String(o.severity || '').toLowerCase() === 'high');
-      const revMood = splits > 0 && !behindStep(r) ? 'skeptical' : hasHigh ? 'irritated' : (brief.certainty?.band === 'high' ? 'excited' : 'calm');
       const mini = document.createElement('span');
-      mini.className = 'mind-mascot-mini';
-      if (typeof buildMascotSvg === 'function') mini.innerHTML = buildMascotSvg(s.provider || s.id, 'medium', revMood);
+      mini.className = 'mind-badge';
+      if (typeof buildOrbSvg === 'function') mini.innerHTML = buildOrbSvg(s.provider || s.id);
       node.append(mini, document.createTextNode(s.provider || s.id));
       convEl.appendChild(node);
     });
@@ -5716,9 +5650,9 @@ function syncPrompt() {
   if (invokeEl) invokeEl.textContent = buildInvokeCommand();
 }
 
-/** A member as it looks at the table: its badge in the app, the small figure in an editor's side panel. */
+/** A member as it looks at the table: its badge. */
 function memberFace(provider, effort, lens, index) {
-  return document.body.classList.contains('one-screen') ? buildOrbSvg(provider, effort || '', '', lens || 'neutral', index === 0) : buildMascotSvg(provider, effort || 'medium', 'calm', index, lens || 'neutral');
+  return buildOrbSvg(provider, effort || '', '', lens || 'neutral', index === 0);
 }
 /** The table seen from above, every seat where it stands at the table itself. One press opens the seat. */
 function drawSeatMap() {
@@ -6293,15 +6227,6 @@ async function setLayoutMode(mode) {
 document.getElementById('layoutInlineBtn')?.addEventListener('click', () => setLayoutMode('inline'));
 document.getElementById('layoutSidebarBtn')?.addEventListener('click', () => setLayoutMode('sidebar'));
 document.getElementById('layoutFullscreenBtn')?.addEventListener('click', () => setLayoutMode('fullscreen'));
-document.getElementById('toggleCompanionComposerBtn')?.addEventListener('click', () => {
-  const card = document.getElementById('composerCard');
-  if (!card) return;
-  const collapsed = card.classList.toggle('companion-collapsed');
-  const btn = document.getElementById('toggleCompanionComposerBtn');
-  if (btn) btn.textContent = collapsed ? say('Quick ask') : say('Hide ask');
-  if (!collapsed) document.getElementById('northStar')?.focus();
-});
-
 document.getElementById('tempSelect').onchange = (e) => {
   const t = Number(e.target.value);
   if (Number.isFinite(t)) {
@@ -6668,167 +6593,6 @@ function replaceUnavailableSeat(providerId) {
 }
 
 let prevTableSeatSigs = [];
-let prevTableEfforts = [];
-let mascotUidSeq = 1;
-function buildMascotSvg(provider, effort = 'medium', mood = 'calm', seatIndex = 0, roleLens = '') {
-  if (typeof buildOrbSvg === 'function' && document.body.classList.contains('one-screen')) return buildOrbSvg(provider, effort, mood, roleLens, seatIndex === 0 && roleLens !== '');
-  const id = String(provider || '').toLowerCase();
-  const lvl = String(effort || 'medium').toLowerCase();
-  const m = String(mood || 'calm').toLowerCase();
-  const isBuff = lvl === 'high';
-  const isSlim = lvl === 'low';
-  const uid = 'mc' + (mascotUidSeq++);
-
-  // Model outfit palette (each character wears the assigned model's logo & colors as clothes)
-  const palette = id.includes('claude')
-    ? { hi: '#fbbf24', mid: '#d97706', lo: '#92400e', suit: '#b45309', emblem: 'claude' }
-    : id.includes('codex') || id.includes('openai')
-      ? { hi: '#34d399', mid: '#10b981', lo: '#065f46', suit: '#047857', emblem: 'codex' }
-      : id.includes('gemini')
-        ? { hi: '#c4b5fd', mid: '#8b5cf6', lo: '#4c1d95', suit: '#6d28d9', emblem: 'gemini' }
-        : id.includes('deepseek')
-          ? { hi: '#7dd3fc', mid: '#0ea5e9', lo: '#075985', suit: '#0369a1', emblem: 'deepseek' }
-          : id.includes('grok')
-            ? { hi: '#f3f4f6', mid: '#9ca3af', lo: '#374151', suit: '#4b5563', emblem: 'grok' }
-            : id.includes('qwen')
-              ? { hi: '#f9a8d4', mid: '#ec4899', lo: '#831843', suit: '#be185d', emblem: 'qwen' }
-              : { hi: '#fde68a', mid: '#f59e0b', lo: '#78350f', suit: '#b45309', emblem: 'other' };
-
-  // 7 distinct sculpted character silhouettes (one per chair 0..6) wearing the model's outfit!
-  const charTone = [
-    { skinHi: '#fef3c7', skinMid: '#f5c78e', skinLo: '#c08448' }, // Seat 1
-    { skinHi: '#d1fae5', skinMid: '#6ee7b7', skinLo: '#059669' }, // Seat 2
-    { skinHi: '#ede9fe', skinMid: '#c4b5fd', skinLo: '#7c3aed' }, // Seat 3
-    { skinHi: '#e0f2fe', skinMid: '#7dd3fc', skinLo: '#0284c7' }, // Seat 4
-    { skinHi: '#fce7f3', skinMid: '#f9a8d4', skinLo: '#db2777' }, // Seat 5
-    { skinHi: '#f3f4f6', skinMid: '#d1d5db', skinLo: '#6b7280' }, // Seat 6
-    { skinHi: '#ffedd5', skinMid: '#fdba74', skinLo: '#ea580c' }, // Seat 7
-  ][Math.abs(Number(seatIndex) || 0) % 7];
-
-  const defs = '<defs>'
-    + '<radialGradient id="' + uid + 'h" cx="35%" cy="28%" r="72%">'
-    + '<stop offset="0%" stop-color="' + palette.hi + '"/>'
-    + '<stop offset="58%" stop-color="' + palette.mid + '"/>'
-    + '<stop offset="100%" stop-color="' + palette.lo + '"/>'
-    + '</radialGradient>'
-    + '<radialGradient id="' + uid + 'b" cx="35%" cy="25%" r="75%">'
-    + '<stop offset="0%" stop-color="' + charTone.skinHi + '"/>'
-    + '<stop offset="55%" stop-color="' + charTone.skinMid + '"/>'
-    + '<stop offset="100%" stop-color="' + charTone.skinLo + '"/>'
-    + '</radialGradient>'
-    + '<linearGradient id="' + uid + 's" x1="0%" y1="0%" x2="100%" y2="100%">'
-    + '<stop offset="0%" stop-color="' + palette.hi + '"/>'
-    + '<stop offset="50%" stop-color="' + palette.suit + '"/>'
-    + '<stop offset="100%" stop-color="' + palette.lo + '"/>'
-    + '</linearGradient>'
-    + '</defs>';
-
-  // 7 distinct sculpted character head shapes (matching the matte-ceramic concept sheet!)
-  const idx = Math.abs(Number(seatIndex) || 0) % 7;
-  let headShape = '';
-  if (idx === 0 || palette.emblem === 'claude' && idx === 0) {
-    // Sculpted sunburst-crown head
-    headShape = '<path d="M24 5 L27.5 10.5 L34 8.5 L33.5 15 L39.5 18 L35 23 L38 29 L31.5 29.5 L29.5 35 L24 31.5 L18.5 35 L16.5 29.5 L10 29 L13 23 L8.5 18 L14.5 15 L14 8.5 L20.5 10.5 Z" fill="url(#' + uid + 'h)"/>';
-  } else if (idx === 1) {
-    // Sculpted bevelled hexagon head
-    headShape = '<path d="M24 7 L36 13.5 Q37.5 14.5 37.5 16.5 L37.5 26.5 Q37.5 28.5 36 29.5 L24 35.5 L12 29.5 Q10.5 28.5 10.5 26.5 L10.5 16.5 Q10.5 14.5 12 13.5 Z" fill="url(#' + uid + 'h)"/>';
-  } else if (idx === 2) {
-    // Sculpted iridescent four-point star head
-    headShape = '<path d="M24 5 Q28 16 39 20 Q28 24 24 36 Q20 24 9 20 Q20 16 24 5 Z" fill="url(#' + uid + 'h)"/>';
-  } else if (idx === 3) {
-    // Sculpted rounded cube-visor head
-    headShape = '<rect x="11" y="8" width="26" height="25" rx="9" fill="url(#' + uid + 'h)"/>';
-  } else if (idx === 4) {
-    // Sculpted soft dome-bot head with ear nubs
-    headShape = '<circle cx="11" cy="20" r="3.5" fill="url(#' + uid + 'h)"/><circle cx="37" cy="20" r="3.5" fill="url(#' + uid + 'h)"/><ellipse cx="24" cy="20" rx="13" ry="12.5" fill="url(#' + uid + 'h)"/>';
-  } else if (idx === 5) {
-    // Sculpted faceted diamond-crest head
-    headShape = '<polygon points="24,6 37,16 33,32 15,32 11,16" fill="url(#' + uid + 'h)"/>';
-  } else {
-    // Sculpted smooth capsule-crown head
-    headShape = '<rect x="12" y="7" width="24" height="26" rx="12" fill="url(#' + uid + 'h)"/>';
-  }
-
-  // Glossy eyes with crisp white catchlights + expressive moods
-  let face = '';
-  let moodFX = '';
-  if (m === 'excited') {
-    face = '<path class="m-eye" d="M16.8 20 Q19.2 16.8 21.6 20" fill="none" stroke="#141518" stroke-width="2.1" stroke-linecap="round"/>'
-      + '<path class="m-eye" d="M26.4 20 Q28.8 16.8 31.2 20" fill="none" stroke="#141518" stroke-width="2.1" stroke-linecap="round"/>'
-      + '<path d="M20.5 23.8 Q24 27.8 27.5 23.8 Z" fill="#141518"/>';
-    moodFX = '<g fill="#fbbf24"><path d="M8 7 L9 10 L12 11 L9 12 L8 15 L7 12 L4 11 L7 10 Z"/><path d="M40 6 L40.8 8.5 L43 9.2 L40.8 10 L40 12.5 L39.2 10 L37 9.2 L39.2 8.5 Z"/></g>';
-  } else if (m === 'irritated') {
-    face = '<ellipse class="m-eye" cx="19.2" cy="20.5" rx="2.7" ry="3.1" fill="#fff"/><circle cx="19.5" cy="20.8" r="1.7" fill="#141518"/><circle cx="18.9" cy="19.9" r=".65" fill="#fff"/>'
-      + '<ellipse class="m-eye" cx="28.8" cy="20.5" rx="2.7" ry="3.1" fill="#fff"/><circle cx="28.5" cy="20.8" r="1.7" fill="#141518"/><circle cx="27.9" cy="19.9" r=".65" fill="#fff"/>'
-      + '<line x1="15.8" y1="16.2" x2="22" y2="18.4" stroke="#141518" stroke-width="2" stroke-linecap="round"/>'
-      + '<line x1="32.2" y1="16.2" x2="26" y2="18.4" stroke="#141518" stroke-width="2" stroke-linecap="round"/>'
-      + '<path d="M21 26.2 Q24 23.8 27 26.2" fill="none" stroke="#141518" stroke-width="1.8" stroke-linecap="round"/>';
-    moodFX = '<path d="M38 9 Q41 6 43 9 Q45 10 43 13 Q41 14 39 12" fill="none" stroke="#f43f5e" stroke-width="1.6" stroke-linecap="round"/>';
-  } else if (m === 'skeptical') {
-    face = '<ellipse class="m-eye" cx="19.2" cy="20.2" rx="2.7" ry="3.1" fill="#fff"/><circle cx="20.1" cy="20.2" r="1.7" fill="#141518"/><circle cx="19.4" cy="19.3" r=".65" fill="#fff"/>'
-      + '<ellipse class="m-eye" cx="28.8" cy="20.2" rx="2.7" ry="2.5" fill="#fff"/><circle cx="29.6" cy="20.2" r="1.6" fill="#141518"/><circle cx="29" cy="19.5" r=".6" fill="#fff"/>'
-      + '<line x1="16" y1="16.6" x2="22" y2="16.6" stroke="#141518" stroke-width="1.6" stroke-linecap="round"/>'
-      + '<path d="M26 16 Q29 14.2 32 16.4" fill="none" stroke="#141518" stroke-width="1.7" stroke-linecap="round"/>'
-      + '<path d="M21.5 25.5 Q24.5 24.4 27 25.2" fill="none" stroke="#141518" stroke-width="1.6" stroke-linecap="round"/>';
-  } else if (m === 'focused') {
-    face = '<ellipse class="m-eye" cx="19.2" cy="20.2" rx="2.7" ry="3" fill="#fff"/><circle cx="19.2" cy="20.4" r="1.7" fill="#141518"/><circle cx="18.6" cy="19.5" r=".65" fill="#fff"/>'
-      + '<ellipse class="m-eye" cx="28.8" cy="20.2" rx="2.7" ry="3" fill="#fff"/><circle cx="28.8" cy="20.4" r="1.7" fill="#141518"/><circle cx="28.2" cy="19.5" r=".65" fill="#fff"/>'
-      + '<line x1="16.2" y1="16.4" x2="21.6" y2="17.2" stroke="#141518" stroke-width="1.6" stroke-linecap="round"/>'
-      + '<line x1="31.8" y1="16.4" x2="26.4" y2="17.2" stroke="#141518" stroke-width="1.6" stroke-linecap="round"/>'
-      + '<line x1="21.5" y1="25.2" x2="26.5" y2="25.2" stroke="#141518" stroke-width="1.6" stroke-linecap="round"/>';
-  } else {
-    face = '<ellipse class="m-eye" cx="19.2" cy="20" rx="2.8" ry="3.3" fill="#fff"/><circle cx="19.2" cy="20.2" r="1.8" fill="#141518"/><circle cx="18.5" cy="19.2" r=".75" fill="#fff"/>'
-      + '<ellipse class="m-eye" cx="28.8" cy="20" rx="2.8" ry="3.3" fill="#fff"/><circle cx="28.8" cy="20.2" r="1.8" fill="#141518"/><circle cx="28.1" cy="19.2" r=".75" fill="#fff"/>'
-      + '<path d="M21 24.8 Q24 27 27 24.8" fill="none" stroke="#141518" stroke-width="1.7" stroke-linecap="round"/>';
-  }
-
-  // Model logo worn on the character's chest outfit!
-  let chestLogo = '';
-  if (palette.emblem === 'claude') {
-    chestLogo = '<g stroke="#fef3c7" stroke-width="1.15" stroke-linecap="round"><line x1="24" y1="36.5" x2="24" y2="42.5"/><line x1="21" y1="39.5" x2="27" y2="39.5"/><line x1="21.8" y1="37.3" x2="26.2" y2="41.7"/><line x1="26.2" y1="37.3" x2="21.8" y2="41.7"/></g>';
-  } else if (palette.emblem === 'codex') {
-    chestLogo = '<polygon points="24,36.2 27,37.8 27,41.2 24,42.8 21,41.2 21,37.8" fill="none" stroke="#ecfdf5" stroke-width="1.2"/>';
-  } else if (palette.emblem === 'gemini') {
-    chestLogo = '<path d="M24 36 Q25 39 27.5 39.5 Q25 40 24 43 Q23 40 20.5 39.5 Q23 39 24 36 Z" fill="#f5f3ff"/>';
-  } else {
-    chestLogo = '<circle cx="24" cy="39.5" r="2.6" fill="none" stroke="#fff" stroke-width="1.2"/>';
-  }
-
-  // Sculpted rounded body + capsule limbs wearing the model outfit (scales slim / balanced / BUFF!)
-  const bodyW = isBuff ? 22 : isSlim ? 13 : 16;
-  const bodyX = 24 - bodyW / 2;
-  const torso = '<rect x="' + bodyX + '" y="33" width="' + bodyW + '" height="13.5" rx="' + (isBuff ? 6.5 : 6) + '" fill="url(#' + uid + 's)"/>';
-  const armStroke = isBuff ? '5.2' : isSlim ? '2.8' : '3.8';
-  const arms = isBuff
-    ? '<path class="m-arm-l" d="M13 36 Q7 35 6.5 29 Q6.5 27 9.5 27.5" stroke="url(#' + uid + 'h)" stroke-width="' + armStroke + '" stroke-linecap="round" fill="none"/>'
-      + '<path class="m-arm-r" d="M35 36 Q41 35 41.5 29 Q41.5 27 38.5 27.5" stroke="url(#' + uid + 'h)" stroke-width="' + armStroke + '" stroke-linecap="round" fill="none"/>'
-    : '<path class="m-arm-l" d="M' + (bodyX + 1) + ' 36.5 Q' + (bodyX - 4) + ' 39 ' + (bodyX - 5) + ' 43.5" stroke="url(#' + uid + 'h)" stroke-width="' + armStroke + '" stroke-linecap="round" fill="none"/>'
-      + '<path class="m-arm-r" d="M' + (bodyX + bodyW - 1) + ' 36.5 Q' + (bodyX + bodyW + 4) + ' 39 ' + (bodyX + bodyW + 5) + ' 43.5" stroke="url(#' + uid + 'h)" stroke-width="' + armStroke + '" stroke-linecap="round" fill="none"/>';
-  const legStroke = isBuff ? '4.6' : isSlim ? '3.1' : '3.8';
-  const legs = '<path class="m-leg-l" d="M20 45 L19 51.5 L16.5 52" stroke="url(#' + uid + 'h)" stroke-width="' + legStroke + '" stroke-linecap="round" stroke-linejoin="round" fill="none"/>'
-    + '<path class="m-leg-r" d="M28 45 L29 51.5 L31.5 52" stroke="url(#' + uid + 'h)" stroke-width="' + legStroke + '" stroke-linecap="round" stroke-linejoin="round" fill="none"/>';
-
-  const halo = isBuff
-    ? '<ellipse cx="24" cy="3.2" rx="9" ry="2.2" fill="none" stroke="#fde68a" stroke-width="1.6" opacity=".88"/>'
-    : '';
-  const laptopProp = (palette.emblem === 'codex')
-    ? '<g class="m-laptop"><rect x="29" y="37" width="13" height="7.5" rx="1.5" fill="#1e293b" stroke="' + palette.hi + '" stroke-width="1.1"/><circle cx="35.5" cy="40.7" r="1.2" fill="' + palette.hi + '"/></g>'
-    : '';
-
-  return '<svg class="chair-mascot" viewBox="0 0 48 55" aria-hidden="true">'
-    + defs
-    + '<ellipse cx="24" cy="53" rx="12" ry="2" fill="rgba(0,0,0,.38)"/>'
-    + halo
-    + legs
-    + arms
-    + torso
-    + chestLogo
-    + headShape
-    + face
-    + moodFX
-    + laptopProp
-    + '</svg>';
-}
 
 function swapTableChairs(fromIdx, toIdx) {
   if (!Array.isArray(state.seats)) return;
@@ -7575,37 +7339,21 @@ function renderCouncilTable() {
 
       const effort = String(seat.reasoningEffort || (state.tier === 'heavy' ? 'high' : state.tier === 'light' ? 'low' : 'medium')).toLowerCase();
       const isNewArrival = !hadPrev || prevTableSeatSigs[i] !== nextSigs[i];
-      const flexedUp = !isNewArrival && prevTableEfforts[i] && prevTableEfforts[i] !== effort && effort === 'high';
       const walkDx = Math.round(Math.cos(angle) * 34);
       const walkDy = Math.round(Math.sin(angle) * 28);
       btn.style.setProperty('--walk-dx', walkDx + 'px');
       btn.style.setProperty('--walk-dy', walkDy + 'px');
-      btn.style.setProperty('--blink-delay', ((i * 1.3) % 4.5).toFixed(1) + 's');
-      btn.style.setProperty('--idle-delay', ((i * 0.9) % 3.6).toFixed(1) + 's');
-      const personality = id.includes('claude') ? 'personality-claude' : id.includes('codex') ? 'personality-codex' : id.includes('gemini') ? 'personality-gemini' : 'personality-other';
       const hasDrift = Array.isArray(state.driftAlerts) && state.driftAlerts.length > 0;
-      const hasConflicts = Array.isArray(state.review?.conflicts) && state.review.conflicts.length > 0;
-      const strongConsensus = state.review?.decisionBrief?.certainty?.band === 'high';
-      const vibe = state.userVibe || '';
       const isPlanSeat = onPlan(seat);
       const onCredits = paidBy(seat) === 'credits';
       const needsSignIn = (isPlanSeat || onCredits) && info.cliAvailable && info.cliSignedIn === false;
-      const seatMood = inCooldown || liveMatch?.status === 'failed' || hasDrift || vibe === 'frustrated' || needsSignIn
-        ? 'irritated'
-        : isSpeaking || vibe === 'confused'
-          ? 'focused'
-          : isDone || vibe === 'stoked' || strongConsensus
-            ? 'excited'
-            : hasConflicts || seat.roleLens === 'red_team' || seat.roleLens === 'security'
-              ? 'skeptical'
-              : 'calm';
-      btn.className = 'table-chair occupied ' + personality + ' mood-' + seatMood
+      const isStuck = inCooldown || liveMatch?.status === 'failed' || hasDrift || state.userVibe === 'frustrated' || needsSignIn;
+      btn.className = 'table-chair occupied'
         + (i === 0 ? ' orchestrator-chair' : '')
         + (tone ? ' tone-' + tone : '')
         + ' effort-' + effort
         + (needsSignIn ? ' needs-signin' : '')
         + (isNewArrival ? ' arriving' : ' seated-idle')
-        + (flexedUp ? ' buff-flex' : '')
         + (isSpeaking || (chat && i === 0 && state.chatAsk) ? ' speaking' : '')
         + (isDone ? ' finished' : '')
         + (inCooldown ? ' cooldown' : '');
@@ -7625,8 +7373,8 @@ function renderCouncilTable() {
 
       const mascotWrap = document.createElement('span');
       mascotWrap.className = 'chair-face';
-      mascotWrap.innerHTML = buildMascotSvg(id, effort, seatMood, i, seat.roleLens || 'neutral');
-      if (typeof voiceAt === 'function') mascotWrap.style.cssText = voiceAt(number);
+      mascotWrap.innerHTML = buildOrbSvg(id, effort, isStuck ? 'irritated' : '', seat.roleLens || 'neutral', i === 0);
+      mascotWrap.style.cssText = voiceAt(number);
 
       const nameEl = document.createElement('span');
       nameEl.className = 'chair-name';
@@ -7711,7 +7459,6 @@ function renderCouncilTable() {
   if (typeof dressTable === 'function') dressTable(orbs, numbers, places);
   if (typeof drawPlanRow === 'function') drawPlanRow(activeSeats.length > 0 && !inRow && !(typeof tableUnset === 'function' && tableUnset()));
   prevTableSeatSigs = nextSigs;
-  prevTableEfforts = activeSeats.map((s) => String(s.reasoningEffort || (state.tier === 'heavy' ? 'high' : state.tier === 'light' ? 'low' : 'medium')).toLowerCase());
 }
 
 // Zero-cost living table banter & user-typing reactivity
@@ -7722,6 +7469,10 @@ function placeBubble(bubble) {
   const view = document.getElementById('viewStart');
   const own = bubble.parentElement;
   const card = own.getBoundingClientRect();
+  // LEAD can stand above its badge, and nothing covers it
+  const crown = own.querySelector?.('.chair-crown')?.getBoundingClientRect();
+  const rise = crown ? Math.max(0, Math.round(card.top - crown.top)) : 0;
+  bubble.style.setProperty('--rise', rise + 'px');
   const across = view.parentElement.getBoundingClientRect();
   const down = view.getBoundingClientRect();
   const taken = [...view.children, ...view.querySelectorAll('.table-center-surface, .table-chair')]
@@ -7736,7 +7487,7 @@ function placeBubble(bubble) {
     const centered = (card.left + card.right - wide) / 2;
     const inside = Math.max(across.left + 8, Math.min(centered, across.right - 8 - wide));
     const level = (card.top + card.bottom - high) / 2;
-    const sides = { right: [card.right + 12, level], left: [card.left - 12 - wide, level], above: [inside, card.top - 12 - high], below: [inside, card.bottom + 12] };
+    const sides = { right: [card.right + 12, level], left: [card.left - 12 - wide, level], above: [inside, card.top - 12 - high - rise], below: [inside, card.bottom + 12] };
     for (const side of Object.keys(sides)) {
       const [x, y] = sides[side];
       if (x < across.left || x + wide > across.right || y < down.top || y + high > down.bottom) continue;

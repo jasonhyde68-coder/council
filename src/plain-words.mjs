@@ -446,8 +446,6 @@ export const PLAIN_WORDS = {
   // Beside a chat
   'Council Companion': 'Council',
   'Ready alongside your conversation.': 'Ready when you are.',
-  'Quick ask': 'Ask here',
-  'Hide ask': 'Hide',
   'Recent reviews': 'Your latest questions',
   'Ready · listening': 'Ready',
   'Reviewing live…': 'Members are answering…',

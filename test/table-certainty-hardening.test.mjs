@@ -108,7 +108,8 @@ test('UI renders 7-chair Council Table, consensus-first hero, clickable Send, an
   for (const html of [standaloneHtml, companionHtml]) {
     assert.ok(html.includes('id="councilTableStage"'));
     assert.ok(html.includes('function renderCouncilTable()'));
-    assert.ok(html.includes('function buildMascotSvg('));
+    assert.ok(html.includes('function buildOrbSvg('), 'the same badges in the app and in an editor');
+    assert.doesNotMatch(html, /chestLogo|\bm-(?:arm|leg|eye)\b/, 'no figures that wear a mark like a company logo');
     assert.ok(html.includes('@keyframes mascotWalkIn'));
     assert.ok(html.includes('id="certaintyHero"'));
     assert.ok(html.includes('id="certaintyPill"'));

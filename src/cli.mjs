@@ -88,7 +88,7 @@ function getAllFlags(list, flag) {
 }
 
 if (cmd === 'init') {
-  runInit();
+  await runInit();
   process.exit(0);
 }
 

@@ -94,3 +94,15 @@ test('three-hour flight keeps one sky and smoothly advances a tracked star', asy
   assert.ok(total>10);
   assert.equal(layers,1);
 });
+
+test('the glint follows the middle of the tray and leaves the seats operable', async () => {
+  const { orbitCss } = await import('../src/living-orbit.mjs');
+  const { renderInteractiveFlightCard } = await import('../src/card-ui.mjs');
+  const html = renderInteractiveFlightCard();
+  assert.match(html, /class="table-center-surface">\s*<span class="track-glint" aria-hidden="true"/);
+  assert.match(orbitCss,/track-glint\{display:none;pointer-events:none/);
+  assert.match(orbitCss,/prefers-reduced-motion:no-preference/);
+  assert.match(orbitCss,/offset-path:inset\(var\(--track-y\) var\(--track-x\)/);
+  assert.match(orbitCss,/glassLap 36s linear/);
+  assert.match(orbitCss,/--short-track:11px/);
+});

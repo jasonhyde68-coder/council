@@ -2411,6 +2411,7 @@ ${orbitCss}
           <div id="tableChairSlot5" class="table-slot table-slot-5"></div>
           <div id="tableChairSlot6" class="table-slot table-slot-6"></div>
           <div class="table-center-surface">
+            <span class="track-glint" aria-hidden="true"></span>
             <div id="tablePlaybackCard" class="table-playback-card hidden">
               <div class="playback-head">
                 <span id="playbackCertPill" class="certainty-pill high">Consensus</span>

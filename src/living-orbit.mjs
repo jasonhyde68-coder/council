@@ -33,7 +33,7 @@ export const orbitControls = `
   <label>Appearance <select id="skyMode"><option value="manual">Manual</option><option value="system">Follow system</option><option value="adaptive">Day / night · 6 am &amp; 6 pm</option><option value="journey">Journey</option></select></label>
   <label id="skyPairRow">Pair <select id="skyPair"><option value="space">Orbit day &amp; night</option><option value="classic">Light &amp; Dark</option></select></label>
   <fieldset id="skyJourney"><legend>Visit each day, in order</legend>${STYLES.filter(s=>SPACE_STYLES.includes(s.id)).map(s=>'<label><input type="checkbox" value="'+s.id+'">'+s.name+'</label>').join('')}</fieldset>
-  <label>Sky motion <select id="skyMotion"><option value="still">Still</option><option value="drift">Drift</option><option value="cinematic">Cinematic</option></select></label>
+  <label>Motion <select id="skyMotion"><option value="still">Still</option><option value="drift">Drift</option><option value="cinematic">Cinematic</option></select></label>
   <div><label><input type="checkbox" id="skyOrbs">Orb effects</label> <label><input type="checkbox" id="skyRim">Rim effects</label></div>
   <small id="skyNote" role="status"></small>
 </div>`;
@@ -50,6 +50,28 @@ export const orbitCss = `
 body.one-screen:has(>#livingSky){isolation:isolate}
 .one-screen #livingSky{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1}
 .one-screen #viewStart.orbs .table-center-surface::before{background-image:var(--sky-reflection,none)}
+/* Follow the midpoint of the tray padding. The seat sockets stack above it. */
+.one-screen .track-glint{display:none;pointer-events:none}
+@media (prefers-reduced-motion:no-preference){
+@supports (offset-path:inset(1px round 1px)){
+.one-screen.has-glass-track:not(.no-sky-rim,.calm-mode,.picking,.no-table,.orbs-rest)
+ #viewStart.orbs:not(.hidden) #councilTableStage:not(.live) .table-center-surface:not(:has(#tablePlaybackCard:not(.hidden)))>.track-glint{
+  --track-y:var(--short-track,calc(var(--orb)*.275));--track-x:calc(var(--orb)*.31);
+  --curve:clamp(118px,18vh,170px);
+  position:absolute;display:block;top:0;left:0;z-index:0;
+  width:68px;height:18px;opacity:.76;
+  offset-path:inset(var(--track-y) var(--track-x) round calc(var(--curve) - var(--track-x)) / calc(var(--curve) - var(--track-y)));
+  offset-anchor:76% 50%;offset-rotate:auto;
+  background:radial-gradient(ellipse 9px 1.7px at 76% 50%,#fff,transparent),
+    radial-gradient(ellipse 27px 7px at 68% 50%,#cef3ff88,transparent),
+    radial-gradient(ellipse 32px 1.8px at 48% 50%,#d6f5ff99,transparent);
+  animation:glassLap 36s linear -3s infinite;
+}
+.one-screen.has-glass-track #viewStart.orbs.orb-3 #councilTableStage .table-center-surface>.track-glint{--short-track:11px}
+.one-screen.has-glass-track:not(.dark) #viewStart.orbs .track-glint{filter:drop-shadow(0 0 2px #4077dca6)}
+}
+}
+@keyframes glassLap{from{offset-distance:0%}to{offset-distance:100%}}
 .one-screen.no-sky-orbs :is(.orb-life,.orb-life *,.orb-turn,.chair-face,.chair-mascot),
 .one-screen.no-sky-rim :is(.rim-light *,.table-center-surface,.table-center-surface::before){animation:none!important;transition:none!important}
 `;
@@ -224,7 +246,9 @@ function mount(pick, styles, preferences, sceneAt, painter, glide) {
       pick(style);
     }
     body.classList.toggle('no-sky-orbs',active && (still || !p.orbs));
-    body.classList.toggle('no-sky-rim',active && (still || !p.rim));
+    const glass = active || style === 'light' || style === 'dark';
+    body.classList.toggle('has-glass-track',glass);
+    body.classList.toggle('no-sky-rim',glass && (still || !p.rim));
     const key = [style,moving,p.motion,p.rim,innerWidth,innerHeight].join('/');
     if (previous !== key) {
       release();
@@ -242,8 +266,9 @@ function mount(pick, styles, preferences, sceneAt, painter, glide) {
       box.checked = p.journey.includes(box.value);
       box.disabled = box.checked && p.journey.length === 1;
     }
-    el('skyNote').textContent = !active ? 'Motion is available on space themes.' :
+    el('skyNote').textContent = !glass ? 'Motion is available on Light, Dark and space themes.' :
       motion.matches ? 'Reduced motion is on.' : still ? 'The sky and table are still.' :
+      !active ? 'Rim effects light the glass track. Sky motion applies to space themes.' :
       p.mode === 'manual' ? 'Motion runs while the table is in view.' : 'Choose any color above to return to Manual.';
     if (!asleep && frozen === undefined && ['adaptive','journey'].includes(p.mode))
       tick = setTimeout(sync,60010-now()%60000);

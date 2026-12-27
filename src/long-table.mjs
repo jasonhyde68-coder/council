@@ -22,9 +22,9 @@ export const LONG_TABLE_CSS = String.raw`
 @C .meta-row{margin-top:0}
 @C #councilTableWrap{flex:1 1 0!important;display:flex;min-height:0;margin:0;padding:0 8px;background:none}
 @C #councilTableStage[data-count]{display:flex;flex:1;flex-flow:column nowrap;align-items:stretch;gap:6px;width:100%;min-width:0;max-width:960px;margin:0 auto;padding:0 20px 18px;box-sizing:border-box}
-@C :is(#workStart,#startLine,#vacantChairs,.mode-row,#chamberCard,#councilTableSub){display:none!important}
+@C :is(#workStart,#startLine,#vacantChairs,#chamberCard,#councilTableSub){display:none!important}
 .one-screen #viewStart.chatting>:is(.intro,#firstRunBanner,#expectBox),.one-screen #viewStart:not(.ideas-mode)>.intro,.one-screen.guided #viewStart:not(.ideas-mode)>#expectBox{display:none}
-.one-screen:has(#viewStart.chatting:not(.hidden)) .subbar:has(>.nav-tabs.hidden){display:none}
+.one-screen:has(#viewStart.chatting:not(.hidden)) .subbar{display:none}
 @C #leadRow{position:static;order:0;display:flex;flex:1 1 0;flex-direction:column;gap:12px;width:100%;min-height:0}
 @C:not(.long) #leadRow{gap:20px}
 @C .lead-talk-box{display:flex;flex:1 1 0;flex-direction:column;min-width:0;min-height:0;padding:0 14px;border:0;background:none;box-shadow:none}
@@ -187,7 +187,7 @@ function stretchTable() {
     const a = from.parts[i], b = to.parts[i];
     if (b) parts.push({ el: document.getElementById(id), draw: a ? (p) => ({ translate: px((a.x - b.x) * (1 - p)) + ' ' + px((a.y + a.h / 2 - b.y - b.h / 2) * (1 - p)), opacity: Math.min(1, .3 + p) }) : late });
   });
-  for (const el of stage.querySelectorAll('#leadTalk,#newChatBtn,#wideTab,.mode-row,.composer-bar>:not(#attachDiffBtn),.table-center-surface>.segmented')) if (el.getClientRects().length) parts.push({ el, draw: late });
+  for (const el of stage.querySelectorAll('#leadTalk,#newChatBtn,#wideTab,.composer-bar>:not(#attachDiffBtn)')) if (el.getClientRects().length) parts.push({ el, draw: late });
   stretch.run = springPlay(SPRINGS[inChat() ? 'open' : 'close'], 0, parts, () => { stretch.run = null; view.classList.remove('table-moves'); });
 }
 `;

@@ -124,7 +124,13 @@ export const POLISH_SCALE_CSS = String.raw`
 .one-screen header.topbar > .header-brand .rail-brand{margin:0;padding:0;gap:6px;font-size:var(--t-md);line-height:1.15}
 .one-screen header.topbar > .header-brand .rail-brand svg{width:20px;height:18px}
 .one-screen header.topbar > .header-brand .motto{margin:0;text-align:center;font-size:var(--t-xs);font-weight:500;color:var(--muted);line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-.one-screen .mode-row{justify-content:center}
+/* Exactly in the middle, above the middle of the table, whatever stands on either side */
+@media (min-width:1121px){
+.one-screen header.topbar{display:grid;grid-template-columns:minmax(max-content,1fr) auto minmax(max-content,1fr);padding-inline:12px}
+.one-screen header.topbar > .top-left{grid-column:1}
+.one-screen header.topbar > .header-brand{grid-column:2}
+.one-screen header.topbar > .top-right{grid-column:3}
+}
 @media (max-width:1120px){
 .one-screen header.topbar{flex-wrap:wrap}
 .one-screen header.topbar > .header-brand{flex:1 1 100%;order:3;padding:2px 0 0}
@@ -195,7 +201,6 @@ export const POLISH_SCALE_CSS = String.raw`
 .one-screen dialog.tour .tour-card{border-radius:var(--r-lg);box-shadow:var(--sh-2)}
 
 /* ---- TRIANGLE FRONT PAGE (Lead apex -> Lead box -> Council box flanked by members) ---- */
-.one-screen #viewStart:not(.chatting) .mode-row{margin-bottom:var(--s-3)}
 .one-screen #viewStart:not(.chatting) #leadRow{flex-direction:column;align-items:center;gap:10px}
 .one-screen #viewStart:not(.chatting) #leadRow .table-slot{display:flex;justify-content:center}
 .one-screen #viewStart:not(.chatting) #leadRow .table-chair.occupied{position:relative;display:grid;grid-template-columns:auto auto auto;grid-template-rows:auto auto;align-items:center;column-gap:var(--s-3);row-gap:1px;width:auto;min-width:260px;max-width:460px;min-height:0;height:auto;padding:7px var(--s-4);text-align:left;margin-top:22px}

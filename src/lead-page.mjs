@@ -119,10 +119,6 @@ export const LEAD_CSS = String.raw`
 .one-screen #teamsInMembers .teams-bar{padding:0!important;margin:0}
 
 /* The front page: the motto, the Lead and the question box share one column, so their edges line up. */
-.one-screen .mode-row{grid-area:mode;justify-self:stretch;flex-direction:row;justify-content:space-between;width:100%;margin:0}
-.one-screen .mode-row .ask-modes{flex:none;margin:0}
-.one-screen .mode-row .motto{min-width:0}
-@container(max-width:800px){.one-screen #councilTableStage[data-count] .mode-row{flex-wrap:wrap;justify-content:center;gap:4px 14px}}
 .one-screen #leadRow{grid-area:c1;justify-self:stretch;display:flex;align-items:stretch;justify-content:center;gap:14px;min-width:0}
 .one-screen #councilTableStage #leadRow .table-slot{flex:none;width:auto}
 .one-screen #leadRow .table-chair.occupied{height:100%}
@@ -134,16 +130,15 @@ export const LEAD_CSS = String.raw`
 .one-screen #leadRow .work-do{flex-shrink:1;flex-wrap:wrap;max-width:100%}
 @container(min-width:681px){
 .one-screen #councilTableStage[data-count]{grid-template-rows:none;grid-auto-rows:auto}
-.one-screen #councilTableStage[data-count="1"],.one-screen #councilTableStage[data-count="2"]{grid-template-areas:"mode mode mode mode" "c1 c1 c1 c1" "tbl tbl tbl tbl" "c2 c2 c2 c2"}
-.one-screen #councilTableStage[data-count="3"]{grid-template-areas:". mode mode ." ". c1 c1 ." "c3 tbl tbl c2"}
-.one-screen #councilTableStage[data-count="4"]{grid-template-areas:". mode mode ." ". c1 c1 ." "c3 tbl tbl c2" ". c4 c4 ."}
-.one-screen #councilTableStage[data-count="5"]{grid-template-areas:". mode mode ." ". c1 c1 ." "c3 tbl tbl c2" ". c5 c4 ."}
-.one-screen #councilTableStage[data-count="6"]{grid-template-areas:". mode mode ." "c6 c1 c1 c5" "c3 tbl tbl c2" ". c4 c4 ."}
-.one-screen #councilTableStage[data-count="7"]{grid-template-areas:". mode mode ." "c7 c1 c1 c6" "c3 tbl tbl c2" ". c5 c4 ."}
+.one-screen #councilTableStage[data-count="1"],.one-screen #councilTableStage[data-count="2"]{grid-template-areas:"c1 c1 c1 c1" "tbl tbl tbl tbl" "c2 c2 c2 c2"}
+.one-screen #councilTableStage[data-count="3"]{grid-template-areas:". c1 c1 ." "c3 tbl tbl c2"}
+.one-screen #councilTableStage[data-count="4"]{grid-template-areas:". c1 c1 ." "c3 tbl tbl c2" ". c4 c4 ."}
+.one-screen #councilTableStage[data-count="5"]{grid-template-areas:". c1 c1 ." "c3 tbl tbl c2" ". c5 c4 ."}
+.one-screen #councilTableStage[data-count="6"]{grid-template-areas:"c6 c1 c1 c5" "c3 tbl tbl c2" ". c4 c4 ."}
+.one-screen #councilTableStage[data-count="7"]{grid-template-areas:"c7 c1 c1 c6" "c3 tbl tbl c2" ". c5 c4 ."}
 .one-screen #councilTableStage[data-count] .table-slot{transform:none}
 }
 @container(max-width:680px){
-.one-screen #councilTableStage[data-count] .mode-row{order:-3;flex-wrap:wrap;justify-content:center;gap:6px 14px}
 .one-screen #leadRow{order:-2;width:100%;gap:8px}
 .one-screen #councilTableStage .table-center-surface{width:100%}
 .one-screen #leadRow .work-start{padding:8px 10px;gap:5px 8px}
@@ -196,7 +191,7 @@ export const LEAD_CSS = String.raw`
 }
 
 /* The first screen: a table with free places, and one thing to do. Then one choice, in the middle of that table. */
-.one-screen:is(.no-table,.picking) :is(aside.rail,#railToggleBtn,.view-tabs,#councilTableStage .mode-row,#composerCard,#vacantChairs,#estMeta,#expectBox,#availNote,#phoneMenuBtn,#mobileActionDock,.top-left .segmented,#repoSelectorWrap,.top-right>:not(.segmented)){display:none!important}
+.one-screen:is(.no-table,.picking) :is(aside.rail,#railToggleBtn,.view-tabs,#composerCard,#vacantChairs,#estMeta,#expectBox,#availNote,#phoneMenuBtn,#mobileActionDock,.top-left .segmented,#repoSelectorWrap,.top-right>:not(.segmented)){display:none!important}
 .one-screen:not(.picking) #viewPick{display:none}
 .one-screen.no-table #councilTableStage .table-center-surface::after{display:none}
 @media (min-width:641px){.one-screen:is(.no-table,.picking) header.topbar>.top-right{position:absolute;right:20px}}
@@ -1456,7 +1451,6 @@ function setUpLead() {
   document.querySelector('.top-right').append(right);
   setUpPhoneMenu();
   restOrbs();
-  glintOrbs();
   byId('railToggleBtn').insertAdjacentHTML('beforeend', '<svg class="shut" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg><span id="railWord"></span><b id="railCount" class="hidden"></b>');
   const extras = el('div', 'rail-extras');
   byId('railPromptsBtn').before(extras);
@@ -1485,7 +1479,7 @@ function setUpLead() {
   box.append(talk);
   row.append(side, byId('workStart'), box);
   const long = el('span'); long.id = 'longTable'; long.setAttribute('aria-hidden', 'true');
-  byId('councilTableStage').prepend(document.querySelector('.mode-row'), row, long);
+  byId('councilTableStage').prepend(row, long);
   byId('composerCard').append(document.querySelector('.ask-pair'));
   byId('askLeadBtn').onclick = () => askLead();
   scrollArea(talk, () => talkShown, (el) => el.lastElementChild); // the latest question, with its answer under it

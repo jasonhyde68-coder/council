@@ -30,13 +30,15 @@ A new screen gets its place in this table first. If it has none, ask whether Cou
 
 - The motto on the front page, word for word: **One invocation. Multiple minds. One direction.**
 - One screen. The window never scrolls. Long text scrolls inside its own box, keeps its place and shows that there is more. Never "page 1 of 2", never "read more".
-- A table with depth: seven seats around a rim, free seats included, the Lead at the top in gold with a crown.
+- A table with depth: seven seats around a rim, free seats included, the Lead at the top with a gold ring.
 - Crisp blue-gray glass in Dark and Light. The rim catches the color of each member.
-- The orbs are alive inside. They move faster while a member works, and go dark and still at a limit. This is the one thing that moves at rest. No halo behind them, and nothing that flickers in step around the table.
-- A member is an orb that stands on its own, with its name and exact model beside it. No box, no card, no bar around or under it.
-- What is left is said once: one row under the header, an orb and a number per plan, always in the same order. It is the limit of the session, because that is what people work against. The week is a quiet line in the bubble (Developer has it in the row too) and only takes over at 5% or less, when it is what stops you. Yellow from 50%, red under 30%.
-- Pointing at an orb opens a small glass bubble with the rest, gauges included. Moving off folds it away. Health has the same.
-- An orb can be picked up and put on another place, at the table, in a chat and on Models. The orb itself comes along. Nothing depends on it: the window of a seat has buttons for the same.
+- A member is a round badge with five bars: one voice per AI, in its own color, dark on a dark table and light on a light one. It stands still at rest. The bars move while the member works, never two members in step, and are low and grey at a limit. No halo, no glowing spheres, no company logos. (The code still calls a badge an orb.)
+- A badge stands on its own, with its name and exact model beside it. No box, no card, no bar around or under it. Nothing else stands there, unless that member costs something extra: then "API" or "Credits", on the far side of the name.
+- The page is balanced around one middle line: Council in the header, what is left, the Lead and the table. What stands on the left has its mirror on the right, in the same size.
+- The two switches hang from the header like tabs: Review and Ideas on the left, Guided and Developer on the right, in the same place on every page. They belong to the page, not to the menu and not to the table.
+- What is left is said once: one row under the header, a badge and a number per plan, always in the same order. It is the limit of the session, because that is what people work against. The week is a quiet line in the bubble (Developer has it in the row too) and only takes over at 5% or less, when it is what stops you. Yellow from 50%, red under 30%.
+- Pointing at a badge opens a small glass bubble with the rest, gauges included. Moving off folds it away. Health has the same.
+- A badge can be picked up and put on another place, at the table, in a chat and on Models. The badge itself comes along. Nothing depends on it: the window of a seat has buttons for the same.
 - One strong button at a time. In Guided that is the Lead's, in Developer the Council's.
 - Models is the table seen from above. Press a seat to change who sits there, their job and their thinking; each choice counts at once.
 - The left side starts closed. The table opens clean, without earlier work on it.

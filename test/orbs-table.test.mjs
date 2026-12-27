@@ -10,7 +10,6 @@ process.env.COUNCIL_RUNS_DIR = path.join(own, 'runs');
 test.after(() => fs.rmSync(own, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
 const { ORBS_TABLE_CSS, ORBS_TABLE_JS } = await import('../src/orbs-table.mjs');
-const { ORB_LOOKS, ORB_PICTURES_CSS } = await import('../src/orb-pictures.mjs');
 const { renderInteractiveFlightCard } = await import('../src/card-ui.mjs');
 const page = renderInteractiveFlightCard({ snapshot: { repoName: 'demo', branch: 'main', dirtyFiles: [] } }, {}, []);
 
@@ -102,72 +101,32 @@ test('a gauge shows the limit people work against, yellow from half and red unde
   assert.doesNotMatch(ORBS_TABLE_CSS, /fuel/, 'and none of it at the seats');
 });
 
-test('the orbs are alive: they move, carry on where they were when drawn again, and rest when nobody is there', () => {
+test('a badge stands still at rest, moves like a voice while its member works, and is quiet and grey at a limit', () => {
   const on = new Set();
   const heard = {};
   let later;
-  const parts = new Function('document', 'window', 'state', 'performance', 'setTimeout', 'clearTimeout', 'mascotUidSeq', `${ORBS_TABLE_JS}; return { orbLife, restOrbs };`)(
-    { body: { classList: { contains: (c) => on.has(c), add: (c) => on.add(c), remove: (c) => on.delete(c) } } }, { addEventListener: (name, act) => { heard[name] = act; } }, {}, { now: () => 65_430 }, (act) => { later = act; return 1; }, () => {}, 1);
-  const lead = parts.orbLife('codex', 'medium', true, 1);
-  const member = parts.orbLife('codex', 'medium', false, 2);
-  assert.match(member, /--at:-65\.43s;--seat:2/, 'it starts where the clock is, so a table that is drawn again does not jump');
-  assert.match(lead, /of-lead.*orb-core face-lead.*<u class="face-lead">/, 'the crown lights up by itself');
-  assert.doesNotMatch(member, /of-lead|<u /);
-  assert.match(parts.orbLife('claude', 'high', false, 3), /orb-core face-deep/);
+  const parts = new Function('document', 'window', 'state', 'performance', 'setTimeout', 'clearTimeout', `${ORBS_TABLE_JS}; return { voiceAt, restOrbs };`)(
+    { body: { classList: { contains: (c) => on.has(c), add: (c) => on.add(c), remove: (c) => on.delete(c) } } }, { addEventListener: (name, act) => { heard[name] = act; } }, {}, { now: () => 65_430 }, (act) => { later = act; }, () => {});
+  assert.equal(parts.voiceAt(2), '--at:-65.43s;--seat:2', 'it starts where the clock is, so a table that is drawn again does not jump');
 
   parts.restOrbs();
   assert.equal(on.has('orbs-rest'), false);
   later();
   assert.equal(on.has('orbs-rest'), true, 'nobody touched the page for a while');
   heard.pointermove();
-  assert.equal(on.has('orbs-rest'), false, 'the first touch wakes them');
+  assert.equal(on.has('orbs-rest'), false, 'the first touch wakes it');
 
   const css = ORBS_TABLE_CSS;
-  assert.match(css, /\.cooldown \.orb-life \*\{animation:none!important\}/, 'the light is out at a limit');
+  const moving = css.split('\n').filter((line) => line.includes('animation:voiceWave'));
+  assert.equal(moving.length, 1);
+  assert.match(moving[0], /^\.one-screen \.speaking \.voice-bar\{/, 'only a member who works moves');
+  assert.match(moving[0], /var\(--seat,0\)/, 'and no two in step');
+  assert.match(css, /\.cooldown \.orb\{--orb-shine:saturate\(\.1\)/);
+  assert.match(css, /\.cooldown \.voice-bar\{transform:scaleY\(\.26\)/);
   assert.doesNotMatch(css.match(/@keyframes orbHalo\{.*/)[0], /scale/, 'the ring lights up and dims, it does not grow');
-  assert.doesNotMatch(css, /\.table-chair[^{}]*::before/, 'no halo behind an orb: the orb itself is the light');
-  assert.match(css, /orbs-rest #councilTableStage:not\(\.live\)/, 'members who answer never rest');
-  assert.match(css, /calm-mode :is\([^)]*\.orb-life \*/);
-  assert.match(css, /prefers-reduced-motion:reduce\)\{\.one-screen :is\([^)]*\.orb-life \*/);
-});
-
-test('a glint is rare: one orb at a time, no beat, none at a limit, none while the page rests', () => {
-  const on = new Set();
-  const timers = [];
-  const orb = (seat) => ({ dataset: { seat }, lit: 0, classList: { add() { this.owner.lit += 1; }, remove() {}, owner: null } });
-  const orbs = ['1', '2', '3'].map(orb);
-  for (const o of orbs) o.classList.owner = o;
-  let asked = '';
-  const page = { hidden: false, body: { classList: { contains: (c) => on.has(c) } }, querySelectorAll: (what) => { asked = what; return orbs; } };
-  const glintOrbs = new Function('document', 'window', 'state', 'setTimeout', 'mascotUidSeq', `${ORBS_TABLE_JS}; return glintOrbs;`)(page, {}, {}, (act, ms) => timers.push({ act, ms }), 1);
-  glintOrbs();
-  const waits = [];
-  let before = null;
-  for (let i = 0; i < 40; i += 1) {
-    const { act, ms } = timers.splice(timers.findIndex((t) => t.ms !== 2000), 1)[0];
-    waits.push(ms);
-    const was = orbs.map((o) => o.lit);
-    act();
-    const lit = orbs.filter((o, nth) => o.lit > was[nth]);
-    assert.equal(lit.length, 1, 'one orb at a time');
-    assert.notEqual(lit[0], before, 'not the same one twice in a row');
-    before = lit[0];
-  }
-  assert.ok(Math.min(...waits) >= 20000, 'at least twenty seconds apart');
-  assert.ok(new Set(waits.map(Math.round)).size > 30, 'no fixed beat');
-  assert.match(asked, /:not\(\.cooldown\)/);
-  const total = () => orbs.reduce((sum, o) => sum + o.lit, 0);
-  for (const rest of ['orbs-rest', 'calm-mode']) {
-    on.add(rest);
-    const so = total();
-    timers.splice(timers.findIndex((t) => t.ms !== 2000), 1)[0].act();
-    assert.equal(total(), so, rest);
-    on.delete(rest);
-  }
-  const css = ORBS_TABLE_CSS.split('\n').filter((line) => line.includes('orbGlint') && !line.startsWith('@keyframes'));
-  assert.equal(css.length, 1);
-  assert.match(css[0], /^\.one-screen \.glint /);
-  assert.doesNotMatch(css[0], /infinite/);
+  assert.doesNotMatch(css, /\.table-chair[^{}]*::before/, 'no halo behind a member');
+  assert.match(css, /calm-mode :is\([^)]*\.voice-bar/);
+  assert.match(css, /prefers-reduced-motion:reduce\)\{\.one-screen :is\([^)]*\.voice-bar/);
 });
 
 test('nobody at the table has bigger words than the Lead', () => {
@@ -233,17 +192,19 @@ test('a table that is too full draws in first, and only then makes way for the c
   assert.equal(fits.orbsFit(), false, 'it does not try again while nothing changed');
 });
 
-test('only the Lead is the gold one with the crown, whichever AI it is, and every AI has a face of its own', () => {
+test('only the Lead has the gold ring, whichever AI it is, and every AI has a voice of its own', () => {
   const { buildOrbSvg, orbKind } = table();
   const face = (...who) => buildOrbSvg(...who).match(/ orb-([a-z]+)/)[1];
+  const voice = (...who) => [...buildOrbSvg(...who).matchAll(/class="voice-bar"[^>]* height="(\d+)"/g)].map((m) => m[1]).join();
+  const all = ['claude', 'codex', 'gemini', 'openrouter', 'cursor', 'something new'];
   assert.deepEqual(['claude', 'codex', 'openrouter'].map((who) => face(who, 'high', '', 'architect', true)), ['lead', 'lead', 'lead']);
-  assert.deepEqual(['claude', 'codex', 'gemini', 'openrouter', 'cursor', 'something new'].map((who) => face(who, 'medium', '', '', false)), ['claude', 'codex', 'gemini', 'openrouter', 'cursor', 'other']);
-  assert.equal(face('claude', 'high', '', '', false), 'deep', 'Claude burns brighter when it thinks hard');
-  for (const look of ['lead', 'deep', 'claude', 'codex', 'gemini', 'openrouter', 'cursor', 'other']) {
-    assert.ok(ORB_LOOKS.includes(look));
-    assert.match(ORB_PICTURES_CSS, new RegExp('\\.one-screen :is\\(\\.orb-' + look + ',\\.face-' + look + '\\)\\{background-image:url\\(data:image/webp;base64,[A-Za-z0-9+/=]+\\)\\}'));
-  }
-  assert.ok(!page.includes('data:image/webp'), 'the card inside another app stays small');
+  assert.deepEqual(all.map((who) => face(who, 'medium', '', '', false)), ['claude', 'codex', 'gemini', 'openrouter', 'cursor', 'other']);
+  assert.equal(new Set(all.map((who) => voice(who, 'medium', '', '', false))).size, 6, 'told apart without color too');
+  assert.equal(new Set(all.map((who) => buildOrbSvg(who, 'medium', '', '', false).match(/--voice:(#\w+)/)[1])).size, 6);
+  assert.equal(voice('codex', 'high', '', '', true), voice('codex', 'low', '', '', false), 'a Lead keeps the voice of its AI');
+  assert.match(ORBS_TABLE_CSS, /\.orb-lead \.voice-body\{stroke:var\(--badge-lead\)/);
+  assert.match(ORBS_TABLE_CSS, /:not\(\.dark\) \.orb\{--badge:#fff/, 'light on a light table');
+  assert.ok(!page.includes('data:image/webp'), 'drawn, not a picture');
   assert.deepEqual(['claude', 'openai', 'gemini', 'openrouter', 'something new', undefined].map(orbKind), ['claude', 'codex', 'gemini', 'openrouter', 'other', 'other']);
 });
 
@@ -292,26 +253,25 @@ test('switching between a chat sidebar and wide table reuses the seven seats', (
   assert.equal(table({ size: [320, 600] }).orbsFit(), true);
 });
 
-test('wide view docks the existing switch, restores it on exit and labels both lower vacancies', () => {
-  const code = page.slice(page.indexOf('function dockViewSwitch()'),page.indexOf('const dockObserver'));
-  const home = {parentElement:{},after(el){el.parentElement=this.parentElement}};
-  const dock = {append(el){el.parentElement=this}};
-  const control = {parentElement:home.parentElement};
-  let wide=true;
-  const sync = new Function('tableView','document','modeRow','viewSwitch','viewHome',code+';return dockViewSwitch')(
-    {matches:()=>wide},{body:{matches:()=>false}},{closest:()=>dock},control,home);
+test('both switches stand in the bar under the header, on every page but the very first screens', () => {
+  const code = page.slice(page.indexOf('function dockViewSwitch()'), page.indexOf('new MutationObserver(dockViewSwitch)'));
+  const header = {}, home = { after(el) { el.parentElement = header; } }, bar = { append(el) { el.parentElement = this; } }, control = { parentElement: header };
+  let first = true;
+  const sync = new Function('document', 'pageBar', 'viewSwitch', 'viewHome', code + ';return dockViewSwitch')({ body: { matches: () => first } }, bar, control, home);
   sync();
-  assert.equal(control.parentElement,dock);
-  wide=false;
+  assert.equal(control.parentElement, header);
+  first = false;
   sync();
-  assert.equal(control.parentElement,home.parentElement);
+  assert.equal(control.parentElement, bar);
+  first = true;
+  sync();
+  assert.equal(control.parentElement, header);
   assert.ok(ORBS_TABLE_CSS.includes('.on-rim:not(.next,[data-side="below"])'));
 });
 
-test('model labels use the switch line color and leave vacant seats clickable', () => {
+test('a thin line leads from each label to its seat, and leaves vacant seats clickable', () => {
   assert.ok(ORBS_TABLE_CSS.includes('.occupied:not(.free-place) .orb-words::after'));
   assert.ok(ORBS_TABLE_CSS.includes('background:var(--table-wire);pointer-events:none'));
-  assert.ok(ORBS_TABLE_CSS.includes('border-top:1px solid var(--table-wire)'));
   for (const edge of ['left','right','below','lead']) {
     assert.ok(ORBS_TABLE_CSS.includes('[data-side="'+edge+'"] .occupied .orb-words::after'));
   }

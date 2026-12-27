@@ -94,7 +94,8 @@ test('"Fix it" does that one thing on a copy, looks first whether it is still th
   const { call, ask } = await appWith(t, { repo, home: path.join(own, 'fix-home'), say });
   const { left } = await call('council_left');
   const point = left.needed[0].points.find((p) => p.key === '202612250901-00f1#agreed0');
-  assert.equal(point.worker.name, 'Opus', 'who does it is known before pressing, and money is a reason for the stronger one');
+  const opus = point.worker.name; // with its version, on a computer where the Claude app says which one it is
+  assert.match(opus, /^Opus( [\d.]+)?$/, 'who does it is known before pressing, and money is a reason for the stronger one');
   assert.equal(left.bring.key, '202612250901-00f1#agreed0', 'the most serious one is the one to bring up');
   assert.match((await call('council_left', { op: 'fix', points: ['202612250901-00f1#agreed0'], worker_id: 'sonnet' })).blocker, /^Opus is the one/);
   assert.match((await ask('council_left', { op: 'fix', points: ['202612250901-00f1#agreed7'], worker_id: 'sonnet' })).error, /not in this answer/);
@@ -106,12 +107,12 @@ test('"Fix it" does that one thing on a copy, looks first whether it is still th
   assert.equal(again.runId, go.runId, 'pressing twice starts nothing twice');
   const done = await settled(async () => (await call('council_left')).left, (l) => l.waiting[0]?.state === 'keep');
   assert.match(job, /THE STEP:\nFix: A failed payment still empties the cart \(seen at pay\.mjs:1\)[^]*First look whether this is still true/);
-  assert.deepEqual(done.needed[0].points.find((p) => p.key === '202612250901-00f1#agreed0').fixing, { runId: go.runId, state: 'keep', by: 'Opus' }, 'still on the list until they say yes');
+  assert.deepEqual(done.needed[0].points.find((p) => p.key === '202612250901-00f1#agreed0').fixing, { runId: go.runId, state: 'keep', by: opus }, 'still on the list until they say yes');
   assert.equal(done.sessions.flatMap((s) => s.commits).length, 1, 'a copy nobody said yes to is not something that was done');
 
   const kept = await call('council_finish_work', { run_id: go.runId, choice: 'keep' });
   const gone = kept.left.away.find((p) => p.key === '202612250901-00f1#agreed0');
-  assert.deepEqual([gone.why, gone.hash, gone.by], ['fixed', git(repo, 'rev-parse', '--short', 'HEAD'), 'Opus']);
+  assert.deepEqual([gone.why, gone.hash, gone.by], ['fixed', git(repo, 'rev-parse', '--short', 'HEAD'), opus]);
   assert.equal(kept.left.sessions[0].commits[0].what, 'Fixed: A failed payment still empties the cart');
   const { files, hash } = await call('council_commit', { hash: gone.hash });
   assert.deepEqual([hash, files.map((f) => [f.file, f.added, f.removed])], [gone.hash, [['pay.mjs', 1, 1]]]);
@@ -129,7 +130,7 @@ test('a fix that was not needed any more changes nothing and says so, and a disc
   const go = await call('council_left', { op: 'fix', points: ['202612250901-00a1#agreed0'], worker_id: 'opus' });
   const left = await settled(async () => (await call('council_left')).left, (l) => l.away.some((p) => p.key === '202612250901-00a1#agreed0'));
   const gone = left.away.find((p) => p.key === '202612250901-00a1#agreed0');
-  assert.deepEqual([gone.why, gone.by, gone.note, left.waiting.length], ['checked', 'Opus', 'The cart is already kept.', 0 + left.waiting.filter((w) => w.runId !== go.runId).length]);
+  assert.deepEqual([gone.why, gone.by.replace(/ [\d.]+$/, ''), gone.note, left.waiting.length], ['checked', 'Opus', 'The cart is already kept.', 0 + left.waiting.filter((w) => w.runId !== go.runId).length]);
   const { work } = await call('council_work_status', { run_id: go.runId });
   assert.deepEqual([work.summary.changed, work.next], ['Nothing had to change: this was already solved.', '']);
 

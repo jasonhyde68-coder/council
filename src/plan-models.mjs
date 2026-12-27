@@ -187,10 +187,17 @@ export function describeBalance(saved, now = new Date()) {
   return { left, of: saved.of === 'key' ? 'key' : 'account', low: left <= 0 ? 3 : left < 0.5 ? 2 : left < 2 ? 1 : 0, seenLabel: now.getTime() - at > 10 * 60_000 ? formatSeen(at, now) : null };
 }
 
+/** The Claude app calls a model just "Opus", and its id says which one: "claude-opus-5-6". People see the exact one. */
+function exactClaude(model) {
+  const [, kind, major, minor] = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2})(?!\d))?/.exec(model.id) || [];
+  if (!kind || /\d/.test(model.name)) return model;
+  const name = kind[0].toUpperCase() + kind.slice(1) + ' ' + major + (minor ? '.' + minor : '');
+  return { ...model, name, about: model.about.startsWith(name + ' · ') ? model.about.slice(name.length + 3) : model.about };
+}
 /** What is known right now. Asks nobody. */
 export function getPlanModels(now = new Date()) {
   const saved = readSaved();
-  const of = (id) => ({ planName: saved[id]?.plan || '', planModels: saved[id]?.models || [], usual: saved[id]?.usual || null });
+  const of = (id) => ({ planName: saved[id]?.plan || '', planModels: (saved[id]?.models || []).map(id === 'claude' ? exactClaude : (m) => m), usual: saved[id]?.usual || null });
   return {
     claude: of('claude'),
     codex: of('codex'),

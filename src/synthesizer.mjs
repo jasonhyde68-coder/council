@@ -8,7 +8,8 @@ import { designGuideFor, withGuide } from './design-taste.mjs';
 import { attachCodeChecks, CHECK_LEGEND } from './code-check.mjs';
 import { callClaude, callCodex, callGemini, getActiveCooldown, parseJsonLoose } from './providers.mjs';
 import { actualRunCost, normalizeUsage, recordProviderUsage } from './usage.mjs';
-import { detectTaskTopic, pickTopicModels } from './model-intel.mjs';
+import { detectTaskTopic, pickTopicModels, TIER_MODELS_BY_PROVIDER } from './model-intel.mjs';
+import { getPlanModels } from './plan-models.mjs';
 
 const DEFAULT_RUNS_DIR = path.join(os.homedir(), '.council', 'runs');
 
@@ -1799,17 +1800,17 @@ const EXECUTION_TIERS = {
   fast: {
     tier: 'fast',
     label: 'Fast & Cheap',
-    models: ['Haiku 4.5', 'Gemini Flash', 'o4-mini'],
+    models: Object.values(TIER_MODELS_BY_PROVIDER.fast),
   },
   balanced: {
     tier: 'balanced',
     label: 'Balanced',
-    models: ['Sonnet 5.6', 'Gemini Neon Medium', 'GPT-5.2 Codex'],
+    models: Object.values(TIER_MODELS_BY_PROVIDER.balanced),
   },
   flagship: {
     tier: 'flagship',
     label: 'Keep Flagship',
-    models: ['Opus 5.6', 'Gemini 4 Neon High', 'GPT-6.3 Astra'],
+    models: Object.values(TIER_MODELS_BY_PROVIDER.flagship),
   },
 };
 
@@ -1932,12 +1933,14 @@ const PLAIN_RISKS = {
 export function recommendWorker(run, { ready = () => true } = {}) {
   const usable = (provider) => (run?.allowedProviders || []).includes(provider) && ready(provider);
   if (usable('claude')) {
+    // The exact version, once the Claude app has said which one it is
+    const exact = (also, name) => getPlanModels().claude.planModels.find((m) => m.also === also)?.name || name;
     const { tier, signals } = recommendExecutionModel({ directive_body: run?.synthesis?.do_first || '' });
     if (tier !== 'flagship') {
-      return { id: 'sonnet', provider: 'claude', model: 'sonnet', name: 'Sonnet', reason: 'This is one clear job, so a cheaper model can handle it.' };
+      return { id: 'sonnet', provider: 'claude', model: 'sonnet', name: exact('sonnet', 'Sonnet'), reason: 'This is one clear job, so a cheaper model can handle it.' };
     }
     const why = PLAIN_RISKS[signals.highRiskReasons[0]] || 'it touches many files';
-    return { id: 'opus', provider: 'claude', model: 'opus', name: 'Opus', reason: `Worth the stronger model: ${why}.` };
+    return { id: 'opus', provider: 'claude', model: 'opus', name: exact('opus', 'Opus'), reason: `Worth the stronger model: ${why}.` };
   }
   if (usable('codex')) {
     return { id: 'codex', provider: 'codex', model: '', name: 'Codex', reason: "Claude can't take this one right now." };

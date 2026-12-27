@@ -15,7 +15,7 @@ const { actualRunCost, currentPricing, estimateAskCost, planPays, whoPays } = aw
 const { memberChoices: choicesFor } = await import('../src/member-choices.mjs');
 const { MODEL_CATALOG, renderInteractiveFlightCard } = await import('../src/card-ui.mjs');
 const { callClaude, getActiveCooldown, recordProviderCooldown } = await import('../src/providers.mjs');
-const { explainMiss } = await import('../src/synthesizer.mjs');
+const { explainMiss, recommendWorker } = await import('../src/synthesizer.mjs');
 globalThis.whoPays = whoPays; // in the page it stands beside memberChoices
 const page = renderInteractiveFlightCard({ snapshot: { repoName: 'demo', branch: 'main', dirtyFiles: [] } }, {}, []);
 
@@ -54,6 +54,24 @@ test('each app names its own plan and models, and nothing personal is kept', () 
     ['gemini-4-neon', 'Gemini 4 Neon', false], ['gemini-helium', 'Gemini Helium', false],
     ['gemini-pro-orchestrator', 'Orchestrator (Carbon)', true], ['claude-opus-5-5-medium', 'Claude Opus 5.5', true]], 'once each, not once per thinking level');
   for (const nothing of [M.readClaudeModels({}), M.readCodexModels({ error: 1 }), M.readAntigravityModels('Please sign in'), M.readOpenRouterModels({})]) assert.equal(nothing, null);
+});
+
+test('when the Claude app only says "Opus", people still see which one', (t) => {
+  t.after(() => fs.rmSync(path.join(process.env.COUNCIL_HOME, 'plan-models.json'), { force: true }));
+  M.savePlanModels('claude', M.readClaudeModels({ models: [ // as it said it on 2026-12-27
+    { value: 'default', resolvedModel: 'claude-opus-5-6', displayName: 'Default (recommended)' },
+    { value: 'opus', resolvedModel: 'claude-opus-5-6', displayName: 'Opus', description: 'Opus 5.6 · For complex work and everyday tasks' },
+    { value: 'haiku', resolvedModel: 'claude-haiku-5-5-20261001', displayName: 'Haiku', description: 'Haiku 5.5 · Fastest for quick answers' },
+    { value: 'sonnet', resolvedModel: 'claude-sonnet-6', displayName: 'Sonnet' },
+    { value: 'fable', displayName: 'Fable' },
+  ] }));
+  const { planModels } = M.getPlanModels().claude;
+  assert.deepEqual(planModels.map((m) => [m.name, m.about]), [['Opus 5.6', 'For complex work and everyday tasks'], ['Haiku 5.5', 'Fastest for quick answers'], ['Sonnet 6', ''], ['Fable', '']], 'and no version is made up');
+  const js = page.slice(page.indexOf('function niceModel('), page.indexOf('function yesIsNext('));
+  const label = (model) => new Function('state', 'onPlan', 'say', 'isGuided', js + '; return formatChairLabels;')({ catalog: MODEL_CATALOG, providers: { claude: { planModels } } }, () => true, (words) => words, () => true)({ provider: 'claude', model }).modelLabel;
+  assert.deepEqual(['claude-cli:opus', 'claude-cli:claude-opus-5-6', 'claude-cli:haiku', 'claude-cli:fable'].map(label), ['Opus 5.6', 'Opus 5.6', 'Haiku 5.5', 'Fable · version unconfirmed']);
+  const job = (do_first) => recommendWorker({ allowedProviders: ['claude'], synthesis: { do_first } }).name;
+  assert.deepEqual([job('Fix how refunds reach the payment provider.'), job('Fix the label on the button.')], ['Opus 5.6', 'Sonnet 6'], 'who does the work is just as exact');
 });
 
 test('OpenRouter: only models that write, at their real price, with the newest all-round one of each maker first', () => {

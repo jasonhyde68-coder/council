@@ -49,8 +49,7 @@ export const POLISH_SCALE_CSS = String.raw`
 .one-screen #copyPrompt.ready-primary,
 .one-screen .table-center-surface::before,
 .one-screen .table-center-surface::after,
-.one-screen #composerCard,
-.one-screen:not(.is-thinking) .rail-brand svg{animation:none!important}
+.one-screen #composerCard{animation:none!important}
 .one-screen .table-chair.speaking .chair-mascot{animation:mascotBreathe 2.2s var(--ease) infinite}
 /* Remove decorative ambient glows at rest */
 .one-screen .table-chair.orchestrator-chair{box-shadow:var(--sh-1)}
@@ -117,6 +116,12 @@ export const POLISH_SCALE_CSS = String.raw`
 .one-screen header.topbar > .header-brand .rail-brand{margin:0;padding:0;gap:6px;font-size:var(--t-md);line-height:1.15}
 .one-screen header.topbar > .header-brand .rail-brand svg{width:20px;height:18px}
 .one-screen header.topbar > .header-brand .motto{margin:0;text-align:center;font-size:var(--t-xs);font-weight:500;color:var(--muted);line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+/* In a side pane the motto is a small tag under the whole header, so it is never cut off */
+@media (max-width:480px){
+body.one-screen header.topbar{position:relative;align-items:flex-start;padding-bottom:18px}
+.one-screen header.topbar > .header-brand{min-height:32px}
+.one-screen header.topbar > .header-brand .motto{position:absolute;inset:auto 0 5px;max-width:none;font-size:10.5px;line-height:1.2;letter-spacing:.01em}
+}
 /* Exactly in the middle, above the middle of the table, whatever stands on either side */
 @media (min-width:1121px){
 .one-screen header.topbar{display:grid;grid-template-columns:minmax(max-content,1fr) auto minmax(max-content,1fr);padding-inline:12px}
@@ -157,6 +162,10 @@ export const POLISH_SCALE_CSS = String.raw`
 .one-screen .top-right .icon-btn:not(.hidden){display:flex;width:100%;height:38px;padding:0 var(--s-3);gap:var(--s-2);justify-content:flex-start;border-color:var(--line);color:var(--ink);font-size:var(--t-sm)}
 .one-screen .top-right .icon-btn[data-tip]::after{position:static;visibility:visible;opacity:1;width:auto;padding:0;background:none;color:inherit;font-size:inherit;font-weight:500;box-shadow:none;transform:none;white-space:nowrap}
 .one-screen .top-right .icon-btn[data-word]::after{content:attr(data-word)}
+/* Each thing in the menu has one name, on one line */
+.one-screen .top-right .icon-btn[data-word]>span:not(:empty){flex:none;white-space:nowrap}
+.one-screen .top-right #healthTogglePill:has(>span:not(:empty))::after{content:none}
+@media (max-width:339px){.one-screen .top-right>:is(.icon-btn,.prefs-wrap){flex-basis:100%}}
 .one-screen .top-right:has(#prefsMenu:not(.hidden)){padding:0;border:0;background:none;box-shadow:none}
 .one-screen .top-right:has(#prefsMenu:not(.hidden))>:not(.prefs-wrap),.one-screen .prefs-wrap:has(#prefsMenu:not(.hidden))>#prefsBtn{display:none!important}
 .one-screen .top-right .prefs-menu{position:static;width:100%}

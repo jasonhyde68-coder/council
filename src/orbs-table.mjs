@@ -119,7 +119,7 @@ export const ORBS_TABLE_CSS = String.raw`
 /* "Ask your Lead" sits right under the Lead. "Ask Council" is in the middle of the lower edge, with the smaller choices on both sides */
 @@ .ask-pair{position:static;display:contents}
 @@ .ask-pair #askLeadBtn{position:absolute;top:13px;left:50%;order:0;min-width:0;padding:5px 15px;border-radius:var(--r-pill);font-size:12.5px;white-space:nowrap;transform:translateX(-50%)}
-@@ .ask-pair #askLeadBtn::before{content:'';width:15px;height:12px;margin-right:6px;background:currentColor;clip-path:polygon(8% 100%,0 26%,27% 58%,50% 0,73% 58%,100% 26%,92% 100%)}
+@@ .ask-pair #askLeadBtn::before{content:'';flex:none;width:15px;height:12px;margin-right:6px;background:currentColor;clip-path:polygon(8% 100%,0 26%,27% 58%,50% 0,73% 58%,100% 26%,92% 100%)}
 @@ .ask-pair .btn:not(.primary){border-color:color-mix(in srgb,var(--ink) 34%,transparent);background:var(--side);color:var(--ink)}
 @@ .ask-pair .btn:not(.primary):hover:not(:disabled){border-color:var(--accent)}
 @@ .ask-pair #copyPrompt{position:absolute;bottom:11px;left:50%;min-width:126px;border-radius:var(--r-pill);transform:translateX(-50%)}
@@ -199,6 +199,8 @@ export const ORBS_TABLE_CSS = String.raw`
 @@ .on-rim .table-chair.vacant{width:calc(var(--orb)*.74);height:calc(var(--orb)*.74);border:1.5px dashed color-mix(in srgb,var(--muted) 80%,transparent);background:var(--side);color:var(--ink);box-shadow:inset 0 3px 7px rgb(0 16 20 / .24)}
 @@ .on-rim .table-chair.vacant:is(:hover,:focus-visible){border-color:var(--accent);color:var(--accent)}
 @@ #councilTableStage.live .on-rim .vacant{opacity:.4}
+/* In a side pane the table grows a lot at once for an answer. Members glide along; a free place stands at its new spot right away, so it never crosses the words */
+@@.sidebar-table .table-slot.on-rim:not(.resting):has(.vacant){transition:opacity .2s,visibility 0s}
 @@ .on-rim:not(.next,[data-side="below"]) .vacant:not(:hover,:focus-visible) .orb-words{opacity:0}
 @@ .on-rim .vacant .orb-words{pointer-events:none;transition:opacity var(--dur-fast) var(--ease)}
 @@ .on-rim .vacant .add{display:grid;place-items:center;width:100%;height:100%;border:0;font-size:19px;line-height:1}
@@ -302,7 +304,7 @@ export const ORBS_TABLE_CSS = String.raw`
 @@.snug.sidebar-table #councilTableStage .on-rim .table-chair.occupied{width:var(--orb);height:var(--orb);min-height:0}
 @@.snug.sidebar-table #councilTableStage .on-rim .table-chair.orchestrator-chair{width:calc(var(--orb)*1.4);height:calc(var(--orb)*1.4)}
 @@.snug.sidebar-table #councilTableStage[data-count] .table-center-surface{
-  order:3;width:min(490px,calc(100% - 36px));padding:24px 19px;border-radius:66px;
+  order:3;width:min(490px,calc(100% - 14px));padding:24px 19px;border-radius:66px;
   margin:calc(var(--orb)*.60 + var(--lead-stack,100px) + 8px) 0 48px;box-sizing:border-box
 }
 @@.snug.sidebar-table #councilTableStage[data-count] [data-side="lead"] .chair-model{font-size:12px}
@@ -317,6 +319,8 @@ export const ORBS_TABLE_CSS = String.raw`
 @@.snug.sidebar-table #councilTableStage .on-rim[data-side="right"] .table-chair .orb-words{left:auto;right:4px;transform:none}
 @@.snug.sidebar-table #councilTableStage .on-rim:is(:hover,:focus-within){z-index:5}
 @@.snug.sidebar-table #councilTableStage .on-rim:not([data-side="lead"]) .table-chair:is(:hover,:focus-visible) .orb-words{opacity:1}
+/* With a mouse the bubble says who it is, so there is one thing to read and not two on top of each other */
+@media (hover:hover){@@.snug.sidebar-table #councilTableStage .on-rim:not([data-side="lead"]) .table-chair.occupied:not([data-verdict]) .orb-words{visibility:hidden}}
 @@.snug.sidebar-table #councilTableStage .on-rim[data-side="below"] .vacant .orb-words{font-size:11px;max-width:102px}
 @@.snug.sidebar-table #councilTableStage #composerCard:not(.hidden){border-radius:44px;padding:54px 10px 14px;box-sizing:border-box}
 @@.snug.sidebar-table #councilTableStage #composerCard #northStar{height:calc(106px + var(--more,0px));padding:8px 6px;font-size:15px}
@@ -327,6 +331,29 @@ export const ORBS_TABLE_CSS = String.raw`
   flex:none;width:max-content;min-width:0;max-width:65%;font-size:12px;padding:6px 10px;height:36px
 }
 @@.snug.sidebar-table #councilTableStage #composerCard .ask-pair #copyPrompt{bottom:15px}
+@media(max-width:339px){@@.snug.sidebar-table #councilTableStage #composerCard .ask-pair #copyPrompt .ico{display:none}}
+/* The name and the motto are in the header already, and members at work or an answer need the height more than the cost line does */
+@@.sidebar-table>.intro,@@.sidebar-table:has(#councilTableStage.live,#tablePlaybackCard:not(.hidden))>.meta-row{display:none}
+@@.sidebar-table:is(.orb-1,.orb-2,.orb-3)>#expectBox{display:none}
+@@.sidebar-table #tablePlaybackCard{padding:10px 14px}
+@@.sidebar-table .playback-body{height:calc(min(206px,28dvh) + var(--more,0px))}
+/* Who is at work shows on the rim, so the list of names can go */
+@@.sidebar-table>#chamberCard{margin:4px 0 0;padding:8px 12px}
+@@.sidebar-table>#chamberCard #chamberList{display:none}
+@@.snug.sidebar-table.orb-3 #councilTableStage.live #composerCard #northStar{height:44px}
+/* Every button on one line, and as few lines as can be: the height is for the answer */
+@@.sidebar-table #tablePlaybackCard :is(.playback-head,.playback-bar){gap:5px}
+@@.sidebar-table #tablePlaybackCard .btn{white-space:nowrap}
+@@.sidebar-table #playbackFollowUpBtn{order:1}
+@@.sidebar-table #saidBtn{order:2}
+@@.sidebar-table #playbackCopyBtn{order:3}
+@@.snug.sidebar-table.ideas-mode #councilTableStage #composerCard:not(.hidden){padding-top:26px}
+@media(max-width:339px){
+@@.sidebar-table #tablePlaybackCard{padding:8px 10px}
+@@.sidebar-table #tablePlaybackCard .btn{padding:5px 7px!important;font-size:11.5px!important}
+}
+@@.sidebar-table.orb-2 .playback-body{height:calc(21dvh + var(--more,0px))}
+@@.sidebar-table.orb-3 .playback-body{height:calc(16dvh + var(--more,0px))}
 @@.snug.sidebar-table #councilTableStage #composerCard #contextMenu{left:0;right:auto;max-width:none}
 
 /* Anchor the hairlines to the labels so they follow each seat during reflow. */
@@ -433,7 +460,7 @@ const onPage = () => [...pageSize(), state.activity, state.askMode, Boolean(stat
 function orbsFit() {
   if (!document.body.classList.contains('one-screen') || inChat()) return false;
   const [wide, high] = pageSize();
-  return wide >= 320 && high >= (wide < 740 ? 500 : 440) && orbsNoRoom !== onPage();
+  return wide >= 260 && high >= (wide < 740 ? 500 : 440) && orbsNoRoom !== onPage();
 }
 /** Between two open sides, or in a smaller window. */
 const orbsSnug = () => pageSize()[0] < (isGuided() ? 1000 : 1040);
@@ -793,7 +820,9 @@ function fitOrbs(view, room) {
     if (labels) view.style.setProperty('--lead-stack', labels.offsetHeight + 'px');
     const left = room();
     if (left < 0) continue;
-    if (!step) view.style.setProperty('--more', Math.round(Math.min(left * .62, view.clientHeight * .22)) + 'px');
+    // A tall, narrow window has nothing beside the table, so the table takes nearly all of the height
+    const [part, most] = view.classList.contains('sidebar-table') ? [.88, .5] : [.62, .22];
+    if (!step || part > .8) view.style.setProperty('--more', Math.round(Math.min(left * part, view.clientHeight * most)) + 'px');
     return true;
   }
   view.classList.remove(...ORB_STEPS);

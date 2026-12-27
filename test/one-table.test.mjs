@@ -112,6 +112,11 @@ test('no member carries a gauge: the rest is in a bubble at the orb, and in Heal
   assert.match(bubble.el.className, /low.*open/);
   shutBubble();
   assert.doesNotMatch(bubble.el.className, /open/);
+  orb.closest = (where) => (where.includes('.sidebar-table') ? {} : null);
+  openBubble(orb);
+  assert.match(bubble.el.textContent, /^codex · .+Running low/, 'where the seat has no room for words, the bubble starts with who it is and the exact model');
+  orb.closest = () => null;
+  shutBubble();
   drawPlanRow(true);
   row.children[0].closest = () => null;
   row.children[0].matches = () => true;

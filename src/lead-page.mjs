@@ -1427,7 +1427,7 @@ function setUpPhoneMenu() {
   document.addEventListener('click', (e) => {
     const at = e.target.closest?.('.top-right, #phoneMenuBtn');
     // Settings open in the same place, so the menu stays for those
-    if (!at || (at === inside && e.target.closest('.icon-btn:not(#prefsBtn), .seg-btn:not(.prefs-menu *)'))) show(false);
+    if (!at || (at === inside && e.target.closest('.icon-btn:not(#prefsBtn), .seg-btn:not(.prefs-menu *), .page-does button'))) show(false);
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') show(false); });
   byId('repoSelect').addEventListener('change', () => show(false));

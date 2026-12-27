@@ -563,8 +563,10 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   }
   .rail-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 19; }
   .rail-brand { display: flex; align-items: center; gap: 9px; padding: 2px 8px 16px; font-size: 17px; font-weight: 650; letter-spacing: -.4px; }
-  .rail-brand svg { width: 26px; height: 24px; color: var(--accent); transform-origin: 50% 51.35%; animation: councilIdleOrbit 36s linear infinite; will-change: transform; }
-  body.is-thinking .rail-brand svg { animation-duration: 9s; }
+  .rail-brand svg { width: 26px; height: 24px; color: var(--accent); transform-origin: 50% 51.35%; animation: councilIdleOrbit 24s linear infinite; }
+  /* One leaf for each of the three main AIs, in the color of its badge */
+  :root { --leaf-1:#d97757; --leaf-2:#10a37f; --leaf-3:#7b7ceb; }
+  body.dark { --leaf-1:#e88f70; --leaf-2:#2fc39c; --leaf-3:#8f93f5; }
   @keyframes councilIdleOrbit { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
   @keyframes composerRimPulse {
     0%, 100% { border-color: rgb(var(--glow) / 0.42); box-shadow: 0 0 0 1px rgb(var(--glow) / 0.16), 0 0 18px rgb(var(--glow) / 0.08); }
@@ -2054,16 +2056,21 @@ ${LONG_TABLE_CSS}
 <!-- Inline SVG Symbol: 3 intersecting rings with exact 3-fold symmetry around (40,38) -->
 <svg style="display:none" aria-hidden="true">
   <defs>
+    <g id="loop"><ellipse cx="40" cy="23" rx="18" ry="21"/><ellipse cx="40" cy="23" rx="12.5" ry="15.5" opacity=".6"/></g>
     <symbol id="mark" viewBox="0 0 80 74">
-      <g fill="none" stroke="currentColor" stroke-width="2">
-        <g id="loop">
-          <ellipse cx="40" cy="23" rx="18" ry="21"/>
-          <ellipse cx="40" cy="23" rx="12.5" ry="15.5" opacity=".6"/>
-        </g>
-        <use href="#loop" transform="rotate(120 40 38)"/>
-        <use href="#loop" transform="rotate(240 40 38)"/>
+      <g fill="none" stroke-width="2">
+        <use href="#loop" style="stroke:var(--leaf-1,currentColor)"/>
+        <use href="#loop" style="stroke:var(--leaf-2,currentColor)" transform="rotate(120 40 38)"/>
+        <use href="#loop" style="stroke:var(--leaf-3,currentColor)" transform="rotate(240 40 38)"/>
       </g>
       <circle cx="40" cy="38" r="3.4" fill="currentColor"/>
+    </symbol>
+    <!-- The same mark for small sizes: one solid ring per leaf, or its lines are thinner than a pixel -->
+    <ellipse id="leaf" cx="40" cy="22.5" rx="15.5" ry="19" stroke-width="6.5" fill-opacity=".2"/>
+    <symbol id="markSmall" viewBox="0 0 80 74">
+      <use href="#leaf" style="stroke:var(--leaf-1,currentColor);fill:var(--leaf-1,currentColor)"/>
+      <use href="#leaf" style="stroke:var(--leaf-2,currentColor);fill:var(--leaf-2,currentColor)" transform="rotate(120 40 38)"/>
+      <use href="#leaf" style="stroke:var(--leaf-3,currentColor);fill:var(--leaf-3,currentColor)" transform="rotate(240 40 38)"/>
     </symbol>
   </defs>
 </svg>
@@ -2078,7 +2085,7 @@ ${LONG_TABLE_CSS}
   <!-- PERSISTENT LEFT RAIL (desktop >= 900px) / SLIDE-OVER DRAWER (narrow sidebar < 900px) -->
   <aside id="rail" class="rail" aria-label="Council navigation">
     <div class="rail-brand">
-      <svg aria-hidden="true"><use href="#mark"/></svg>
+      <svg aria-hidden="true"><use href="#markSmall"/></svg>
       <span>Council</span>
     </div>
 
@@ -11109,9 +11116,17 @@ if (standaloneCfg) {
     return {control,anchor};
   });
   const tableView = document.getElementById('viewStart');
-  let compactTools;
+  const sidePane = window.matchMedia('(max-width:640px)');
+  let compactTools, compactDepth;
   function placeComposerTools() {
     const onTable = tableView.classList.contains('orbs');
+    // The speed is a small arrow at the table, and in a chat in a side pane
+    const small = onTable || (sidePane.matches && tableView.classList.contains('chatting'));
+    if (compactDepth !== small) {
+      compactDepth = small;
+      if (small) { reviewDepth.before(depthTrigger); depthTrigger.append(reviewDepth); }
+      else if (depthTrigger.parentNode) depthTrigger.replaceWith(reviewDepth);
+    }
     if (compactTools === onTable) return;
     compactTools = onTable;
     toolsMenu.classList.add('hidden');
@@ -11120,24 +11135,28 @@ if (standaloneCfg) {
       toolsMenu.prepend(shortcuts[0].control,shortcuts[1].control);
       toolsMenu.append(shortcuts[2].control);
       renderWorkStart();
-      reviewDepth.before(depthTrigger);
-      depthTrigger.append(reviewDepth);
-    } else if (depthTrigger.parentNode) {
+    } else {
       for (const {control,anchor} of shortcuts) anchor.after(control);
-      depthTrigger.replaceWith(reviewDepth);
     }
   }
   new MutationObserver(placeComposerTools).observe(tableView,{attributes:true,attributeFilter:['class']});
+  sidePane.addEventListener('change', placeComposerTools);
   placeComposerTools();
   // The very first screens have no bar yet: there the view switch stands in the header.
   const viewHome = document.createComment('View mode');
   viewSwitch.before(viewHome);
+  // In a side pane both switches are in the menu, so the page keeps the room.
+  const headerMenu = document.querySelector('header.topbar .top-right');
   function dockViewSwitch() {
     const first = document.body.matches('.no-table,.picking');
-    if (!first && viewSwitch.parentElement !== pageBar) pageBar.append(viewSwitch);
-    if (first && viewSwitch.parentElement === pageBar) viewHome.after(viewSwitch);
+    const at = sidePane.matches ? headerMenu : pageBar;
+    if (pageDoes.parentElement !== at) at.prepend(pageDoes);
+    if (first) { if (viewSwitch.previousSibling !== viewHome) viewHome.after(viewSwitch); }
+    else if (at === headerMenu) { if (pageDoes.nextSibling !== viewSwitch) pageDoes.after(viewSwitch); }
+    else if (viewSwitch.parentElement !== pageBar) pageBar.append(viewSwitch);
   }
   new MutationObserver(dockViewSwitch).observe(document.body,{attributes:true,attributeFilter:['class']});
+  sidePane.addEventListener('change', dockViewSwitch);
   dockViewSwitch();
   plus.title = 'Add files, prompt help and more';
   plus.setAttribute('aria-label',plus.title);

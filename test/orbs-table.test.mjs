@@ -185,7 +185,7 @@ test('a table that is too full draws in first, and only then makes way for the c
   const view = () => {
     const on = new Set();
     const more = [];
-    return { on, more, clientHeight: 600, style: { setProperty: (_, value) => more.push(value) }, classList: { add: (name) => on.add(name), remove: (...names) => names.forEach((name) => on.delete(name)) } };
+    return { on, more, clientHeight: 600, style: { setProperty: (_, value) => more.push(value) }, classList: { add: (name) => on.add(name), contains: (name) => on.has(name), remove: (...names) => names.forEach((name) => on.delete(name)) } };
   };
   const fits = table();
   const some = view();
@@ -242,7 +242,9 @@ test('while the left side is closed, its button lights up for what waits there a
 
 test('what someone needs is at the table: both numbers, the Lead, the cost and one way to add a member', () => {
   // While members answer nothing can be asked, so the button for it may make room then
-  const hidden = ORBS_TABLE_CSS.split('}').filter((rule) => /display:\s*none|visibility:\s*hidden/.test(rule) && !/\.live #copyPrompt\{/.test(rule)).join('\n');
+  const hidden = ORBS_TABLE_CSS.split('}').filter((rule) => /display:\s*none|visibility:\s*hidden/.test(rule) && !/\.live #copyPrompt\{/.test(rule)
+    // A side pane shows the cost before a question is asked. While members answer, and beside an answer, the height is for those
+    && !/\.sidebar-table:has\(#councilTableStage\.live,#tablePlaybackCard:not\(\.hidden\)\)>\.meta-row\{/.test(rule) && !/#copyPrompt \.ico\{/.test(rule)).join('\n');
   assert.doesNotMatch(hidden, /#askLeadBtn|#copyPrompt|#estMeta|\.meta-row|\.orb-left|\.fuel-pct/);
   assert.match(page, /id="askLeadBtn"/);
   assert.match(page, /id="ctxGoalBtn"/);
@@ -259,21 +261,33 @@ test('switching between a chat sidebar and wide table reuses the seven seats', (
   classes.add('sidebar-table');
   assert.equal(narrow.orbsChanged(view), false);
   assert.ok(table({ size: [800, 710] }).orbsChanged(view));
-  assert.equal(table({ size: [310, 640] }).orbsFit(), false);
+  assert.equal(table({ size: [280, 630] }).orbsFit(), true, 'the narrowest side pane has the same table');
+  assert.equal(table({ size: [250, 640] }).orbsFit(), false);
   assert.equal(table({ size: [442, 420] }).orbsFit(), false);
   assert.equal(table({ size: [320, 600] }).orbsFit(), true);
 });
 
-test('both switches stand in the bar under the header, on every page but the very first screens', () => {
+test('both switches stand in the bar under the header, and in the menu of a side pane, on every page but the very first screens', () => {
   const code = page.slice(page.indexOf('function dockViewSwitch()'), page.indexOf('new MutationObserver(dockViewSwitch)'));
-  const header = {}, home = { after(el) { el.parentElement = header; } }, bar = { append(el) { el.parentElement = this; } }, control = { parentElement: header };
+  const header = {}, home = { after(el) { el.parentElement = header; el.previousSibling = home; } };
+  const box = () => ({ append(el) { el.parentElement = this; el.previousSibling = null; }, prepend(el) { el.parentElement = this; } });
+  const bar = box(), menu = box(), pane = { matches: false }, control = { parentElement: header, previousSibling: home };
+  const does = { parentElement: bar, after(el) { el.parentElement = this.parentElement; el.previousSibling = this; } };
   let first = true;
-  const sync = new Function('document', 'pageBar', 'viewSwitch', 'viewHome', code + ';return dockViewSwitch')({ body: { matches: () => first } }, bar, control, home);
+  const sync = new Function('document', 'pageBar', 'viewSwitch', 'viewHome', 'pageDoes', 'headerMenu', 'sidePane', code + ';return dockViewSwitch')({ body: { matches: () => first } }, bar, control, home, does, menu, pane);
   sync();
   assert.equal(control.parentElement, header);
   first = false;
   sync();
   assert.equal(control.parentElement, bar);
+  pane.matches = true;
+  sync();
+  assert.equal(control.parentElement, menu, 'a side pane has them in the menu');
+  assert.equal(does.parentElement, menu);
+  pane.matches = false;
+  sync();
+  assert.equal(control.parentElement, bar);
+  assert.equal(does.parentElement, bar);
   first = true;
   sync();
   assert.equal(control.parentElement, header);
@@ -292,6 +306,14 @@ test('a narrow window keeps its first screen readable, its + menu whole and what
   assert.match(page, /\.no-table #viewStart\.orbs\.sidebar-table #leadRow \.work-start\{width:min\(330px,calc\(100% - 130px\)\)\}/);
   assert.match(page, /\.sidebar-table #councilTableStage #composerCard #contextMenu\{left:0;right:auto;max-width:none\}/, 'the menu is not as narrow as its button');
   assert.match(page, /\.plan-chip :is\(\.word,\.more\),\.plan-row\[data-count="4"\] \.plan-chip \.name/, 'the row with the numbers gets shorter, and stays');
+});
+
+test('a side pane keeps its height for what is said: the switches are in the menu, and the box has the same few tools in a chat', () => {
+  assert.match(page, /\.sidebar-table \.playback-body\{height:calc\([^}]*var\(--more,0px\)\)\}/, 'the answer grows into the height that is left');
+  assert.match(page, /\.chatting #councilTableStage #composerCard #copyPrompt\{[^}]*justify-self:center/);
+  assert.match(page, /\.sidebar-table \.table-slot\.on-rim:not\(\.resting\):has\(\.vacant\)\{transition:opacity/, 'a free place does not slide across the answer');
+  assert.match(page, /\.chatting #composerCard #askLeadText\{position:absolute;[^}]*clip-path:inset\(50%\)\}/, 'the arrow still says its name to a screen reader');
+  assert.match(page, /@media \(max-width:480px\)\{\s*body\.one-screen header\.topbar\{/, 'the motto has a line of its own, so it is never cut off');
 });
 
 test('a lower window keeps the table for the answer: the Lead takes fewer lines and the answer scrolls sooner', () => {

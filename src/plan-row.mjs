@@ -64,7 +64,17 @@ main.workspace:has(>#viewStart.hidden,#navTabs:not(.hidden)):has(>#viewStart.hid
 #pageBar :is(#askModes,.segmented){width:154px}
 #pageBar #navTabs{min-width:154px}
 #pageBar #navTabs .nav-tab{padding:0 9px}
+/* A side pane: both switches are in the menu, one under the other, and the page keeps the room */
+#pageBar{display:flex;justify-content:center}
+#pageBar .plan-row{max-width:100%;margin-top:4px}
+.top-right .page-does{flex:1 1 100%;flex-direction:column;gap:var(--s-2)}
+body.one-screen header .top-right :is(#askModes:not(.hidden),#navTabs:not(.hidden),.segmented){display:flex;box-sizing:border-box;width:100%;height:36px;margin:0;padding:2px;gap:2px;border:1px solid var(--line);border-radius:999px;background:var(--side)}
+body.one-screen header .top-right :is(.ask-modes .btn,.nav-tab:not(.hidden),.seg-btn){flex:1 1 auto;min-width:0;padding:0 6px;border:0;border-radius:999px;background:none;box-shadow:none;color:var(--muted);font-size:12px;font-weight:600;justify-content:center;white-space:nowrap}
+body.one-screen header .top-right :is(.ask-modes .btn[aria-pressed="true"],.nav-tab.active,.seg-btn.active){background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0 / .18)}
+body.one-screen header .top-right .icon-btn{border-radius:12px}
+body.one-screen:has(#viewStart.hidden) header .top-right #askModes#askModes,body.one-screen:has(#navTabs:not(.hidden)):has(#composerCard.hidden) header .top-right #askModes#askModes{display:none}
 }
+@media (max-width:339px){.plan-row .plan-chip .name{display:none}}
 
 /* The bubble comes out of the orb it belongs to and has a little of its color */
 #orbBubble{position:fixed;z-index:60;top:0;left:0;box-sizing:border-box;width:max-content;min-width:178px;max-width:min(270px,calc(100vw - 16px));padding:11px 15px 12px;
@@ -75,6 +85,7 @@ main.workspace:has(>#viewStart.hidden,#navTabs:not(.hidden)):has(>#viewStart.hid
 #orbBubble.open{opacity:1;scale:1;visibility:visible;transition:opacity .12s,scale .22s cubic-bezier(.2,1.1,.3,1),visibility 0s}
 .calm-mode #orbBubble{scale:1}
 #orbBubble>*{display:block}
+#orbBubble .who{margin-bottom:2px;color:var(--ink);font-weight:700}
 #orbBubble .state{color:var(--green);font-weight:650}
 #orbBubble.warn .state{color:var(--amber)}
 #orbBubble:is(.low,.cooldown) .state{color:var(--spent,var(--rose))}
@@ -205,6 +216,12 @@ function seatBubble() {
   el.style.setProperty('--from-x', (midX - x) / zoom + 'px');
   el.style.setProperty('--from-y', (midY - y) / zoom + 'px');
 }
+/** In a small window the words at a seat, or in the row, have no room. Then the bubble says who it is. */
+function nameless(at) {
+  if (at.closest('.sidebar-table .on-rim:not([data-side="lead"])')) return true;
+  const words = at.querySelector?.('.chair-model,.name');
+  return words?.getClientRects?.().length === 0;
+}
 function fillBubble() {
   const { el, at } = bubble;
   const whole = at.dataset.plan !== undefined; // the plan itself, not one member on it
@@ -218,7 +235,9 @@ function fillBubble() {
     : [jobWords(seat.roleLens), effort !== 'medium' && effortWords(effort), !isGuided() && seat.model, !isGuided() && formatChairLabels(seat).modelSource].filter(Boolean);
   el.className = (health.tone || '') + ' open';
   el.style.setProperty('--orb-tint', ORB_COLORS[index === 0 && !whole ? 'lead' : orbKind(seat.provider)]);
-  el.replaceChildren(line('state', health.words), ...health.details, ...(about.length ? [line('about', about.join(' · '))] : []));
+  const chair = formatChairLabels(seat);
+  const who = nameless(at) ? [line('who', whole ? chair.providerLabel : chair.providerLabel + ' · ' + chair.modelLabel)] : [];
+  el.replaceChildren(...who, line('state', health.words), ...health.details, ...(about.length ? [line('about', about.join(' · '))] : []));
 }
 function openBubble(at) {
   clearTimeout(bubble.timer);

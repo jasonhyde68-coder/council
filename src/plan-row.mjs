@@ -8,7 +8,7 @@
 
 export const PLAN_ROW_CSS = String.raw`
 .plan-row{display:flex;flex:none;align-items:center;justify-content:center;gap:2px 10px;min-width:0;padding:2px 10px 0;font-size:13px}
-.plan-row:empty,main.workspace:has(>#viewStart.hidden) .plan-row,body:is(.no-table,.picking) .plan-row{display:none}
+.plan-row:empty,main.workspace:has(>#viewStart.hidden) .plan-row,body.no-table .plan-row{display:none}
 .plan-chip{display:flex;align-items:center;gap:7px;min-width:0;padding:3px 11px 3px 5px;border:0;border-radius:999px;background:none;color:var(--ink);font:inherit;font-weight:600;line-height:1.3;white-space:nowrap;cursor:pointer}
 .plan-chip:is(:hover,:focus-visible,[aria-describedby]){background:rgb(var(--glow) / .11)}
 .plan-chip svg{flex:none;width:32px;height:32px;margin:-4px}
@@ -34,7 +34,7 @@ export const PLAN_ROW_CSS = String.raw`
 
 /* The bar under the header: what you do on the left, what is left in the middle, how much detail on the right. Both switches are the same size, so the middle is the middle. They hang from the header like tabs: they belong to the page, not to the menu */
 .page-bar{display:grid;flex:none;grid-template-columns:minmax(max-content,1fr) auto minmax(max-content,1fr);align-items:start;gap:5px 12px;padding:0 22px}
-body:is(.no-table,.picking) .page-bar{display:none}
+body.no-table .page-bar,.page-bar:not(:has(>*)){display:none}
 .page-does{display:flex;grid-column:1;justify-self:start;gap:10px;min-width:0;max-width:100%}
 .page-bar .plan-row{grid-column:2;grid-row:1;margin-top:6px;padding-block:0}
 .page-bar>.segmented{grid-column:3;grid-row:1;justify-self:end}
@@ -64,10 +64,21 @@ main.workspace:has(>#viewStart.hidden,#navTabs:not(.hidden)):has(>#viewStart.hid
 #pageBar :is(#askModes,.segmented){width:154px}
 #pageBar #navTabs{min-width:154px}
 #pageBar #navTabs .nav-tab{padding:0 9px}
+/* A side pane: both switches are in the menu, one under the other, and the page keeps the room */
+#pageBar{display:flex;justify-content:center}
+#pageBar .plan-row{max-width:100%;margin-top:4px}
 }
+/* In the menu the switches stand one under the other */
+.top-right .page-does{flex:1 1 100%;flex-direction:column;gap:var(--s-2)}
+body.one-screen header .top-right :is(#askModes:not(.hidden),#navTabs:not(.hidden),.segmented){display:flex;box-sizing:border-box;width:100%;height:36px;margin:0;padding:2px;gap:2px;border:1px solid var(--line);border-radius:999px;background:var(--side)}
+body.one-screen header .top-right :is(.ask-modes .btn,.nav-tab:not(.hidden),.seg-btn){flex:1 1 auto;min-width:0;padding:0 6px;border:0;border-radius:999px;background:none;box-shadow:none;color:var(--muted);font-size:12px;font-weight:600;justify-content:center;white-space:nowrap}
+body.one-screen header .top-right :is(.ask-modes .btn[aria-pressed="true"],.nav-tab.active,.seg-btn.active){background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0 / .18)}
+body.one-screen header .top-right .icon-btn{border-radius:12px}
+body.one-screen:has(#viewStart.hidden) header .top-right #askModes#askModes,body.one-screen:has(#navTabs:not(.hidden)):has(#composerCard.hidden) header .top-right #askModes#askModes{display:none}
+@media (max-width:339px){.plan-row .plan-chip .name{display:none}}
 
 /* The bubble comes out of the orb it belongs to and has a little of its color */
-#orbBubble{position:fixed;z-index:60;top:0;left:0;box-sizing:border-box;width:max-content;min-width:178px;max-width:min(270px,calc(100vw - 16px));padding:11px 15px 12px;
+#orbBubble{position:fixed;z-index:60;top:0;left:0;box-sizing:border-box;width:max-content;min-width:178px;max-width:min(246px,calc(100vw - 16px));padding:11px 15px 12px;
   border:1px solid color-mix(in srgb,var(--orb-tint) 38%,var(--lip,var(--line)));border-radius:22px;color:var(--ink);font-size:12.5px;line-height:1.4;pointer-events:none;
   background:radial-gradient(circle 120px at var(--from-x) var(--from-y),color-mix(in srgb,var(--orb-tint) 20%,transparent),transparent),linear-gradient(155deg,var(--pane,transparent),transparent 55%),color-mix(in srgb,var(--card) 86%,transparent);
   backdrop-filter:blur(20px) saturate(150%);box-shadow:inset 0 1px var(--gleam,transparent),0 12px 34px -10px rgb(0 10 24 / .5);
@@ -75,6 +86,7 @@ main.workspace:has(>#viewStart.hidden,#navTabs:not(.hidden)):has(>#viewStart.hid
 #orbBubble.open{opacity:1;scale:1;visibility:visible;transition:opacity .12s,scale .22s cubic-bezier(.2,1.1,.3,1),visibility 0s}
 .calm-mode #orbBubble{scale:1}
 #orbBubble>*{display:block}
+#orbBubble .who{margin-bottom:2px;color:var(--ink);font-weight:700}
 #orbBubble .state{color:var(--green);font-weight:650}
 #orbBubble.warn .state{color:var(--amber)}
 #orbBubble:is(.low,.cooldown) .state{color:var(--spent,var(--rose))}
@@ -94,11 +106,9 @@ function leftNow(seat) {
   const pq = planLeft(seat), money = creditLeft(seat), pays = paidBy(seat);
   if ((pays === 'plan' || pays === 'credits') && info.cliAvailable && info.cliSignedIn === false) return { needs: true, parts: [['', 'Sign in', 'low']] };
   if (info.cooldownUntil || pq?.backAtIso) return { needs: true, parts: [['', backWords(info.cooldownUntil || pq.backLabel), 'low']] };
-  const limit = pq && workLimit(pq), guided = isGuided();
+  const limit = pq && workLimit(pq);
   if (limit || pq?.sessionOverLabel) {
-    const parts = [!limit ? [guided ? '' : '5h', guided ? 'Fresh' : 'fresh', '', guided ? 'again' : ''] : [guided && !limit.week ? '' : limit.name, limit.left + '%', fuelTone(limit.left), guided && !limit.week ? 'left' : '']];
-    if (!guided && !limit?.week && pq.weeklyPct !== null) parts.push(['Week', pq.weeklyPct + '%', 'quiet', '', true]);
-    if (!guided && limit && pq.seenLabel) parts.push(['as of ' + pq.seenLabel, '', '', '', true]); // the bubble says it to everyone
+    const parts = [!limit ? ['', 'Fresh', '', 'again'] : [limit.week ? limit.name : '', limit.left + '%', fuelTone(limit.left), limit.week ? '' : 'left']]; // the week, and when it was seen, are in the bubble
     return { parts };
   }
   if (money) return { parts: [['', '$' + money.left.toFixed(2), money.low > 1 ? 'low' : money.low ? 'warn' : '', 'left']] };
@@ -154,7 +164,7 @@ function drawPlanRow(show) {
       chip.lastChild.append(part);
     }
     const pq = planLeft(seat);
-    chip.setAttribute('aria-label', (at < 0 ? 'Add ' + name + ' to the table. ' : name + ': ') + (needs || !pq ? chip.lastChild.textContent : planLeftWords(pq, true)));
+    chip.setAttribute('aria-label', (at < 0 ? 'Add ' + name + ' as a member. ' : name + ': ') + (needs || !pq ? chip.lastChild.textContent : planLeftWords(pq, true)));
     if (at >= 0) chip.dataset.plan = String(at);
     // Someone at the table: the bubble has the details. Someone who cannot answer, or is not there yet: their seat has the next step
     chip.onclick = () => (at < 0 ? chooseChair(state.seats.length, seat.provider) : needs ? chooseChair(at) : openBubble(chip));
@@ -165,7 +175,7 @@ function drawPlanRow(show) {
 /** The numbers stay exactly in the middle between the two switches. Without the room for that they lose their words first, then they get a row of their own. */
 function fitPageBar() {
   const bar = document.getElementById('pageBar'), row = document.getElementById('planRow'), left = bar?.firstElementChild;
-  if (!bar?.clientWidth) return;
+  if (!bar?.clientWidth || !left || row.parentElement !== bar) return; // in a wide window the row is in the header
   const cramped = () => {
     const b = bar.getBoundingClientRect(), r = row.getBoundingClientRect();
     return bar.scrollWidth > bar.clientWidth + 1 || row.scrollWidth > row.clientWidth + 1 || left.scrollWidth > left.clientWidth + 1 || (r.width > 0 && Math.abs(r.left + r.right - b.left - b.right) > 3);
@@ -180,17 +190,18 @@ function fitPageBar() {
 
 const bubble = { el: null, at: null, find: '', timer: 0, closed: 0 };
 // Not at a seat that shows what it made of the answer: a press there has all of it
-const HAS_BUBBLE = '.table-chair.occupied[data-seat]:not([data-verdict]),.seat-card[data-seat],.plan-chip[data-plan]';
-/** Beside an orb on the rim, on the side of the table; anywhere else below what it belongs to. */
+const HAS_BUBBLE = '.table-chair.occupied[data-seat]:not([data-verdict]),.seat-card[data-seat],.flow-seat[data-seat]:not([data-verdict]),.plan-chip[data-plan]';
+/** Beside a member, over its thread, so nobody else is behind it; anywhere else below what it belongs to. */
 function seatBubble() {
   const { el, at } = bubble;
   const zoom = el.currentCSSZoom || 1;
-  const orb = boxOf(at.querySelector('.chair-face,.seat-face,svg') || at), all = boxOf(at);
+  const orb = boxOf(at.querySelector('.chair-face,.seat-face,.flow-sign,svg') || at), all = boxOf(at);
   const w = el.offsetWidth * zoom, h = el.offsetHeight * zoom, gap = 9, edge = 8;
   const midX = orb.x + orb.w / 2, midY = orb.y + orb.h / 2;
   let x, y;
-  if (at.closest('.on-rim')) {
-    const right = at.closest('.on-rim').dataset.side !== 'right';
+  const member = at.matches('.flow-seat') && !at.closest('.tall');
+  if (at.closest('.on-rim') || member) {
+    const right = member || at.closest('.on-rim').dataset.side !== 'right';
     x = right ? orb.x + orb.w + gap : orb.x - gap - w;
     y = midY - h / 2;
   } else {
@@ -205,6 +216,12 @@ function seatBubble() {
   el.style.setProperty('--from-x', (midX - x) / zoom + 'px');
   el.style.setProperty('--from-y', (midY - y) / zoom + 'px');
 }
+/** In a small window the words at a seat, or in the row, have no room. Then the bubble says who it is. */
+function nameless(at) {
+  if (at.closest('.sidebar-table .on-rim:not([data-side="lead"])')) return true;
+  const words = at.querySelector?.('.chair-model,.flow-model,.name');
+  return words?.getClientRects?.().length === 0;
+}
 function fillBubble() {
   const { el, at } = bubble;
   const whole = at.dataset.plan !== undefined; // the plan itself, not one member on it
@@ -215,10 +232,12 @@ function fillBubble() {
   const effort = seat.reasoningEffort || 'medium';
   const about = whole
     ? [state.seats.filter((s) => samePlan(s, seat)).length].filter((n) => n > 1).map((n) => n + ' members use it')
-    : [jobWords(seat.roleLens), effort !== 'medium' && effortWords(effort), !isGuided() && seat.model, !isGuided() && formatChairLabels(seat).modelSource].filter(Boolean);
+    : [{ plan: 'On your plan', credits: 'Costs extra, from your credits' }[paidBy(seat)] || (seat.provider === 'cursor' ? 'On your plan' : 'Costs extra, for each question'), jobWords(seat.roleLens), effort !== 'medium' && effortWords(effort), state.details && seat.model, state.details && formatChairLabels(seat).modelSource].filter(Boolean);
   el.className = (health.tone || '') + ' open';
   el.style.setProperty('--orb-tint', ORB_COLORS[index === 0 && !whole ? 'lead' : orbKind(seat.provider)]);
-  el.replaceChildren(line('state', health.words), ...health.details, ...(about.length ? [line('about', about.join(' · '))] : []));
+  const chair = formatChairLabels(seat);
+  const who = nameless(at) ? [line('who', whole ? chair.providerLabel : chair.providerLabel + ' · ' + chair.modelLabel)] : [];
+  el.replaceChildren(...who, line('state', health.words), ...health.details, ...(about.length ? [line('about', about.join(' · '))] : []));
 }
 function openBubble(at) {
   clearTimeout(bubble.timer);
@@ -231,7 +250,7 @@ function openBubble(at) {
     document.body.append(bubble.el);
   }
   bubble.at = at;
-  bubble.find = at.dataset.plan !== undefined ? '.plan-chip[data-plan="' + at.dataset.plan + '"]' : (at.matches('.seat-card') ? '.seat-card' : '.table-chair') + '[data-seat="' + at.dataset.seat + '"]';
+  bubble.find = at.dataset.plan !== undefined ? '.plan-chip[data-plan="' + at.dataset.plan + '"]' : (at.matches('.seat-card') ? '.seat-card' : at.matches('.flow-seat') ? '.flow-seat' : '.table-chair') + '[data-seat="' + at.dataset.seat + '"]';
   at.setAttribute('aria-describedby', 'orbBubble');
   fillBubble();
   seatBubble();

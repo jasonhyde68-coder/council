@@ -15,6 +15,8 @@ test('three-ring logo has symmetric bounds, reduced-motion guard, focus-visible 
   assert.doesNotThrow(() => new Function(script));
 
   assert.match(html, /<symbol id="mark" viewBox="0 0 80 74">/);
+  assert.match(html, /<symbol id="markSmall" viewBox="0 0 80 74">/, 'its own drawing for small sizes');
+  for (const leaf of [1, 2, 3]) assert.ok(html.includes('stroke:var(--leaf-' + leaf + ',currentColor)'), 'one color per leaf');
   assert.match(html, /<circle cx="40" cy="38" r="3\.4" fill="currentColor"\/>/);
   assert.match(html, /<circle class="core-dot" cx="40" cy="38" r="3\.4" fill="var\(--accent\)"\/>/);
   assert.match(html, /@media \(prefers-reduced-motion: reduce\)/);

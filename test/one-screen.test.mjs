@@ -39,8 +39,8 @@ test('a review only offers the parts it has', () => {
     `${between('const REVIEW_PAGES =', 'let reviewPage =')}; REVIEW_PAGES.filter(([, , has]) => has(r, isDev)).map(([id]) => id).join()`,
     { r, isDev, document: { getElementById: (id) => ({ textContent: text, classList: { contains: () => (id === 'certaintyWhyBox' ? !missing : !prompt) } }) } },
   );
-  assert.equal(parts({}, false), 'decision');
-  assert.equal(parts({}, false, { missing: true }), 'decision,views', 'who did not answer is never lost');
+  assert.equal(parts({}, false), 'decision,about');
+  assert.equal(parts({}, false, { missing: true }), 'decision,views,about', 'who did not answer is never lost');
   assert.equal(parts({ onlyOne: [{}], rawSeats: [{}] }, true, { text: 'x', prompt: true }), 'decision,prompt,views,findings,raw,about');
 });
 
@@ -48,6 +48,7 @@ test('the one-screen layout is for the app only, never the card inside a chat', 
   assert.match(script, /if \(standaloneCfg\) \{\s+document\.body\.classList\.add\('one-screen'\)/);
   for (const page of [html, renderMcpAppHtml()]) assert.doesNotMatch(page.match(/<body[^>]*>/)[0], /one-screen/);
   const css = html.split('/* ONE SCREEN')[1].split('</style>')[0].split('@media screen{')[1];
-  const loose = css.split('\n').filter((l) => /^[.#a-z]/.test(l) && !/^(body)?\.one-screen/.test(l));
+  const loose = css.split('\n').filter((l) => /^[.#a-z]/.test(l) && !/^(body)?\.one-screen/.test(l) && !/^(?:#flow|\.flow-|\.ring|\.strand|\.calm-mode #flow)/.test(l));
+  for (const id of ['flow', 'flowStage']) assert.ok(!renderMcpAppHtml().split('<script>')[0].includes(`id="${id}"`), 'the main screen of the app is not in the panel');
   assert.deepEqual(loose, [], 'every rule is tied to the app window');
 });

@@ -89,10 +89,10 @@ test('a key is not used, and nothing is kept, until someone chooses it', async (
 });
 
 /** What the box says on the page, with a made-up result. */
-function says(found, over = {}, viewPicked = true) {
+function says(found, over = {}) {
   const state = { detailLevel: 'plain', objective: '', scope: 'general', recentRuns: [], seats: [], tableSet: found?.state === 'set', pricing: {}, providers: {}, ...over };
-  return runInNewContext(`${LEAD_JS}\nviewPicked = () => ${viewPicked}; table = found; ({ tableSays, freePlaces })`.replace('const viewPicked =', 'let viewPicked ='), {
-    state, found: found && { ...found, at: 0 }, standaloneCfg: { browse: true }, isGuided: () => state.detailLevel === 'plain', say: (dev, plain) => (state.detailLevel === 'plain' ? plain ?? dev : dev),
+  return runInNewContext(`${LEAD_JS}\ntable = found; ({ tableSays, freePlaces })`, {
+    state, found: found && { ...found, at: 0 }, standaloneCfg: { browse: true }, ownName: (name) => name, say: (words, plain) => plain ?? words,
     atTime: (label) => `at ${label}`, estimateAskCost: () => ({ usd: 0.03, unknown: [] }), sayCost: () => 'about $0.03', browseFolder() {}, checkProject() {},
   });
 }
@@ -100,11 +100,11 @@ const labels = (box) => box[2].map((b) => b[0]);
 
 test('the first visit has one thing to do, and every result has its next step', () => {
   const first = says(null);
-  assert.deepEqual([...labels(first.tableSays())], ['Establish my table']);
+  assert.deepEqual([...labels(first.tableSays())], ['Set up my Council']);
   assert.equal(first.freePlaces(), 3);
   const three = { ...findTable({ claude, codex, gemini: plan('gemini') }) };
   const [title, who] = says(three).tableSays();
-  assert.deepEqual([title, who], ['Your table is set', 'Claude, Codex and Gemini can answer now, all on plans you already have.']);
+  assert.deepEqual([title, who], ['Your Council is ready', 'Claude, Codex and Gemini can answer now, all on plans you already have.']);
   assert.deepEqual([...labels(says(three, { scope: 'repo', readable: 5 }).tableSays())], ['Check my project']);
   assert.match(says(findTable({ claude })).tableSays()[1], /^Claude answers with three different models/);
   assert.match(says(findTable({ codex })).tableSays()[1], /^Codex gives three separate answers/, 'the same model three times is not called three models');
@@ -116,8 +116,7 @@ test('the first visit has one thing to do, and every result has its next step', 
   assert.match(says(findTable({ claude: atLimit }), { providers: { claude: atLimit } }).tableSays()[1], /Claude is back at 6:40 PM/);
   assert.equal(says(three, { objective: 'Is this safe?' }).tableSays(), null, 'it makes room for a question');
   assert.equal(says(null, { tableSet: true }).tableSays(), null, 'someone who has a table is not asked to set one');
-  assert.deepEqual([...says(null, { tableSet: true, seats: three.seats }, false).tableSays()].slice(0, 2), ['Your table is set', 'Claude, Codex and Gemini can answer now.'], 'a refresh before choosing how to work');
-  assert.match(LEAD_CSS, /\.no-table,\.picking\) :is\([^)]*#composerCard/, 'nothing else asks for attention');
+  assert.match(LEAD_CSS, /\.no-table :is\([^)]*#composerCard/, 'nothing else asks for attention');
 });
 
 test('/council on its own opens the table: the one that is running, a new one, never another program', async (t) => {
@@ -136,5 +135,5 @@ test('/council on its own opens the table: the one that is running, a new one, n
   assert.deepEqual(started, [other, council]);
   assert.equal(opened.length, 2);
   await assert.rejects(openTable({ places: [other], spare: other, open, start: () => free }), /did not open/);
-  assert.match(COUNCIL_SKILL_MD, /`\/council` with nothing after it opens the table:\*\* Call `council_open_table`/);
+  assert.match(COUNCIL_SKILL_MD, /`\/council` with nothing after it opens Council:\*\* Call `council_open_table`/);
 });

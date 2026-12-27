@@ -38,11 +38,11 @@ test('the same springs for menus and buttons, as CSS can read them', () => {
   assert.match(SMOOTH_CSS, /--menu-ease:linear\(0,/);
 });
 
-const lab = ({ view = '', stage = '', answer = 'hidden', write = '', body = '' } = {}) => {
+const lab = ({ view = '', stage = '', answer = 'hidden', write = '', body = '', main = false } = {}) => {
   const el = (id, cls) => ({ id, classList: { contains: (c) => cls.split(' ').includes(c) }, matches: (sel) => sel.split(',').some((s) => cls.split(' ').includes(s.slice(1))) });
   const parts = { viewStart: el('viewStart', view), councilTableStage: el('councilTableStage', stage), tablePlaybackCard: el('tablePlaybackCard', answer), composerCard: el('composerCard', write) };
   const source = SMOOTH_JS.slice(SMOOTH_JS.indexOf('function wideLayer'), SMOOTH_JS.indexOf('const wideSkin'));
-  return Function('document', source + ';return wideLayer()')({ body: el('body', body), getElementById: (id) => parts[id] })?.id;
+  return Function('flow', 'document', source + ';return wideLayer()')({ on: main }, { body: el('body', body), getElementById: (id) => parts[id] })?.id;
 };
 
 test('the tab opens the chat, the answer or the box you write in, whichever is there', () => {
@@ -56,6 +56,7 @@ test('there is no tab where it has nothing to open', () => {
   assert.equal(lab({ view: 'ideas-mode' }), undefined);
   assert.equal(lab({ body: 'no-table' }), undefined);
   assert.equal(lab({ view: 'hidden' }), undefined);
+  assert.equal(lab({ main: true, view: 'chatting' }), undefined, 'the main screen gives a chat the room by itself');
 });
 
 test('the table under the chat is left alone, and one part carries the rest to the front', () => {

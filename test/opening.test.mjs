@@ -75,7 +75,7 @@ test('a page that could not be made says so and offers another try', () => {
   const added = [];
   let again = 0;
   runInNewContext(scriptOf(OPENING_FAILED), {
-    document: { getElementById: () => ({ querySelector: (q) => (words[q] ??= { style: {} }), append: (b) => added.push(b) }), createElement: () => ({}) },
+    document: { getElementById: () => ({ querySelector: (q) => (words[q] ??= { style: {} }), querySelectorAll: () => [], append: (b) => added.push(b) }), createElement: () => ({}) },
     location: { reload: () => again++ },
   });
   assert.deepEqual([words.p.textContent, added[0].textContent], ['Council could not open this page.', 'Try again']);

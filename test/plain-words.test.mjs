@@ -8,28 +8,25 @@ import { PLAIN_WORDS } from '../src/plain-words.mjs';
 const html = renderInteractiveFlightCard();
 const between = (from, to) => { const at = html.indexOf(from); assert.ok(at > 0, from); return html.slice(at, html.indexOf(to, at)); };
 
-// What people see in Guided must make sense to someone who has never written code.
+// What people see must make sense to someone who has never written code.
 const TECHNICAL = /\b(repo(?:sitory)?|git|diff|hunks?|worktree|commit|roster|quorum|seats?|seated|telemetry|artifact|directive|provenance|orchestrat\w*|synthes\w*|converg\w*|consensus|deliberat\w*|CLI|MCP|IDE|tokens?|shiplist|cooldown|variance|flagship|reconvene|payload|preflight|dissent)\b/i;
 
-test('Guided words have no technical terms in them', () => {
+test('the words on the page have no technical terms in them', () => {
   const bad = Object.entries(PLAIN_WORDS).filter(([, plain]) => TECHNICAL.test(plain.replace(/\S+-cli:\S+/g, ''))); // exact model names have to stay exact
   assert.deepEqual(bad, []);
   assert.ok(Object.keys(PLAIN_WORDS).length > 250);
 });
 
-test('Developer keeps its own words, and Guided gets the plain ones', () => {
+test('everyone gets the plain words, also who had Developer on before', () => {
   const state = { detailLevel: 'technical' };
-  const { say } = runInNewContext(`${between('const isGuided =', '// The words that are part of the page itself')}; ({ say })`, { state, PLAIN_WORDS, Object });
-  for (const words of Object.keys(PLAIN_WORDS)) assert.equal(say(words), words);
-  assert.equal(say('3/7 seated', '3 of 7 places filled'), '3/7 seated');
-  state.detailLevel = 'plain';
+  const { say } = runInNewContext(`${between('function say(', '// The words that are part of the page itself')}; ({ say })`, { state, PLAIN_WORDS, Object });
   for (const [words, plain] of Object.entries(PLAIN_WORDS)) assert.equal(say(words), plain);
   assert.equal(say('3/7 seated', '3 of 7 places filled'), '3 of 7 places filled');
   assert.equal(say('A name the person typed'), 'A name the person typed', 'anything else is left alone');
   assert.equal(say('constructor'), 'constructor');
 });
 
-test('Guided speech bubbles leave out code details, and never lose letters', () => {
+test('speech bubbles leave out code details, and never lose letters', () => {
   const tidy = runInNewContext(`${between('function stripDevJargon(', 'function stopTablePlaybackTimer(')}; stripDevJargon`, { state: { detailLevel: 'plain' }, RegExp, String });
   assert.equal(tidy('Customers must reset passwords  in src/login.mjs:12 first'), 'Customers must reset passwords in your code first');
   assert.equal(tidy('Is this basket total less than expected?'), 'Is this basket total less than expected?');
@@ -84,7 +81,6 @@ test('a question that needs checking is pointed to a review before anything is s
   const idea = ideasPage({ want: 'A name for my bakery' });
   assert.match(idea.says, /just one/);
   assert.equal(idea.button.classList.contains('hidden'), true);
-  assert.match(ideasPage({ want: CHECKS[0], detailLevel: 'technical' }).says, /just one/, 'Developer stays as it was');
 });
 
 test('going with an idea saves it and gets the next question ready, without sending it', async () => {

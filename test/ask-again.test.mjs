@@ -120,7 +120,7 @@ test('the button says what it will do, and only the app itself shows it', () => 
   const script = renderInteractiveFlightCard().split('<script>')[1].split('</script>')[0];
   const part = script.slice(script.indexOf('const missKey ='), script.indexOf('async function fixMiss('));
   const label = (m, extra = {}) => runInNewContext(`let askingSeat = ''; const missesSince = new Map(); ${part}; fixButton(r, m)?.textContent`, {
-    standaloneCfg: {}, document: { createElement: () => ({}) }, state: { providers: { claude: { ready: true }, codex: { ready: true, cooldownUntil: 'later' } } },
+    standaloneCfg: {}, ownName: (name) => name, document: { createElement: () => ({}) }, state: { providers: { claude: { ready: true }, codex: { ready: true, cooldownUntil: 'later' } } },
     r: { runId: 'a', rawSeats: [] }, m: { seat: 'gemini', provider: 'gemini', seatKey: 'gemini-3', ...m }, ...extra,
   });
   assert.equal(label({ fix: 'ask' }), 'Fix this: ask Gemini again');

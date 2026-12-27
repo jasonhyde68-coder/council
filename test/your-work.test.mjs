@@ -198,8 +198,8 @@ test('your code goes along by itself, and you see it before it is sent', async (
   put(repo, 'src/cart.mjs', 'export const total = 1;\n');
   put(repo, 'src/new.mjs', 'export const fresh = 1;\n');
   const mine = await sendingWindow(t, repo, 'Review my changes');
-  assert.deepEqual(mine.rows, ['[x] Your changes since the last commit · 1 file', '[ ] Everything on this branch that main does not have · 1 commit, 1 file', '[x] notes.md', '[x] src/new.mjs · new'], 'what the project says about itself goes along too');
-  assert.equal(mine.button, 'Send with code');
+  assert.deepEqual(mine.rows, ['[x] My latest changes · 1 file', '[ ] All my work that is not in the main project yet · 1 file', '[x] notes.md', '[x] src/new.mjs · new'], 'what the project says about itself goes along too');
+  assert.equal(mine.button, 'Send with these files');
   const sent = await mine.send();
   assert.deepEqual([sent.diff_mode, [...sent.files], typeof sent.preview_key], ['head', ['notes.md', 'src/new.mjs'], 'string']);
 
@@ -214,10 +214,10 @@ test('your code stays here when you say so, or when the question is about someth
   put(repo, 'src/cart.mjs', 'export const total = 1;\n');
   const out = await sendingWindow(t, repo, 'Any bugs in this?', { workAlong: false });
   assert.ok(out.rows.every((r) => r.startsWith('[ ]')), out.rows.join());
-  assert.equal(out.button, 'Send question only');
+  assert.equal(out.button, 'Send only my question');
   assert.equal((await out.send()).diff_mode, 'none');
   const asked = await sendingWindow(t, repo, 'What is a good gift for my mum?', { workAlong: true });
-  assert.match(asked.rows[0], /^\[x\] Your changes/);
+  assert.match(asked.rows[0], /^\[x\] My latest changes/);
 });
 
 test('every member gets what the project says about itself, and the window for it comes once', async (t) => {
@@ -253,7 +253,7 @@ test('the Lead gets the project from the first message on, and a chat is stopped
   const first = await sendingWindow(t, repo, q, {}, lead);
   assert.deepEqual(first.rows.sort(), ['[x] README.md', '[x] src/list.mjs', '[x] src/page.mjs']);
   assert.match(first.words, /What Claude will see[^]*so Claude knows what this is about[^]*Claude will read[^]*You see this again only for files that are new to Claude[^]*one plan/);
-  assert.equal(first.button, 'Send with code');
+  assert.equal(first.button, 'Send with these files');
   await first.tick(2, false);
   const sent = await first.send();
   assert.deepEqual([sent.files.length, sent.kept_back.length], [2, 1]);
@@ -302,12 +302,11 @@ test('the first screen starts from your work', () => {
   assert.equal(changed.show(), 'Is this about your 2 changed files? [Send along]');
 
   const finished = { ...WORK, commits: 2, branchFiles: 5 };
-  assert.equal(firstScreen({ work: finished }).show(), '2 commits on coupons are not in main yet [Review this branch]');
-  const plain = firstScreen({ work: finished, detailLevel: 'plain' });
+  const plain = firstScreen({ work: finished });
   assert.equal(plain.show(), 'You have finished work that is not in the main project yet [Check it]');
   plain.press(0);
   assert.equal(plain.state.workAlong, 'branch');
-  assert.equal(firstScreen({ work: { ...finished, edited: ['a.mjs'] } }).show(), 'You have 1 changed file [Review it] [Review the whole branch]');
+  assert.equal(firstScreen({ work: { ...finished, edited: ['a.mjs'] } }).show(), 'You have 1 changed file [Review it] [Check all my work]');
 });
 
 test('without changes, or without code, it offers simple ways to start', () => {
@@ -321,7 +320,7 @@ test('without changes, or without code, it offers simple ways to start', () => {
   assert.deepEqual(none.pressed, [], 'nothing was asked');
   none.show();
   assert.deepEqual([none.line.on.has('quiet'), none.line.on.has('hidden')], [true, false], 'it steps aside while someone types, and keeps its place');
-  assert.match(firstScreen({ work: WORK }).show(), /\[Review my last commit\]/);
+  assert.match(firstScreen({ work: WORK }).show(), /\[Check my last change\]/);
   assert.equal(firstScreen({ work: undefined }).show(), '', 'nothing is claimed before Council has looked');
   assert.equal(firstScreen({ work: WORK, activity: 'reviewing' }).show(), '');
 });

@@ -54,7 +54,7 @@ body.one-screen:has(>#livingSky){isolation:isolate}
 .one-screen .track-haze{display:none;pointer-events:none}
 @media (prefers-reduced-motion:no-preference){
 @supports (mask-composite:exclude){
-.one-screen.has-glass-track:not(.no-sky-rim,.calm-mode,.picking,.no-table,.orbs-rest)
+.one-screen.has-glass-track:not(.no-sky-rim,.calm-mode,.no-table,.orbs-rest)
  #viewStart.orbs:not(.hidden) #councilTableStage:not(.live) .table-center-surface:not(:has(#tablePlaybackCard:not(.hidden)))>.track-haze{
   position:absolute;display:block;inset:0;border-radius:inherit;overflow:hidden;z-index:0;
   box-sizing:border-box;padding:inherit;

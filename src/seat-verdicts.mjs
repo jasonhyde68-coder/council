@@ -148,7 +148,7 @@ function readSeat(name) {
   renderAll();
   if (from) document.querySelector('.table-chair[data-seat="' + from + '"]')?.focus({ preventScroll: true }); // the seats are drawn anew
 }
-const cleanPoint = (text) => (isGuided() ? String(text || '').replace(/^\s*\[[^\]]{1,160}\]\s*/, '') : String(text || ''));
+const cleanPoint = (text) => (!state.details ? String(text || '').replace(/^\s*\[[^\]]{1,160}\]\s*/, '') : String(text || ''));
 function saidPart(pane, title, lines) {
   if (!lines.length) return;
   pane.append(el('h4', '', title), ...lines);
@@ -159,7 +159,7 @@ function saidLine(at, names, text, note = '', odd = false) {
   for (const name of names) {
     const i = at.findIndex((a) => a?.name === name), who = el('small');
     who.innerHTML = memberFace(i < 0 ? name : state.seats[i].provider, '', '', 1);
-    who.append(i < 0 ? name.replace(/ \(\w+\)$/, '') : memberAt(at[i], i));
+    who.append(i < 0 ? ownName(name.replace(/ \(\w+\)$/, '')) : memberAt(at[i], i));
     by.append(who);
   }
   if (note) by.append(el('small', odd ? 'odd' : '', note));
@@ -220,7 +220,7 @@ function memberPane(pane, r, at, i) {
   saidPart(pane, 'Its answer', list([[p.verdict]]));
   saidPart(pane, 'Where it differs', list(clashesOf(a, r).map((c) => [c.stance, c.topic])));
   saidPart(pane, 'Only this member saw', list(onlyBy(a, r).map((o) => [o.point])));
-  saidPart(pane, 'What it found', list((p.bugs_or_risks || []).filter((b) => !onlyBy(a, r).some((o) => cleanPoint(o.point) === cleanPoint(b?.issue))).map((b) => [b?.issue, [say([b?.severity, b?.location].filter(Boolean).join(' · '), ''), missed(b?.issue)].filter(Boolean).join(' · ')])));
+  saidPart(pane, 'What it found', list((p.bugs_or_risks || []).filter((b) => !onlyBy(a, r).some((o) => cleanPoint(o.point) === cleanPoint(b?.issue))).map((b) => [b?.issue, [state.details ? [b?.location, b?.severity && b.severity + ' risk'].filter(Boolean).join(' · ') : '', missed(b?.issue)].filter(Boolean).join(' · ')])));
   saidPart(pane, 'Why', list((p.key_points || []).map((k) => [k, missed(k)])));
   saidPart(pane, 'Its own doubt', list([[p.case_against]]));
   saidPart(pane, 'A small touch', list([[p.fine_touch]]));
@@ -239,7 +239,7 @@ function drawSaid() {
   if (body.dataset.run !== r.runId) { body.dataset.run = r.runId; body.classList.remove('aside'); }
   button.textContent = body.classList.contains('aside') ? 'The answer' : 'What is behind it';
   button.onclick = () => { body.classList.toggle('aside'); drawSaid(); };
-  const key = JSON.stringify([r.runId, i, isGuided(), state.seats.map((s) => [s.provider, s.model])]);
+  const key = JSON.stringify([r.runId, i, state.details, state.seats.map((s) => [s.provider, s.model])]);
   if (key === saidShown) return;
   saidShown = key;
   pane.replaceChildren();

@@ -14,18 +14,16 @@ const { smallPage } = await import('./helpers/small-page.mjs');
 const page = renderInteractiveFlightCard({ snapshot: { repoName: 'demo', branch: 'main', dirtyFiles: [] } }, {}, []);
 const part = (from, to) => { const at = page.indexOf(from); assert.ok(at > 0, from); return page.slice(at, page.indexOf(to, at + from.length)); };
 const guided = (dev, plain) => plain ?? dev;
-const developer = (dev) => dev;
 
-test('one of the two ask buttons is the main one: the Lead in Guided, the Council in Developer', () => {
+test('one of the two ask buttons is the main one: the Lead, or the Council where the question is for everyone', () => {
   const show = (over = {}) => {
     const { document } = smallPage();
-    const here = { standaloneCfg: {}, state: { askMode: 'review', objective: 'Euros?', chat: null }, isGuided: () => true, forTheCouncil: () => false, inChat: () => false, isIdle: () => true, hasQuestion: () => true, chatQuestion: () => '', leadNow: () => ({}), lastSaid: () => null, say: guided, document, ...over };
+    const here = { standaloneCfg: {}, state: { askMode: 'review', objective: 'Euros?', chat: null }, forTheCouncil: () => false, inChat: () => false, isIdle: () => true, hasQuestion: () => true, chatQuestion: () => '', leadNow: () => ({}), lastSaid: () => null, say: guided, document, ...over };
     new Function(...Object.keys(here), part('function renderAskPair() {', '/** What one message to the Lead costs') + ';renderAskPair()')(...Object.values(here));
     return ['askLeadBtn', 'copyPrompt'].filter((id) => document.getElementById(id).classList.contains('primary'));
   };
   assert.deepEqual(show(), ['askLeadBtn']);
   assert.deepEqual(show({ inChat: () => true }), ['askLeadBtn'], 'and the same in the chat, where Enter asks the Lead too');
-  assert.deepEqual(show({ isGuided: () => false }), ['copyPrompt']);
   assert.deepEqual(show({ forTheCouncil: () => true }), ['copyPrompt'], 'a follow-up on what the Council said goes to the Council');
   assert.deepEqual(show({ state: { askMode: 'ideas' } }), ['copyPrompt']);
   // The look follows that, in every style. Painting one of them by its name is how both ended up strong.
@@ -66,23 +64,16 @@ test('one row says what is left: one number per plan, of this session, always in
   assert.deepEqual(opened, [[1, 'claude']], 'and is one press from the table');
   drawPlanRow(false);
   assert.deepEqual(chips(row), [], 'before there is a table there is nothing to say');
-
-  const dev = whatIsLeft(['codex', 'claude'], providers, { say: developer });
-  dev.drawPlanRow(true);
-  assert.deepEqual(chips(dev.row).slice(0, 2), ['claude5h 91%Week 87%', 'codex5h 24%Week 63%'], 'Developer has the week next to it');
-  assert.equal(dev.leftTag({ provider: 'codex' }).textContent, '24%');
 });
 
 test('the week only takes the place of the session when it is what stops you, or all there is to know', () => {
   const look = (pq, say) => { const { drawPlanRow, row, memberHealth } = whatIsLeft(['claude'], { claude: app(pq) }, { say }); drawPlanRow(true); const h = memberHealth({ provider: 'claude' }); return [row.children[0].textContent, row.children[0].querySelector('b').className, h.words, h.details.map((d) => d.textContent).filter(Boolean).join(' | ')]; };
-  assert.deepEqual(look(quota(74, 18, { fiveHourResetLabel: '8:50 PM', weeklyResetLabel: 'Tuesday' })), ['claude74% left', '', 'Ready', '5h74% left | Starts fresh 8:50 PM | 18% left this week, new week Tuesday']);
+  assert.deepEqual(look(quota(74, 18, { fiveHourResetLabel: '8:50 PM', weeklyResetLabel: 'Tuesday' })), ['claude74% left', '', 'Ready', 'Session74% left | Starts fresh 8:50 PM | 18% left this week, until Tuesday']);
   assert.deepEqual(look(quota(74, 4, { weeklyResetLabel: 'Tuesday' })), ['claudeWeek 4%', 'low', 'Running low', 'Week4% left | New week Tuesday | Not used yet today']);
-  assert.deepEqual(look(quota(12, 60)), ['claude12% left', 'low', 'Running low', '5h12% left | 60% left this week']);
+  assert.deepEqual(look(quota(12, 60)), ['claude12% left', 'low', 'Running low', 'Session12% left | 60% left this week']);
   assert.deepEqual(look(quota(null, 60)), ['claudeWeek 60%', '', 'Ready', 'Week60% left | Not used yet today'], 'named, so nobody takes it for the session');
   assert.deepEqual(look(quota(null, 60, { sessionOverLabel: '8:50 PM' })), ['claudeFresh again', '', 'Ready', 'Fresh again since 8:50 PM | 60% left this week'], 'after a reset there is no number until the app says one');
-  assert.deepEqual(look(quota(74, 18, { weeklyResetLabel: 'Tuesday' }), developer).slice(0, 2), ['claude5h 74%Week 18%', '']);
   assert.equal(look(quota(100, 90, { seenLabel: '7:47 AM' }))[0], 'claude100% left', 'from when it is stands in the bubble');
-  assert.match(look(quota(100, 90, { seenLabel: '7:47 AM' }), developer)[0], /as of 7:47 AM$/);
 });
 
 test('the row never makes up a number, and someone who cannot answer leads to the seat', () => {
@@ -108,10 +99,15 @@ test('no member carries a gauge: the rest is in a bubble at the orb, and in Heal
   orb.matches = () => false;
   openBubble(orb);
   assert.equal(orb.attrs['aria-describedby'], 'orbBubble');
-  assert.equal(bubble.el.textContent, 'Running low5h18% left94% left this week, new week TuesdayChecks risks · Thinks hard');
+  assert.equal(bubble.el.textContent, 'Running lowSession18% left94% left this week, until TuesdayOn your plan · Checks risks · Thinks hard');
   assert.match(bubble.el.className, /low.*open/);
   shutBubble();
   assert.doesNotMatch(bubble.el.className, /open/);
+  orb.closest = (where) => (where.includes('.sidebar-table') ? {} : null);
+  openBubble(orb);
+  assert.match(bubble.el.textContent, /^codex · .+Running low/, 'where the seat has no room for words, the bubble starts with who it is and the exact model');
+  orb.closest = () => null;
+  shutBubble();
   drawPlanRow(true);
   row.children[0].closest = () => null;
   row.children[0].matches = () => true;
@@ -122,11 +118,14 @@ test('no member carries a gauge: the rest is in a bubble at the orb, and in Heal
 
 test('how a member is doing has one state, in the color of its gauge', () => {
   const health = (seat, info, today) => { const h = whatIsLeft([seat], { [seat.provider]: info }, { today }).memberHealth(seat); return [h.tone, h.words, h.details.map((d) => d.textContent).filter(Boolean).join(' | ')]; };
-  assert.deepEqual(health({ provider: 'codex' }, app(quota(94, 63))), ['', 'Ready', '5h94% left | 63% left this week']);
+  assert.deepEqual(health({ provider: 'codex' }, app(quota(94, 63))), ['', 'Ready', 'Session94% left | 63% left this week']);
   assert.deepEqual(health({ provider: 'codex' }, app(null, { cooldownUntil: '5:00 PM' })), ['cooldown', 'At its limit', 'Paused until 5:00 PM | Not used yet today']);
   assert.deepEqual(health({ provider: 'codex' }, app(null, { cliSignedIn: false })), ['cooldown', 'Sign in needed', '']);
   assert.deepEqual(health({ provider: 'claude' }, app(null)), ['', 'Ready', 'Usage after next reply | Not used yet today'], 'no number, no gauge');
   assert.deepEqual(health({ provider: 'gemini', key: true }, { ready: true }, { gemini: { calls: 2, costUsd: 0.1, billing: 'api' } }), ['', 'Ready', '$0.10 spent today | Used 2 times today']);
+  const paid = (balance, today) => health({ provider: 'openrouter', key: true }, { ready: true, balance }, today);
+  assert.deepEqual(paid({ left: 9.5, low: 0 }), ['', 'Ready', '$9.50 left on OpenRouter']);
+  assert.deepEqual(paid({ left: 0.42, low: 1 }, { openrouter: { calls: 1, costUsd: 0.03 } }), ['warn', '$0.42 left', 'On OpenRouter | $0.03 spent today'], 'the amount is said once');
 });
 
 /** Picking up an orb, with four members at the table. */
@@ -251,17 +250,16 @@ test('another AI, another Lead and an empty seat are one press away in that wind
   assert.deepEqual([empty.state.seats.length, empty.state.seats[3].model, empty.dialog.open], [4, 'codex-cli:gpt-6.2-sol', false]);
 });
 
-test('a member at its limit has one next step, and Developer keeps every model and its own words', () => {
+test('a member at its limit has one next step, and any model can be typed by its exact name', () => {
   const { dialog } = seatWindow(1, { limitNote: 'At its limit until 5 PM' });
   assert.deepEqual(dialog.querySelectorAll('.main').map((b) => b.textContent), ['Choose another AI']);
   assert.equal(dialog.querySelectorAll('button').filter((b) => b.textContent === 'Choose another AI').length, 1);
-  const dev = seatWindow(1, { say: developer }).dialog;
-  assert.deepEqual(dev.pressed(), ['Neutral', 'Balanced']);
-  dev.press('More models & custom ID');
-  assert.ok(dev.querySelector('input'), 'any model, by its exact name');
+  const more = seatWindow(1).dialog;
+  more.press('More models');
+  assert.ok(more.querySelector('input'), 'for everyone, also when the list has all of them');
 });
 
-test('Models is the table from above: seven seats, each a press away', () => {
+test('the page of who answers has every member, each a press away, and one free place', () => {
   const { document } = smallPage();
   const opened = [];
   const state = { activity: 'idle', seats: [{ provider: 'claude', model: 'claude-cli:x', chair: 1 }, { provider: 'gemini', model: 'gemini-cli', chair: 5, roleLens: 'security', reasoningEffort: 'high' }] };
@@ -273,13 +271,14 @@ test('Models is the table from above: seven seats, each a press away', () => {
   const seats = document.getElementById('seatList').children;
   assert.equal(seats.length, 7, 'drawn again, not added to');
   assert.deepEqual(seats.map((b) => b.dataset.chair), ['1', '5', '2', '3', '4', '6', '7']);
-  assert.match(seats[0].textContent, /★ claudeclaude-cli:x$/, 'nothing was chosen for it, so nothing is said about it');
+  assert.match(seats[0].textContent, /Leadclaudeclaude-cli:x$/, 'nothing was chosen for it, so nothing is said about it');
   assert.match(seats[1].textContent, /gemini.*Checks security · Think hard/);
   seats[1].onclick();
   seats[2].onclick();
   assert.deepEqual(opened, [1, 2], 'a member opens its seat, a free seat takes a new one');
-  // The same places as at the table itself: 1 on top, 2 and 4 on the right, 3 and 5 on the left, 6 and 7 below
-  assert.match(page, /"\. \. s1 s1 \. \." "s3 s3 mid mid s2 s2" "s5 s5 mid mid s4 s4" "\. s7 s7 s6 s6 \."/);
+  // Under each other, as on the main screen, and only the first of the free places
+  assert.match(page, /\.one-screen #seatList \.seat-card\{grid-area:auto;grid-column:1/);
+  assert.match(page, /\.one-screen #seatList \.vacant-slot~\.vacant-slot\{display:none\}/);
   const screen = part('<details id="advancedPanel"', '<!-- VIEW 2');
   assert.equal(screen.split('btn primary').length - 1, 1, 'one main button');
   for (const id of ['variancePresetBtn', 'refreshModelsBtn', 'tempSelect', 'quorumSelect', 'cliSignInBtns', 'newBoundary', 'copyCmd']) assert.ok(screen.includes(`id="${id}"`), `${id} is still there`);
@@ -300,11 +299,10 @@ test('the numbers stay in the middle of the bar: they lose their words first, th
     const names = new Set(['two']);
     const need = () => (names.has('own') ? 100 : names.has('two') && names.has('tight') ? 200 : names.has('two') ? 300 : names.has('tight') ? 400 : 500);
     const left = { scrollWidth: 0, clientWidth: 0 };
-    const bar = { clientWidth: room, get scrollWidth() { return Math.max(room, need()); }, firstElementChild: left, classList: { add: (...n) => n.forEach((x) => names.add(x)), remove: (...n) => n.forEach((x) => names.delete(x)) }, getBoundingClientRect: () => ({ left: 0, right: room }) };
-    const row = { scrollWidth: 0, clientWidth: 0, getBoundingClientRect: () => ({ left: 10, right: room - 10, width: room - 20 }) };
+    const bar = { id: 'pageBar', clientWidth: room, get scrollWidth() { return Math.max(room, need()); }, firstElementChild: left, classList: { add: (...n) => n.forEach((x) => names.add(x)), remove: (...n) => n.forEach((x) => names.delete(x)) }, getBoundingClientRect: () => ({ left: 0, right: room }) };
+    const row = { parentElement: bar, scrollWidth: 0, clientWidth: 0, getBoundingClientRect: () => ({ left: 10, right: room - 10, width: room - 20 }) };
     new Function('document', js + ';fitPageBar()')({ getElementById: (id) => (id === 'pageBar' ? bar : row) });
     return [...names].join(' ');
   };
   assert.deepEqual([600, 450, 350, 250, 120].map(fit), ['', 'tight', 'two', 'two tight', 'two tight own']);
-  assert.match(page, /header\.topbar\{display:grid;grid-template-columns:minmax\(max-content,1fr\) auto minmax\(max-content,1fr\)/, 'Council stands in the middle of the header');
 });

@@ -31,8 +31,8 @@ export const POLISH_SCALE_CSS = String.raw`
 .one-screen :is(.chair-name,.work-item span,.rail-btn,#railToggleBtn,.btn){font-size:var(--t-sm)}
 .one-screen :is(#northStar,#leadTalk,.talk-turn,.needed-row>span){font-size:var(--t-base)}
 .one-screen :is(.rail-brand,.lead-note h2){font-size:var(--t-md)}
-.one-screen :is(.needed-top h2,#viewPick h1){font-size:var(--t-lg)}
-.one-screen :is(.table-chair.occupied,.composer,.verdict-card,.work-start,.lead-talk-box,.guide-dialog,.member-picker,.pick-card){border-radius:var(--r-lg);box-shadow:var(--sh-1)}
+.one-screen .needed-top h2{font-size:var(--t-lg)}
+.one-screen :is(.table-chair.occupied,.composer,.verdict-card,.work-start,.lead-talk-box,.guide-dialog,.member-picker){border-radius:var(--r-lg);box-shadow:var(--sh-1)}
 .one-screen :is(.composer,.guide-dialog,.member-picker){box-shadow:var(--sh-2)}
 .one-screen :is(.work-item,.needed-row,.dev-insp-card,.bb-section,.exec-rec-strip,.guided-plan-box,.telemetry-strip,.prefs-menu){border-radius:var(--r-md)}
 .one-screen :is(.btn,.seg-btn,.rail-btn,input,select,.dev-insp-file,.dev-insp-pre,.talk-next,.talk-council){border-radius:var(--r-sm)}
@@ -49,8 +49,7 @@ export const POLISH_SCALE_CSS = String.raw`
 .one-screen #copyPrompt.ready-primary,
 .one-screen .table-center-surface::before,
 .one-screen .table-center-surface::after,
-.one-screen #composerCard,
-.one-screen:not(.is-thinking) .rail-brand svg{animation:none!important}
+.one-screen #composerCard{animation:none!important}
 .one-screen .table-chair.speaking .chair-mascot{animation:mascotBreathe 2.2s var(--ease) infinite}
 /* Remove decorative ambient glows at rest */
 .one-screen .table-chair.orchestrator-chair{box-shadow:var(--sh-1)}
@@ -112,22 +111,24 @@ export const POLISH_SCALE_CSS = String.raw`
 }
 }
 
-/* 7. Centered brand + ethos lockup in header bar between workspace selector and Download app */
-.one-screen header.topbar > .header-brand{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0 var(--s-2)}
-.one-screen header.topbar > .header-brand .rail-brand{margin:0;padding:0;gap:6px;font-size:var(--t-md);line-height:1.15}
-.one-screen header.topbar > .header-brand .rail-brand svg{width:20px;height:18px}
-.one-screen header.topbar > .header-brand .motto{margin:0;text-align:center;font-size:var(--t-xs);font-weight:500;color:var(--muted);line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-/* Exactly in the middle, above the middle of the table, whatever stands on either side */
-@media (min-width:1121px){
-.one-screen header.topbar{display:grid;grid-template-columns:minmax(max-content,1fr) auto minmax(max-content,1fr);padding-inline:12px}
-.one-screen header.topbar > .top-left{grid-column:1}
-.one-screen header.topbar > .header-brand{grid-column:2}
-.one-screen header.topbar > .top-right{grid-column:3}
-}
-@media (max-width:1120px){
-.one-screen header.topbar{flex-wrap:wrap}
-.one-screen header.topbar > .header-brand{flex:1 1 100%;order:3;padding:2px 0 0}
-.one-screen header.topbar > .header-brand .rail-brand span{display:inline}
+/* 7. The header, the same on every page: your work, the name with its line under it, what is left of each plan, and the menu */
+.one-screen header.topbar{flex-wrap:nowrap;justify-content:flex-start;gap:0 16px;min-height:58px;box-sizing:border-box;padding:6px 16px}
+.one-screen header.topbar > .top-left{flex:none}
+.one-screen header.topbar > .header-brand{position:relative;flex:0 1 auto;min-width:0;padding-left:41px}
+.one-screen header.topbar > .header-brand .rail-brand{margin:0;padding:0;gap:6px;color:var(--ink);font-size:18px;font-weight:600;letter-spacing:-.03em;line-height:22px}
+.one-screen header.topbar > .header-brand .rail-brand svg{position:absolute;left:0;top:50%;width:33px;height:33px;color:var(--ink);transform:translateY(-50%);animation:none}
+/* The motto word for word, small and slanted under the name */
+.one-screen header.topbar > .header-brand .motto{margin:0;max-width:100%;overflow:hidden;color:var(--muted);font:italic 400 12.5px/16px var(--serif);letter-spacing:.005em;text-overflow:ellipsis;white-space:nowrap}
+.one-screen header.topbar > .plan-row{flex:0 1 auto;margin-left:auto;padding:0}
+.one-screen header.topbar > #phoneMenuBtn{margin-left:auto}
+.one-screen header.topbar > .plan-row:not(:empty)~#phoneMenuBtn{margin-left:0}
+/* In a side pane the motto is a small tag under the whole header, so it is never cut off */
+@media (max-width:480px){
+body.one-screen header.topbar{position:relative;align-items:flex-start;gap:0 var(--s-1);padding:6px var(--s-2) 20px}
+.one-screen header.topbar > .header-brand{flex:1 1 0;min-height:32px;display:flex;align-items:center;justify-content:center;position:static;padding:0}
+.one-screen header.topbar > .header-brand .rail-brand{max-width:100%;font-size:16px}
+.one-screen header.topbar > .header-brand .rail-brand svg{position:static;width:24px;height:24px;transform:none}
+.one-screen header.topbar > .header-brand .motto{position:absolute;inset:auto 0 4px;text-align:center;font-size:11.5px;line-height:14px}
 }
 
 /* 8. Clean one-screen fit at 1396x663, 1280x608 and compact single-row mobile header at 375x740 */
@@ -136,30 +137,35 @@ export const POLISH_SCALE_CSS = String.raw`
 .one-screen .check-who{list-style:none;margin:0;padding:0;display:grid;gap:var(--s-1)}
 .one-screen .check-who li{display:flex;flex-wrap:wrap;gap:2px var(--s-3);justify-content:space-between;align-items:baseline;padding:var(--s-2) var(--s-3);border:1px solid var(--line);border-radius:var(--r-sm);font-size:var(--t-sm)}
 .one-screen .check-who span{color:var(--muted)}
-.one-screen :is(#phoneMenuBtn,#headerProject){display:none}
+.one-screen #phoneMenuBtn{display:none}
 /* The switch beside it already says so */
 .one-screen #generalPill{display:none!important}
-@media (max-width:640px){
-.one-screen header.topbar{flex-wrap:nowrap;padding:6px var(--s-2);gap:var(--s-1)}
-.one-screen header.topbar .top-left{flex:none;gap:0}
-.one-screen header.topbar > .header-brand{flex:1 1 0;order:0;padding:0}
-.one-screen header.topbar > .header-brand .rail-brand{max-width:100%}
-.one-screen #headerProject{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--t-xs);font-weight:500;color:var(--muted)}
+.one-screen #headerProject{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--t-xs);font-weight:500;letter-spacing:0;color:var(--muted)}
 .one-screen #headerProject:not(:empty)::before{content:'· '}
-.one-screen:not(.picking) #phoneMenuBtn{display:inline-flex;flex:none;width:36px;height:32px;border-color:var(--line);background:var(--card);color:var(--ink)}
+.one-screen.flow-on #headerProject{display:none}
+/* Everything that is not needed at every moment is behind one button, each thing under its own name */
+.one-screen:not(.no-table) #phoneMenuBtn{display:inline-flex;flex:none;width:38px;height:36px;border-color:var(--line);border-radius:12px;background:none;color:var(--ink)}
 .one-screen header.topbar:has(:is(#healthTogglePill:is(.alert,.warn),#activityBadge:not(.hidden))) #phoneMenuBtn::before{content:'';position:absolute;top:-3px;right:-3px;width:9px;height:9px;border-radius:50%;background:var(--blaze)}
-.one-screen header.topbar .top-right{display:none;position:absolute;top:calc(100% + 6px);left:var(--s-2);right:var(--s-2);z-index:40;flex-wrap:wrap;gap:var(--s-2);padding:var(--s-3);background:var(--card);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--sh-2)}
-.one-screen:not(.picking) header.topbar:is(.menu-open,:has(#prefsMenu:not(.hidden))) .top-right{display:flex}
-.one-screen .top-right>:is(.segmented,#repoSelectorWrap,#appPill){flex:1 1 100%;margin:0;justify-content:center;text-align:center}
+.one-screen:not(.no-table) header.topbar .top-right{display:none;position:absolute;top:calc(100% + 6px);right:12px;z-index:40;box-sizing:border-box;width:330px;margin:0;flex-wrap:wrap;gap:var(--s-2);padding:var(--s-3);background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--sh-2)}
+.one-screen:not(.no-table) header.topbar:is(.menu-open,:has(#prefsMenu:not(.hidden))) .top-right{display:flex}
+.one-screen .top-right>:is(.segmented,#repoSelectorWrap,.app-pill){flex:1 1 100%;margin:0;justify-content:center;text-align:center}
 .one-screen .top-right .segmented .seg-btn{flex:1}
 .one-screen .top-right :is(#repoSelect,#customRepoInput){flex:1;max-width:none!important;height:36px}
-.one-screen .top-right>:is(.icon-btn,.prefs-wrap){flex:1 1 calc(50% - var(--s-2))}
-.one-screen .top-right .icon-btn:not(.hidden){display:flex;width:100%;height:38px;padding:0 var(--s-3);gap:var(--s-2);justify-content:flex-start;border-color:var(--line);color:var(--ink);font-size:var(--t-sm)}
+.one-screen:not(.no-table) .top-right>:is(.icon-btn,.prefs-wrap){flex:1 1 calc(50% - var(--s-2));margin:0!important}
+.one-screen:not(.no-table) .top-right .icon-btn:not(.hidden){display:flex;width:100%;height:38px;padding:0 var(--s-3);gap:var(--s-2);justify-content:flex-start;border-color:var(--line);color:var(--ink);font-size:var(--t-sm)}
 .one-screen .top-right .icon-btn[data-tip]::after{position:static;visibility:visible;opacity:1;width:auto;padding:0;background:none;color:inherit;font-size:inherit;font-weight:500;box-shadow:none;transform:none;white-space:nowrap}
 .one-screen .top-right .icon-btn[data-word]::after{content:attr(data-word)}
-.one-screen .top-right:has(#prefsMenu:not(.hidden)){padding:0;border:0;background:none;box-shadow:none}
+/* Each thing in the menu has one name, on one line */
+.one-screen .top-right .icon-btn[data-word]>span:not(:empty){flex:none;white-space:nowrap}
+.one-screen .top-right #healthTogglePill:has(>span:not(:empty))::after{content:none}
+.one-screen header.topbar .top-right:has(#prefsMenu:not(.hidden)){padding:0;border:0;background:none;box-shadow:none}
 .one-screen .top-right:has(#prefsMenu:not(.hidden))>:not(.prefs-wrap),.one-screen .prefs-wrap:has(#prefsMenu:not(.hidden))>#prefsBtn{display:none!important}
-.one-screen .top-right .prefs-menu{position:static;width:100%}
+.one-screen .top-right .prefs-menu{position:static;box-sizing:border-box;width:100%}
+@media (max-width:640px){
+.one-screen header.topbar{padding:6px var(--s-2);gap:var(--s-1)}
+.one-screen header.topbar .top-left{gap:0}
+.one-screen:not(.no-table) header.topbar .top-right{left:var(--s-2);right:var(--s-2);width:auto}
+@media (max-width:339px){.one-screen:not(.no-table) .top-right>:is(.icon-btn,.prefs-wrap){flex-basis:100%}}
 .one-screen .table-chair.occupied{min-width:136px;width:auto;padding:var(--s-2)}
 .one-screen .chair-name{max-width:none;gap:4px}
 .one-screen .chair-pay{padding:0 5px;flex-shrink:0}

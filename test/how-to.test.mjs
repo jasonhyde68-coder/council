@@ -18,7 +18,7 @@ test('Council recognizes questions about using it, however loosely they are type
     folder: ['how do i add a folder', 'can i upload a folder here'], files: ['can i attach a picture', 'can you read word documents'],
     members: ['how do i change the model', 'can i use gemini instead'], cost: ['how much is this', 'is this free', 'are you going to charge me'], left: ['how much claude do i have left'],
     private: ['who can see my files', 'do you save what i type'], safe: ['will this change my files'], work: ['can council do the work for me'], past: ['where did my last question go'],
-    connect: ['how do i log into codex'], colors: ['how do i change the background'], views: ['what is developer mode'], who: ['who are these robots'], time: ['how long does it take'],
+    connect: ['how do i log into codex'], colors: ['how do i change the background'], details: ['what is developer mode', 'where are the file names'], who: ['who are these robots'], time: ['how long does it take'],
     again: ['how do i start over'], pause: ['how do i turn council off'], elsewhere: ['how do i use council in claude code'], ideas: ['how do i get ideas'],
     needed: ['what did i leave unfinished', 'what did i forget', 'what is still needed', 'show me what i never finished'], talk: ['when do i ask my lead and when the council', 'whats the difference between the lead and the council', 'should i ask the lead or everyone, which is better'],
     idea_path: ['how does council follow an idea', 'how do you track my ideas'],
@@ -44,29 +44,26 @@ test('the guide only names things that are on the screen, and every answer has a
   const actions = page.slice(page.indexOf('const HOW_GO = {'), page.indexOf('/** Shows one answer about Council'));
   for (const topic of HOW_TO) {
     for (const [, both] of topic.say.join(' ').matchAll(/\{([^}]+)\}/g)) {
-      const [guided, developer = guided] = both.split('|');
-      assert.ok(plain.has(guided) || onPage.includes(guided), `${topic.id}: "${guided}" is not in Guided`);
-      assert.ok(onPage.includes(developer) || developer === '/council', `${topic.id}: "${developer}" is not in Developer`);
+      assert.ok(plain.has(both) || onPage.includes(both) || both === '/council', `${topic.id}: "${both}" is not on the page`);
     }
     assert.match(actions, new RegExp(`^  ${topic.go[1]}: `, 'm'), topic.id);
   }
-  assert.equal(howWords('{Choose members|Models & Seats} and {API}.', true), 'Choose members and API.');
-  assert.equal(howWords('{Choose members|Models & Seats} and {API}.', false), 'Models & Seats and API.');
-  assert.doesNotMatch(guideText(true) + guideText(false), /[{}|]/);
+  assert.equal(howWords('{Choose members} and {API}.'), 'Choose members and API.');
+  assert.doesNotMatch(guideText(), /[{}|]/);
 });
 
-test('Guided says what things are and what comes next, never which button to press and then which', () => {
+test('Council says what things are and what comes next, never which button to press and then which', () => {
   const directions = /\b(?:press|click|tap)\b/i;
   const source = fs.readFileSync(new URL('../src/card-ui.mjs', import.meta.url), 'utf8');
   const texts = [...Object.values(PLAIN_WORDS), ...HOW_TO.flatMap((t) => [t.ask, ...t.say, t.go[0]])];
-  // What the page says itself, without what only Developer shows: the first half of say(…) and texts Guided words differently
+  // What the page says itself, without the first half of say(…), which is only the name of the plain words
   const text = /'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"/g;
   for (const line of source.split('\n')) {
     if (/^\s*(?:\/\/|\*)/.test(line)) continue;
     const developer = new Set([...line.matchAll(/say\((.*?'), /g)].flatMap((m) => [...m[1].matchAll(text)].map((s) => s[1] ?? s[2])));
     for (const m of line.matchAll(text)) if (!developer.has(m[1] ?? m[2]) && !((m[1] ?? m[2]) in PLAIN_WORDS)) texts.push(m[1] ?? m[2]);
   }
-  for (const [, pane] of source.matchAll(/<div class="guide-pane for-guided[^>]*>([^]*?)\n    <\/div>/g)) texts.push(...pane.replace(/<[^>]+>/g, '\n').split('\n'));
+  for (const [, pane] of source.matchAll(/<div class="guide-pane[^>]*>([^]*?)\n    <\/div>/g)) texts.push(...pane.replace(/<[^>]+>/g, '\n').split('\n'));
   assert.ok(texts.length > 2000);
   assert.deepEqual(texts.filter((s) => directions.test(s) && / /.test(s.trim())), []);
 });
@@ -95,7 +92,7 @@ test('the table shows only who works on a question, and everyone is one press aw
   const state = { view: 'start', objective: '', askMode: 'review', activity: 'idle', scope: 'general', seats: [{ provider: 'claude' }, { provider: 'gemini' }], attachedImages: [] };
   const claude = { chair: 0, model: 'light', name: 'Claude' };
   const run = runInNewContext(part + '\n({ howToFor, onlyThese, all: (q) => { everyone = q; } })', {
-    state, standaloneCfg: {}, findHowTo, aboutCouncil, ideaCast, leadFor: () => claude, castForIdeas: (want) => ({ cast: want.length > 20 ? [claude, { chair: 1 }] : [claude] }),
+    state, standaloneCfg: {}, ownName: (name) => name, findHowTo, aboutCouncil, ideaCast, leadFor: () => claude, castForIdeas: (want) => ({ cast: want.length > 20 ? [claude, { chair: 1 }] : [claude] }),
   });
   const chairs = () => run.onlyThese()?.map((m) => m.chair) ?? 'everyone';
   const at = (over) => { Object.assign(state, over); return chairs(); };

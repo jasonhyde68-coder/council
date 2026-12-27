@@ -333,15 +333,15 @@ test('after a yes, the work and its buttons come up by themselves', () => {
 
 test('a phone has one header row, and everything that left it is in the menu under its own name', () => {
   const html = renderInteractiveFlightCard();
-  const phone = html.match(/@media \(max-width:640px\)\{\n\.one-screen header\.topbar\{[^]*?\n\}/)[0];
-  assert.match(phone, /header\.topbar\{flex-wrap:nowrap/);
+  const phone = html.slice(html.indexOf('/* Everything that is not needed at every moment is behind one button'), html.indexOf('@media (prefers-reduced-motion:reduce)', html.indexOf('/* Everything that is not needed at every moment is behind one button')));
   assert.match(phone, /header\.topbar \.top-right\{display:none;position:absolute/, 'the rest is away until asked for');
   assert.match(phone, /header\.topbar:is\(\.menu-open,[^{]*\.top-right\{display:flex\}/);
-  assert.match(phone, /\.header-brand\{flex:1 1 0;order:0/, 'the name sits in the row, not under it');
+  assert.match(html, /max-width:480px\)\{[^@]*\.header-brand\{flex:1 1 0;/, 'the name sits in the row, not under it');
   const inside = html.slice(html.indexOf('<div class="top-right"'), html.indexOf('</header>'));
   for (const id of ['appPill', 'modeBadge', 'healthTogglePill', 'activityBtn', 'prefsBtn']) assert.ok(inside.includes('id="' + id + '"'), id);
   const setUp = slice('function setUpPhoneMenu()', 'function setUpLead()');
-  assert.match(setUp, /if \(phone\.matches\) inside\.prepend\(\.\.\.where\); else byId\('railToggleBtn'\)\.after/, 'the project choice moves there and back');
+  assert.match(setUp, /inside\.prepend\(\.\.\.where\)/, 'the project choice is in there');
+  assert.match(setUp, /if \(wide\.matches\) menu\.before\(byId\('planRow'\)\); else byId\('pageBar'\)\.append/, 'what is left stays in sight, in the header or right under it');
   assert.match(setUp, /'Escape'\) show\(false\)/);
   assert.match(phone, /:has\(:is\(#healthTogglePill:is\(\.alert,\.warn\),#activityBadge:not\(\.hidden\)\)\) #phoneMenuBtn::before/, 'what needs attention still shows on the closed menu');
 });

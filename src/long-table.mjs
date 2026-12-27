@@ -23,7 +23,7 @@ export const LONG_TABLE_CSS = String.raw`
 @C #councilTableWrap{flex:1 1 0!important;display:flex;min-height:0;margin:0;padding:0 8px;background:none}
 @C #councilTableStage[data-count]{display:flex;flex:1;flex-flow:column nowrap;align-items:stretch;gap:6px;width:100%;min-width:0;max-width:960px;margin:0 auto;padding:0 20px 18px;box-sizing:border-box}
 @C :is(#workStart,#startLine,#vacantChairs,#chamberCard,#councilTableSub){display:none!important}
-.one-screen #viewStart.chatting>:is(.intro,#firstRunBanner,#expectBox),.one-screen #viewStart:not(.ideas-mode)>.intro,.one-screen.guided #viewStart:not(.ideas-mode)>#expectBox{display:none}
+.one-screen #viewStart.chatting>:is(.intro,#firstRunBanner,#expectBox),.one-screen #viewStart:not(.ideas-mode)>.intro,.one-screen #viewStart:not(.ideas-mode)>#expectBox{display:none}
 .one-screen:has(#viewStart.chatting:not(.hidden)) .subbar{display:none}
 @C #leadRow{position:static;order:0;display:flex;flex:1 1 0;flex-direction:column;gap:12px;width:100%;min-height:0}
 @C:not(.long) #leadRow{gap:20px}
@@ -82,6 +82,47 @@ export const LONG_TABLE_CSS = String.raw`
 @C :is([data-count="6"],[data-count="7"]) #newChatBtn{gap:0;font-size:0}
 @C :is([data-count="6"],[data-count="7"]) #newChatBtn::before{content:'＋';font-size:17px;line-height:1}
 @C .composer-bar :is(#craftPromptBtn,#trackSessionBtn){display:none}
+}
+/* A side pane: a send arrow in the field, and under it the same row as on the round table. The room is for what is said */
+@media (max-width:640px){
+@C #councilTableWrap{padding:0 4px}
+@C #councilTableStage[data-count]{padding:0 4px 8px}
+@C #councilTableStage #composerCard:not(.hidden){display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding:8px 14px 6px}
+@C #councilTableStage #leadRow .lead-talk-box{padding:0 12px 0 14px}
+@C #councilTableStage #composerCard #northStar{grid-area:1/1;min-height:40px;padding-right:42px}
+@C #councilTableStage #composerCard #clearDraftBtn{display:none}
+@C #councilTableStage #composerCard .composer-bar{display:flex;grid-area:2/1;flex-wrap:nowrap;align-items:center;justify-content:space-between;gap:6px;margin:0;padding:0;border:0}
+@C #councilTableStage #composerCard .ask-pair{display:contents}
+@C #councilTableStage #composerCard :is(#attachDiffBtn,.depth-trigger,#askLeadBtn){box-sizing:border-box;display:grid;flex:none;place-items:center;width:36px;min-width:36px;height:36px;margin:0;padding:0;border:1px solid var(--line);border-radius:50%;background:transparent;color:var(--ink)}
+@C #councilTableStage #composerCard :is(#attachDiffBtn,.depth-trigger):hover{border-color:var(--accent);background:var(--soft)}
+@C #composerCard #attachDiffLabel{display:none}
+@C #composerCard .depth-trigger{position:relative;order:3}
+@C #composerCard .depth-trigger::before{content:'';width:8px;height:8px;border-right:1.7px solid;border-bottom:1.7px solid;transform:translateY(-2px) rotate(45deg);pointer-events:none}
+@C #composerCard .depth-trigger #depthSelect{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;opacity:0;cursor:pointer}
+@C #composerCard .depth-trigger:focus-within{outline:2px solid var(--accent);outline-offset:3px}
+@C #councilTableStage #composerCard #copyPrompt{z-index:1;grid-area:2/1;justify-self:center;width:auto;min-width:0;height:36px;padding:0 14px;border-radius:999px;font-size:12.5px;white-space:nowrap}
+@C #councilTableStage #composerCard #askLeadBtn.hidden{display:none}
+@C #councilTableStage #composerCard #askLeadBtn{position:absolute;right:12px;bottom:48px;width:34px;min-width:34px;height:34px}
+@C #councilTableStage #composerCard #askLeadBtn:enabled{border-color:transparent;background:var(--accent);color:var(--paper,var(--card))}
+@C #composerCard #askLeadBtn::before{content:'';width:15px;height:16px;background:currentColor;clip-path:polygon(50% 0,100% 46%,87% 60%,60% 34%,60% 100%,40% 100%,40% 34%,13% 60%,0 46%)}
+@C #composerCard #askLeadText{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+}
+@media (max-width:339px){
+@C #councilTableStage .lead-side{--row-orb:24px;gap:6px;margin-inline:-5px}
+@C #newChatBtn{gap:0;font-size:0}
+@C #newChatBtn::before{content:'＋';font-size:17px;line-height:1}
+}
+/* Too narrow for five or more in one row: the Lead and New chat on the first line, everyone else evenly on the second */
+@media (max-width:374px){
+@C:has([data-count="5"]){--others:4}
+@C:has([data-count="6"]){--others:5}
+@C:has([data-count="7"]){--others:6}
+@C:has(:is([data-count="5"],[data-count="6"],[data-count="7"])) #councilTableStage .lead-side{display:grid;grid-template:42px 42px/repeat(var(--others),minmax(0,1fr));gap:4px 0;height:88px;margin-inline:0}
+@C:has(:is([data-count="5"],[data-count="6"],[data-count="7"])) .lead-side .table-slot{grid-area:2/auto/auto/auto;justify-self:center}
+@C:has(:is([data-count="5"],[data-count="6"],[data-count="7"])) .lead-side .table-slot:has(.orchestrator-chair){grid-area:1/1/2/-1;justify-self:start}
+@C:has(:is([data-count="5"],[data-count="6"],[data-count="7"])) .lead-side #newChatBtn{z-index:1;grid-area:1/1/2/-1;justify-self:end;font-size:12px}
+@C:has(:is([data-count="5"],[data-count="6"],[data-count="7"])) .lead-side #newChatBtn::before{content:none}
+@C:has(:is([data-count="5"],[data-count="6"],[data-count="7"])):not(.long) #longTable{top:92px}
 }
 
 /* Room at the sides: everyone has their own place at the long table */

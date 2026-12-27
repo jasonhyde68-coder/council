@@ -36,7 +36,7 @@ test('the space styles reach nothing else: not the other styles, and not the car
 
 test('the sky holds still, and shows only behind the table', () => {
   assert.doesNotMatch(css, /animation|@keyframes|background-attachment|backdrop-filter/);
-  assert.match(css, /:not\(:has\(#viewStart\.orbs:not\(\.hidden\)\)\) main\.workspace\{background:var\(--veil\)\}/);
+  assert.match(css, /:not\(:has\(#viewStart:is\(\.orbs,\.chatting\):not\(\.hidden\)\)\) main\.workspace\{background:var\(--veil\)\}/, 'the round one and the long one');
   // No glow around an orb: its color falls on the rim only
   assert.doesNotMatch(css, /\.table-chair[^{]*::(before|after)/);
 });

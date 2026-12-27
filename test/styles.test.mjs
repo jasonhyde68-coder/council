@@ -117,5 +117,5 @@ test('glass keeps reflections behind the orb colors and centers the lead above t
   assert.match(page, /data-side="lead"\] \.orb-words\{[^}]*left:50%;transform:translateX\(-50%\)/);
   assert.match(page, /data-side="lead"\] :is\(\.orb-who,\.orb-left\)\{[^}]*flex-direction:column;align-items:center/);
   assert.ok(page.includes("view.style.setProperty('--lead-stack', labels.offsetHeight"));
-  assert.doesNotMatch(page, /data-side="lead"\] \.orb-words\{position:static;display:contents/);
+  assert.deepEqual(page.match(/[^\n]*data-side="lead"\] \.orb-words\{position:static;display:contents/g).filter((rule) => !rule.startsWith('.one-screen #viewStart.long ')), [], 'only the long table has them at both sides of the crown');
 });

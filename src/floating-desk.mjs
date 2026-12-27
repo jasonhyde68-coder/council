@@ -12,7 +12,7 @@ export const FLOATING_DESK_CSS = `
   --island-near:rgb(255 255 255 / .9);--desk-pane:rgb(255 255 255 / .74);--active-pane:#ffffffcc;
   --lift-shadow:0 1px 3px #23375b17,0 9px 25px #3846721a;
 }
-@D,@D:has(#viewStart.orbs:not(.hidden)){
+@D,@D:has(#viewStart:is(.orbs,.chatting):not(.hidden)){
   background:
     radial-gradient(ellipse 59% 90% at 12% -16%,var(--pool-a),transparent 88%),
     radial-gradient(ellipse 48% 78% at 95% 30%,var(--pool-b),transparent 90%),
@@ -25,8 +25,7 @@ export const FLOATING_DESK_CSS = `
 @D #navTabs,
 @D header.topbar :is(#railToggleBtn,.segmented,#repoSelect,#modeBadge,#healthTogglePill:not(.warn,.alert)),
 @D #viewStart.orbs #councilTableStage :is(.mode-row .ask-modes,.table-center-surface > .segmented),
-@D #viewStart.orbs #orbsBench .bench-ai:not(.more),
-@D #viewStart.orbs #composerCard :is(#askLeadBtn:not(.primary),#copyPrompt:disabled,#attachDiffBtn,.depth-trigger),
+@D #viewStart.orbs #composerCard :is(.ask-pair .btn:not(.primary),#copyPrompt:disabled,#attachDiffBtn,.depth-trigger),
 @D #viewStart.orbs #contextMenu,
 @D .preview-dock{
   background:linear-gradient(160deg,var(--pane),transparent 60%),var(--island);
@@ -35,17 +34,14 @@ export const FLOATING_DESK_CSS = `
   box-shadow:inset 0 1px 0 var(--gleam),0 0 0 1px rgb(var(--shade) / .06),var(--lift-shadow)
 }
 @D #viewStart.orbs #composerCard #contextMenu{border-radius:20px;background-color:color-mix(in srgb,var(--card) 78%,transparent)}
-@D header.topbar .seg-btn,
-@D #viewStart.orbs #orbsBench .bench-ai{border-radius:999px}
-@D #viewStart.orbs #orbsBench .bench-ai:not(.more){padding-inline:9px 13px;gap:7px}
-@D #viewStart.orbs #orbsBench .bench-ai:hover{border-color:var(--accent)}
+@D header.topbar .seg-btn{border-radius:999px}
 @D #viewStart.orbs #councilTableStage .ask-modes .btn[aria-pressed="true"],
 @D .segmented .seg-btn.active,
 @D #navTabs .nav-tab.active{
   background:var(--active-pane);color:var(--ink);border-color:transparent;
   box-shadow:0 2px 6px rgb(var(--shade) / .12),inset 0 1px var(--lip)
 }
-@D #viewStart.orbs #councilTableStage .table-center-surface{
+@D :is(#viewStart.orbs #councilTableStage .table-center-surface,#viewStart #longTable){
   border-color:color-mix(in srgb,var(--rim-key) 60%,transparent);
   box-shadow:0 5px 9px -4px rgb(var(--shade) / .17),0 25px 55px -18px rgb(var(--shade) / var(--lift)),
     inset 0 2px 1px var(--edge-flash),inset 0 -4px 9px var(--rim-cut)
@@ -56,22 +52,15 @@ export const FLOATING_DESK_CSS = `
   box-shadow:inset 0 1px var(--gleam),0 2px 5px rgb(var(--shade) / .14),0 0 0 1px var(--rim-cut)
 }
 @D #viewStart.orbs #councilTableStage #composerCard:focus-within{border-color:var(--accent)}
-@D #viewStart.orbs #councilTableStage .on-rim .occupied .chair-fuel .fuel-row{
-  border-radius:12px;background:linear-gradient(130deg,color-mix(in srgb,var(--charge) 9%,transparent),transparent),var(--island);
-  border-color:var(--lip);box-shadow:inset 0 1px var(--gleam),0 3px 9px rgb(var(--shade) / .08)
-}
-@D #memberPulseGrid .pulse-card:not(.cooldown,.warn),@D #viewStart #advancedPanel[open] .seat-card{
-  background:var(--island);border:1px solid var(--lip);border-radius:18px;box-shadow:inset 0 1px var(--gleam),var(--lift-shadow)
-}
 /* Under the pointer the glass gets lighter and stays where it is */
 @media (hover:hover){
-  @D :is(#orbsBench .bench-ai,#modeBadge,#healthTogglePill,#railToggleBtn,.pulse-card,#askLeadBtn,#attachDiffBtn,.depth-trigger):not(:disabled):hover{--island:var(--island-near)}
+  @D :is(#modeBadge,#healthTogglePill,#railToggleBtn,#askLeadBtn,#attachDiffBtn,.depth-trigger):not(:disabled):hover{--island:var(--island-near)}
 }
 @media (prefers-reduced-motion:no-preference) and (hover:hover) {
-  @D:not(.calm-mode) :is(#orbsBench .bench-ai,#modeBadge,#healthTogglePill,#railToggleBtn,.seg-btn,.ask-modes .btn,.pulse-card,#composerCard .btn,#composerCard .depth-trigger){
+  @D:not(.calm-mode) :is(#modeBadge,#healthTogglePill,#railToggleBtn,.seg-btn,.ask-modes .btn,#composerCard .btn,#composerCard .depth-trigger){
     transition:scale var(--touch-ms) var(--touch-ease),background-color .1s,border-color .1s
   }
-  @D:not(.calm-mode) :is(#orbsBench .bench-ai,#modeBadge,#healthTogglePill,#railToggleBtn,.seg-btn,.ask-modes .btn,.pulse-card,#composerCard .btn):not(:disabled):active{scale:.97}
+  @D:not(.calm-mode) :is(#modeBadge,#healthTogglePill,#railToggleBtn,.seg-btn,.ask-modes .btn,#composerCard .btn):not(:disabled):active{scale:.97}
 }
 @media (prefers-reduced-transparency:reduce){
   @D{--island:var(--card);--island-near:var(--soft);--desk-pane:var(--card)}

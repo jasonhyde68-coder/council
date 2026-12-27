@@ -207,7 +207,7 @@ export function classicCss() {
   --edge-flash:#fff;--glass-tint:#ffffff70;--frost:#ffffffed;--pane:#fff9;
 }
 @@{background:var(--paper)}
-@@:has(#viewStart.orbs:not(.hidden)){
+@@:has(#viewStart:is(.orbs,.chatting):not(.hidden)){
   background:radial-gradient(ellipse 34% 50% at 73% 62%,rgb(var(--glow) / .07),transparent),
     radial-gradient(ellipse 70% 72% at 38% 29%,var(--desk-light),var(--paper) 76%,var(--desk-edge));
 }
@@ -217,7 +217,7 @@ export function classicCss() {
 @@ .segmented .active,@@ #councilTableStage .ask-modes .btn[aria-pressed="true"]{
   color:var(--ink);background:var(--card);box-shadow:0 1px 4px rgb(var(--shade) / .14),0 0 0 1px var(--line)
 }
-@@ #viewStart.orbs .table-center-surface{
+@@ :is(#viewStart.orbs .table-center-surface,#viewStart #longTable){
   border-color:var(--rim-key);
   background:
     radial-gradient(ellipse 38% 12% at 31% 0%,var(--edge-flash),transparent),
@@ -228,7 +228,7 @@ export function classicCss() {
   box-shadow:0 24px 45px -16px rgb(var(--shade) / var(--lift)),0 8px 16px -7px rgb(var(--shade) / var(--lift)),
     inset 0 2px 1px var(--edge-flash),inset 0 -3px 2px var(--rim-glint),inset 0 -6px 9px var(--rim-cut),inset 0 0 15px var(--rim-glint)
 }
-@@ #viewStart.orbs #councilTableStage[data-count] .table-center-surface::before{
+@@ #viewStart.orbs #councilTableStage[data-count] .table-center-surface::before,@@ #viewStart #longTable::before{
   content:'';position:absolute;inset:0;pointer-events:none;border-radius:inherit;
   box-shadow:inset 0 0 0 5px var(--pane),inset 0 0 0 6px var(--rim-cut),inset 0 0 0 7px var(--rim-glint)
 }
@@ -246,8 +246,8 @@ export function classicCss() {
 @@ #viewStart.orbs .on-rim .table-chair.vacant:is(:hover,:focus-visible){
   color:var(--accent);border-color:currentColor;box-shadow:0 0 0 5px var(--soft)
 }
-@@ .ask-pair #copyPrompt:not(:disabled){background:var(--blaze);color:var(--on-blaze);border-color:transparent}
-@@ .ask-pair #copyPrompt:not(:disabled):hover{background:var(--blaze-hover)}
+@@ .ask-pair .btn.primary:not(:disabled){background:var(--blaze);color:var(--on-blaze);border-color:transparent}
+@@ .ask-pair .btn.primary:not(:disabled):hover{background:var(--blaze-hover)}
 @@ :is(button,select):focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 `.replaceAll('@@',both);
 }

@@ -12,7 +12,7 @@
 const RULES = String.raw`
 /* ---- The space styles: the picture, and what is written on it ---- */
 @@{background:radial-gradient(ellipse 64% 68% at 50% 47%,var(--haze),transparent),var(--sky) var(--sky-at)/cover no-repeat,var(--paper)}
-@@:not(:has(#viewStart.orbs:not(.hidden))) main.workspace{background:var(--veil)}
+@@:not(:has(#viewStart:is(.orbs,.chatting):not(.hidden))) main.workspace{background:var(--veil)}
 @@ header.topbar{border:0 solid var(--glass-line);border-width:0 0 1px;background:var(--glass)}
 @@ .footer{border:0 solid var(--glass-line);border-width:1px 0 0;background:var(--glass)}
 @media (min-width:900px) and (min-height:760px){
@@ -26,12 +26,12 @@ const RULES = String.raw`
 @@ #councilTableStage .ask-modes .btn[aria-pressed="true"]{border-color:transparent;background:var(--chosen-soft);color:var(--on-chosen)}
 @@ #appPill{border:1px solid var(--glass-line);background:none;color:var(--ink)}
 @@ header.topbar .rail-brand svg{color:var(--logo)}
-@@ #viewStart.orbs :is(.orb-words,#orbsBench,#estMeta){text-shadow:0 0 2px var(--word-back),0 0 5px var(--word-back),0 0 12px var(--word-back)}
+@@ :is(#planRow,#viewStart:is(.orbs,.chatting) :is(.orb-words,#newChatBtn,#estMeta)){text-shadow:0 0 2px var(--word-back),0 0 5px var(--word-back),0 0 12px var(--word-back)}
 
-@@ #viewStart.orbs :is(#orbsBench,#estMeta):not(:empty,.hidden){width:max-content;max-width:100%;padding:2px 12px;border-radius:var(--r-pill);background:var(--glass)}
+@@ :is(#planRow:not(:empty),#viewStart:is(.orbs,.chatting) #estMeta:not(:empty,.hidden)){width:max-content;margin-inline:auto;max-width:100%;padding:2px 12px;border-radius:var(--r-pill);background:var(--glass)}
 
 /* The metal rim: two bands with a groove between them, lit by the orbs that sit on it */
-@@ #viewStart.orbs .table-center-surface{border-color:var(--metal-edge);background:var(--orb-shine-on,none),linear-gradient(98deg,transparent 7%,var(--metal-light) 12%,transparent 18% 27%,var(--metal-light) 31%,transparent 37% 42%,var(--metal-soft) 47%,transparent 53% 60%,var(--metal-light) 65%,transparent 71% 80%,var(--metal-light) 86%,transparent 92%),linear-gradient(180deg,var(--metal));box-shadow:var(--metal-depth)}
+@@ :is(#viewStart.orbs .table-center-surface,#viewStart #longTable){border-color:var(--metal-edge);background:var(--orb-shine-on,none),linear-gradient(98deg,transparent 7%,var(--metal-light) 12%,transparent 18% 27%,var(--metal-light) 31%,transparent 37% 42%,var(--metal-soft) 47%,transparent 53% 60%,var(--metal-light) 65%,transparent 71% 80%,var(--metal-light) 86%,transparent 92%),linear-gradient(180deg,var(--metal));box-shadow:var(--metal-depth)}
 @@ #viewStart.orbs #councilTableStage[data-count] .table-center-surface::before{content:'';position:absolute;inset:13px;border:1.5px solid var(--metal-groove);border-radius:clamp(105px,calc(18vh - 13px),157px);box-shadow:0 0 0 1.5px var(--metal-cut),inset 0 0 0 1.5px var(--metal-cut),inset 0 3px 9px var(--metal-cut);pointer-events:none}
 @@ #viewStart.orbs #councilTableStage[data-count] .table-center-surface::after{content:'';position:absolute;display:block;inset:calc(var(--orb)*.55) calc(var(--orb)*.62);border:1px solid var(--box-edge);border-radius:clamp(86px,14vh,138px);background:var(--box);box-shadow:0 0 0 1.5px var(--metal-cut),inset 0 0 36px var(--box-light);pointer-events:none}
 @@ #viewStart.orbs.orb-3 #councilTableStage[data-count] .table-center-surface::after{top:22px;bottom:22px}
@@ -47,14 +47,12 @@ const RULES = String.raw`
 @@ #viewStart.orbs .on-rim .table-chair.vacant{border-color:color-mix(in srgb,var(--ink) 80%,transparent);background:color-mix(in srgb,var(--paper) 74%,transparent)}
 @L #viewStart.orbs .on-rim .table-chair.vacant{background:color-mix(in srgb,var(--card) 90%,transparent)}
 
-/* The Lead's button is the light one, Council's has the style's strong color */
-@@ .ask-pair #copyPrompt:not(:disabled){border:1.5px solid var(--main-edge);background:var(--main);color:var(--on-main);box-shadow:0 2px 10px rgb(0 0 0 / .28)}
-@@ .ask-pair #askLeadBtn.primary:not(:disabled){border-color:var(--main-edge);background:var(--chosen-soft);color:var(--on-chosen)}
+/* One of the two is the main one and has the style's strong color: the Lead's in Guided, Council's in Developer */
+@@ .ask-pair .btn.primary:not(:disabled){border:1.5px solid var(--main-edge);background:var(--main);color:var(--on-main);box-shadow:0 2px 10px rgb(0 0 0 / .28)}
 @@ .ask-pair .btn:not(:disabled):hover{filter:brightness(1.08)}
-@@ #viewStart.orbs .on-rim .chair-model{color:var(--ink);font-weight:500}
-@L .fuel-row:not(.low,.warn) .chair-fuel-fill{background:#12874a}
+@@ #viewStart:is(.orbs,.long) .on-rim .chair-model{color:var(--ink);font-weight:500}
 
-@@ #viewStart.orbs [data-side="lead"] .chair-crown{color:var(--lead-word)}
+@@ #viewStart:is(.orbs,.long) [data-side="lead"] .chair-crown{color:var(--lead-word)}
 `;
 
 const DARK_DEPTH = '0 30px 60px -16px rgb(0 0 0 / .85),0 0 0 1px rgb(0 0 0 / .7),inset 0 1.5px 2px rgb(255 255 255 / .34),inset 0 -2px 4px rgb(0 0 0 / .5)';

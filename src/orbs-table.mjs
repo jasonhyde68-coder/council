@@ -9,7 +9,8 @@
  * Between two open sides it gets narrower (the class 'snug'). Phones, low windows and the chat with the Lead use the cards.
  * Moving between these changes no question.
  *
- * '@@' stands for the page while the table shows, so no rule here can reach the cards. String.raw: no backticks or dollar-braces.
+ * '@@' stands for the page while the table shows, so no rule here can reach the cards. '@S' is for the seats: they look the same along
+ * the long table of a chat (see long-table.mjs). String.raw: no backticks or dollar-braces.
  */
 
 export const ORBS_TABLE_CSS = String.raw`
@@ -64,8 +65,8 @@ export const ORBS_TABLE_CSS = String.raw`
 @@ .ask-pair{position:static;display:contents}
 @@ .ask-pair #askLeadBtn{position:absolute;top:13px;left:50%;order:0;min-width:0;padding:5px 15px;border-radius:var(--r-pill);font-size:12.5px;white-space:nowrap;transform:translateX(-50%)}
 @@ .ask-pair #askLeadBtn::before{content:'';width:15px;height:12px;margin-right:6px;background:currentColor;clip-path:polygon(8% 100%,0 26%,27% 58%,50% 0,73% 58%,100% 26%,92% 100%)}
-@@ .ask-pair #askLeadBtn:not(.primary){border-color:color-mix(in srgb,var(--ink) 34%,transparent);background:var(--side);color:var(--ink)}
-@@ .ask-pair #askLeadBtn:not(.primary):hover:not(:disabled){border-color:var(--accent)}
+@@ .ask-pair .btn:not(.primary){border-color:color-mix(in srgb,var(--ink) 34%,transparent);background:var(--side);color:var(--ink)}
+@@ .ask-pair .btn:not(.primary):hover:not(:disabled){border-color:var(--accent)}
 @@ .ask-pair #copyPrompt{position:absolute;bottom:11px;left:50%;min-width:126px;border-radius:var(--r-pill);transform:translateX(-50%)}
 @@ .composer-bar{display:flex;flex-wrap:nowrap;grid-column:1;align-items:center;gap:4px;min-height:36px;margin:0;padding:0;border:0}
 @@ .composer-bar .spacer{display:block;order:3;flex:1}
@@ -105,50 +106,40 @@ export const ORBS_TABLE_CSS = String.raw`
 @@ .mode-row{position:absolute;z-index:2;top:-46px;left:-80px;width:auto;margin:0}
 
 /* Seats: the orb is the button, its words stand outside the rim */
-@@ .table-slot.on-rim{position:absolute;z-index:3;top:var(--y);left:var(--x);display:block;width:auto;height:auto;margin:0;transform:translate(-50%,-50%);transition:top var(--dur-mid) var(--ease),left var(--dur-mid) var(--ease),opacity .2s,visibility 0s}
-@@ .table-slot.on-rim.resting{transition:opacity .2s,visibility 0s .2s}
-@@ .on-rim .table-chair:is(.occupied,.vacant){position:relative;display:block;width:var(--orb);min-width:0;height:var(--orb);min-height:0;margin:0;padding:0;border:0;border-radius:50%;background:none;box-shadow:none;transition:transform var(--dur-fast) var(--ease)}
-@@ .on-rim .table-chair.orchestrator-chair{width:calc(var(--orb)*1.4);height:calc(var(--orb)*1.4)}
-@@ .on-rim .table-chair:is(:hover,:focus-visible,.drag-over):not(:disabled){transform:scale(1.06)}
-@@ .on-rim .table-chair:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
-@@ .on-rim .table-chair .chair-face{display:block;width:100%;height:100%;margin:0}
-@@ #councilTableStage .on-rim .chair-mascot{width:100%;height:100%;margin:0;overflow:visible;filter:var(--orb-shine,brightness(1)) drop-shadow(0 7px 9px rgb(0 16 20 / .34))}
-@@ .on-rim .table-chair.occupied>.chair-face{position:relative}
-@@ .on-rim .orchestrator-note{display:none}
-@@ .orb-words{position:absolute;display:flex;flex-direction:column;gap:2px;width:max-content;max-width:158px;line-height:1.25}
-@@ .orb-who{display:flex;flex-direction:column;gap:2px;align-items:inherit}
-@@ .orb-words .chair-crown{position:static;margin:0;transform:none}
-@@ [data-side="right"] .orb-words{left:calc(100% + 4px);top:50%;align-items:flex-start;text-align:left;transform:translateY(-50%)}
-@@ [data-side="left"] .orb-words{right:calc(100% + 4px);top:50%;align-items:flex-end;text-align:right;transform:translateY(-50%)}
-@@ [data-side="below"] .orb-words{top:calc(100% + 3px);left:50%;align-items:center;text-align:center;transform:translateX(-50%)}
+@S .table-slot.on-rim{position:absolute;z-index:3;top:var(--y);left:var(--x);display:block;width:auto;height:auto;margin:0;transform:translate(-50%,-50%);transition:top var(--dur-mid) var(--ease),left var(--dur-mid) var(--ease),opacity .2s,visibility 0s}
+@S .table-slot.on-rim.resting{transition:opacity .2s,visibility 0s .2s}
+@S .on-rim .table-chair:is(.occupied,.vacant){position:relative;display:block;width:var(--orb);min-width:0;height:var(--orb);min-height:0;margin:0;padding:0;border:0;border-radius:50%;background:none;box-shadow:none;transition:transform var(--dur-fast) var(--ease)}
+@S .on-rim .table-chair.orchestrator-chair{width:calc(var(--orb)*1.4);height:calc(var(--orb)*1.4)}
+@S .on-rim .table-chair:is(:hover,:focus-visible,.drag-over):not(:disabled){transform:scale(1.06)}
+@S .on-rim .table-chair:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@S .on-rim .table-chair .chair-face{display:block;width:100%;height:100%;margin:0}
+@S #councilTableStage .on-rim .chair-mascot{width:100%;height:100%;margin:0;overflow:visible;filter:var(--orb-shine,brightness(1)) drop-shadow(0 7px 9px rgb(0 16 20 / .34))}
+@S .on-rim .table-chair.occupied>.chair-face{position:relative}
+@S .on-rim .orchestrator-note{display:none}
+@S .orb-words{position:absolute;display:flex;flex-direction:column;gap:2px;width:max-content;max-width:158px;line-height:1.25}
+@S .orb-who{display:flex;flex-direction:column;gap:2px;align-items:inherit}
+@S .orb-words .chair-crown{position:static;margin:0;transform:none}
+@S [data-side="right"] .orb-words{left:calc(100% + 4px);top:50%;align-items:flex-start;text-align:left;transform:translateY(-50%)}
+@S [data-side="left"] .orb-words{right:calc(100% + 4px);top:50%;align-items:flex-end;text-align:right;transform:translateY(-50%)}
+@S [data-side="below"] .orb-words{top:calc(100% + 3px);left:50%;align-items:center;text-align:center;transform:translateX(-50%)}
 /* A single stack above the crown, shared by every skin and panel width. */
-@@ #councilTableStage [data-side="lead"] .orb-words{
+@S #councilTableStage [data-side="lead"] .orb-words{
   position:absolute;bottom:calc(50% + var(--orb)*.60);left:50%;transform:translateX(-50%);
   display:flex;flex-direction:column;align-items:center;gap:3px;width:max-content;
   max-width:min(290px,calc(100vw - 54px));text-align:center;overflow-wrap:anywhere
 }
-@@ #councilTableStage [data-side="lead"] :is(.orb-who,.orb-left){
+@S #councilTableStage [data-side="lead"] :is(.orb-who,.orb-left){
   position:static;display:flex;flex-direction:column;align-items:center;gap:2px;max-width:100%;text-align:center
 }
-@@ [data-side="lead"] .orb-who .chair-crown{padding:1px 6px;font-size:10.5px;letter-spacing:.03em}
-@@ #councilTableStage [data-side="lead"] .chair-fuel-lbl{text-align:center}
-@@ #councilTableStage .on-rim[data-side="lead"] .chair-name{font-size:17px;line-height:1.2}
-@@ .on-rim[data-side="lead"] .chair-model{font-size:14px}
-@@ .on-rim[data-side="lead"] .chair-fuel{grid-template-columns:auto auto 84px;gap:2px 9px;font-size:14px}
-@@ .on-rim[data-side="lead"] .chair-fuel-bar{height:5px}
-@@ .on-rim :is(.chair-name,.chair-model,.chair-status,.chair-billing){width:auto;max-width:100%;margin:0;font-size:12px;line-height:1.25;white-space:normal}
-@@ #councilTableStage .on-rim .chair-name{display:flex;align-items:center;gap:5px;color:var(--ink);font-size:13px;font-weight:650}
-@@ .on-rim .chair-model{color:var(--accent);font-weight:600}
-@@ .on-rim .chair-status{color:var(--muted)}
-@@ .on-rim .chair-status.as-usual{display:none}
-@@ .on-rim .chair-stance{position:static;margin:0;transform:none}
-@@ .on-rim .chair-fuel{display:grid;grid-template-columns:auto auto 52px;align-items:center;gap:1px 6px;width:auto;margin:2px 0 0;padding:0;font-size:12px;line-height:1.3;text-align:left}
-@@ .on-rim .chair-fuel:not(:has(.fuel-row)){display:block;text-align:inherit}
-@@ .on-rim :is(.fuel-row,.fuel-top){display:contents;font-size:inherit}
-@@ .on-rim .fuel-top b{text-align:right}
-@@ .on-rim .chair-fuel-bar{height:4px}
-@@ .on-rim .fuel-word{display:none}
-@@ .on-rim .chair-fuel-lbl{grid-column:1/-1;white-space:normal}
+@S [data-side="lead"] .orb-who .chair-crown{padding:1px 6px;font-size:10.5px;letter-spacing:.03em}
+@S #councilTableStage .on-rim[data-side="lead"] .chair-name{font-size:17px;line-height:1.2}
+@S .on-rim[data-side="lead"] .chair-model{font-size:14px}
+@S .on-rim :is(.chair-name,.chair-model,.chair-status,.chair-billing){width:auto;max-width:100%;margin:0;font-size:12px;line-height:1.25;white-space:normal}
+@S #councilTableStage .on-rim .chair-name{display:flex;align-items:center;gap:5px;color:var(--ink);font-size:13px;font-weight:650}
+@S .on-rim .chair-model{color:var(--accent);font-weight:600}
+@S .on-rim .chair-status{color:var(--muted)}
+@S .on-rim .chair-status.as-usual{display:none}
+@S .on-rim .chair-stance{position:static;margin:0;transform:none}
 
 /* There are seven seats. A free one is a plus; the next one to fill says so in words, the others when someone points at them */
 @@ .on-rim .table-chair.vacant{width:calc(var(--orb)*.74);height:calc(var(--orb)*.74);border:1.5px dashed color-mix(in srgb,var(--muted) 80%,transparent);background:var(--side);color:var(--ink);box-shadow:inset 0 3px 7px rgb(0 16 20 / .24)}
@@ -163,17 +154,15 @@ export const ORBS_TABLE_CSS = String.raw`
 /* A big window: bigger words to go with the bigger table */
 @media (min-width:1600px) and (min-height:800px){
 @@{--orb:clamp(84px,10vh,104px)}
-@@ .on-rim :is(.chair-model,.chair-status,.chair-billing,.chair-fuel){font-size:14px}
-@@ #councilTableStage .on-rim .chair-name{font-size:15.5px}
-@@ .on-rim .chair-fuel{grid-template-columns:auto auto 62px}
-@@ .orb-words{max-width:200px}
+@S .on-rim :is(.chair-model,.chair-status,.chair-billing){font-size:14px}
+@S #councilTableStage .on-rim .chair-name{font-size:15.5px}
+@S .orb-words{max-width:200px}
 @@ #councilTableStage .on-rim[data-side="lead"] .chair-name{font-size:20px}
-@@ .on-rim[data-side="lead"] :is(.chair-model,.chair-fuel){font-size:16px}
-@@ .on-rim[data-side="lead"] .chair-fuel{grid-template-columns:auto auto 110px}
+@@ .on-rim[data-side="lead"] .chair-model{font-size:16px}
 @@ [data-side="lead"] .orb-who .chair-crown{font-size:12px}
 @@ .on-rim .vacant .orb-words{font-size:14px}
 @@ #composerCard #northStar{font-size:18px}
-@@ :is(.composer-bar .btn,.composer-bar select,.bench-ai){font-size:14px}
+@@ :is(.composer-bar .btn,.composer-bar select){font-size:14px}
 @@ .composer-bar #depthSelect{max-width:200px}
 @@ .ask-pair :is(#askLeadBtn,#copyPrompt){font-size:14.5px}
 @@ #councilTableStage #leadRow .work-words strong{font-size:17px}
@@ -192,19 +181,7 @@ export const ORBS_TABLE_CSS = String.raw`
 .one-screen.no-table #viewStart.orbs #leadRow .work-start{z-index:2;grid-area:1/1;align-self:center;width:min(500px,calc(100% - 480px));margin:0;padding:0;border:0;background:none;box-shadow:none;transform:translateY(calc((var(--orb) - 36px) / 2))}
 .one-screen.picking #viewStart.orbs .table-center-surface{padding:36px 40px;border-radius:60px}
 
-/* What this computer has, one press from the table */
-.one-screen #orbsBench{display:none}
-@@ #orbsBench:not(:empty){display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:2px 6px;margin:0 auto 8px;color:var(--muted);font-size:12px}
-.one-screen .bench-ai{display:flex;align-items:center;gap:7px;padding:4px 9px 4px 5px;border:1px solid transparent;border-radius:var(--r-pill);background:none;color:var(--ink);font-size:12.5px;font-weight:600}
-.one-screen .bench-ai:is(:hover,:focus-visible){border-color:var(--line);background:var(--card)}
-.one-screen .bench-ai svg{width:22px;height:22px;margin:0}
-.one-screen .bench-ai small{color:var(--muted);font-size:12px;font-weight:500}
-.one-screen .bench-ai.low small,.one-screen .bench-ai small .low{color:var(--spent)}
-.one-screen .bench-ai small .warn{color:var(--amber)}
-.one-screen .bench-ai.more{padding:4px 11px;color:var(--muted);font-weight:550}
-
-/* Less height: first the row above goes, then everything draws in a little. After that the cards take over (see fitStart) */
-@@:is(.orb-1,.orb-2,.orb-3) #orbsBench:not(:empty){display:none}
+/* Less height: everything draws in a little. After that the cards take over (see fitStart) */
 @@:is(.orb-2,.orb-3){--orb:54px}
 @@:is(.orb-2,.orb-3) #composerCard #northStar{height:52px}
 @@:is(.orb-2,.orb-3) #councilTableStage #leadRow .work-start{padding-top:6px;padding-bottom:6px}
@@ -215,15 +192,21 @@ export const ORBS_TABLE_CSS = String.raw`
 @@:is(.orb-1,.orb-2,.orb-3) #councilTableStage [data-side="lead"] .orb-who{flex-flow:row wrap;justify-content:center;gap:0 7px}
 @@.orb-2 .playback-action{max-height:7em}
 @@.orb-3 .playback-action{max-height:5.6em}
-@@:is(.orb-1,.orb-2,.orb-3) #councilTableStage .on-rim .occupied .chair-fuel .fuel-row{grid-template-columns:auto 38px;align-items:center;gap:7px;padding:1px 7px}
 @@.orb-3 [data-side="lead"] .orb-who{row-gap:0}
 @@.orb-3 [data-side="lead"] .orb-who .chair-crown{padding:0 6px}
 @@.orb-3 #councilTableStage .on-rim[data-side="lead"] .chair-name{font-size:16px}
-@@.orb-3 .on-rim[data-side="lead"] :is(.chair-model,.chair-fuel){font-size:13px}
+@@.orb-3 .on-rim[data-side="lead"] .chair-model{font-size:13px}
 @@.orb-3 #composerCard #northStar{height:40px}
 @@.orb-3 #composerCard:not(.hidden){padding-top:42px;padding-bottom:7px}
 @@.orb-3 .ask-pair #copyPrompt{bottom:7px}
 @@.orb-3 .ask-pair #askLeadBtn{top:11px;padding:4px 14px}
+
+/* Without the rim too, a member is an orb with its words, not a box */
+.one-screen #viewStart:not(.orbs,.chatting) .table-chair.occupied:not(.free-place){border-color:transparent;background:none;box-shadow:none}
+.one-screen #viewStart:not(.orbs,.chatting) .table-chair.occupied:not(.free-place):is(:hover,:focus-visible):enabled{background:rgb(var(--glow) / .09)}
+
+/* The last step: the ways to start give up their line, so that everything else stays in sight */
+.one-screen #viewStart.fit-6 #startLine{display:none}
 
 /* Five members or more on a phone: three cards in a row, and one line from the Lead */
 @container(max-width:680px){
@@ -246,10 +229,7 @@ export const ORBS_TABLE_CSS = String.raw`
 }
 @@.snug .table-center-surface{width:calc(100% - 330px)}
 @@.snug #councilTableStage .mode-row{position:relative;top:22px;left:6px;order:2;align-self:flex-start;align-items:flex-start;width:max-content;height:0;margin:0}
-@@.snug .on-rim[data-side="lead"] .chair-fuel{grid-template-columns:auto auto 64px}
-@@.snug #orbsBench:not(:empty){display:none}
 @@.snug .orb-words{max-width:134px}
-@@.snug .on-rim:not([data-side="lead"]) .chair-fuel{grid-template-columns:auto auto 44px}
 @@.snug:not(.ideas-mode) #composerCard:not(.hidden){padding:46px 16px 56px}
 @@.snug #composerCard #northStar{padding-left:14px;padding-right:14px}
 @@.snug .composer-bar #craftPromptBtn{padding-left:7px;padding-right:7px}
@@ -258,7 +238,7 @@ export const ORBS_TABLE_CSS = String.raw`
 @@.snug.orb-3 #composerCard #northStar{height:54px}
 @@.snug.orb-3 #councilTableStage #leadRow .work-words span{display:none}
 @@.snug.orb-3 #councilTableStage.live #composerCard:not(.hidden){padding-bottom:12px}
-@@.snug.orb-3 #councilTableStage.live .on-rim :is(.chair-name,.chair-model,.chair-status,.chair-fuel){line-height:1.12}
+@@.snug.orb-3 #councilTableStage.live .on-rim :is(.chair-name,.chair-model,.chair-status){line-height:1.12}
 @@.snug.orb-3 #councilTableStage.live #copyPrompt{display:none}
 @@.snug .composer-bar{justify-content:center}
 @@.snug .composer-bar .spacer{display:none}
@@ -274,7 +254,7 @@ export const ORBS_TABLE_CSS = String.raw`
   order:3;width:min(490px,calc(100% - 36px));padding:24px 19px;border-radius:66px;
   margin:calc(var(--orb)*.60 + var(--lead-stack,100px) + 8px) 0 48px;box-sizing:border-box
 }
-@@.snug.sidebar-table #councilTableStage[data-count] [data-side="lead"] :is(.chair-model,.chair-fuel){font-size:12px}
+@@.snug.sidebar-table #councilTableStage[data-count] [data-side="lead"] .chair-model{font-size:12px}
 @@.snug.sidebar-table #councilTableStage[data-count] [data-side="lead"] .chair-name{font-size:14px}
 @@.snug.sidebar-table #councilTableStage .on-rim:not([data-side="lead"]) .occupied .orb-words,
 @@.snug.sidebar-table #councilTableStage .on-rim:is([data-side="left"],[data-side="right"]) .vacant .orb-words{
@@ -299,23 +279,23 @@ export const ORBS_TABLE_CSS = String.raw`
 @@.snug.sidebar-table #councilTableStage #composerCard #contextMenu{left:0;right:auto;max-width:none}
 
 /* Anchor the hairlines to the labels so they follow each seat during reflow. */
-@@{--table-wire:color-mix(in srgb,var(--muted) 48%,transparent);--label-gap:18px}
+@S{--table-wire:color-mix(in srgb,var(--muted) 48%,transparent);--label-gap:18px}
 @@.snug{--label-gap:9px}
-@@ .on-rim .occupied:not(.free-place) .orb-words::after{
+@S .on-rim .occupied:not(.free-place) .orb-words::after{
   content:'';position:absolute;background:var(--table-wire);pointer-events:none
 }
-@@:not(.sidebar-table) [data-side="left"] .occupied .orb-words{right:calc(100% + var(--label-gap))}
-@@:not(.sidebar-table) [data-side="right"] .occupied .orb-words{left:calc(100% + var(--label-gap))}
-@@:not(.sidebar-table) :is([data-side="left"],[data-side="right"]) .occupied .orb-words{
+@S:not(.sidebar-table) [data-side="left"] .occupied .orb-words{right:calc(100% + var(--label-gap))}
+@S:not(.sidebar-table) [data-side="right"] .occupied .orb-words{left:calc(100% + var(--label-gap))}
+@S:not(.sidebar-table) :is([data-side="left"],[data-side="right"]) .occupied .orb-words{
   max-width:var(--label-limit,158px);overflow-wrap:anywhere
 }
 @@.snug{--label-limit:124px}
 @media(min-width:1600px){@@:not(.snug){--label-limit:190px}}
-@@:not(.sidebar-table) :is([data-side="left"],[data-side="right"]) .occupied .orb-words::after{
+@S:not(.sidebar-table) :is([data-side="left"],[data-side="right"]) .occupied .orb-words::after{
   top:50%;height:1px;width:calc(var(--label-gap) + var(--orb)*.1667 - 5px)
 }
-@@ [data-side="left"] .occupied .orb-words::after{left:calc(100% + 5px)}
-@@ [data-side="right"] .occupied .orb-words::after{right:calc(100% + 5px)}
+@S [data-side="left"] .occupied .orb-words::after{left:calc(100% + 5px)}
+@S [data-side="right"] .occupied .orb-words::after{right:calc(100% + 5px)}
 @@:not(.sidebar-table) [data-side="below"] .occupied .orb-words::after{
   left:50%;bottom:calc(100% + 3px);width:1px;height:calc(var(--orb)*.1667)
 }
@@ -331,47 +311,7 @@ export const ORBS_TABLE_CSS = String.raw`
 @@.sidebar-table [data-side="left"] .occupied .orb-words::after{left:calc(var(--orb)/2 - 5px)}
 @@.sidebar-table [data-side="right"] .occupied .orb-words::after{left:auto;right:calc(var(--orb)/2 - 5px)}
 
-/* Plan instruments. The numeric label stays readable independently of color. */
-@@ #councilTableStage .on-rim .occupied .chair-fuel:has(.fuel-row){
-  display:flex;flex-flow:column nowrap;gap:4px;align-items:stretch;max-width:100%;margin-top:3px;
-  font-variant-numeric:tabular-nums;font-size:11.5px
-}
-@@ #councilTableStage .on-rim .occupied .chair-fuel .fuel-row{
-  display:grid;grid-template-columns:minmax(0,1fr);gap:4px;min-width:0;box-sizing:border-box;
-  padding:4px 8px 5px;border-radius:10px;--charge:var(--green);
-  border:1px solid color-mix(in srgb,var(--charge) 26%,var(--line));
-  background:linear-gradient(110deg,color-mix(in srgb,var(--charge) 8%,transparent),transparent),color-mix(in srgb,var(--card) 76%,transparent);
-  box-shadow:inset 0 1px rgb(255 255 255 / .09)
-}
-@@ #councilTableStage .on-rim .occupied .chair-fuel .fuel-row.warn{--charge:#dc9419}
-@@ #councilTableStage .on-rim .occupied .chair-fuel .fuel-row.low{--charge:var(--spent)}
-@@ #councilTableStage .on-rim .occupied .fuel-row .fuel-top{display:flex;align-items:baseline;justify-content:space-between;gap:7px;line-height:1.15}
-@@ #councilTableStage .on-rim .occupied .fuel-row .fuel-top b{color:var(--ink);font-size:12px}
-@@ #councilTableStage .on-rim .occupied .fuel-row .fuel-word{display:inline;font-size:10.5px;font-weight:500;color:var(--muted)}
-@@ #councilTableStage .on-rim .occupied .fuel-row .chair-fuel-bar{
-  height:5px;border-radius:1px;background:color-mix(in srgb,var(--muted) 22%,transparent);
-  mask:linear-gradient(90deg,#000 calc(100% - 1.5px),transparent 0) 0 0/10% 100% repeat-x
-}
-@@ #councilTableStage .on-rim .occupied .fuel-row .chair-fuel-fill{
-  background:linear-gradient(180deg,color-mix(in srgb,var(--charge) 82%,white),var(--charge));border-radius:0
-}
-@@ #councilTableStage .on-rim:is([data-side="lead"],[data-side="below"]) .occupied .chair-fuel:has(.fuel-row){
-  flex-flow:row wrap;justify-content:center;gap:3px 6px
-}
-@@ #councilTableStage .on-rim:is([data-side="lead"],[data-side="below"]) .occupied .chair-fuel .fuel-row{width:auto;min-width:108px}
-@@ #councilTableStage .on-rim .chair-fuel:has(.fuel-row) .chair-fuel-lbl{flex-basis:100%;font-size:10.5px;text-align:center}
-@@ #orbsBench .bench-ai:has(small .plan-readout){
-  background:color-mix(in srgb,var(--card) 66%,transparent);border-color:var(--line);padding-right:12px
-}
-@@ #orbsBench .plan-readout{font-variant-numeric:tabular-nums;font-size:12px;font-weight:600}
-@@ #orbsBench .plan-readout + .plan-readout{margin-left:7px;padding-left:7px;border-left:1px solid var(--line)}
-/* A narrow window has no room for words beside every orb: what is left per plan stands above the table instead */
-@@.snug.sidebar-table:not(.orb-3) #orbsBench:not(:empty){display:flex;margin:0 auto 8px}
-@@.snug.sidebar-table #orbsBench .bench-ai{gap:5px;padding:2px 8px 2px 4px;font-size:11.5px}
-@@.snug.sidebar-table #orbsBench .bench-ai svg{width:16px;height:16px}
-@@.snug.sidebar-table #orbsBench .plan-readout{font-size:11px}
-@@.snug.sidebar-table #orbsBench .plan-readout + .plan-readout{margin-left:5px;padding-left:5px}
-@@.snug.sidebar-table #orbsBench .bench-ai.more,@@.snug.sidebar-table #councilTableStage.live #copyPrompt{display:none}
+@@.snug.sidebar-table #councilTableStage.live #copyPrompt{display:none}
 .one-screen.no-table #viewStart.orbs.sidebar-table #councilTableStage>.table-center-surface{min-height:360px}
 .one-screen.no-table #viewStart.orbs.sidebar-table #leadRow .work-start{width:min(330px,calc(100% - 130px))}
 /* Matching switches at the two shoulders of the full table. */
@@ -403,8 +343,8 @@ export const ORBS_TABLE_CSS = String.raw`
 
 /* The right side */
 .one-screen .dev-insp-tab{flex:1 1 auto;padding:6px 3px;text-align:center}
-.one-screen .seat-row{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:1px 9px;align-items:center;width:100%;margin-bottom:7px;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--panel);color:var(--ink);text-align:left;cursor:pointer}
-.one-screen .seat-row:is(:hover,:focus-visible){border-color:var(--accent)}
+.one-screen .seat-row{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:1px 9px;align-items:center;width:100%;margin-bottom:7px;padding:8px 10px;border:0;border-radius:var(--r-md);background:none;color:var(--ink);text-align:left;cursor:pointer}
+.one-screen .seat-row:is(:hover,:focus-visible){background:rgb(var(--glow) / .09)}
 .one-screen .seat-row svg{grid-row:1/span 3;width:34px;height:34px;margin:0}
 .one-screen .seat-row strong{font-size:13px}
 .one-screen .seat-row em{color:var(--muted);font-size:12px;font-style:normal}
@@ -467,7 +407,7 @@ export const ORBS_TABLE_CSS = String.raw`
 @keyframes orbSit{0%{opacity:0;transform:translateY(16px) scale(.7)}70%{opacity:1;transform:translateY(-2px) scale(1.05)}}
 .one-screen.calm-mode :is(.chair-face,.chair-mascot,.orb-turn,.orb-life *,.rim-light *){animation:none!important}
 @media (prefers-reduced-motion:reduce){.one-screen :is(.chair-face,.chair-mascot,.orb-turn,.orb-life *,.rim-light *){animation:none!important}}
-`.replaceAll('@@', '.one-screen #viewStart.orbs');
+`.replaceAll('@@', '.one-screen #viewStart.orbs').replaceAll('@S', '.one-screen #viewStart:is(.orbs,.long)');
 
 export const ORBS_TABLE_JS = String.raw`
 // ---- The table with its rim ----
@@ -493,7 +433,7 @@ const orbsSnug = () => pageSize()[0] < (isGuided() ? 1000 : 1040);
 /** The table changes shape when a side opens or closes. */
 function orbsChanged(view) {
   const fits = orbsFit();
-  return fits !== view.classList.contains('orbs') || (fits && (orbsSnug() !== view.classList.contains('snug') || (pageSize()[0] < 740) !== view.classList.contains('sidebar-table')));
+  return fits !== view.classList.contains('orbs') || longFits() !== view.classList.contains('long') || (fits && (orbsSnug() !== view.classList.contains('snug') || (pageSize()[0] < 740) !== view.classList.contains('sidebar-table')));
 }
 
 /** The light each AI gives off. Its face is a picture (see orb-pictures.mjs). */
@@ -564,7 +504,7 @@ function glintOrbs(wait = () => 20000 + Math.random() * 50000) {
   }, wait());
 }
 
-/** The words beside an orb: who it is and which model, then what is left. */
+/** The words beside an orb: who it is and which model. The Lead has them in two parts, so that they can stand at both sides of it. */
 function orbWords(who, left) {
   const words = document.createElement('span');
   words.className = 'orb-words';
@@ -684,6 +624,7 @@ function shadeTrack(rim,wide,high,round,lights) {
 }
 function placeOrbs() {
   const view = document.getElementById('viewStart');
+  if (view.classList.contains('long')) return lightLong();
   const rim = document.querySelector('#councilTableStage .table-center-surface');
   const wide = rim?.offsetWidth;
   const high = rim?.offsetHeight;
@@ -734,60 +675,22 @@ function dressTable(orbs, numbers, places) {
     document.getElementById('viewStart').classList.remove(...ORB_STEPS);
     lightRim(); // no rim, so no light on it
   }
+  const long = !orbs && longFits();
+  document.getElementById('viewStart').classList.toggle('long', long);
   if (modes && (orbs && !snug ? modes.parentElement !== rim : modes.parentElement === rim)) (orbs && !snug ? rim : stage).prepend(modes);
   let low = '';
   for (let i = 0; i < 7; i++) {
     const slot = document.getElementById('tableChairSlot' + i);
-    const at = orbs ? RIM_SEATS[numbers[i] - 1] : '';
-    slot.classList.toggle('on-rim', Boolean(orbs));
+    const at = orbs || (long && i < places) ? RIM_SEATS[numbers[i] - 1] : '';
+    slot.classList.toggle('on-rim', Boolean(at));
     slot.classList.toggle('next', orbs && i === places);
     if (at.startsWith('low') && i < places && !slot.classList.contains('resting')) low = 'seat';
     slot.dataset.at = at;
-    slot.dataset.side = !at ? '' : at === 'top' ? 'lead' : at.startsWith('low') ? 'below' : at.includes('right') ? 'right' : 'left';
+    slot.dataset.side = !at ? '' : at === 'top' ? 'lead' : orbs && at.startsWith('low') ? 'below' : at.includes('right') ? 'right' : 'left';
   }
   stage.dataset.low = low;
-  drawBench(orbs && places < 7 && !tableUnset() && !sitting && !document.body.classList.contains('picking'));
   placeOrbs();
 }
-/** Which AIs this computer has, and what is left of each. One press goes to its models. */
-function drawBench(show) {
-  const stage = document.getElementById('councilTableStage');
-  let bench = document.getElementById('orbsBench');
-  if (!bench) {
-    bench = document.createElement('div');
-    bench.id = 'orbsBench';
-    stage.prepend(bench);
-  }
-  bench.replaceChildren();
-  if (!show || state.activity !== 'idle' || state.tablePlayback) return;
-  const seat = state.seats.length;
-  const add = (words, note, face, go, tip) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'bench-ai' + (face ? '' : ' more');
-    b.innerHTML = face + '<span></span>' + (note ? '<small></small>' : '');
-    b.querySelector('span').textContent = words;
-    if (note) b.lastChild.textContent = note;
-    b.title = tip;
-    b.onclick = go;
-    bench.appendChild(b);
-    return b;
-  };
-  for (const [id, name] of [['claude', 'Claude'], ['codex', 'Codex'], ['gemini', 'Gemini'], ['openrouter', 'OpenRouter'], ['cursor', 'Cursor'], ['custom', say('Custom', 'Your own')]]) {
-    const has = state.providers?.[id] || {};
-    if (!has.cliAvailable && !has.apiAvailable && !has.ready) continue;
-    const plan = has.cliAvailable && has.cliSignedIn ? has.planQuota : null;
-    const parts = plan ? [plan.fiveHourPct, plan.weeklyPct].map((n, i) => Number.isFinite(n) && n >= 0 && n <= 100 && [['5h ', 'Week '][i] + n + '%', fuelTone(n)]).filter(Boolean) : [];
-    const left = parts.map(([words]) => words).join(' · ');
-    const note = has.cooldownUntil || plan?.backAtIso ? say('At limit') : left || (has.cliAvailable && has.cliSignedIn === false ? 'Sign in' : has.cliAvailable ? 'Plan' : has.balance ? '$' + has.balance.left.toFixed(2) : 'API');
-    const button = add(name, note, buildOrbSvg(id, '', '', '', false), () => chooseChair(seat, id), say('Add ' + name + ' to the table', 'Add ' + name + ' to the table') + (left ? '. ' + planLeftWords(plan, true) : ''));
-    // Every number has its own color, the same as on the seats
-    if (left && note === left) button.lastChild.innerHTML = parts.map(([words, tone]) => '<span class="plan-readout ' + tone + '">' + words + '</span>').join('') + ' left' + (plan.seenLabel ? ' · last seen' : '');
-    else button.classList.toggle('low', Boolean(has.balance?.low || note === 'Sign in' || has.cooldownUntil || plan?.backAtIso));
-  }
-  add(say('+ Connect', '+ Connect another'), '', '', () => chooseChair(seat), say('Connect another provider', 'Every AI Council can work with'));
-}
-
 /** Halos while members answer. When their answers are put together, light runs along the edge to the Lead. */
 function lightRim() {
   const rim = document.querySelector('#councilTableStage .table-center-surface');

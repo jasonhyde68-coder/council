@@ -21,8 +21,8 @@ function table({ body = ['one-screen'], size = [1100, 600], state = {}, chat = f
     getElementById: () => ({ parentElement: { clientWidth: size[0], clientHeight: size[1] } }),
   };
   const all = { activity: 'idle', askMode: 'review', tablePlayback: false, ...state };
-  return new Function('document', 'state', 'inChat', 'mascotUidSeq', 'isGuided',
-    `${ORBS_TABLE_JS}; return { orbsFit, orbsSnug, orbsChanged, fitOrbs, buildOrbSvg, orbKind, RIM_SEATS, ORB_STEPS };`)(document, all, () => chat, 1, () => guided);
+  return new Function('document', 'state', 'inChat', 'mascotUidSeq', 'isGuided', 'longFits',
+    `${ORBS_TABLE_JS}; return { orbsFit, orbsSnug, orbsChanged, fitOrbs, buildOrbSvg, orbKind, RIM_SEATS, ORB_STEPS };`)(document, all, () => chat, 1, () => guided, () => chat && size[0] >= 1180);
 }
 
 test('the table is on the page, and the page still reads as one script', () => {
@@ -59,8 +59,8 @@ test('a member sits where someone pressed, nobody else moves, and only the next 
     body: { classList: { contains: () => true } }, querySelector: () => null,
     getElementById: (id) => slots[Number(id.match(/^tableChairSlot(\d)$/)?.[1])] || stage,
   };
-  const code = ORBS_TABLE_JS.replace('function placeOrbs() {', 'function placeOrbs() { return;').replace('function drawBench(show) {', 'function drawBench(show) { return;');
-  const { dressTable } = new Function('document', 'state', 'tableUnset', 'sitting', 'isGuided', `${code}; return { dressTable };`)(document, { seats: [] }, () => false, 0, () => false);
+  const code = ORBS_TABLE_JS.replace('function placeOrbs() {', 'function placeOrbs() { return;');
+  const { dressTable } = new Function('document', 'state', 'isGuided', 'longFits', `${code}; return { dressTable };`)(document, { seats: [] }, () => false, () => false);
   // Seats 1, 2 and 7 are taken: the slots hold the members first, then the free seats in order
   dressTable(true, [1, 2, 7, 3, 4, 5, 6], 3);
   assert.deepEqual(slots.map((s) => s.dataset.at), ['top', 'high right', 'low left', 'high left', 'under right', 'under left', 'low right']);
@@ -93,15 +93,13 @@ test('between two open sides the table gets narrower and stays a table', () => {
   assert.equal(both.orbsChanged(view('orbs', 'snug')), false);
 });
 
-test('what is left stands on two lines, the week under the 5-hour limit, yellow from half and red under 30%', () => {
+test('a gauge has a line per limit, the week under the 5-hour one, yellow from half and red under 30%', () => {
   const tone = new Function(page.match(/function fuelTone\(left\) \{[\s\S]*?\n\}/)[0] + '; return fuelTone;')();
   assert.deepEqual([100, 51, 50, 30, 29, 0].map(tone), ['', '', 'warn', 'warn', 'low', 'low']);
   assert.match(page, /limitRow\('5h', pq.fiveHourPct\)[\s\S]*limitRow\('Week', pq.weeklyPct\)/);
-  assert.ok(ORBS_TABLE_CSS.includes('0 0/10% 100% repeat-x'));
-  const css = ORBS_TABLE_CSS;
-  assert.match(css, /\.on-rim \.chair-fuel\{display:grid;grid-template-columns:auto auto 52px/, 'name, number and bar, then the next line');
-  assert.match(css, /\.on-rim :is\(\.fuel-row,\.fuel-top\)\{display:contents/);
-  assert.match(page, /:is\(\.fit-4,\.fit-5\) \.chair-fuel\{display:grid;grid-template-columns:auto auto/, 'the small cards too');
+  assert.match(page, /\.fuel-row \{ display:grid; grid-template-columns:36px minmax\(56px,1fr\) auto/, 'name, bar and number');
+  assert.ok(page.includes('0 0/10% 100% repeat-x'), 'in ten parts');
+  assert.doesNotMatch(ORBS_TABLE_CSS, /fuel/, 'and none of it at the seats');
 });
 
 test('the orbs are alive: they move, carry on where they were when drawn again, and rest when nobody is there', () => {
@@ -322,7 +320,7 @@ test('model labels use the switch line color and leave vacant seats clickable', 
 test('a narrow window keeps its first screen readable, its + menu whole and what is left per plan in sight', () => {
   assert.match(page, /\.no-table #viewStart\.orbs\.sidebar-table #leadRow \.work-start\{width:min\(330px,calc\(100% - 130px\)\)\}/);
   assert.match(page, /\.sidebar-table #councilTableStage #composerCard #contextMenu\{left:0;right:auto;max-width:none\}/, 'the menu is not as narrow as its button');
-  assert.match(page, /\.sidebar-table:not\(\.orb-3\) #orbsBench:not\(:empty\)\{display:flex/, 'no words fit beside the orbs there, so the numbers stand above the table');
+  assert.match(page, /\.plan-chip :is\(\.word,\.more\),\.plan-row\[data-count="4"\] \.plan-chip \.name/, 'the row with the numbers gets shorter, and stays');
 });
 
 test('a lower window keeps the table for the answer: the Lead takes fewer lines and the answer scrolls sooner', () => {

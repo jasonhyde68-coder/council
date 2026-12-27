@@ -114,7 +114,7 @@ export const LEAD_CSS = String.raw`
 .one-screen .needed-row .work-done{flex:none;width:30px;height:30px;padding:0;border:0;border-radius:8px;background:none;color:var(--muted)}
 .one-screen .needed-row .work-done:hover{background:var(--side);color:var(--green)}
 .one-screen .needed-wants .needed-row{border-color:var(--blaze)}
-.one-screen #teamsInMembers{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.one-screen #teamsInMembers{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px}
 .one-screen #teamsInMembers:empty{display:none}
 .one-screen #teamsInMembers .teams-bar{padding:0!important;margin:0}
 
@@ -157,7 +157,7 @@ export const LEAD_CSS = String.raw`
 .one-screen #composerCard>:is(#northStar,.composer-bar){grid-column:1}
 .one-screen .ask-pair{grid-column:2!important;grid-row:1/span 2;display:flex;flex-direction:column;justify-content:flex-end;gap:7px}
 .one-screen .ask-pair .btn{min-width:132px;padding:8px 14px;font-size:13.5px;font-weight:650}
-.one-screen .ask-pair .btn:not(.primary){border-color:var(--blaze);background:transparent;color:var(--ink)}
+.one-screen .ask-pair .btn:not(.primary){border-color:color-mix(in srgb,var(--ink) 34%,transparent);background:transparent;color:var(--ink)}
 .one-screen .ask-pair .btn:not(.primary):hover:not(:disabled){background:rgb(var(--glow) / .14)}
 .one-screen:not(.guided) .ask-pair #askLeadBtn{border-color:var(--line);color:var(--muted);font-weight:550}
 .one-screen:not(.guided) .ask-pair #askLeadBtn{order:2}
@@ -170,21 +170,10 @@ export const LEAD_CSS = String.raw`
 .one-screen #composerCard:has(#clearDraftBtn:not(.hidden)) #northStar{padding-right:58px}
 }
 
-/* The chat: the Lead's bubble grows to hold it. Longer chats scroll inside it, like everything else. */
+/* What is said in a chat. Longer ones scroll, like everything else. Where it stands: see long-table.mjs. */
 .one-screen .lead-talk-box{display:none}
-.one-screen .chatting .lead-talk-box{display:flex;flex:1 1 0;flex-direction:column;min-width:0;min-height:0;padding:14px 18px 8px;border:1px solid rgb(var(--glow) / .45);border-radius:15px;background:var(--card)}
-.one-screen .chatting :is(#workStart,#startLine),.one-screen .chatting #vacantChairs,.one-screen .chatting #councilTableStage>.table-slot{display:none!important}
-.one-screen #viewStart.chatting>:is(.intro,#firstRunBanner,#expectBox),.one-screen #viewStart:not(.ideas-mode)>.intro,.one-screen.guided #viewStart:not(.ideas-mode)>#expectBox{display:none}
-.one-screen .chatting #councilTableWrap{flex:1 1 0!important;display:flex;min-height:0}
-.one-screen .chatting #councilTableStage[data-count]{display:flex;flex-direction:column;flex-wrap:nowrap;flex:1;width:100%;min-width:0;max-width:900px;gap:12px;margin:4px auto}
-.one-screen .chatting #leadRow{flex:1 1 0;order:0;width:100%;min-height:0;justify-content:stretch}
-.one-screen .chatting .mode-row{order:0;flex:none}
-.one-screen .chatting .table-center-surface{order:0!important;flex:none;margin:0!important}
 .one-screen .lead-side{display:contents}
-.one-screen .chatting .lead-side{display:flex;flex:none;flex-direction:column;align-items:center;gap:8px;padding-top:8px}
-.one-screen .chatting #leadRow .table-chair.occupied{height:auto}
 .one-screen #newChatBtn{display:none}
-.one-screen .chatting #newChatBtn{display:inline-flex;font-size:12.5px}
 .one-screen #leadTalk{flex:1 1 0;font-size:14px;line-height:1.5}
 .one-screen .talk-turn{padding-bottom:14px}
 .one-screen .talk-turn p{margin:0 0 8px}
@@ -199,25 +188,11 @@ export const LEAD_CSS = String.raw`
 .one-screen :is(.talk-next,.talk-council)>span{flex:1 1 220px;min-width:0}
 .one-screen :is(.talk-next,.talk-council) small{display:block;color:var(--accent);font-size:11.5px;font-weight:650}
 .one-screen .talk-by{display:block;margin-top:9px;color:var(--muted);font-size:12px}
-.one-screen .chatting :is(#chamberCard,#councilTableSub){display:none!important}
 .one-screen .talk-wait{color:var(--muted);font-style:italic}
 @container(max-width:680px){
-.one-screen .chatting #leadRow{flex-direction:column}
-.one-screen .chatting .lead-side{flex-direction:row;justify-content:space-between;width:100%;padding:0}
-.one-screen .chatting .lead-talk-box{padding:10px 12px 6px}
-.one-screen .chatting #councilTableStage[data-count]{gap:8px;margin:0 auto}
-.one-screen .chatting .mode-row .ask-modes,.one-screen .chatting .composer-bar :is(#craftPromptBtn,#trackSessionBtn){display:none}
-.one-screen .chatting #leadRow .table-chair.occupied{display:grid;grid-template-columns:auto auto 1fr;gap:0 10px;align-items:center;flex:0 1 auto;width:auto;min-width:0;min-height:0;padding:6px 12px}
-.one-screen .chatting #councilTableStage #leadRow .table-slot{flex:0 1 auto;min-width:0}
-.one-screen .chatting #newChatBtn{flex:none;padding-left:8px;padding-right:8px}
-.one-screen .chatting #leadRow :is(.chair-crown,.chair-status){display:none}
-.one-screen .chatting #leadRow .chair-face{grid-area:1/1/3/2;margin:0}
-.one-screen .chatting #northStar{height:46px;min-height:46px}
 .one-screen :is(.talk-next,.talk-council){gap:4px 8px;padding:7px 10px}
 .one-screen :is(.talk-next,.talk-council)>span{flex-basis:150px}
 .one-screen :is(.talk-next,.talk-council) .btn{padding:5px 9px;font-size:12px}
-.one-screen .chatting #leadRow .chair-fuel{grid-area:1/3/3/4;width:auto;margin:0}
-.one-screen .chatting #leadRow :is(.chair-name,.chair-model){grid-column:2;justify-content:flex-start;text-align:left}
 }
 
 /* The first screen: a table with free places, and one thing to do. Then one choice, in the middle of that table. */
@@ -486,6 +461,7 @@ function renderLeadChat() {
   const talk = document.getElementById('leadTalk');
   if (!talk || !standaloneCfg) return;
   const on = inChat();
+  holdTable();
   document.getElementById('viewStart').classList.toggle('chatting', on);
   document.getElementById('northStar').placeholder = boxHint();
   if (!on) return;
@@ -513,7 +489,7 @@ function renderAskPair() {
   const ideas = state.askMode === 'ideas';
   lead.classList.toggle('hidden', ideas || !leadNow());
   const checking = forTheCouncil();
-  lead.classList.toggle('primary', isGuided() && !checking);
+  lead.classList.toggle('primary', isGuided() && !checking && !ideas);
   council.classList.toggle('primary', ideas || !isGuided() || checking);
   const last = inChat() && lastSaid();
   council.classList.toggle('called', Boolean(last?.council && isIdle() && last === state.chat.turns.at(-1)));
@@ -1508,7 +1484,8 @@ function setUpLead() {
   const talk = el('div'); talk.id = 'leadTalk'; talk.setAttribute('role', 'log'); talk.setAttribute('aria-label', 'Chat with your Lead');
   box.append(talk);
   row.append(side, byId('workStart'), box);
-  byId('councilTableStage').prepend(document.querySelector('.mode-row'), row);
+  const long = el('span'); long.id = 'longTable'; long.setAttribute('aria-hidden', 'true');
+  byId('councilTableStage').prepend(document.querySelector('.mode-row'), row, long);
   byId('composerCard').append(document.querySelector('.ask-pair'));
   byId('askLeadBtn').onclick = () => askLead();
   scrollArea(talk, () => talkShown, (el) => el.lastElementChild); // the latest question, with its answer under it
@@ -1519,7 +1496,7 @@ function setUpLead() {
     if (!byId('askLeadBtn').disabled) askLead();
   });
   const teams = el('div'); teams.id = 'teamsInMembers';
-  byId('modelsPages').before(teams);
+  byId('seatMapCenter').append(teams); // a group is who sits around this table
   syncRailButton();
   if (tableUnset()) state.seats = []; // nobody sits down before Council knows who can answer
   if (!choosingView()) return;

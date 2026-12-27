@@ -284,7 +284,7 @@ test('preview seats keep versioned names and show a shared plan instead of fabri
   assert.ok(page.includes('class="fuel-word"> left'));
 });
 
-test('standalone Health shows readiness, usage warnings, sign-in, missing status and a return path', () => {
+test('standalone Health shows readiness, warnings, sign-in and missing status, and keeps its name while it is open', () => {
   const body = page.slice(page.indexOf('function syncPulseGridVisibility()'),page.indexOf('function replaceUnavailableSeat('));
   const control = {classList:{toggle(){}},setAttribute(k,v){this[k]=v}};
   const label = {};
@@ -297,6 +297,9 @@ test('standalone Health shows readiness, usage warnings, sign-in, missing status
   assert.equal(label.textContent,'Health · All ready');
   info.planQuota={lowWarning:'18% left'};
   draw();
+  assert.equal(label.textContent,'Health · All ready','a plan that runs low says so at its seat, and can still answer');
+  info.sessionWarning={message:'Close to the limit'};
+  draw();
   assert.equal(label.textContent,'Health · 1 warning');
   info.cliAvailable=true;
   info.cliSignedIn=false;
@@ -304,7 +307,7 @@ test('standalone Health shows readiness, usage warnings, sign-in, missing status
   assert.equal(label.textContent,'Health · Sign in needed');
   state.healthExpanded=true;
   draw();
-  assert.equal(label.textContent,'‹ Back to table');
+  assert.equal(label.textContent,'Health · Sign in needed');
   assert.equal(control['aria-expanded'],'true');
   state.healthExpanded=false;
   state.providers={};

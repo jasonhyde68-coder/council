@@ -72,17 +72,14 @@ export const SMOOTH_CSS = String.raw`
 
 /* What stands in the whole window: one readable column. One part goes on top of the page and takes the rest with it: each one that goes there costs time. */
 .one-screen .wide-layer{color:var(--ink);overflow:visible!important;transition:none!important}
-.one-screen .wide-layer,.one-screen .wide-chat .lead-talk-box{background:none!important;border-color:transparent!important;box-shadow:none!important;backdrop-filter:none!important}
-.one-screen .wide-layer::before,.one-screen .wide-chat .lead-talk-box::before{content:none!important}
-.one-screen .wide-chat{padding:0;border:0!important}
+.one-screen .wide-layer{background:none!important;border-color:transparent!important;box-shadow:none!important;backdrop-filter:none!important}
+.one-screen .wide-layer::before{content:none!important}
 .one-screen .wide-layer>#toast{position:fixed;z-index:1;max-width:calc(50vw - 60px)}
 .one-screen .footer>:last-child{margin-left:auto} /* it stays on the right while the line beside it is in the window */
 .one-screen .is-wide{
   position:fixed!important;inset:0!important;box-sizing:border-box!important;width:min(900px,100vw)!important;max-width:none!important;height:100dvh!important;
   max-height:none!important;min-height:0!important;margin:0 auto!important;border-radius:0!important
 }
-.one-screen .is-wide.wide-chat{padding:22px 0 44px!important}
-.one-screen .is-wide.wide-chat .mode-row{display:none!important}
 .one-screen #tablePlaybackCard.is-wide{padding:30px 32px 52px!important;gap:18px}
 .one-screen #tablePlaybackCard.is-wide .playback-head{margin-top:auto}
 .one-screen #tablePlaybackCard.is-wide .playback-action{flex:0 1 auto;min-height:0;max-height:none!important;font-size:19px;font-weight:550;line-height:1.6}
@@ -94,17 +91,11 @@ export const SMOOTH_CSS = String.raw`
 .one-screen #viewStart #composerCard.is-wide .ask-pair #copyPrompt{bottom:34px!important}
 .one-screen #composerCard.is-wide #northStar{flex:1 1 0;height:auto!important;min-height:0!important;max-height:none!important;font-size:19px!important;line-height:1.6}
 @media(max-width:899px){
-  .one-screen .is-wide.wide-chat{padding:14px 12px 36px!important}
   .one-screen #tablePlaybackCard.is-wide{padding:20px 18px 46px!important}
   .one-screen #tablePlaybackCard.is-wide .playback-action,.one-screen #composerCard.is-wide #northStar{font-size:17px!important}
   .one-screen #composerCard.is-wide:not(.hidden){padding:74px 16px 34px!important}
   .one-screen .wide-layer>#toast{display:none}
 }
-
-/* The chat's own box, without the lines and the double frame it had among the cards */
-.one-screen .chatting #councilTableStage[data-count] .table-center-surface::after{display:none!important}
-.one-screen .chatting #composerCard #northStar{outline:none;border-color:transparent;box-shadow:none;resize:none}
-.one-screen .chatting #composerCard:focus-within{border-color:var(--accent)}
 
 /* The chosen half of a switch glides to where you press */
 .one-screen #navTabs{padding:2px!important;border-radius:999px}
@@ -123,9 +114,9 @@ export const SMOOTH_CSS = String.raw`
   .one-screen #pressLight i{position:absolute;width:2px;height:2px;border-radius:50%;background:currentColor;opacity:0}
 
   /* Menus and windows grow out of what you pressed, and leave without a swing */
-  .one-screen:not(.calm-mode) :is(.ctx-menu,.prefs-menu,#activityDrawer){transform-origin:calc(100% - 20px) 0;transition:scale var(--menu-ms) var(--menu-ease),opacity .12s,display .12s allow-discrete}
+  .one-screen:not(.calm-mode) :is(.ctx-menu,.prefs-menu,#activityDrawer,#memberPulseGrid){transform-origin:calc(100% - 20px) 0;transition:scale var(--menu-ms) var(--menu-ease),opacity .12s,display .12s allow-discrete}
   .one-screen:not(.calm-mode) .ctx-menu{transform-origin:18px 100%}
-  .one-screen:not(.calm-mode) :is(.ctx-menu,.prefs-menu,#activityDrawer).hidden{scale:.94;opacity:0;transition:scale .08s,opacity .08s,display .08s allow-discrete}
+  .one-screen:not(.calm-mode) :is(.ctx-menu,.prefs-menu,#activityDrawer,#memberPulseGrid).hidden{scale:.94;opacity:0;transition:scale .08s,opacity .08s,display .08s allow-discrete}
   .one-screen:not(.calm-mode) dialog{
     transform-origin:var(--grow-x,50%) var(--grow-y,50%);scale:.97;opacity:0;
     transition:scale .12s,opacity .08s,display .12s allow-discrete,overlay .12s allow-discrete
@@ -136,7 +127,7 @@ export const SMOOTH_CSS = String.raw`
   .one-screen:not(.calm-mode) dialog::backdrop{opacity:0;transition:opacity .15s,display .15s allow-discrete,overlay .15s allow-discrete}
   .one-screen:not(.calm-mode) dialog[open]::backdrop{opacity:1}
   @starting-style{
-    .one-screen:not(.calm-mode) :is(.ctx-menu,.prefs-menu,#activityDrawer):not(.hidden){scale:.92;opacity:0}
+    .one-screen:not(.calm-mode) :is(.ctx-menu,.prefs-menu,#activityDrawer,#memberPulseGrid):not(.hidden){scale:.92;opacity:0}
     .one-screen:not(.calm-mode) dialog[open]{scale:.94;opacity:0}
     .one-screen:not(.calm-mode) dialog[open]::backdrop{opacity:0}
   }
@@ -182,11 +173,11 @@ function wideLayer() {
   const write = document.getElementById('composerCard');
   return write.classList.contains('hidden') || stage.classList.contains('live') ? null : write;
 }
-const wideSkin = (layer) => layer.id === 'councilTableStage' ? layer.querySelector('.lead-talk-box') : layer;
+const wideSkin = (layer) => layer.id === 'councilTableStage' ? document.getElementById('longTable') : layer;
 function wideParts(layer) {
   // Each button on its own: two of them stand apart from the row they are in
   const each = (el) => el.matches('.composer-bar') || getComputedStyle(el).display === 'contents' ? [...el.children].flatMap(each) : el;
-  const parts = layer.id === 'councilTableStage' ? layer.querySelectorAll('.mode-row,.lead-side>*,#leadTalk,.table-center-surface') : layer.children;
+  const parts = layer.id === 'councilTableStage' ? layer.querySelectorAll('.lead-side>*,#leadTalk,.table-center-surface') : layer.children;
   return [...parts].flatMap(each).filter((el) => !el.matches('#wideTab,#wideGlass,#toast,#pressLight') && el.getClientRects().length);
 }
 /** Holds something exactly where it stood in the page. Drawn smaller there, its own pixels are smaller too. */
@@ -249,7 +240,7 @@ function wideHome(layer) {
 }
 /** The glass starts out looking like the box it grows from. */
 function wideDress(glass, layer) {
-  const look = getComputedStyle(wideSkin(layer));
+  const look = getComputedStyle(wideSkin(layer), layer.id === 'councilTableStage' ? '::after' : null);
   glass.style.setProperty('--wide-skin', [look.backgroundImage === 'none' ? '' : look.backgroundImage, look.backgroundColor].filter(Boolean).join(','));
   glass.style.borderColor = look.borderTopColor;
 }
@@ -352,6 +343,7 @@ function setWide(on, { jump = false } = {}) {
       continue;
     }
     if (!a) { parts.push({ el, draw: (p) => ({ opacity: Math.min(1, Math.max(0, p * 2.5 - 1.5)) }) }); continue; } // it comes when the others have made room
+    if (el.matches('.table-slot')) { parts.push({ el, draw: (p) => ({ translate: own((a.x - b.x) * (1 - p)) + ' ' + own((a.y - b.y) * (1 - p)) }) }); continue; } // an orb with its words around it
     const same = Math.abs(a.w - b.w) < 1; // the same lines, so there is nothing to blend
     parts.push({ el, draw: (p, t) => ({
       translate: own((a.x - b.x) * (1 - p)) + ' ' + own((a.y - b.y) * (1 - p)),

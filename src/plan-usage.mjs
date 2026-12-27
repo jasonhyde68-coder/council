@@ -115,16 +115,17 @@ export function describePlan(saved, now = new Date()) {
   const week = current(saved.week);
   if (!session && !week) return null;
   const label = (w) => (w?.resetAt ? formatResetTime(w.resetAt, now) : null);
-  const minPct = Math.min(session?.left ?? 100, week?.left ?? 100);
-  // The week is named first: it takes the longest to come back.
-  const low = [['Weekly', week], ['5-hour', session]].find(([, w]) => w && w.left <= 20);
+  // People work against the limit of the session. The week counts once it is nearly gone, because then it stops them for days, or when it is all an app reports.
+  const lowLimit = week && week.left <= (saved.session ? 5 : 20) ? 'week' : session && session.left <= 20 ? 'session' : null;
+  const low = lowLimit && (lowLimit === 'week' ? ['Weekly', week] : ['5-hour', session]);
   const empty = [session, week].filter((w) => w?.left === 0 && w.resetAt).sort((a, b) => Date.parse(b.resetAt) - Date.parse(a.resetAt))[0];
   return {
     fiveHourPct: session?.left ?? null,
     fiveHourResetLabel: label(session),
     weeklyPct: week?.left ?? null,
     weeklyResetLabel: label(week),
-    minPct,
+    sessionOverLabel: saved.session && !session ? formatSeen(Date.parse(saved.session.resetAt), now) : null,
+    lowLimit,
     lowWarning: low ? `${low[0]} limit low (${low[1].left}% left${label(low[1]) ? ` · resets ${label(low[1])}` : ''})` : null,
     backAtIso: saved.blocked && empty ? empty.resetAt : null,
     backLabel: saved.blocked && empty ? label(empty) : null,

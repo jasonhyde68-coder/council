@@ -93,10 +93,10 @@ test('between two open sides the table gets narrower and stays a table', () => {
   assert.equal(both.orbsChanged(view('orbs', 'snug')), false);
 });
 
-test('a gauge has a line per limit, the week under the 5-hour one, yellow from half and red under 30%', () => {
+test('a gauge shows the limit people work against, yellow from half and red under 30%', () => {
   const tone = new Function(page.match(/function fuelTone\(left\) \{[\s\S]*?\n\}/)[0] + '; return fuelTone;')();
   assert.deepEqual([100, 51, 50, 30, 29, 0].map(tone), ['', '', 'warn', 'warn', 'low', 'low']);
-  assert.match(page, /limitRow\('5h', pq.fiveHourPct\)[\s\S]*limitRow\('Week', pq.weeklyPct\)/);
+  assert.match(page, /const limit = pq && workLimit\(pq\);\n  if \(limit\) limitRow\(limit\.name, limit\.left\);/);
   assert.match(page, /\.fuel-row \{ display:grid; grid-template-columns:36px minmax\(56px,1fr\) auto/, 'name, bar and number');
   assert.ok(page.includes('0 0/10% 100% repeat-x'), 'in ten parts');
   assert.doesNotMatch(ORBS_TABLE_CSS, /fuel/, 'and none of it at the seats');

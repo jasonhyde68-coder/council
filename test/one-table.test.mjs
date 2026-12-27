@@ -33,7 +33,7 @@ test('one of the two ask buttons is the main one: the Lead in Guided, the Counci
   assert.deepEqual(painted.map(([, who]) => who.trim()), []);
 });
 
-const quota = (now, week, more) => ({ fiveHourPct: now, weeklyPct: week, minPct: Math.min(...[now, week].filter(Number.isFinite)), ...more });
+const quota = (now, week, more) => ({ fiveHourPct: now, weeklyPct: week, lowLimit: week !== null && week <= 5 ? 'week' : now !== null && now <= 20 ? 'session' : null, ...more });
 /** The page's own code for what is left, with these members and AIs. */
 function whatIsLeft(seats, providers, { say = guided, today = {} } = {}) {
   const small = smallPage();
@@ -51,17 +51,17 @@ function whatIsLeft(seats, providers, { say = guided, today = {} } = {}) {
 const app = (planQuota, more) => ({ cliAvailable: true, cliSignedIn: true, ready: true, planQuota, ...more });
 const chips = (row) => row.children.map((b) => b.textContent);
 
-test('one row says what is left: one number per plan, the lowest, always in the same order', () => {
-  const providers = { claude: app(quota(null, 87)), codex: app(quota(94, 63)), gemini: app(quota(74, 18)) };
+test('one row says what is left: one number per plan, of this session, always in the same order', () => {
+  const providers = { claude: app(quota(91, 87)), codex: app(quota(24, 63)), gemini: app(quota(74, 18)) };
   const { drawPlanRow, row, state, opened } = whatIsLeft(['gemini', 'codex', 'claude', 'codex'], providers);
   drawPlanRow(true);
-  assert.deepEqual(chips(row), ['claude87% left', 'codex63% left', 'gemini18% left'], 'two members on one plan are one number, whoever is the Lead');
-  assert.equal(row.children[2].querySelector('b').className, 'low');
+  assert.deepEqual(chips(row), ['claude91% left', 'codex24% left', 'gemini74% left'], 'two members on one plan are one number, whoever is the Lead');
+  assert.deepEqual(row.children.map((chip) => chip.querySelector('b').className), ['', 'low', ''], 'a week that gets lower does not color what you work with now');
   assert.equal(row.dataset.count, '3');
-  assert.match(row.children[1].attrs['aria-label'], /codex: 94% left for now · 63% left this week/, 'read aloud it is complete');
+  assert.match(row.children[1].attrs['aria-label'], /codex: 24% left for now · 63% left this week/, 'read aloud it is complete');
   state.seats = [{ provider: 'codex' }];
   drawPlanRow(true);
-  assert.deepEqual(chips(row), ['codex63% left', '+ claude87% left', '+ gemini18% left'], 'who this computer has but does not sit there comes last');
+  assert.deepEqual(chips(row), ['codex24% left', '+ claude91% left', '+ gemini74% left'], 'who this computer has but does not sit there comes last');
   row.children[1].onclick();
   assert.deepEqual(opened, [[1, 'claude']], 'and is one press from the table');
   drawPlanRow(false);
@@ -69,7 +69,18 @@ test('one row says what is left: one number per plan, the lowest, always in the 
 
   const dev = whatIsLeft(['codex', 'claude'], providers, { say: developer });
   dev.drawPlanRow(true);
-  assert.deepEqual(chips(dev.row).slice(0, 2), ['claudeWeek 87%', 'codex5h 94%Week 63%'], 'Developer has every limit');
+  assert.deepEqual(chips(dev.row).slice(0, 2), ['claude5h 91%Week 87%', 'codex5h 24%Week 63%'], 'Developer has the week next to it');
+  assert.equal(dev.leftTag({ provider: 'codex' }).textContent, '24%');
+});
+
+test('the week only takes the place of the session when it is what stops you, or all there is to know', () => {
+  const look = (pq, say) => { const { drawPlanRow, row, memberHealth } = whatIsLeft(['claude'], { claude: app(pq) }, { say }); drawPlanRow(true); const h = memberHealth({ provider: 'claude' }); return [row.children[0].textContent, row.children[0].querySelector('b').className, h.words, h.details.map((d) => d.textContent).filter(Boolean).join(' | ')]; };
+  assert.deepEqual(look(quota(74, 18, { fiveHourResetLabel: '8:50 PM', weeklyResetLabel: 'Tuesday' })), ['claude74% left', '', 'Ready', '5h74% left | Starts fresh 8:50 PM | 18% left this week, new week Tuesday']);
+  assert.deepEqual(look(quota(74, 4, { weeklyResetLabel: 'Tuesday' })), ['claudeWeek 4%', 'low', 'Running low', 'Week4% left | New week Tuesday | Not used yet today']);
+  assert.deepEqual(look(quota(12, 60)), ['claude12% left', 'low', 'Running low', '5h12% left | 60% left this week']);
+  assert.deepEqual(look(quota(null, 60)), ['claudeWeek 60%', '', 'Ready', 'Week60% left | Not used yet today'], 'named, so nobody takes it for the session');
+  assert.deepEqual(look(quota(null, 60, { sessionOverLabel: '8:50 PM' })), ['claudeFresh again', '', 'Ready', 'Fresh again since 8:50 PM | 60% left this week'], 'after a reset there is no number until the app says one');
+  assert.deepEqual(look(quota(74, 18, { weeklyResetLabel: 'Tuesday' }), developer).slice(0, 2), ['claude5h 74%Week 18%', '']);
 });
 
 test('the row never makes up a number, and someone who cannot answer leads to the seat', () => {
@@ -88,14 +99,14 @@ test('no member carries a gauge: the rest is in a bubble at the orb, and in Heal
   const seats = part('function renderCouncilTable() {', 'function memberHealth(') + part('function drawSeatMap() {', '\n}\n');
   assert.doesNotMatch(seats, /seatFuel|minPct|chair-fuel/);
   assert.doesNotMatch(page, /near-limit|orbsBench/);
-  const { drawPlanRow, row, bubble, openBubble, shutBubble, document } = whatIsLeft([{ provider: 'codex', roleLens: 'red_team', reasoningEffort: 'high' }, 'codex'], { codex: app(quota(94, 18, { lowWarning: 'low', weeklyResetLabel: 'Tuesday' })) }, { today: { codex: { calls: 3 } } });
+  const { drawPlanRow, row, bubble, openBubble, shutBubble, document } = whatIsLeft([{ provider: 'codex', roleLens: 'red_team', reasoningEffort: 'high' }, 'codex'], { codex: app(quota(18, 94, { weeklyResetLabel: 'Tuesday' })) }, { today: { codex: { calls: 3 } } });
   const orb = document.createElement('button');
   orb.dataset.seat = '0';
   orb.closest = () => null;
   orb.matches = () => false;
   openBubble(orb);
   assert.equal(orb.attrs['aria-describedby'], 'orbBubble');
-  assert.equal(bubble.el.textContent, 'Running low5h94% leftWeek18% leftnew week TuesdayChecks risks · Thinks hard');
+  assert.equal(bubble.el.textContent, 'Running low5h18% left94% left this week, new week TuesdayChecks risks · Thinks hard');
   assert.match(bubble.el.className, /low.*open/);
   shutBubble();
   assert.doesNotMatch(bubble.el.className, /open/);
@@ -109,7 +120,7 @@ test('no member carries a gauge: the rest is in a bubble at the orb, and in Heal
 
 test('how a member is doing has one state, in the color of its gauge', () => {
   const health = (seat, info, today) => { const h = whatIsLeft([seat], { [seat.provider]: info }, { today }).memberHealth(seat); return [h.tone, h.words, h.details.map((d) => d.textContent).filter(Boolean).join(' | ')]; };
-  assert.deepEqual(health({ provider: 'codex' }, app(quota(94, 63))), ['', 'Ready', '5h94% leftWeek63% left | Not used yet today']);
+  assert.deepEqual(health({ provider: 'codex' }, app(quota(94, 63))), ['', 'Ready', '5h94% left | 63% left this week']);
   assert.deepEqual(health({ provider: 'codex' }, app(null, { cooldownUntil: '5:00 PM' })), ['cooldown', 'At its limit', 'Paused until 5:00 PM | Not used yet today']);
   assert.deepEqual(health({ provider: 'codex' }, app(null, { cliSignedIn: false })), ['cooldown', 'Sign in needed', '']);
   assert.deepEqual(health({ provider: 'claude' }, app(null)), ['', 'Ready', 'Usage after next reply | Not used yet today'], 'no number, no gauge');

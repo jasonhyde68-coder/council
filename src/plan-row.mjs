@@ -1,5 +1,5 @@
 /**
- * What is left, in two steps. The row under the header has one number per plan, on every screen with the table: a look is enough.
+ * What is left, in two steps. The row under the header has one number per plan, of the session limit people work against, on every screen with the table: a look is enough.
  * Pointing at an orb opens a small glass bubble with the rest, and moving away folds it up again. The seats themselves carry no gauges.
  *
  * String.raw: no backticks or dollar-braces.
@@ -15,6 +15,7 @@ export const PLAN_ROW_CSS = String.raw`
 .plan-chip .left b{color:var(--ink);font-weight:650}
 .plan-chip .left .warn{color:var(--amber)}
 .plan-chip .left .low{color:var(--spent,var(--rose))}
+.plan-chip .left .quiet{color:inherit;font-weight:500}
 .plan-chip.extra{color:var(--muted)}
 .plan-chip.extra svg{opacity:.75}
 @media (max-width:760px){
@@ -44,6 +45,7 @@ export const PLAN_ROW_CSS = String.raw`
 #orbBubble:is(.low,.cooldown) .state{color:var(--spent,var(--rose))}
 #orbBubble .chair-fuel{margin:5px 0 4px}
 #orbBubble :is(.pulse-metric,.pulse-sub):empty{display:none}
+#orbBubble .pulse-sub{text-wrap:balance}
 #orbBubble .about{color:var(--muted)}
 @media (prefers-reduced-motion:reduce){#orbBubble{scale:1}}
 @media (prefers-reduced-transparency:reduce){#orbBubble{background:var(--card);backdrop-filter:none}}
@@ -51,17 +53,17 @@ export const PLAN_ROW_CSS = String.raw`
 
 export const PLAN_ROW_JS = String.raw`
 /* ---- What is left: a row under the header, and a bubble at an orb ---- */
-/** What is left with one AI in as few words as it takes: the lowest of its limits, because that is the one that stops you. Developer has each of them. */
+/** What is left with one AI in as few words as it takes: of this session, because that is what someone works against (see workLimit). Developer has the week next to it. */
 function leftNow(seat) {
   const info = state.providers?.[String(seat.provider || '').toLowerCase()] || {};
   const pq = planLeft(seat), money = creditLeft(seat), pays = paidBy(seat);
   if ((pays === 'plan' || pays === 'credits') && info.cliAvailable && info.cliSignedIn === false) return { needs: true, parts: [['', 'Sign in', 'low']] };
   if (info.cooldownUntil || pq?.backAtIso) return { needs: true, parts: [['', backWords(info.cooldownUntil || pq.backLabel), 'low']] };
-  const limits = pq ? [['5h', pq.fiveHourPct], ['Week', pq.weeklyPct]].filter(([, n]) => Number.isFinite(n) && n >= 0 && n <= 100) : [];
-  if (limits.length) {
-    const lowest = Math.min(...limits.map(([, n]) => n));
-    const parts = isGuided() ? [['', lowest + '%', fuelTone(lowest), 'left']] : limits.map(([name, n]) => [name, n + '%', fuelTone(n), '', n !== lowest]);
-    return { parts: pq.seenLabel ? [...parts, ['last seen', '']] : parts };
+  const limit = pq && workLimit(pq), guided = isGuided();
+  if (limit || pq?.sessionOverLabel) {
+    const parts = [!limit ? [guided ? '' : '5h', guided ? 'Fresh' : 'fresh', '', guided ? 'again' : ''] : [guided && !limit.week ? '' : limit.name, limit.left + '%', fuelTone(limit.left), guided && !limit.week ? 'left' : '']];
+    if (!guided && !limit?.week && pq.weeklyPct !== null) parts.push(['Week', pq.weeklyPct + '%', 'quiet', '', true]);
+    return { parts: limit && pq.seenLabel ? [...parts, ['last seen', '']] : parts };
   }
   if (money) return { parts: [['', '$' + money.left.toFixed(2), money.low > 1 ? 'low' : money.low ? 'warn' : '', 'left']] };
   if (info.sessionWarning) return { parts: [['', 'Near its limit', 'warn']] };
@@ -105,7 +107,7 @@ function drawPlanRow(show) {
       const b = document.createElement('b');
       b.textContent = number;
       if (tone) b.className = tone;
-      if (more) part.className = 'more'; // a narrow window has room for the lowest one
+      if (more) part.className = 'more'; // a narrow window has room for one
       part.append(before ? before + (number ? ' ' : '') : '', b);
       if (after) {
         const word = document.createElement('span');

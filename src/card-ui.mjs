@@ -3618,10 +3618,18 @@ function fuelTone(left) {
   return left < 30 ? 'low' : left <= 50 ? 'warn' : '';
 }
 const atTime = (label) => (/^[0-9]/.test(label) ? 'at ' : '') + label;
+/** The limit someone works against: the one of this session. The week only counts once it is nearly gone, or when it is all we know. */
+function workLimit(pq) {
+  const known = (n) => Number.isFinite(n) && n >= 0 && n <= 100;
+  if (known(pq.weeklyPct) && (pq.lowLimit === 'week' || (!known(pq.fiveHourPct) && !pq.sessionOverLabel))) return { week: true, name: 'Week', left: pq.weeklyPct };
+  return known(pq.fiveHourPct) ? { week: false, name: '5h', left: pq.fiveHourPct } : null;
+}
+/** A session limit that has started fresh, and no app has said yet what is left of the new one. */
+const freshWords = (pq) => say('5h reset ' + pq.sessionOverLabel, 'Fresh again since ' + pq.sessionOverLabel);
 function planLeftWords(pq, resets) {
   const part = (left, reset, dev, plain) => left === null ? []
     : [say(dev + ' ' + left + '% left' + (resets && reset ? ' (resets ' + reset + ')' : ''), left + '% left ' + plain + (resets && reset ? ', fresh again ' + atTime(reset) : ''))];
-  return [...part(pq.fiveHourPct, pq.fiveHourResetLabel, '5h', 'for now'), ...part(pq.weeklyPct, pq.weeklyResetLabel, 'Weekly', 'this week')].join(' · ')
+  return [...(pq.sessionOverLabel ? [freshWords(pq)] : []), ...part(pq.fiveHourPct, pq.fiveHourResetLabel, '5h', 'for now'), ...part(pq.weeklyPct, pq.weeklyResetLabel, 'Weekly', 'this week')].join(' · ')
     + (pq.seenLabel ? ' (as of ' + pq.seenLabel + ')' : '');
 }
 /** Members at the table that are nearly out, in words. Their step goes up as it gets worse. */
@@ -3635,9 +3643,9 @@ function runningLow() {
       return [{ id: 'money', step: money.low, words: 'OpenRouter: ' + (money.left ? 'only $' + money.left.toFixed(2) + ' left' : 'nothing left') }];
     }
     const pq = planLeft(seat);
-    if (!pq || pq.minPct > 20 || seen.has(id) || state.providers[id].limitNote) return [];
+    if (!pq?.lowLimit || seen.has(id) || state.providers[id].limitNote) return [];
     seen.add(id);
-    const week = pq.weeklyPct !== null && pq.weeklyPct <= 20;
+    const week = pq.lowLimit === 'week';
     const left = week ? pq.weeklyPct : pq.fiveHourPct;
     return [{ id, step: left <= 0 ? 3 : left <= 5 ? 2 : 1, words: id[0].toUpperCase() + id.slice(1) + ': ' + (left ? 'only ' + left + '% left ' : 'nothing left ') + (week ? 'this week' : say('in this 5h window', 'for now')) }];
   });
@@ -7338,7 +7346,7 @@ let tableWho = 'null';
 function yesIsNext(r) {
   return Boolean(standaloneCfg && r?.decisionBrief?.nextAction?.buttonLabel && !extractReviewDeliverable(r));
 }
-/** What is left of a plan, a gauge per limit. Only where someone asks for it: in the Health panel and in the bubble at an orb. The row under the header has the number. */
+/** What is left of the limit someone works against, as a gauge. Only where someone asks for it: in the Health panel and in the bubble at an orb. The row under the header has the number. */
 function seatFuel(seat) {
   const pq = planLeft(seat);
   const rl = state.usage?.today?.byProvider?.[String(seat.provider || '').toLowerCase()]?.rateLimit;
@@ -7356,10 +7364,9 @@ function seatFuel(seat) {
     row.querySelector('.chair-fuel-fill').style.width = left ? 'max(3px,' + left + '%)' : '0';
     fuelWrap.appendChild(row);
   };
-  if (pq) {
-    limitRow('5h', pq.fiveHourPct);
-    limitRow('Week', pq.weeklyPct);
-  } else if (rl) limitRow(say('Quota', 'Now'), rl.pctRemaining);
+  const limit = pq && workLimit(pq);
+  if (limit) limitRow(limit.name, limit.left);
+  else if (!pq && rl) limitRow(say('Quota', 'Now'), rl.pctRemaining);
   return fuelWrap;
 }
 
@@ -8117,7 +8124,7 @@ function memberHealth(seat) {
   if (inCooldown) [tone, words] = ['cooldown', 'At its limit'];
   else if (signIn) [tone, words] = ['cooldown', 'Sign in needed'];
   else if (sw) [tone, words] = ['warn', say('Usage warning')];
-  else if (pq && pq.lowWarning) [tone, words] = [fuelTone(pq.minPct) === 'low' ? 'low' : 'warn', 'Running low']; // the color its gauge has
+  else if (pq?.lowLimit) [tone, words] = ['low', 'Running low']; // the color its gauge has
   else if (money?.low) [tone, words] = [money.low === 3 ? 'cooldown' : 'warn', money.left ? '$' + money.left.toFixed(2) + ' left' : 'Nothing left'];
   else if (rl && rl.pctRemaining <= 25) [tone, words] = ['warn', rl.pctRemaining + '% left'];
   else if (spendPct >= 75) [tone, words] = ['warn', say('Near soft cap')];
@@ -8134,12 +8141,15 @@ function memberHealth(seat) {
     metric = say(sw.message, 'Close to its usage limit');
     sub = say((sw.resetLabel ? 'Resets ' + sw.resetLabel + ' · ' : '') + 'Reported by local CLI', sw.resetLabel ? 'Starts fresh ' + sw.resetLabel : usedToday);
   } else if (pq) {
-    fuel = seatFuel(seat);
-    const resets = [];
-    if (pq.fiveHourResetLabel) resets.push(say('5h resets ' + pq.fiveHourResetLabel, 'Starts fresh ' + pq.fiveHourResetLabel));
-    if (pq.weeklyResetLabel) resets.push(say('Weekly resets ' + pq.weeklyResetLabel, 'new week ' + pq.weeklyResetLabel));
-    if (pq.seenLabel) resets.push('as of ' + pq.seenLabel);
-    if (resets.length) sub = resets.join(' · ');
+    const limit = workLimit(pq);
+    if (limit) fuel = seatFuel(seat);
+    if (pq.sessionOverLabel) metric = freshWords(pq);
+    else if (limit?.week) metric = pq.weeklyResetLabel ? say('Weekly resets ' + pq.weeklyResetLabel, 'New week ' + pq.weeklyResetLabel) : '';
+    else if (pq.fiveHourResetLabel) metric = say('5h resets ' + pq.fiveHourResetLabel, 'Starts fresh ' + pq.fiveHourResetLabel);
+    // The week is there for who wants to know it, without a gauge or a color
+    const rest = limit?.week || pq.weeklyPct === null ? [] : [say('Weekly ', '') + pq.weeklyPct + '% left' + say('', ' this week') + (pq.weeklyResetLabel ? say(' · resets ', ', new week ') + pq.weeklyResetLabel : '')];
+    if (pq.seenLabel) rest.push('as of ' + pq.seenLabel);
+    if (rest.length) sub = rest.join(' · ');
   } else if (rl) {
     fuel = seatFuel(seat);
     sub = say(callsToday + ' · from the provider header' + (rl.reset ? ', resets ' + rl.reset : ''), usedToday);

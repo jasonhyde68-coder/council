@@ -86,6 +86,7 @@ import { leftToDo } from './left-to-do.mjs';
 import { checkRounds, prepareProjectCheck, runProjectCheck, whoChecks } from './project-check.mjs';
 import { aboutMyFiles, filesRead } from './your-work.mjs';
 import { openBrowserUrl } from './open-table.mjs';
+import { ORB_PICTURES_CSS } from './orb-pictures.mjs';
 import { getOpenRouterModels, openRouterPrices } from './plan-models.mjs';
 import {
   addTrustedWorkspace,
@@ -2232,7 +2233,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         listProjects()
       );
       const bootstrap = `<script>window.__COUNCIL_STANDALONE__ = { token: ${JSON.stringify(sessionToken)}, browse: ${canBrowse(req)}, apps: ${JSON.stringify(atThisComputer(req) ? appsHere({ home: appsHome }) : null)}, app: ${JSON.stringify(offer(req)?.link || '')} };</script>`;
-      const html = rawHtml.replace('<script>', `${bootstrap}\n<script>`);
+      const html = rawHtml.replace('<script>', `${bootstrap}\n<style>${ORB_PICTURES_CSS}</style>\n<script>`);
       res.writeHead(200, {
         'content-type': 'text/html; charset=utf-8',
         'cache-control': 'no-store',

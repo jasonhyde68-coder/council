@@ -12,6 +12,7 @@ import { LEAD_CSS, LEAD_HTML, LEAD_JS } from './lead-page.mjs';
 import { CONNECT_CSS, CONNECT_HTML, CONNECT_JS } from './connect-page.mjs';
 import { CHAT_MESSAGE } from './setup.mjs';
 import { POLISH_SCALE_CSS } from './polish-scale.mjs';
+import { ORBS_TABLE_CSS, ORBS_TABLE_JS } from './orbs-table.mjs';
 import { ideaCast, soundsLikeReview } from './ideas.mjs';
 import { askTime, currentPricing, estimateAskCost, formatUsageOneLiner, planPays, whoPays } from './usage.mjs';
 import { openRouterPrices } from './plan-models.mjs';
@@ -389,6 +390,8 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     attachDiff: false,
     workAlong: null,
     work: state.work,
+    files: state.files,
+    readable: state.readable,
     attachedImages: [],
     activityLog: [],
     activityUnread: 0,
@@ -466,6 +469,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     --seat-codex: #0c6150;
     --seat-gemini: #415ab0;
     --rose: #ab2838;
+    --spent: #c81e1e;
     --rose-soft: rgba(201,59,75,.09);
     --shadow: 0 10px 28px rgba(0,41,52,.08), 0 1px 2px rgba(0,41,52,.06);
     color-scheme: light;
@@ -489,6 +493,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     --seat-codex: #5fe3b8;
     --seat-gemini: #b9c2ff;
     --rose: #ffa3ae;
+    --spent: #ff6464;
     --rose-soft: rgba(255,120,136,.16);
     --shadow: 0 14px 36px rgba(0,15,24,.45), 0 1px 0 rgba(255,255,255,.03) inset;
     color-scheme: dark;
@@ -1197,10 +1202,10 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .chair-fuel-bar { display:block; width:100%; height:3px; border-radius:999px; background:rgba(255,255,255,.1); overflow:hidden; }
   .chair-fuel-fill { display:block; height:100%; border-radius:999px; background:var(--green); transition:width .35s ease; }
   .fuel-row.warn .chair-fuel-fill { background:#ffc44d; }
-  .fuel-row.low .chair-fuel-fill { background:var(--rose); }
+  .fuel-row.low .chair-fuel-fill { background:var(--spent); }
   .chair-fuel-lbl { font-size:10px; line-height:1.25; color:var(--muted); text-wrap:balance; }
   :is(.fuel-row.warn b, .chair-fuel-lbl.warn) { color:#ffc44d; font-weight:700; }
-  :is(.fuel-row.low b, .chair-fuel-lbl.low) { color:#fda4af; font-weight:700; }
+  :is(.fuel-row.low b, .chair-fuel-lbl.low) { color:var(--spent); font-weight:700; }
   .table-chair.needs-signin { border-color:rgba(255,95,115,.55) !important; opacity:.88; }
   .plan-banner { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:12px; padding:10px 12px; border-radius:11px; background:linear-gradient(90deg, rgba(95,227,184,.14), rgba(95,227,184,.04)); border:1.5px solid rgba(95,227,184,.48); box-shadow:0 0 18px rgba(95,227,184,.12); }
   .plan-banner-title { font-size:12.5px; font-weight:600; color:var(--fg); display:flex; align-items:center; gap:7px; }
@@ -1854,10 +1859,9 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
 .one-screen .mode-row{display:flex;flex-direction:column;align-items:center;gap:8px;flex:none;width:min(720px,calc(100% - 32px));margin:0 auto}
 @media(min-width:700px){.one-screen #viewStart:is(.fit-1,.fit-2,.fit-3,.fit-4,.fit-5) .mode-row{flex-direction:row;justify-content:space-between}.one-screen #viewStart:is(.fit-1,.fit-2,.fit-3,.fit-4,.fit-5) .ask-modes{margin-right:0}}
 .one-screen #viewStart:is(.fit-4,.fit-5) :is(.chair-billing.api,.meta-row,.fuel-word){display:none}
-.one-screen #viewStart:is(.fit-4,.fit-5) .chair-fuel{flex-flow:row wrap;justify-content:flex-start;gap:2px 9px;margin-top:0}
-.one-screen #viewStart:is(.fit-4,.fit-5) .fuel-row{width:auto;flex:1 1 0}
-.one-screen #viewStart:is(.fit-4,.fit-5) .fuel-top{gap:4px;font-size:10px}
-@container(max-width:460px){.one-screen #viewStart:is(.fit-4,.fit-5) .fuel-row{flex-basis:100%}.one-screen #viewStart:is(.fit-4,.fit-5) .fuel-top{font-size:11.5px}}
+.one-screen #viewStart:is(.fit-4,.fit-5) .chair-fuel{display:grid;grid-template-columns:auto auto minmax(16px,1fr);align-items:center;gap:0 5px;margin-top:0}
+.one-screen #viewStart:is(.fit-4,.fit-5) :is(.fuel-row,.fuel-top){display:contents}
+.one-screen #viewStart:is(.fit-4,.fit-5) .chair-fuel-lbl{grid-column:1/-1}
 .one-screen #viewStart.fit-5>*{zoom:.82}
 /* Models and Health open as their own screen instead of below the table */
 .one-screen #viewStart:has(#advancedPanel[open])>:not(#advancedPanel),
@@ -1893,7 +1897,18 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
 .one-screen #viewReview:is([data-page="findings"],[data-page="raw"]) .verdict-card,
 .one-screen #viewReview:not([data-page="findings"]):not([data-page="raw"]) #reviewFullDetails{display:none!important}
 
-/* Starts from your work. Its height never changes, so the box below does not jump while someone types */
+/* Ways to start, in the question box. Its height never changes, so nothing jumps while someone types */
+  .start-line{display:none}
+.one-screen .check-kinds{justify-self:start;width:max-content;max-width:100%;margin:0 0 12px}
+.one-screen .start-line{display:flex;grid-column:1;align-items:center;gap:6px 10px;height:28px;margin:4px 0 6px;min-width:0;color:var(--muted);font-size:13px;line-height:1.3}
+.one-screen .start-line.hidden{display:none}
+.one-screen .start-line.quiet{visibility:hidden}
+.one-screen .start-line>span{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.one-screen .start-line>span:empty{display:none}
+.one-screen .start-do{display:flex;flex:none;gap:6px}
+.one-screen .start-do button{padding:4px 12px;border:1px solid var(--line);border-radius:var(--r-pill,999px);background:none;color:var(--ink);font:inherit;font-size:12.5px;white-space:nowrap;cursor:pointer}
+.one-screen .start-do button:is(:hover,:focus-visible){border-color:var(--accent);background:var(--side)}
+/* Setting the table */
 .one-screen .work-start{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 16px;width:min(720px,100%);min-height:50px;box-sizing:border-box;margin:2px auto 8px;padding:7px 9px 7px 16px;border:1px solid var(--line);border-radius:13px;background:var(--card)}
 .one-screen .work-start.hidden{display:none}
 .one-screen .work-start.quiet{visibility:hidden}
@@ -2045,7 +2060,8 @@ ${styleCss()}
 ${LEAD_CSS}
 ${CONNECT_CSS}
 .one-screen .to-connect #appPill{display:none}
-${POLISH_SCALE_CSS}}
+${POLISH_SCALE_CSS}
+${ORBS_TABLE_CSS}}
 
 </style>
 </head>
@@ -2300,8 +2316,8 @@ ${POLISH_SCALE_CSS}}
         <button type="button" class="btn" data-ask-mode="ideas" aria-pressed="false">Ideas</button>
       </div>
 
-      <!-- STARTS FROM YOUR WORK: what changed here, one button to have it reviewed, and what goes along with a question -->
-      <div id="workStart" class="work-start hidden" role="group" aria-label="Where to start">
+      <!-- SETTING THE TABLE: who can answer, and what to do about it. Ways to start are in the question box (startLine) -->
+      <div id="workStart" class="work-start hidden" role="group" aria-label="Your table">
         <div class="work-words"><strong></strong><span></span></div>
         <div class="work-do"></div>
       </div>
@@ -2408,6 +2424,7 @@ ${POLISH_SCALE_CSS}}
             </div>
             <div id="composerCard" class="composer ${surface === 'companion' ? 'companion-collapsed' : ''}">
               <textarea id="northStar" rows="3" placeholder="Write on the Council Table — ask a question, compare approaches, or describe a decision…"></textarea>
+              <div id="startLine" class="start-line hidden" role="group" aria-label="Ways to start"><span></span><div class="start-do"></div></div>
               <div class="composer-bar">
                 <div class="ctx-wrap">
                   <button id="attachDiffBtn" class="btn ghost" title="Add code changes or screenshots to this review">
@@ -2426,6 +2443,10 @@ ${POLISH_SCALE_CSS}}
                     <button id="ctxAddScreenshotBtn" class="ctx-item" role="menuitem">
                       <span>Add screenshot</span>
                       <small>Choose PNG, JPEG, WebP, or GIF (or paste / drag-and-drop)</small>
+                    </button>
+                    <button id="ctxGoalBtn" class="ctx-item" role="menuitem">
+                      <span>Track work</span>
+                      <small>Keep this question as a goal across sessions</small>
                     </button>
                   </div>
                   <input id="imageFileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple class="hidden" />
@@ -3441,11 +3462,10 @@ function syncRailButton() {
   button.setAttribute('aria-label', button.title);
   if (typeof wordRailButton === 'function') wordRailButton();
 }
-/** Closes the sidebar, or brings it back. A wide window remembers the choice; on a narrow one it slides over the page. */
+/** Closes the sidebar, or brings it back. Every session starts with it closed; on a narrow window it slides over the page. */
 function pressRailButton() {
   if (!isWide()) return toggleRail();
-  const closed = document.body.classList.toggle('rail-closed');
-  try { localStorage.setItem('council_sidebar', closed ? 'closed' : 'open'); } catch {}
+  document.body.classList.toggle('rail-closed');
   syncRailButton();
 }
 
@@ -3550,6 +3570,10 @@ const askedSeats = () => whoIsAsked().map((s) => ({ ...s, onPlan: onPlan(s), onC
 /** What the app itself says is left of the plan that pays for this member. */
 function planLeft(seat) {
   return onPlan(seat) ? (state.providers || {})[String(seat.provider || '').toLowerCase()]?.planQuota || null : null;
+}
+/** The color of what is left: yellow from half, red under 30%. */
+function fuelTone(left) {
+  return left < 30 ? 'low' : left <= 50 ? 'warn' : '';
 }
 const atTime = (label) => (/^[0-9]/.test(label) ? 'at ' : '') + label;
 function planLeftWords(pq, resets) {
@@ -5220,7 +5244,7 @@ function renderRepoSelector() {
   document.getElementById('ctxCodeChangesBtn')?.classList.toggle('hidden', state.scope !== 'repo');
   document.getElementById('ctxFilesBtn')?.classList.toggle('hidden', !standaloneCfg || state.scope !== 'repo' || state.askMode === 'ideas');
   document.getElementById('attachDiffLabel').textContent = hasCtx ? say('Context added') : say('Add context');
-  document.getElementById('trackSessionBtn')?.classList.toggle('hidden', state.scope !== 'repo');
+  for (const id of ['trackSessionBtn', 'ctxGoalBtn']) document.getElementById(id)?.classList.toggle('hidden', state.scope !== 'repo');
   if (typeof renderContextAttachments === 'function') renderContextAttachments();
 
   const manifestChip = document.getElementById('diffManifestChip');
@@ -5844,7 +5868,7 @@ document.getElementById('advancedPanel')?.addEventListener('toggle', syncPulseGr
 
 // --- Event Listeners ---
 document.getElementById('railToggleBtn').onclick = pressRailButton;
-try { document.body.classList.toggle('rail-closed', localStorage.getItem('council_sidebar') === 'closed'); } catch {}
+document.body.classList.add('rail-closed'); // the table comes first; the button says when something waits there
 window.addEventListener('resize', syncRailButton);
 syncRailButton();
 document.getElementById('railBackdrop').onclick = () => toggleRail(false);
@@ -6740,7 +6764,8 @@ function replaceUnavailableSeat(providerId) {
 let prevTableSeatSigs = [];
 let prevTableEfforts = [];
 let mascotUidSeq = 1;
-function buildMascotSvg(provider, effort = 'medium', mood = 'calm', seatIndex = 0) {
+function buildMascotSvg(provider, effort = 'medium', mood = 'calm', seatIndex = 0, roleLens = '') {
+  if (typeof buildOrbSvg === 'function' && document.body.classList.contains('one-screen')) return buildOrbSvg(provider, effort, mood, roleLens, seatIndex === 0 && roleLens !== '');
   const id = String(provider || '').toLowerCase();
   const lvl = String(effort || 'medium').toLowerCase();
   const m = String(mood || 'calm').toLowerCase();
@@ -7358,6 +7383,10 @@ function renderCouncilTable() {
   const numbers = chairNumbers(activeSeats);
   const bench = document.getElementById('vacantChairs');
   const places = activeSeats.length + (typeof freePlaces === 'function' ? freePlaces() : 0);
+  // On a page with room, everyone sits around one table; otherwise each member has a card
+  const orbs = typeof orbsFit === 'function' && orbsFit();
+  document.getElementById('viewStart').classList.toggle('orbs', orbs);
+  const rim = orbs && stage.querySelector('.table-center-surface');
   stage.dataset.count = String(places);
   if (bench) bench.hidden = activeSeats.length >= 7;
   const isLive = state.activity === 'reviewing' || state.activity === 'synthesizing';
@@ -7517,7 +7546,7 @@ function renderCouncilTable() {
     slot.innerHTML = '';
     const number = numbers[i];
     // The Lead sits next to what it says
-    const parent = i >= places ? bench : (i === 0 && document.querySelector('.lead-side')) || stage;
+    const parent = rim ? rim : i >= places ? bench : (i === 0 && document.querySelector('.lead-side')) || stage;
     if (parent && slot.parentElement !== parent) parent[i === 0 ? 'prepend' : 'appendChild'](slot);
     const angle = (-Math.PI / 2) + ((i * 2 * Math.PI) / 7);
     const works = only ? only.find((m) => m.chair === i) : null;
@@ -7619,7 +7648,7 @@ function renderCouncilTable() {
 
       const mascotWrap = document.createElement('span');
       mascotWrap.className = 'chair-face';
-      mascotWrap.innerHTML = buildMascotSvg(id, effort, seatMood, i);
+      mascotWrap.innerHTML = buildMascotSvg(id, effort, seatMood, i, seat.roleLens || 'neutral') + (typeof orbLife === 'function' && document.body.classList.contains('one-screen') ? orbLife(id, effort, i === 0, number) : '');
 
       const nameEl = document.createElement('span');
       nameEl.className = 'chair-name';
@@ -7668,6 +7697,7 @@ function renderCouncilTable() {
                     : effort === 'low'
                       ? say('Seat ' + number + ' · Fast', 'Thinks quickly')
                       : say('Seat ' + number + ' · Filled', 'Ready');
+      stEl.classList.toggle('as-usual', stEl.textContent === say('Seat ' + number + ' · Filled', 'Ready'));
 
       // The tag by the name says who pays. This line only adds what to do about it, or what API means.
       const billEl = document.createElement('span');
@@ -7684,11 +7714,11 @@ function renderCouncilTable() {
       fuelWrap.title = pq ? planLeftWords(pq, true) : '';
       const limitRow = (name, left) => {
         const row = document.createElement('span');
-        row.className = 'fuel-row' + (left <= 5 ? ' low' : left <= 20 ? ' warn' : '');
+        row.className = 'fuel-row ' + fuelTone(left);
         row.innerHTML = '<span class="fuel-top"><span></span><b><span></span><span class="fuel-word"> left</span></b></span><span class="chair-fuel-bar"><span class="chair-fuel-fill"></span></span>';
         row.querySelector('.fuel-top > span').textContent = name;
         row.querySelector('b > span').textContent = left + '%';
-        row.querySelector('.chair-fuel-fill').style.width = left + '%';
+        row.querySelector('.chair-fuel-fill').style.width = left ? 'max(3px,' + left + '%)' : '0';
         fuelWrap.appendChild(row);
       };
       const fuelNote = (words, tone) => {
@@ -7722,7 +7752,10 @@ function renderCouncilTable() {
         if (money) fuelWrap.title = '$' + money.left.toFixed(2) + ' left on OpenRouter' + (money.seenLabel ? ' (as of ' + money.seenLabel + ')' : '') + '. ' + spent;
       }
 
-      btn.append(bubbleEl, mascotWrap, nameEl, modelEl, stEl, ...(billEl.textContent ? [billEl] : []), ...(fuelWrap.childElementCount ? [fuelWrap] : []));
+      const bill = billEl.textContent ? [billEl] : [];
+      const fuel = fuelWrap.childElementCount ? [fuelWrap] : [];
+      if (orbs) btn.append(bubbleEl, mascotWrap, orbWords([...btn.querySelectorAll('.chair-crown'), nameEl, modelEl, stEl, ...(i ? bill : [])], [...(i ? [] : bill), ...fuel]));
+      else btn.append(bubbleEl, mascotWrap, nameEl, modelEl, stEl, ...bill, ...fuel);
       if (state.tablePlayback && state.review) {
         const provLow = id.toLowerCase();
         const participated = (state.review.rawSeats || []).some((rs) => String(rs.provider || rs.id || '').toLowerCase().includes(provLow));
@@ -7735,18 +7768,21 @@ function renderCouncilTable() {
         const stanceEl = document.createElement('span');
         stanceEl.className = 'chair-stance ' + (failed ? 'silent' : objected ? 'objects' : 'agrees');
         stanceEl.textContent = failed ? say('⚠ Silent') : objected ? say('⚡ Objects') : uncompared ? '✓ Answered' : differs ? '✓ Agrees on this step' : '✓ Agrees';
-        btn.appendChild(stanceEl);
+        (btn.querySelector('.orb-who') || btn).appendChild(stanceEl);
       }
     } else if (i < places) {
       btn.className = 'table-chair occupied free-place';
       btn.tabIndex = -1;
       btn.setAttribute('aria-hidden', 'true');
       btn.innerHTML = (i ? '' : '<span class="chair-crown">' + say('★ Orchestrator') + '</span>') + '<span class="chair-face"></span><span class="chair-name">' + say('Open seat', 'Free place') + '</span>';
+      if (orbs) btn.append(orbWords([...btn.querySelectorAll('.chair-crown,.chair-name')], []));
+      if (orbs && !i) btn.classList.add('orchestrator-chair');
     } else {
       btn.className = 'table-chair vacant';
       btn.title = say('Add a member to Chair ' + number, 'Add a member here');
       btn.onclick = () => chooseChair(i);
-      btn.innerHTML = '<span class="add">＋</span><span><b>' + say('Chair ' + number + ' · Vacant', 'Empty place') + '</b><br>' + say('Add member', 'Add a member') + '</span>';
+      if (orbs) btn.innerHTML = '<span class="add">＋</span><span class="orb-words">' + say('Add member', 'Add a member') + '</span>';
+      else btn.innerHTML = '<span class="add">＋</span><span><b>' + say('Chair ' + number + ' · Vacant', 'Empty place') + '</b><br>' + say('Add member', 'Add a member') + '</span>';
     }
     if (i === 0) {
       const note = document.createElement('div');
@@ -7759,6 +7795,7 @@ function renderCouncilTable() {
     btn.disabled = isLive;
     slot.appendChild(btn);
   }
+  if (typeof dressTable === 'function') dressTable(orbs, numbers, places);
   prevTableSeatSigs = nextSigs;
   prevTableEfforts = activeSeats.map((s) => String(s.reasoningEffort || (state.tier === 'heavy' ? 'high' : state.tier === 'light' ? 'low' : 'medium')).toLowerCase());
 }
@@ -7803,7 +7840,7 @@ function clearTableBubbles() {
 function tickTableBanter() {
   const stage = document.getElementById('councilTableStage');
   const ns = document.getElementById('northStar');
-  const isIdleStart = state.view === 'start' && !state.paused && !state.calmMode && state.activity === 'idle' && !document.hidden;
+  const isIdleStart = !stage?.closest('.orbs') && state.view === 'start' && !state.paused && !state.calmMode && state.activity === 'idle' && !document.hidden;
   const userDrafting = Boolean(ns && (document.activeElement === ns || String(ns.value || '').trim().length > 0));
   if (!stage || !isIdleStart || userDrafting || !Array.isArray(state.seats) || state.seats.length < 2) {
     clearTableBubbles();
@@ -7994,6 +8031,7 @@ if (typeof window !== 'undefined' && !window.__COUNCIL_BANTER_STARTED__) {
       askSeatBtn.dataset.speaker = who;
       askSeatBtn.dataset.line = cleanLine;
     }
+    if (typeof lightRim === 'function') lightRim();
   };
   function startTablePlayback() {
     stopTablePlaybackTimer();
@@ -8459,6 +8497,10 @@ function openTrackWorkDialog(objective) {
   });
 }
 
+document.getElementById('ctxGoalBtn').onclick = () => {
+  document.getElementById('contextMenu').classList.add('hidden');
+  document.getElementById('trackSessionBtn').click();
+};
 document.getElementById('trackSessionBtn').onclick = async () => {
   if (folderLoading) return;
   const q = state.objective.trim();
@@ -8997,7 +9039,7 @@ function whatNow() {
   if (state.unreadReview && state.review) return { say: ['Your last answer is ready, and you have not opened it yet.'], go: ['Open the answer', () => toAnswer(state.review)[1]()] };
   const first = typeof waitingFirst === 'function' && waitingFirst(Object.keys(WORK_WORDS));
   if (first) return { say: [first[0] + ': ' + first[1]], go: first[2][0] };
-  if (state.scope === 'repo' && work) return { say: ['You have ' + work + (work === 1 ? ' changed file' : ' changed files') + ' in this project. Council can check ' + (work === 1 ? 'it' : 'them') + ' and tell you what to fix first.', 'Any other question works too.'], go: [work === 1 ? 'Review it' : 'Review them', () => document.querySelector('#workStart .btn.primary')?.click()] };
+  if (state.scope === 'repo' && work) return { say: ['You have ' + work + (work === 1 ? ' changed file' : ' changed files') + ' in this project. Council can check ' + (work === 1 ? 'it' : 'them') + ' and tell you what to fix first.', 'Any other question works too.'], go: [work === 1 ? 'Review it' : 'Review them', reviewChanges] };
   if (state.scope === 'repo' && !state.work && state.readable > 0) return { say: ['Council can read ' + state.readable + (state.readable === 1 ? ' file' : ' files') + ' in this folder. Ask something about them, or anything else.', 'You see the names before anything is sent.'], go: ['Ask about these files', () => startWith(STARTERS[0].text)] };
   return null;
 }
@@ -9205,6 +9247,7 @@ function exampleAnswer(box) {
 }
 
 ${LEAD_JS}
+${ORBS_TABLE_JS}
 const CHAT_MESSAGE = ${JSON.stringify(CHAT_MESSAGE)};
 ${CONNECT_JS}
 // ---- Ideas: say what you want ideas for, see a few side by side, save the one you like ----
@@ -10216,13 +10259,13 @@ function renderFirstRunBanner() {
 /** For people who are not here about code. Each one starts the question, so nobody faces an empty box. */
 const STARTERS = [
   { label: 'Ask about these files', text: 'Look at the files in this folder and tell me ', files: true },
-  { label: 'Check something', text: 'I want this checked:\\n\\n' },
+  { label: 'Get unstuck', text: 'One AI keeps getting stuck on this:\\n\\n' },
   { label: 'Help me decide', text: 'Help me decide: should I ' },
-  { label: 'Give me ideas' },
+  { label: 'Check something', text: 'I want this checked:\\n\\n' },
 ];
 function hasQuestion() {
   const q = state.objective.trim();
-  return q.length >= 3 && !STARTERS.some((s) => s.text && s.text.trim() === q);
+  return q.length >= 3 && !STARTERS.some((s) => s.text.trim() === q);
 }
 function startWith(text, along = null) {
   Object.assign(state, { objective: text, workAlong: along });
@@ -10286,11 +10329,11 @@ function fewNames(files) {
   return names.slice(0, 3).join(', ') + (names.length > 3 ? ' and ' + (names.length - 3) + ' more' : '');
 }
 
-let workShown = '';
 let workView = '';
 function renderWorkStart() {
   const box = document.getElementById('workStart');
-  if (!box || !standaloneCfg) return;
+  const line = document.getElementById('startLine');
+  if (!box || !line || !standaloneCfg) return;
   if (state.view !== workView) {
     workView = state.view;
     if (workView === 'start' && !tabRestoring) refreshWork(); // work may have been kept or undone since
@@ -10298,99 +10341,68 @@ function renderWorkStart() {
   const w = state.scope === 'repo' ? state.work : null;
   const known = state.scope !== 'repo' || state.work !== undefined;
   const on = known && state.askMode !== 'ideas' && !state.attachDiff && !state.paused && !state.tablePlayback && (!state.activity || state.activity === 'idle');
-  box.classList.toggle('hidden', !on);
-  if (!on) return;
-  const table = typeof tableSays === 'function' && tableSays();
-  if (table) { box.classList.remove('quiet'); return showStart(box, ...table); }
+  const typed = Boolean(state.objective.trim());
+  const table = on && typeof tableSays === 'function' && tableSays();
+  // The box above the table is for setting the table. Once someone types it steps aside, and what they type in stays where it is
+  const stays = on && typed && !box.classList.contains('hidden');
+  box.classList.toggle('hidden', !table && !stays);
+  box.classList.toggle('quiet', !table);
+  if (table) showStart(box, ...table);
+  line.classList.toggle('hidden', !on);
+  const now = on && !table && startLine(w, typed);
+  line.classList.toggle('quiet', !now);
+  if (now) showLine(line, ...now, w?.edited.length);
+}
+/**
+ * The one line in the question box: words, more words for whoever points at them, and buttons. Only about now, never about earlier
+ * work: people come back for something else, and what is still open waits under "Your work".
+ */
+function startLine(w, typed) {
   const files = w ? [...w.edited, ...w.fresh] : [];
   const n = files.length;
-  const typed = Boolean(state.objective.trim());
   const work = n > 0 || Boolean(w?.commits);
   const commits = (k) => k + (k === 1 ? ' commit' : ' commits');
-  // Nothing to say while someone types, but the box they type in stays where it is
+  const wholeCheck = [say('Analyze codebase', 'Check my project'), () => checkProject('quick'), 'You see the files and the price first'];
   const how = howToFor();
-  const choose = typeof leadNow === 'function' && isGuided() && Boolean(leadNow());
-  const rest = !how && !work && !choose && (typed || Boolean(state.parentRunId));
-  box.classList.toggle('quiet', rest);
-  if (rest) return;
-  let words, small, buttons;
-  const wholeCheck = [say('Analyze codebase', 'Check my project'), () => checkProject('quick')];
   if (how) {
     const lead = how === 'lead' && leadMember();
-    words = lead ? 'Only ' + lead.name + ' answers this' : 'Council can tell you that right away';
-    small = lead ? 'It is about Council, so one member is enough' : "It is free, from Council's own guide";
-    buttons = [['Ask everyone instead', askEveryone, 'ghost'], ['See the answer', () => document.getElementById('copyPrompt').click()]].slice(0, lead ? 1 : 2);
-  } else if ((typed || state.parentRunId) && !work) {
-    // Only here when there is a Lead to choose
-    words = 'Talk it through with me, or bring in everyone';
-    small = 'A quick answer from me, or every view and one next step from the whole Council';
-    buttons = [];
-  } else if (typed || state.parentRunId) {
+    return [lead ? 'Only ' + lead.name + ' answers this' : 'Council can tell you that right away', lead ? 'It is about Council, so one member is enough' : "It is free, from Council's own guide",
+      [['Ask everyone instead', askEveryone], ['See the answer', () => document.getElementById('copyPrompt').click()]].slice(0, lead ? 1 : 2)];
+  }
+  if (typed || state.parentRunId) {
+    // What the two buttons do, for someone who has both
+    if (!work) return typeof leadNow === 'function' && isGuided() && leadNow() ? ['Your Lead: one quick answer. Council: every view, one next step.', '', []] : null;
     const along = state.workAlong ?? aboutMyCode(state.objective);
     const mode = typeof along === 'string' ? along : workFor(state.objective, w);
     const back = Number(mode.split('~')[1]);
     const mine = back ? (back === 1 ? say('last commit', 'last saved version') : say('last ' + commits(back), 'last ' + back + ' saved versions'))
       : mode === 'branch' ? say('work on ' + (w?.branch || 'this branch'), 'finished work') : n === 1 ? 'changed file' : n + ' changed files';
     const many = back > 1 || (!back && mode !== 'branch' && n !== 1);
-    words = along ? 'Your ' + mine + (many ? ' go' : ' goes') + ' along with this question' : 'Is this about your ' + mine + '?';
-    small = along ? 'You see the names before anything is sent' : 'Members only see what you send them';
-    buttons = [along ? ['Leave out', () => { state.workAlong = false; renderWorkStart(); renderAskCost(); }] : ['Send along', () => { state.workAlong = true; renderWorkStart(); renderAskCost(); }]];
-  } else if (typeof waitingFirst === 'function' && waitingFirst(['stuck', 'keep', 'fix'])) {
-    [words, small, buttons] = waitingFirst(['stuck', 'keep', 'fix']);
-  } else if (typeof checkInNow === 'function' && checkInNow()) {
-    [words, small, buttons] = checkInNow();
-  } else if (typeof bringUp === 'function' && bringUp()) {
-    [words, small, buttons] = bringUp();
-  } else if (n) {
-    words = 'You have ' + n + (n === 1 ? ' changed file' : ' changed files');
-    small = fewNames(files) + (w.branch ? say(' · on ' + w.branch, '') : '');
-    buttons = [[n === 1 ? 'Review it' : 'Review them', () => startWith(say('Review my changes. What is wrong, and what should I fix first?', 'Check my latest changes. What is wrong, and what should I fix first?'), w.edited.length ? 'head' : true), 'primary']];
+    const send = (yes) => () => { state.workAlong = yes; renderWorkStart(); renderAskCost(); };
+    return along ? ['Your ' + mine + (many ? ' go' : ' goes') + ' along with this question', 'You see the names before anything is sent', [['Leave out', send(false)]]]
+      : ['Is this about your ' + mine + '?', 'Members only see what you send them', [['Send along', send(true)]]];
+  }
+  if (n) {
+    const buttons = [[n === 1 ? 'Review it' : 'Review them', reviewChanges]];
     if (w.commits) buttons.push([say('Review the whole branch', 'Check all my work'), reviewBranch]);
     if (state.files > 0) buttons.push(wholeCheck);
-  } else if (w?.commits) {
-    words = say(commits(w.commits) + ' on ' + (w.branch || 'this branch') + (w.commits === 1 ? ' is' : ' are') + ' not in ' + w.base + ' yet', 'You have finished work that is not in the main project yet');
-    small = w.branchFiles + (w.branchFiles === 1 ? ' changed file' : ' changed files');
-    buttons = [[say('Review this branch', 'Check it'), reviewBranch, 'primary']];
-    if (state.files > 0) buttons.push(wholeCheck);
-  } else if (typeof waitingFirst === 'function' && waitingFirst(['split', 'files', 'yes', 'yours', 'blocked', 'goal'])) {
-    [words, small, buttons] = waitingFirst(['split', 'files', 'yes', 'yours', 'blocked', 'goal']);
-    if (state.files > 0 || state.readable > 0) buttons = [...buttons, wholeCheck];
-  } else if (state.scope === 'repo' && (state.readable > 0 || (state.files > 0 && !state.left?.earlier?.length))) {
-    words = say('Want us to analyze this codebase?', 'Want us to check your project?');
-    small = say('Red team, Bug hunt and Polish, then one ordered plan. Files and price come first.', 'Risks, bugs and rough edges, then one plan in order. You see the files and the price first.');
-    buttons = [
-      [...wholeCheck, 'primary'],
-      [say('Deep sweep (3×3)', 'Deeper check'), () => checkProject('deep')],
-      [say('Distill codebase', 'Find clutter'), () => checkProject('distill')],
-    ];
-    if (!tourTaken() && !state.recentRuns?.length) buttons.push(['Show me around', startTour, 'ghost']);
-  } else {
-    words = typeof leadNow === 'function' && isGuided() ? 'What are you working on?' : 'Where do you want to start?';
-    small = w ? say('No changes to review in this project', 'Nothing new in this project since you last saved it') : 'Pick one, or type your question';
-    const starters = STARTERS.filter((s) => !s.files || state.readable > 0).slice(0, 3);
-    buttons = starters.map((s) => [s.label, () => (s.text ? startWith(s.text) : setAskMode('ideas'))]);
-    if (!w && state.scope === 'repo' && state.readable > 0) {
-      small = say(state.readable + (state.readable === 1 ? ' readable file' : ' readable files') + ' · not a Git repo', 'Council can read ' + state.readable + (state.readable === 1 ? ' file' : ' files') + ' in this folder');
-    } else if (!w && state.scope === 'repo' && state.readable === 0) {
-      words = 'There is nothing here Council can read';
-      small = 'It reads text and code files, not Word or PDF';
-      if (standaloneCfg.browse) buttons = [['Pick another folder', browseFolder, 'primary'], ...buttons.slice(-1)];
-    }
-    if (w && state.files > 0) buttons.splice(1, 1, wholeCheck);
-    // Someone new gets shown around first. It goes away once they took the tour or asked something.
-    if (!tourTaken() && !state.recentRuns?.length && !(state.scope === 'repo' && state.readable === 0)) {
-      return showStart(box, words, small, [...buttons.slice(0, 2), ['Show me around', startTour, 'ghost']]);
-    }
-    if (w?.back) buttons[0] = [say('Review my last commit', 'Check my last change'), () => startWith(say('Review my last commit. What is wrong, and what should I fix first?', 'Check the last change I saved. What is wrong, and what should I fix first?'), 'HEAD~1')];
+    return ['You have ' + n + (n === 1 ? ' changed file' : ' changed files'), fewNames(files) + (w.branch ? say(' · on ' + w.branch, '') : ''), buttons];
   }
-  showStart(box, words, small, buttons, w?.edited.length);
+  if (w?.commits) return [say(commits(w.commits) + ' on ' + (w.branch || 'this branch') + (w.commits === 1 ? ' is' : ' are') + ' not in ' + w.base + ' yet', 'You have finished work that is not in the main project yet'),
+    w.branchFiles + (w.branchFiles === 1 ? ' changed file' : ' changed files'), [[say('Review this branch', 'Check it'), reviewBranch], ...(state.files > 0 ? [wholeCheck] : [])]];
+  const tour = !tourTaken() && !state.recentRuns?.length ? ['Show me around', startTour] : null;
+  if (state.scope === 'repo' && !w && state.readable === 0) return ['No text or code here for Council to read', 'It reads text and code files, not Word or PDF', standaloneCfg.browse ? [['Pick another folder', browseFolder]] : []];
+  let buttons = STARTERS.filter((s) => !s.files || state.readable > 0).map((s) => [s.label, () => startWith(s.text)]);
+  if (state.scope === 'repo' && (state.files > 0 || (w && state.readable > 0))) buttons.unshift(wholeCheck);
+  if (w?.back) buttons.unshift([say('Review my last commit', 'Check my last change'), () => startWith(say('Review my last commit. What is wrong, and what should I fix first?', 'Check the last change I saved. What is wrong, and what should I fix first?'), 'HEAD~1')]);
+  if (tour) buttons = [...buttons.slice(0, 2), tour];
+  return ['', '', buttons.slice(0, 3)];
 }
-function showStart(box, words, small, buttons, edited) {
-  const showing = JSON.stringify([words, small, buttons.map((b) => b[0]), edited]);
+let workShown = '';
+function showStart(box, words, small, buttons) {
+  const showing = JSON.stringify([words, small, buttons.map((b) => b[0])]);
   if (showing === workShown) return;
   workShown = showing;
-  // The box someone is typing in stays where it is
-  box.style.minHeight = state.objective.trim() ? box.offsetHeight + 'px' : '';
   box.querySelector('strong').textContent = words;
   box.querySelector('span').textContent = small;
   box.querySelector('.work-do').replaceChildren(...buttons.map(([label, go, look = '']) => {
@@ -10398,6 +10410,31 @@ function showStart(box, words, small, buttons, edited) {
     b.onclick = go;
     return b;
   }));
+}
+let lineShown = '';
+function showLine(line, words, more, buttons, edited) {
+  const showing = JSON.stringify([words, more, buttons.map((b) => b[0]), edited]);
+  if (showing === lineShown) return;
+  lineShown = showing;
+  Object.assign(line.querySelector('span'), { textContent: words, title: more });
+  line.querySelector('.start-do').replaceChildren(...buttons.map(([label, go, title = '']) => {
+    const b = Object.assign(document.createElement('button'), { type: 'button', textContent: label, title });
+    b.onclick = go;
+    return b;
+  }));
+}
+/** Whole words and whole buttons: what does not fit on the line steps back, the last one first. */
+function fitLine() {
+  const line = document.getElementById('startLine');
+  if (!line?.offsetWidth) return;
+  const words = line.querySelector('span');
+  const buttons = [...line.querySelectorAll('button')];
+  buttons.forEach((b) => { b.style.display = ''; });
+  const tight = () => line.scrollWidth > line.clientWidth + 1 || words.scrollWidth > words.clientWidth + 1;
+  for (const b of buttons.slice(1).reverse()) if (tight()) b.style.display = 'none';
+}
+function reviewChanges() {
+  startWith(say('Review my changes. What is wrong, and what should I fix first?', 'Check my latest changes. What is wrong, and what should I fix first?'), state.work?.edited.length ? 'head' : true);
 }
 function reviewBranch() {
   startWith(say('Review this branch. Is it safe to merge, and what should I fix first?', 'Check all the work I have not added to the main project yet. Is it ready, and what should I fix first?'), 'branch');
@@ -10418,7 +10455,10 @@ async function checkProject(depth = 'quick') {
   const plan = res.result?.structuredContent;
   if (folder !== currentFolder()) return;
   if (!plan) return setToast(res.error || 'Council could not read this project.');
-  if (!(await showProjectCheck(plan))) return;
+  plan.depth = depth;
+  const go = await showProjectCheck(plan);
+  if (!go) return;
+  if (go !== true) return checkProject(go); // another kind of check, with its own files and price
   return doJob({ kind: 'review', submitted: state.objective, parent: state.parentRunId }, 'council_sweep', { ...args, preview_key: plan.previewKey });
 }
 function showProjectCheck(plan) {
@@ -10426,6 +10466,16 @@ function showProjectCheck(plan) {
   dialog.className = 'context-check project-check';
   dialog.setAttribute('aria-labelledby', 'projectCheckHeading');
   const add = (tag, text, parent = dialog) => { const node = Object.assign(document.createElement(tag), { textContent: text }); parent.append(node); return node; };
+  let go = false;
+  const kinds = add('div', '');
+  kinds.className = 'segmented check-kinds';
+  kinds.setAttribute('role', 'group');
+  kinds.setAttribute('aria-label', 'Kind of check');
+  [['quick', say('Quick sweep', 'Quick check')], ['deep', say('Deep sweep (3×3)', 'Deeper check')], ['distill', say('Distill codebase', 'Find clutter')]].forEach(([depth, text]) => {
+    const b = Object.assign(add('button', text, kinds), { type: 'button', className: 'seg-btn' + (plan.depth === depth ? ' active' : '') });
+    b.setAttribute('aria-pressed', String(plan.depth === depth));
+    b.onclick = () => { if (plan.depth === depth) return; go = depth; dialog.close(); };
+  });
   add('h2', 'What members will see').id = 'projectCheckHeading';
   const lower = (j) => say(j.label, j.plain.toLowerCase());
   const who = add('ul', '');
@@ -10446,12 +10496,12 @@ function showProjectCheck(plan) {
   add('small', 'Cost if you send it: ' + askCostLabel(plan.estimatedTokens, Array.from({ length: plan.rounds }, () => asked).flat()));
   add('small', say('Local preview · ~' + plan.estimatedTokens.toLocaleString() + ' tokens each · Nothing sent', 'Nothing has been sent yet.'));
   const footer = add('footer', '');
-  let go = false;
   const button = (text, look, fn) => { const b = add('button', text, footer); b.type = 'button'; b.className = look; b.onclick = fn; };
   button('Not now', 'btn', () => dialog.close());
   button('Start the check', 'btn primary', () => { go = true; dialog.close(); });
   document.body.append(dialog);
   dialog.showModal();
+  kinds.querySelector('.active').focus(); // never on the button that sends
   return new Promise((done) => { dialog.onclose = () => { dialog.remove(); done(go); }; });
 }
 
@@ -11330,19 +11380,25 @@ function countPages(area) {
 function fitStart() {
   const view = document.getElementById('viewStart');
   if (!view || view.classList.contains('hidden')) return;
-  const steps = ['fit-1', 'fit-2', 'fit-3', 'fit-4', 'fit-5'];
+  const steps = ['fit-1', 'fit-2', 'fit-3', 'fit-4', 'fit-5', 'fit-6'];
   view.classList.remove(...steps);
-  const over = () => {
+  if (typeof orbsChanged === 'function' && orbsChanged(view)) renderCouncilTable();
+  const room = () => {
     const shown = [...view.children].filter((c) => c.offsetHeight && getComputedStyle(c).position !== 'absolute');
     const used = shown.reduce((sum, c) => {
       const css = getComputedStyle(c);
       return sum + c.getBoundingClientRect().height + parseFloat(css.marginTop) + parseFloat(css.marginBottom);
     }, 0);
-    return used > view.clientHeight - 8;
+    return view.clientHeight - 8 - used;
   };
+  const over = () => room() < 0;
+  if (view.classList.contains('orbs')) {
+    if (fitOrbs(view, room)) return placeOrbs();
+    renderCouncilTable(); // no room for it after all, so the cards
+  }
   for (const step of steps) {
     if (!over()) return;
-    view.classList.remove(...steps);
+    if (step !== 'fit-6') view.classList.remove(...steps); // the last one comes on top of the one before it
     view.classList.add(step);
   }
 }
@@ -11402,6 +11458,7 @@ function fitIdeas() {
 }
 function layoutScreen() {
   fitStart();
+  fitLine();
   fitIdeas();
   fitRail();
   pagedAreas.splice(0, Infinity, ...pagedAreas.filter((a) => a.el.isConnected));
@@ -11519,6 +11576,7 @@ function renderDevInspector() {
   const shouldOpen = isDev && !(devInspectorDismissed ?? defaultClosed);
   pane.classList.toggle('hidden', !shouldOpen);
   document.body?.classList.toggle('dev-inspector-open', shouldOpen);
+  if (typeof wordInspectorButton === 'function') wordInspectorButton(shouldOpen);
   if (!shouldOpen) return;
 
   const r = state.review || null;
@@ -11530,7 +11588,9 @@ function renderDevInspector() {
   if (seatsEl) {
     seatsEl.innerHTML = '';
     const raw = Array.isArray(r?.rawSeats) ? r.rawSeats : [];
-    if (!raw.length) {
+    if (!raw.length && standaloneCfg && state.seats?.length) {
+      drawSeatSetup(seatsEl);
+    } else if (!raw.length) {
       const empty = document.createElement('div');
       empty.className = 'dev-insp-card sub';
       empty.textContent = 'Run a review on the Council Table to inspect individual model answers, timings, and dissent side-by-side here.';
@@ -11697,7 +11757,8 @@ function renderDevInspector() {
       noFiles.className = 'sub';
       noFiles.style.padding = '4px 2px';
       noFiles.textContent = 'No individual source files attached in this run.';
-      filesEl.appendChild(noFiles);
+      if (r || !standaloneCfg || state.scope !== 'repo') filesEl.appendChild(noFiles);
+      else filesEl.appendChild(sideNext(state.attachDiff ? 'Working changes go with your question' + (state.diffManifest?.estimatedTokens ? ' (~' + state.diffManifest.estimatedTokens + ' tokens)' : '') : 'Uncommitted changes since HEAD', state.attachDiff ? 'Leave out' : 'Attach diff', toggleCodeChangesContext));
     }
   }
 

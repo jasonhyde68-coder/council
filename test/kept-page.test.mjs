@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { runInNewContext } from 'node:vm';
 import { renderInteractiveFlightCard } from '../src/card-ui.mjs';
 import { LEAD_CSS, LEAD_JS } from '../src/lead-page.mjs';
+import { checkInDue } from '../src/your-work.mjs';
 
 const page = renderInteractiveFlightCard();
 const HOUR = 3600e3;
@@ -31,7 +32,7 @@ function app(left = {}, { developer = false, state: more = {}, tool = async () =
     state, standaloneCfg: {}, isGuided: () => !developer, say: (words, plain) => (developer ? words : plain ?? words), document: { getElementById: (id) => (nodes[id] ??= makeEl()), createElement: makeEl },
     callMcpTool: async (name, args) => { sent.push([name, args]); return tool(name, args); }, setToast: (t) => sent.push(['toast', t]), renderAll() {}, toggleRail() {}, currentFolder: () => 'x', folderLoading: false, folderRevision: 0, persistTabState() {}, refreshWork() {}, ideaFolder: () => ({}), sessionForFolder: () => '',
     isIdle: () => true, selectFolder: (...a) => opened.push(a), openHistoricalRun: (id) => opened.push([id]), pageArea() {}, layoutScreen() {}, watchWork: (id) => opened.push(['watch', id]), sessionStorage: { getItem: () => JSON.stringify({ id: 'visit-1', seen: Date.now() }), setItem() {} },
-    AIS: { claude: 'Claude' }, reviewPage: '', setTimeout() {}, clearTimeout() {}, previousRecommendation: () => '', leadSeat: () => null, wordRailButton() {}, onPlan: () => true,
+    AIS: { claude: 'Claude' }, reviewPage: '', setTimeout() {}, clearTimeout() {}, previousRecommendation: () => '', leadSeat: () => null, wordRailButton() {}, onPlan: () => true, checkInDue, ideaFolder: () => ({ repo_path: 'x' }),
   });
   return { ...api, state, nodes, sent, opened };
 }
@@ -53,6 +54,20 @@ test('the left side shows what goes on, what is in the queue and what was done, 
     assert.match(nodes.workDone.textContent, /All 4/);
     for (const id of ['workNow', 'workWaiting', 'workDone']) assert.doesNotMatch(names(nodes[id]).join(), /Fix it|Keep it/, 'the work itself is in the middle');
   }
+});
+
+test('"Did this do what you wanted?" waits under "Your work", and counts as asked once someone sees the answers', () => {
+  const checkIns = [{ goalId: 'g', title: 'Codes by mail', keptAt: ago(80), keptIn: 'visit-0' }];
+  const { nodes, renderYourWork, renderNeeded, state, sent } = app({ checkIns });
+  renderYourWork();
+  assert.match(nodes.workNow.textContent, /You kept this.*Did "Codes by mail" do what you wanted\?/);
+  assert.deepEqual(sent, [], 'a line on the left is not asking yet');
+  state.view = 'needed';
+  renderNeeded();
+  assert.match(nodes.neededPages.textContent, /Did "Codes by mail" do what you wanted\?/);
+  assert.deepEqual(names(nodes.neededPages).slice(0, 4), ['Yes', 'Not quite', 'Drop it', 'Ignore']);
+  assert.deepEqual([sent[0][1].op, sent[0][1].asked, sent.length], ['check_in', true, 1]);
+  assert.doesNotMatch(app({ checkIns: [{ ...checkIns[0], askedIn: 'visit-0' }] }).nodes.workNow?.textContent || '', /Codes/);
 });
 
 test('the number on the left is the number of rows on the page it opens', () => {

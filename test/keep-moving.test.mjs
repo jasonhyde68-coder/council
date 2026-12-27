@@ -214,7 +214,7 @@ test('a project that is new to Council stays in the list after the first answer'
   }
 });
 
-test('one button closes the sidebar and brings it back, and a wide window remembers', () => {
+test('every session starts with the sidebar closed, and one button opens it and closes it again', () => {
   const html = renderInteractiveFlightCard();
   assert.equal(html.match(/<button[^>]*(?:Open|Close) (?:sidebar|menu)/g).length, 1, 'one button, not one for each way');
   const classes = () => { const on = new Set(); return { contains: (c) => on.has(c), remove: (c) => on.delete(c), toggle: (c, want = !on.has(c)) => { if (want) on.add(c); else on.delete(c); return want; } }; };
@@ -226,13 +226,15 @@ test('one button closes the sidebar and brings it back, and a wide window rememb
     document: { body, getElementById: (id) => (els[id] ??= { classList: classes(), setAttribute(k, v) { this[k] = v; } }) },
     localStorage: { setItem: (k, v) => { saved[k] = v; } }, window: { matchMedia: () => ({ matches: wide }) },
   });
-  const now = () => [body.classList.contains('rail-closed'), els.railToggleBtn.title, els.railToggleBtn['aria-expanded'], saved.council_sidebar];
+  const now = () => [body.classList.contains('rail-closed'), els.railToggleBtn.title, els.railToggleBtn['aria-expanded']];
+  assert.match(html, /document\.body\.classList\.add\('rail-closed'\);[^\n]*\n/, 'closed at the start, whatever it was last time');
+  assert.doesNotMatch(html, /council_sidebar/);
   pressRailButton();
-  assert.deepEqual(now(), [true, 'Open sidebar', 'false', 'closed']);
+  assert.deepEqual(now(), [true, 'Open sidebar', 'false']);
   toggleRail(false); // what opening a project or starting a review does
-  assert.deepEqual(now(), [true, 'Open sidebar', 'false', 'closed']);
+  assert.deepEqual(now(), [true, 'Open sidebar', 'false']);
   pressRailButton();
-  assert.deepEqual(now(), [false, 'Close sidebar', 'true', 'open']);
+  assert.deepEqual(now(), [false, 'Close sidebar', 'true']);
   toggleRail(false);
   assert.equal(body.classList.contains('rail-closed'), false, 'on a wide window only the button closes it');
   pressRailButton();
@@ -244,5 +246,6 @@ test('one button closes the sidebar and brings it back, and a wide window rememb
   pressRailButton();
   assert.deepEqual([els.rail.classList.contains('open'), els.railToggleBtn.title], [true, 'Close sidebar']);
   pressRailButton();
-  assert.deepEqual([els.rail.classList.contains('open'), els.railToggleBtn.title, saved.council_sidebar], [false, 'Open sidebar', 'closed']);
+  assert.deepEqual([els.rail.classList.contains('open'), els.railToggleBtn.title], [false, 'Open sidebar']);
+  assert.deepEqual(saved, {});
 });

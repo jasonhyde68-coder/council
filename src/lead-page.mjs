@@ -46,6 +46,10 @@ export const LEAD_CSS = String.raw`
 .one-screen #railToggleBtn:hover{border-color:var(--accent)}
 .one-screen #railToggleBtn .shut,.one-screen #railToggleBtn[aria-expanded="true"] .ico{display:none}
 .one-screen #railToggleBtn[aria-expanded="true"] .shut{display:block}
+.one-screen #railToggleBtn.lit{border-color:var(--accent)}
+.one-screen #railToggleBtn.news{border-color:var(--accent);animation:railNews 1.2s var(--ease) 3}
+@keyframes railNews{50%{box-shadow:0 0 0 5px rgb(var(--glow) / .32)}}
+@media (prefers-reduced-motion:reduce){.one-screen #railToggleBtn.news{animation:none}}
 .one-screen #railToggleBtn b{min-width:18px;padding:0 5px;border-radius:999px;background:var(--blaze);color:var(--on-blaze);font-size:11.5px;line-height:18px;text-align:center}
 .one-screen #activityDrawer{top:40px}
 @media (max-width:899px){
@@ -171,7 +175,7 @@ export const LEAD_CSS = String.raw`
 /* The chat: the Lead's bubble grows to hold it. Longer chats become pages, like everything else. */
 .one-screen .lead-talk-box{display:none}
 .one-screen .chatting .lead-talk-box{display:flex;flex:1 1 0;flex-direction:column;min-width:0;min-height:0;padding:14px 18px 8px;border:1px solid rgb(var(--glow) / .45);border-radius:15px;background:var(--card)}
-.one-screen .chatting #workStart,.one-screen .chatting #vacantChairs,.one-screen .chatting #councilTableStage>.table-slot{display:none!important}
+.one-screen .chatting :is(#workStart,#startLine),.one-screen .chatting #vacantChairs,.one-screen .chatting #councilTableStage>.table-slot{display:none!important}
 .one-screen #viewStart.chatting>:is(.intro,#firstRunBanner,#expectBox),.one-screen #viewStart:not(.ideas-mode)>.intro,.one-screen.guided #viewStart:not(.ideas-mode)>#expectBox{display:none}
 .one-screen .chatting #councilTableWrap{flex:1 1 0!important;display:flex;min-height:0}
 .one-screen .chatting #councilTableStage[data-count]{display:flex;flex-direction:column;flex-wrap:nowrap;flex:1;width:100%;min-width:0;max-width:900px;gap:12px;margin:4px auto}
@@ -621,10 +625,12 @@ function watchVisit() {
   ['pointerdown', 'keydown'].forEach((kind) => document.addEventListener(kind, touched, true));
   window.addEventListener('focus', touched);
 }
-/** "Did this do what you wanted?" for the box on the front page, or null when it is not the time for it. */
+/** "Did this do what you wanted?", under "Your work". Null when it is not the time for it. */
 const checkInsAsked = new Set();
+const dueCheckIn = () => (isGuided() && (state.left?.checkIns || []).find((it) => checkInDue(it, thisVisit()))) || null;
+const checkInWords = (ci) => 'Did "' + ci.title + '" do what you wanted?';
 function checkInNow() {
-  const ci = isGuided() && (state.left?.checkIns || []).find((it) => checkInDue(it, thisVisit()));
+  const ci = dueCheckIn();
   if (!ci) return null;
   if (!ci.askedIn && !checkInsAsked.has(ci.goalId + ci.keptAt)) {
     checkInsAsked.add(ci.goalId + ci.keptAt);
@@ -632,7 +638,7 @@ function checkInNow() {
       .then((res) => { if (!res.ok) checkInsAsked.delete(ci.goalId + ci.keptAt); });
   }
   const day = new Date(ci.keptAt).toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
-  return ['Did "' + ci.title + '" do what you wanted?', 'You kept this work on ' + day + '. Council asks this once.', [
+  return [checkInWords(ci), 'You kept this work on ' + day + '. Council asks this once.', [
     ['Yes', () => answerCheckIn(ci.goalId, 'yes'), 'primary'],
     ['Not quite', () => answerCheckIn(ci.goalId, 'not_quite')],
     ['Drop it', () => answerCheckIn(ci.goalId, 'drop'), 'ghost'],
@@ -847,8 +853,9 @@ function renderYourWork() {
   const next = waitingNow.filter((w) => !NOW_STATES.includes(w.state));
   const open = allOpen().filter((p) => !p.fixing).sort(byRank);
   const checking = state.left?.checking?.busy ? state.left.checking : null;
+  const asks = dueCheckIn();
   const last = state.left?.sessions?.[0] || null;
-  const shown = JSON.stringify([waitingNow, open.map((p) => p.key), isGuided(), state.takenOff?.key || state.takenOff?.runId, checking, last, state.left?.away?.length, state.left?.wants?.length]);
+  const shown = JSON.stringify([waitingNow, open.map((p) => p.key), isGuided(), asks, state.takenOff?.key || state.takenOff?.runId, checking, last, state.left?.away?.length, state.left?.wants?.length]);
   if (box.dataset.shown !== shown) {
     box.dataset.shown = shown;
     const place = (id, headId, words, rows) => {
@@ -881,6 +888,7 @@ function renderYourWork() {
 
     const nowRows = now.slice(0, 3).map(ofWork);
     if (checking) nowRows.unshift(item(say('Checking', 'Being checked now'), checking.by + ' is looking which of ' + plural(checking.n, 'thing') + ' are already solved', openNeeded));
+    if (asks) nowRows.push(item('You kept this', checkInWords(asks), openNeeded));
     if (now.length > 3) nowRows.push(more(now.length - 3 + ' more', openNeeded));
     place('workNow', 'workHead', say('In progress', 'Now'), nowRows);
 
@@ -1109,7 +1117,7 @@ function nameFixButton() {
   document.getElementById('neededLeadBtn').classList.toggle('primary', !picked.length);
 }
 
-// ---- One kept thing at a time, when someone pauses: coming back to a project, or work that was just kept ----
+// ---- One kept thing at a time, right after work was kept. The table itself never brings up earlier work ----
 function keptWhen(at) {
   const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86400000);
   return days < 1 ? 'earlier today' : days === 1 ? 'yesterday' : days < 7 ? new Date(at).toLocaleDateString(undefined, { weekday: 'long' }) : dayOf(at, { month: 'long' });
@@ -1175,7 +1183,8 @@ function renderNeeded() {
   ask.classList.toggle('hidden', !lead || !groups.length);
   ask.disabled = !isIdle() || Boolean(state.paused);
   const waitingHere = (state.left?.waiting || []).filter((w) => !w.fix);
-  const shown = JSON.stringify([waitingHere, groups, away, checking, wants, you, isGuided(), state.takenOff?.key, state.showAway, state.focusPoint, nowFixes]);
+  const asks = checkInNow();
+  const shown = JSON.stringify([asks, waitingHere, groups, away, checking, wants, you, isGuided(), state.takenOff?.key, state.showAway, state.focusPoint, nowFixes]);
   if (box.dataset.shown === shown) return;
   box.dataset.shown = shown;
   const parts = [];
@@ -1189,6 +1198,7 @@ function renderNeeded() {
     return r;
   };
   const small = (text, name, go) => { const b = el('button', 'work-done', text); b.type = 'button'; b.title = name; b.setAttribute('aria-label', name); b.onclick = go; return b; };
+  if (asks) parts.push(row(asks[1], asks[0], ...asks[2].map(([text, go, look = '']) => { const b = el('button', 'btn' + (look === 'ghost' ? ' ghost' : ''), text); b.type = 'button'; b.onclick = go; return b; })));
   if (wants.length) {
     const g = el('section', 'needed-group needed-wants');
     const h = el('h3', '', say('What this has to be', 'What you want this to be'));
@@ -1310,7 +1320,8 @@ function lookOver(s, open, done) {
   renderAll();
   document.getElementById('northStar').focus();
 }
-/** The button at the far left of the header. It opens this side and closes it again, always in the same place. */
+let seenThere = null; // what was on the left side when someone last had it open
+/** The button at the far left of the header. It opens this side and closes it again, always in the same place. While it is closed, it lights up for what waits there, and moves once for something new. */
 function wordRailButton() {
   const button = document.getElementById('railToggleBtn');
   const word = document.getElementById('railWord');
@@ -1323,8 +1334,14 @@ function wordRailButton() {
   const badge = document.getElementById('railCount');
   badge.textContent = count;
   badge.classList.toggle('hidden', open || !count);
+  if (!state.left) return;
+  const last = state.left.sessions?.[0];
+  const there = [...(state.left.waiting || []).map((w) => w.runId), ...allOpen().map((p) => p.key), ...(typeof dueCheckIn === 'function' && dueCheckIn() ? ['asks'] : []), ...(last ? doneIn(last).map((d) => d.hash || d.text) : [])];
+  if (open || !seenThere) seenThere = new Set(there);
+  button.classList.toggle('lit', !open && count > 0);
+  button.classList.toggle('news', there.some((x) => !seenThere.has(x)));
 }
-/** What the Lead says first: something that waits for a yes comes before anything new. */
+/** What waits for a yes, for whoever asks what to do now. */
 function waitingFirst(states) {
   const item = (state.left?.waiting || []).find((w) => states.includes(w.state));
   return item && [workWords(item), item.step, [[WORK_WORDS[item.state][2], () => openWork(item), 'primary']]];
@@ -1463,7 +1480,15 @@ function setUpLead() {
   const app = document.querySelector('.app');
   app.prepend(document.querySelector('header.topbar'));
   document.querySelector('.top-left').prepend(byId('railToggleBtn'));
+  const right = byId('devInspectorToggleBtn');
+  right.classList.add('side-btn');
+  right.removeAttribute('data-tip');
+  right.insertAdjacentHTML('afterbegin', '<span></span>');
+  right.insertAdjacentHTML('beforeend', '<svg class="shut" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>');
+  document.querySelector('.top-right').append(right);
   setUpPhoneMenu();
+  restOrbs();
+  glintOrbs();
   byId('railToggleBtn').insertAdjacentHTML('beforeend', '<svg class="shut" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg><span id="railWord"></span><b id="railCount" class="hidden"></b>');
   const extras = el('div', 'rail-extras');
   byId('railPromptsBtn').before(extras);
@@ -1505,10 +1530,6 @@ function setUpLead() {
   });
   const teams = el('div'); teams.id = 'teamsInMembers';
   byId('modelsPages').before(teams);
-  // The left side starts closed for someone who has nothing there yet
-  let saved = null;
-  try { saved = localStorage.getItem('council_sidebar'); } catch {}
-  if (!saved && !state.left?.waiting.length && !state.left?.earlier.length) document.body.classList.add('rail-closed');
   syncRailButton();
   if (tableUnset()) state.seats = []; // nobody sits down before Council knows who can answer
   if (!choosingView()) return;

@@ -1,0 +1,280 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const own = fs.mkdtempSync(path.join(os.tmpdir(), 'council-orbs-'));
+process.env.COUNCIL_HOME = path.join(own, 'home');
+process.env.COUNCIL_RUNS_DIR = path.join(own, 'runs');
+test.after(() => fs.rmSync(own, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+
+const { ORBS_TABLE_CSS, ORBS_TABLE_JS } = await import('../src/orbs-table.mjs');
+const { ORB_LOOKS, ORB_PICTURES_CSS } = await import('../src/orb-pictures.mjs');
+const { renderInteractiveFlightCard } = await import('../src/card-ui.mjs');
+const page = renderInteractiveFlightCard({ snapshot: { repoName: 'demo', branch: 'main', dirtyFiles: [] } }, {}, []);
+
+/** The table's own page code, with stand-ins for the parts of the page it asks. */
+function table({ body = ['one-screen'], size = [1100, 600], state = {}, chat = false, guided = false } = {}) {
+  const document = {
+    body: { classList: { contains: (name) => body.includes(name) } },
+    getElementById: () => ({ parentElement: { clientWidth: size[0], clientHeight: size[1] } }),
+  };
+  const all = { activity: 'idle', askMode: 'review', tablePlayback: false, ...state };
+  return new Function('document', 'state', 'inChat', 'mascotUidSeq', 'isGuided',
+    `${ORBS_TABLE_JS}; return { orbsFit, orbsSnug, orbsChanged, fitOrbs, buildOrbSvg, orbKind, RIM_SEATS, ORB_STEPS };`)(document, all, () => chat, 1, () => guided);
+}
+
+test('the table is on the page, and the page still reads as one script', () => {
+  assert.ok(page.includes(ORBS_TABLE_CSS.trim().slice(0, 200)));
+  assert.ok(page.includes('function dressTable(orbs, numbers, places)'));
+  assert.doesNotMatch(ORBS_TABLE_CSS, /@@/);
+  const scripts = [...page.matchAll(/<script(?![^>]*(?:json|src=))[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  assert.ok(scripts.length > 0);
+  for (const script of scripts) assert.doesNotThrow(() => new Function(script));
+});
+
+test('every rule for the table stays on the one-screen page', () => {
+  const rules = ORBS_TABLE_CSS.replace(/\/\*[\s\S]*?\*\//g, '').replace(/@keyframes[^{]+\{(?:[^{}]+\{[^{}]*\})+\}/g, '');
+  const selectors = [...rules.matchAll(/([^{}]+)\{[^{}]*\}/g)].map((m) => m[1].trim());
+  assert.ok(selectors.length > 40);
+  assert.deepEqual(selectors.filter((s) => !s.startsWith('.one-screen')), []);
+});
+
+test('there are always seven seats, the Lead at the head, and as many on the right as on the left', () => {
+  const { RIM_SEATS } = table();
+  assert.equal(new Set(RIM_SEATS).size, 7);
+  assert.equal(RIM_SEATS[0], 'top');
+  assert.equal(RIM_SEATS.filter((at) => at.includes('right')).length, 3);
+  assert.equal(RIM_SEATS.filter((at) => at.includes('left')).length, 3);
+});
+
+test('a member sits where someone pressed, nobody else moves, and only the next free seat says so in words', () => {
+  const slots = Array.from({ length: 7 }, () => {
+    const on = new Set();
+    return { on, dataset: {}, style: { setProperty() {} }, classList: { contains: (name) => on.has(name), toggle: (name, want) => { if (want) on.add(name); else on.delete(name); } } };
+  });
+  const stage = { dataset: {}, classList: { remove() {}, toggle() {} }, parentElement: { clientWidth: 1100, clientHeight: 600 }, querySelector: () => null };
+  const document = {
+    body: { classList: { contains: () => true } }, querySelector: () => null,
+    getElementById: (id) => slots[Number(id.match(/^tableChairSlot(\d)$/)?.[1])] || stage,
+  };
+  const code = ORBS_TABLE_JS.replace('function placeOrbs() {', 'function placeOrbs() { return;').replace('function drawBench(show) {', 'function drawBench(show) { return;');
+  const { dressTable } = new Function('document', 'state', 'tableUnset', 'sitting', 'isGuided', `${code}; return { dressTable };`)(document, { seats: [] }, () => false, 0, () => false);
+  // Seats 1, 2 and 7 are taken: the slots hold the members first, then the free seats in order
+  dressTable(true, [1, 2, 7, 3, 4, 5, 6], 3);
+  assert.deepEqual(slots.map((s) => s.dataset.at), ['top', 'high right', 'low left', 'high left', 'under right', 'under left', 'low right']);
+  assert.deepEqual(slots.map((s) => s.on.has('next')), [false, false, false, true, false, false, false]);
+  assert.equal(stage.dataset.low, 'seat', 'the words of a member at the lower edge get their room');
+  slots[2].on.add('resting');
+  dressTable(true, [1, 2, 7, 3, 4, 5, 6], 3);
+  assert.equal(stage.dataset.low, '', 'someone who is not asked for ideas needs none');
+  dressTable(false, [1, 2, 3, 4, 5, 6, 7], 3);
+  assert.ok(slots.every((s) => !s.on.has('on-rim') && !s.dataset.at), 'the cards have no seats on a rim');
+});
+
+test('the table shows where there is room for it, and the cards everywhere else', () => {
+  assert.equal(table().orbsFit(), true);
+  assert.equal(table({ size: [375, 640] }).orbsFit(), false, 'a phone');
+  assert.equal(table({ size: [1100, 400] }).orbsFit(), false, 'a low window');
+  assert.equal(table({ chat: true }).orbsFit(), false, 'talking with the Lead');
+  assert.equal(table({ body: [] }).orbsFit(), false, 'the card inside another app');
+});
+
+test('between two open sides the table gets narrower and stays a table', () => {
+  const both = table({ size: [831, 608] });
+  assert.equal(both.orbsFit(), true, 'both sides open in a window of 1396');
+  assert.equal(both.orbsSnug(), true);
+  assert.equal(table({ size: [744, 553] }).orbsFit(), true, 'both sides open in a window of 1280');
+  assert.equal(table({ size: [1061, 608] }).orbsSnug(), false, 'one side open');
+  assert.equal(table({ size: [700, 608] }).orbsFit(), false, 'too narrow for words beside the seats');
+  const view = (...on) => ({ classList: { contains: (name) => on.includes(name) } });
+  assert.equal(both.orbsChanged(view('orbs')), true, 'a side opened, so it is drawn again');
+  assert.equal(both.orbsChanged(view('orbs', 'snug')), false);
+});
+
+test('what is left stands on two lines, the week under the 5-hour limit, yellow from half and red under 30%', () => {
+  const tone = new Function(page.match(/function fuelTone\(left\) \{[\s\S]*?\n\}/)[0] + '; return fuelTone;')();
+  assert.deepEqual([100, 51, 50, 30, 29, 0].map(tone), ['', '', 'warn', 'warn', 'low', 'low']);
+  assert.ok(page.indexOf("limitRow(say('5h', 'Now')") < page.indexOf("limitRow(say('Wk', 'Week')"));
+  const css = ORBS_TABLE_CSS;
+  assert.match(css, /\.on-rim \.chair-fuel\{display:grid;grid-template-columns:auto auto 52px/, 'name, number and bar, then the next line');
+  assert.match(css, /\.on-rim :is\(\.fuel-row,\.fuel-top\)\{display:contents/);
+  assert.match(page, /:is\(\.fit-4,\.fit-5\) \.chair-fuel\{display:grid;grid-template-columns:auto auto/, 'the small cards too');
+});
+
+test('the orbs are alive: they move, carry on where they were when drawn again, and rest when nobody is there', () => {
+  const on = new Set();
+  const heard = {};
+  let later;
+  const parts = new Function('document', 'window', 'state', 'performance', 'setTimeout', 'clearTimeout', 'mascotUidSeq', `${ORBS_TABLE_JS}; return { orbLife, restOrbs };`)(
+    { body: { classList: { contains: (c) => on.has(c), add: (c) => on.add(c), remove: (c) => on.delete(c) } } }, { addEventListener: (name, act) => { heard[name] = act; } }, {}, { now: () => 65_430 }, (act) => { later = act; return 1; }, () => {}, 1);
+  const lead = parts.orbLife('codex', 'medium', true, 1);
+  const member = parts.orbLife('codex', 'medium', false, 2);
+  assert.match(member, /--at:-65\.43s;--seat:2/, 'it starts where the clock is, so a table that is drawn again does not jump');
+  assert.match(lead, /of-lead.*orb-core face-lead.*<u class="face-lead">/, 'the crown lights up by itself');
+  assert.doesNotMatch(member, /of-lead|<u /);
+  assert.match(parts.orbLife('claude', 'high', false, 3), /orb-core face-deep/);
+
+  parts.restOrbs();
+  assert.equal(on.has('orbs-rest'), false);
+  later();
+  assert.equal(on.has('orbs-rest'), true, 'nobody touched the page for a while');
+  heard.pointermove();
+  assert.equal(on.has('orbs-rest'), false, 'the first touch wakes them');
+
+  const css = ORBS_TABLE_CSS;
+  assert.match(css, /\.cooldown \.orb-life \*\{animation:none!important\}/, 'the light is out at a limit');
+  assert.doesNotMatch(css.match(/@keyframes orbHalo\{.*/)[0], /scale/, 'the ring lights up and dims, it does not grow');
+  assert.doesNotMatch(css, /\.table-chair[^{}]*::before/, 'no halo behind an orb: the orb itself is the light');
+  assert.match(css, /orbs-rest #councilTableStage:not\(\.live\)/, 'members who answer never rest');
+  assert.match(css, /calm-mode :is\([^)]*\.orb-life \*/);
+  assert.match(css, /prefers-reduced-motion:reduce\)\{\.one-screen :is\([^)]*\.orb-life \*/);
+});
+
+test('a glint is rare: one orb at a time, no beat, none at a limit, none while the page rests', () => {
+  const on = new Set();
+  const timers = [];
+  const orb = (seat) => ({ dataset: { seat }, lit: 0, classList: { add() { this.owner.lit += 1; }, remove() {}, owner: null } });
+  const orbs = ['1', '2', '3'].map(orb);
+  for (const o of orbs) o.classList.owner = o;
+  let asked = '';
+  const page = { hidden: false, body: { classList: { contains: (c) => on.has(c) } }, querySelectorAll: (what) => { asked = what; return orbs; } };
+  const glintOrbs = new Function('document', 'window', 'state', 'setTimeout', 'mascotUidSeq', `${ORBS_TABLE_JS}; return glintOrbs;`)(page, {}, {}, (act, ms) => timers.push({ act, ms }), 1);
+  glintOrbs();
+  const waits = [];
+  let before = null;
+  for (let i = 0; i < 40; i += 1) {
+    const { act, ms } = timers.splice(timers.findIndex((t) => t.ms !== 2000), 1)[0];
+    waits.push(ms);
+    const was = orbs.map((o) => o.lit);
+    act();
+    const lit = orbs.filter((o, nth) => o.lit > was[nth]);
+    assert.equal(lit.length, 1, 'one orb at a time');
+    assert.notEqual(lit[0], before, 'not the same one twice in a row');
+    before = lit[0];
+  }
+  assert.ok(Math.min(...waits) >= 20000, 'at least twenty seconds apart');
+  assert.ok(new Set(waits.map(Math.round)).size > 30, 'no fixed beat');
+  assert.match(asked, /:not\(\.cooldown\)/);
+  const total = () => orbs.reduce((sum, o) => sum + o.lit, 0);
+  for (const rest of ['orbs-rest', 'calm-mode']) {
+    on.add(rest);
+    const so = total();
+    timers.splice(timers.findIndex((t) => t.ms !== 2000), 1)[0].act();
+    assert.equal(total(), so, rest);
+    on.delete(rest);
+  }
+  const css = ORBS_TABLE_CSS.split('\n').filter((line) => line.includes('orbGlint') && !line.startsWith('@keyframes'));
+  assert.equal(css.length, 1);
+  assert.match(css[0], /^\.one-screen \.glint /);
+  assert.doesNotMatch(css[0], /infinite/);
+});
+
+test('nobody at the table has bigger words than the Lead', () => {
+  const size = (rule) => [...ORBS_TABLE_CSS.matchAll(rule)].map((m) => Number(m[1]));
+  const lead = size(/\.on-rim\[data-side="lead"\] \.chair-name\{font-size:([\d.]+)px/g);
+  const others = size(/#councilTableStage \.on-rim \.chair-name\{(?:[^}]*;)?font-size:([\d.]+)px/g);
+  assert.deepEqual([lead.length, others.length], [3, 2], 'an ordinary window, a big one, and the Lead in a very low one');
+  assert.ok(lead[0] > others[0] && lead[1] > others[1] && lead[2] > others[0], `${lead} against ${others}`);
+});
+
+test('the right side shows every seat before there is an answer, and one button opens and closes it', () => {
+  const made = () => {
+    const parts = {};
+    return { parts, children: [], attrs: {}, classList: { contains: () => true }, setAttribute(k, v) { this.attrs[k] = v; }, append(...c) { this.children.push(...c); }, appendChild(c) { this.children.push(c); }, querySelector: (tag) => (parts[tag] ??= {}) };
+  };
+  const button = made();
+  const opened = [];
+  const state = { activity: 'idle', providers: { claude: { usualModel: 'opus' } },
+    seats: [{ provider: 'claude', model: 'claude-cli', chair: 1 }, { provider: 'openrouter', model: 'moonshotai/kimi-k3', roleLens: 'security', reasoningEffort: 'high', chair: 4 }] };
+  const { drawSeatSetup, wordInspectorButton } = new Function('document', 'state', 'chairNumbers', 'formatChairLabels', 'planLeft', 'planLeftWords', 'onPlan', 'chooseChair', 'getWorkspaceChronicleRuns', 'openHistoricalRun', 'mascotUidSeq',
+    `${ORBS_TABLE_JS}; return { drawSeatSetup, wordInspectorButton };`)({ createElement: made, getElementById: () => button }, state, (seats) => seats.map((s) => s.chair),
+    (s) => ({ providerLabel: s.provider }), (s) => s.provider === 'claude', () => '5h 92% left · Weekly 71% left', (s) => s.provider === 'claude', (i) => opened.push(i), () => [{ runId: 'r1', doFirst: 'Add a limit' }], (id) => opened.push(id), 1);
+  const box = made();
+  drawSeatSetup(box);
+  const words = (row) => ['strong', 'em', 'code', 'small'].map((tag) => row.parts[tag].textContent);
+  assert.deepEqual(words(box.children[0]), ['claude', 'Orchestrator', 'claude-cli → opus', 'effort medium · 5h 92% left · Weekly 71% left']);
+  assert.deepEqual(words(box.children[1]), ['openrouter', 'Seat 4', 'moonshotai/kimi-k3', 'lens security · effort high · API key']);
+  box.children[1].onclick();
+  box.children[2].children[1].onclick();
+  assert.deepEqual(opened, [1, 'r1'], 'a seat opens its settings, and the last review is one press away');
+
+  state.activity = 'reviewing';
+  state.liveProgress = { seats: [{ status: 'complete' }, { status: 'running' }] };
+  const live = made();
+  drawSeatSetup(live);
+  assert.deepEqual(live.children.map((row) => row.parts.em.textContent), ['Answered', 'Answering…']);
+
+  wordInspectorButton(true);
+  assert.deepEqual([button.attrs['aria-expanded'], button.parts.span.textContent], ['true', 'Close']);
+  wordInspectorButton(false);
+  assert.deepEqual([button.attrs['aria-expanded'], button.parts.span.textContent], ['false', 'Inspector']);
+});
+
+test('a table that is too full draws in first, and only then makes way for the cards', () => {
+  const view = () => {
+    const on = new Set();
+    const more = [];
+    return { on, more, clientHeight: 600, style: { setProperty: (_, value) => more.push(value) }, classList: { add: (name) => on.add(name), remove: (...names) => names.forEach((name) => on.delete(name)) } };
+  };
+  const fits = table();
+  const some = view();
+  assert.equal(fits.fitOrbs(some, () => (some.on.size < 2 ? -1 : 40)), true);
+  assert.deepEqual([...some.on], ['orb-1', 'orb-2']);
+  assert.deepEqual(some.more, ['0px'], 'it only grows when nothing had to be drawn in');
+  const roomy = view();
+  fits.fitOrbs(roomy, () => 100);
+  assert.deepEqual(roomy.more, ['0px', '62px'], 'a table with room to spare grows into it');
+  assert.equal(fits.orbsFit(), true);
+
+  const never = view();
+  assert.equal(fits.fitOrbs(never, () => -1), false);
+  assert.equal(never.on.size, 0, 'the cards start clean');
+  assert.equal(fits.orbsFit(), false, 'it does not try again while nothing changed');
+});
+
+test('only the Lead is the gold one with the crown, whichever AI it is, and every AI has a face of its own', () => {
+  const { buildOrbSvg, orbKind } = table();
+  const face = (...who) => buildOrbSvg(...who).match(/ orb-([a-z]+)/)[1];
+  assert.deepEqual(['claude', 'codex', 'openrouter'].map((who) => face(who, 'high', '', 'architect', true)), ['lead', 'lead', 'lead']);
+  assert.deepEqual(['claude', 'codex', 'gemini', 'openrouter', 'cursor', 'something new'].map((who) => face(who, 'medium', '', '', false)), ['claude', 'codex', 'gemini', 'openrouter', 'cursor', 'other']);
+  assert.equal(face('claude', 'high', '', '', false), 'deep', 'Claude burns brighter when it thinks hard');
+  for (const look of ['lead', 'deep', 'claude', 'codex', 'gemini', 'openrouter', 'cursor', 'other']) {
+    assert.ok(ORB_LOOKS.includes(look));
+    assert.match(ORB_PICTURES_CSS, new RegExp('\\.one-screen :is\\(\\.orb-' + look + ',\\.face-' + look + '\\)\\{background-image:url\\(data:image/webp;base64,[A-Za-z0-9+/=]+\\)\\}'));
+  }
+  assert.ok(!page.includes('data:image/webp'), 'the card inside another app stays small');
+  assert.deepEqual(['claude', 'openai', 'gemini', 'openrouter', 'something new', undefined].map(orbKind), ['claude', 'codex', 'gemini', 'openrouter', 'other', 'other']);
+});
+
+test('while the left side is closed, its button lights up for what waits there and moves once for something new', () => {
+  const code = page.slice(page.indexOf('let seenThere = null;'), page.indexOf('function waitingFirst('));
+  const els = {};
+  const el = (id) => (els[id] ??= { on: new Set(), open: 'false', getAttribute() { return this.open; }, setAttribute() {}, classList: { toggle(name, want) { if (want) els[id].on.add(name); else els[id].on.delete(name); } } });
+  const state = {};
+  const word = new Function('document', 'state', 'standaloneCfg', 'say', 'allOpen', 'doneIn', `${code}; return wordRailButton;`)(
+    { getElementById: el }, state, {}, (dev, plain) => plain, () => [], (s) => s.done);
+  const lit = () => { word(); return [...els.railToggleBtn.on].sort(); };
+  assert.deepEqual(lit(), [], 'nothing is known yet');
+  state.left = { waiting: [], sessions: [{ done: [] }] };
+  assert.deepEqual(lit(), [], 'nothing there');
+  state.left = { waiting: [{ runId: 'a' }], sessions: [{ done: [] }] };
+  assert.deepEqual(lit(), ['lit', 'news'], 'something came in');
+  els.railToggleBtn.open = 'true';
+  assert.deepEqual(lit(), [], 'someone is looking at it');
+  els.railToggleBtn.open = 'false';
+  assert.deepEqual(lit(), ['lit'], 'still waiting, but no longer new');
+  state.left = { waiting: [], sessions: [{ done: [{ hash: '1234567' }] }] };
+  assert.deepEqual(lit(), ['news'], 'something got done');
+});
+
+test('what someone needs is at the table: both numbers, the Lead, the cost and one way to add a member', () => {
+  // While members answer nothing can be asked, so the button for it may make room then
+  const hidden = ORBS_TABLE_CSS.split('}').filter((rule) => /display:\s*none|visibility:\s*hidden/.test(rule) && !/\.live #copyPrompt\{/.test(rule)).join('\n');
+  assert.doesNotMatch(hidden, /#askLeadBtn|#copyPrompt|#estMeta|\.meta-row|\.orb-left|\.fuel-pct/);
+  assert.match(page, /id="askLeadBtn"/);
+  assert.match(page, /id="ctxGoalBtn"/);
+  assert.match(page, /getElementById\('ctxGoalBtn'\)\.onclick/);
+  assert.doesNotMatch(page, /Edit layout|STADIUM_LAYOUTS/, 'nobody has to drag seats around');
+});

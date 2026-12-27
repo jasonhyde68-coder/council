@@ -110,8 +110,11 @@ test('the pill has words and color, and is gone after the download', () => {
 
 test('Council opens filling the screen, from the shortcut and in the app', () => {
   const read = (name) => fs.readFileSync(new URL('../' + name, import.meta.url), 'utf8');
-  const shortcut = read('scripts/launch-council-app.ps1');
-  assert.match(shortcut, /"--app=\$url", '--start-maximized'/, 'when the browser was not running yet');
-  assert.match(shortcut, /\$before -notcontains \$_[\s\S]*ShowWindowAsync\(\$new, 3\)/, 'when it was: only the new window');
+  const shortcut = read('scripts/launch-council-app.vbs');
+  assert.match(shortcut, /--app=" & ADDRESS & "\?full --start-maximized"/, 'the page is asked for the whole screen, and a browser that was not running too');
+  const helper = shortcut.match(/BuildPath\(scripts, "([^"]+\.ps1)"\)/);
+  assert.ok(shortcut.indexOf('& browser &') < helper.index, 'the window does not wait for the helper');
+  const fill = read('scripts/' + helper[1]);
+  assert.match(fill, /!IsZoomed\(window\)[\s\S]*IsNew\(\$front, \$room\.Width, \$room\.Height\)\) \{ \[Council\.Win\]::Maximize\(\$front\); break \}/, 'only the new window');
   assert.match(read('desktop/main.mjs'), /mainWindow\?\.maximize\(\);\s*mainWindow\?\.show\(\);/);
 });

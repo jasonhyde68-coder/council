@@ -17,6 +17,7 @@ import { ideaCast, soundsLikeReview } from './ideas.mjs';
 import { askTime, currentPricing, estimateAskCost, formatUsageOneLiner, planPays, whoPays } from './usage.mjs';
 import { openRouterPrices } from './plan-models.mjs';
 import { memberChoices } from './member-choices.mjs';
+import { PAGE_HEAD } from './opening.mjs';
 import { spaceCss } from './space-look.mjs';
 import { styleButtons, styleCss } from './styles.mjs';
 import { aboutMyCode, checkInDue, CODE_WORDS, filesRead, workFor } from './your-work.mjs';
@@ -431,17 +432,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     driftAlerts,
   }).replaceAll('<', '\\u003c');
 
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<meta name="theme-color" content="#003740" />
-<meta name="apple-mobile-web-app-capable" content="yes" />
-<meta name="apple-mobile-web-app-title" content="Council" />
-<link rel="manifest" href="/manifest.webmanifest" />
-<link rel="icon" type="image/svg+xml" href="/icon.svg" />
-<title>Council</title>
+  return `${PAGE_HEAD}
 <style>
   :root {
     --sp-1: 8px;

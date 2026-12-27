@@ -14,6 +14,7 @@ import {
   fanOutBlind,
   findLocalClaudeExe,
   findLocalCodexExe,
+  lookForCodexApp,
   findLocalGeminiExe,
   askPlansWhatIsLeft,
   validateImages,
@@ -33,6 +34,8 @@ import {
 import { computeNextAction } from './orchestrator.mjs';
 import { appToOffer } from './desktop-app.mjs';
 import { SPACE_PICTURES } from './space-look.mjs';
+import { afterOpening, OPENING_FAILED, openingHtml } from './opening.mjs';
+import { lookUpChanges } from './sessions.mjs';
 import { appsHere, connectAndTry, tryApps } from './setup.mjs';
 import { askAgain, isGeneral as isGeneralRun, rememberAsk } from './ask-again.mjs';
 import { askForIdeas, ideaCast } from './ideas.mjs';
@@ -299,8 +302,8 @@ document.getElementById('pairForm').onsubmit = async (e) => {
   const checks = new Map();
   /** Whether an AI can work here, for showing a name. It is looked at again when "Fix it" is pressed. */
   const able = new Map();
-  const whatIsWaiting = (repo) => {
-    const left = leftToDo({ repo, councilHome, mine: (folder) => sameFolder(folder || '__general__', repo) });
+  const whatIsWaiting = (repo, toLookUp) => {
+    const left = leftToDo({ repo, councilHome, toLookUp, mine: (folder) => sameFolder(folder || '__general__', repo) });
     // Who would take each one is known before anyone presses "Fix it": an AI that already saw the answer it came from
     const ready = (provider) => {
       const known = able.get(provider);
@@ -2187,67 +2190,81 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         res.end(renderPairScreenHtml());
         return;
       }
-      const providers = checkProviderStatus();
-      const devMem = loadDeveloperMemory(councilHome);
-      let state = {
-        paused: devMem.paused,
-        detailLevel: devMem.detailLevel,
-        layoutMode: devMem.layoutMode || 'inline',
-        snapshot: { repoName: 'General Workspace', branch: 'general', dirtyFiles: [] },
-        effectiveConstraints: [],
-      };
-      let inProject = false;
+      // The opening screen goes out first. Looking up where the project stands keeps this process busy for a second or two.
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+      await new Promise((sent) => res.write(openingHtml(), sent));
+      await new Promise((next) => setTimeout(next, 30)); // room to hand over the sky it asks for
       try {
-        const repo = resolveRepo('');
-        inProject = repo !== '__general__';
-        state = resumeWorkspaceTask({
-          repoPath: repo,
-          scope: repo === '__general__' ? 'general' : 'repo',
-          fallbackToLastActive: true,
-          readOnly: true,
-          allowedWorkspaces,
-          councilHome,
-        });
-      } catch {
-        // default general state
-      }
-      const work = inProject && state.snapshot?.repoPath ? await findWork(state.snapshot.repoPath) : undefined;
-      const recentRuns = listRecentRuns({ limit: 15 });
-      const left = whatIsWaiting(inProject && state.snapshot?.repoPath ? state.snapshot.repoPath : '__general__');
-      const rawHtml = renderInteractiveFlightCard(
-        {
-          ...state,
-          work,
-          task: null,
-          scope: inProject ? 'repo' : 'general',
-          driftAlerts: [],
+        const codexFound = lookForCodexApp(); // goes on while the project is looked up
+        const devMem = loadDeveloperMemory(councilHome);
+        let state = {
+          paused: devMem.paused,
+          detailLevel: devMem.detailLevel,
           layoutMode: devMem.layoutMode || 'inline',
-          hostIde: detectHostIde(null),
-          calmMode: Boolean(devMem.calmMode),
-          preferredSeats: Array.isArray(devMem.preferredSeats) && devMem.preferredSeats.length >= 2 ? devMem.preferredSeats : undefined,
-          preferredQuorum: typeof devMem.preferredQuorum === 'number' ? devMem.preferredQuorum : undefined,
-          liveRev: liveUiState.rev,
-          view: 'start', activity: 'idle',
-          lastActiveSession: getLastActiveSession(councilHome),
-          usage: getUsageSummary(councilHome),
-          prompts: listPrompts({ councilHome }),
-          teams: listTeams(councilHome),
-          journalMeta: loadJournalMeta(councilHome),
-          recentRuns,
-          left,
-          // Someone who picked members or asked something before is not new
-          tableSet: Boolean(devMem.preferredSeats || recentRuns.length || left?.earlier?.length),
-        },
-        providers,
-        listProjects()
-      );
-      const bootstrap = `<script>window.__COUNCIL_STANDALONE__ = { token: ${JSON.stringify(sessionToken)}, browse: ${canBrowse(req)}, apps: ${JSON.stringify(atThisComputer(req) ? appsHere({ home: appsHome }) : null)}, app: ${JSON.stringify(offer(req)?.link || '')} };</script>`;
-      const html = rawHtml.replace('<script>', `${bootstrap}\n<style>${ORB_PICTURES_CSS}</style>\n<script>`);
-      res.writeHead(200, {
-        'content-type': 'text/html; charset=utf-8',
-        'cache-control': 'no-store',
-      });
-      res.end(html);
+          snapshot: { repoName: 'General Workspace', branch: 'general', dirtyFiles: [] },
+          effectiveConstraints: [],
+        };
+        let inProject = false;
+        try {
+          const repo = resolveRepo('');
+          inProject = repo !== '__general__';
+          state = resumeWorkspaceTask({
+            repoPath: repo,
+            scope: repo === '__general__' ? 'general' : 'repo',
+            fallbackToLastActive: true,
+            readOnly: true,
+            allowedWorkspaces,
+            councilHome,
+          });
+        } catch {
+          // default general state
+        }
+        const work = inProject && state.snapshot?.repoPath ? await findWork(state.snapshot.repoPath) : undefined;
+        await codexFound;
+        const providers = checkProviderStatus();
+        const recentRuns = listRecentRuns({ limit: 15 });
+        const here = inProject && state.snapshot?.repoPath ? state.snapshot.repoPath : '__general__';
+        // What Git was not asked before is asked all at once. One by one it took seconds the first time.
+        const toLookUp = [];
+        let left = whatIsWaiting(here, toLookUp);
+        if (toLookUp.length) {
+          await lookUpChanges(toLookUp);
+          left = whatIsWaiting(here);
+        }
+        const rawHtml = renderInteractiveFlightCard(
+          {
+            ...state,
+            work,
+            task: null,
+            scope: inProject ? 'repo' : 'general',
+            driftAlerts: [],
+            layoutMode: devMem.layoutMode || 'inline',
+            hostIde: detectHostIde(null),
+            calmMode: Boolean(devMem.calmMode),
+            preferredSeats: Array.isArray(devMem.preferredSeats) && devMem.preferredSeats.length >= 2 ? devMem.preferredSeats : undefined,
+            preferredQuorum: typeof devMem.preferredQuorum === 'number' ? devMem.preferredQuorum : undefined,
+            liveRev: liveUiState.rev,
+            view: 'start', activity: 'idle',
+            lastActiveSession: getLastActiveSession(councilHome),
+            usage: getUsageSummary(councilHome),
+            prompts: listPrompts({ councilHome }),
+            teams: listTeams(councilHome),
+            journalMeta: loadJournalMeta(councilHome),
+            recentRuns,
+            left,
+            // Someone who picked members or asked something before is not new
+            tableSet: Boolean(devMem.preferredSeats || recentRuns.length || left?.earlier?.length),
+          },
+          providers,
+          listProjects()
+        );
+        const bootstrap = `<script>window.__COUNCIL_STANDALONE__ = { token: ${JSON.stringify(sessionToken)}, browse: ${canBrowse(req)}, apps: ${JSON.stringify(atThisComputer(req) ? appsHere({ home: appsHome }) : null)}, app: ${JSON.stringify(offer(req)?.link || '')} };</script>`;
+        const html = rawHtml.replace('<script>', `${bootstrap}\n<style>${ORB_PICTURES_CSS}</style>\n<script>`);
+        res.end(afterOpening(html));
+      } catch (err) {
+        console.error('Council could not make its page:', err);
+        res.end(OPENING_FAILED);
+      }
       return;
     }
 
@@ -2312,7 +2329,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       const addr = server.address();
       const actualPort = typeof addr === 'object' && addr ? addr.port : port;
       const url = `http://127.0.0.1:${actualPort}`;
-      try { askPlansWhatIsLeft({ background: true }); } catch {}
+      lookForCodexApp().then(() => askPlansWhatIsLeft({ background: true })).catch(() => {});
       if (openBrowser) openBrowserUrl(url);
       resolve({ server, url, port: actualPort, sessionToken, pairingCode: initialPairingCode });
     });

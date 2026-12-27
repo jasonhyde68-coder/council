@@ -153,29 +153,39 @@ export function findLocalGeminiExe() {
   return findLocalAgyExe() || findLocalCliOnPath('gemini');
 }
 
+// Windows takes about a second to say where the Codex app is, so the answer is kept while the app stays there.
 let codexApp = { exe: '', lookedAt: 0 };
+const WHERE_IS_CODEX = ['-NoProfile', '-Command', '(Get-AppxPackage -Name OpenAI.Codex | Sort-Object Version | Select-Object -Last 1).InstallLocation'];
+const codexIsKnown = () => process.platform !== 'win32' || Boolean(codexApp.exe && fs.existsSync(codexApp.exe)) || Date.now() - codexApp.lookedAt <= 60_000;
+function keepCodexApp(said) {
+  const dir = String(said || '').trim();
+  const exe = dir && path.join(dir, 'app', 'resources', 'codex.exe');
+  codexApp = { exe: exe && fs.existsSync(exe) ? exe : '', lookedAt: Date.now() };
+}
 export function findLocalCodexExe() {
-  // Windows takes about a second to say where the Codex app is, so the answer is kept while the app stays there.
-  if (codexApp.exe && fs.existsSync(codexApp.exe)) return codexApp.exe;
-  if (process.platform === 'win32' && Date.now() - codexApp.lookedAt > 60_000) {
-    codexApp = { exe: '', lookedAt: Date.now() };
+  if (!codexIsKnown()) {
+    let said = '';
     try {
-      const dir = execFileSync(
-        'powershell.exe',
-        [
-          '-NoProfile',
-          '-Command',
-          '(Get-AppxPackage -Name OpenAI.Codex | Sort-Object Version | Select-Object -Last 1).InstallLocation',
-        ],
-        { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }
-      ).trim();
-      const exe = dir && path.join(dir, 'app', 'resources', 'codex.exe');
-      if (exe && fs.existsSync(exe)) return (codexApp.exe = exe);
+      said = execFileSync('powershell.exe', WHERE_IS_CODEX, { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
     } catch {
-      // fall through to PATH check
+      // not there, or Windows does not say: the PATH is left
     }
+    keepCodexApp(said);
   }
-  return findLocalCliOnPath('codex');
+  return codexApp.exe && fs.existsSync(codexApp.exe) ? codexApp.exe : findLocalCliOnPath('codex');
+}
+let lookingForCodex = null;
+/** The same question without anything having to wait for it. Once this is done, findLocalCodexExe has the answer. */
+export function lookForCodexApp() {
+  if (codexIsKnown()) return Promise.resolve();
+  lookingForCodex ??= new Promise((done) => {
+    execFile('powershell.exe', WHERE_IS_CODEX, { encoding: 'utf8', windowsHide: true }, (err, said) => {
+      keepCodexApp(err ? '' : said);
+      lookingForCodex = null;
+      done();
+    });
+  });
+  return lookingForCodex;
 }
 
 export function parseJsonLoose(raw) {

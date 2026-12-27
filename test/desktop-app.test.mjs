@@ -107,3 +107,11 @@ test('the pill has words and color, and is gone after the download', () => {
   const later = open('/download/app');
   assert.deepEqual([later.appPill.shown(), later.appRow.shown()], [false, true], 'it stays away, and Settings still has it');
 });
+
+test('Council opens filling the screen, from the shortcut and in the app', () => {
+  const read = (name) => fs.readFileSync(new URL('../' + name, import.meta.url), 'utf8');
+  const shortcut = read('scripts/launch-council-app.ps1');
+  assert.match(shortcut, /"--app=\$url", '--start-maximized'/, 'when the browser was not running yet');
+  assert.match(shortcut, /\$before -notcontains \$_[\s\S]*ShowWindowAsync\(\$new, 3\)/, 'when it was: only the new window');
+  assert.match(read('desktop/main.mjs'), /mainWindow\?\.maximize\(\);\s*mainWindow\?\.show\(\);/);
+});

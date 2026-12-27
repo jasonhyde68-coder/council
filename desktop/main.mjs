@@ -64,7 +64,9 @@ async function createMainWindow() {
     return { action: 'allow' };
   });
 
+  // Council fills the screen; the size above is what the window goes back to when someone makes it smaller
   mainWindow.once('ready-to-show', () => {
+    mainWindow?.maximize();
     mainWindow?.show();
   });
 

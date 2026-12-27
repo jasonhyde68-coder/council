@@ -26,6 +26,7 @@ export const ReviewSchema = z.object({
     .default([]),
   recommended_action: z.string().default(''),
   case_against: z.string().catch('').default(''),
+  fine_touch: z.string().catch('').default(''),
   missing_context: z.array(z.string()).default([]),
   confidence: z.enum(['high', 'medium', 'low']).catch('medium'),
 });
@@ -52,6 +53,7 @@ Return ONLY valid JSON matching this exact schema:
   ],
   "recommended_action": "single highest-leverage next step",
   "case_against": "the strongest honest reason your own verdict and recommendation could be wrong, above all if you agree with the asker (max 30 words)",
+  "fine_touch": "one small detail beyond the question that would make this feel finished or special, or empty if you have none (max 25 words)",
   "missing_context": ["optional file paths or facts you needed but weren't given"],
   "confidence": "high|medium|low"
 }`;

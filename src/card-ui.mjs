@@ -27,6 +27,7 @@ import { SMOOTH_CSS, SMOOTH_JS } from './smooth-motion.mjs';
 import { LONG_TABLE_CSS, LONG_TABLE_JS } from './long-table.mjs';
 import { PLAN_ROW_CSS, PLAN_ROW_JS } from './plan-row.mjs';
 import { CARRY_ORBS_CSS, CARRY_ORBS_JS } from './carry-orbs.mjs';
+import { SEAT_VERDICTS_CSS, SEAT_VERDICTS_JS } from './seat-verdicts.mjs';
 import { aboutMyCode, checkInDue, CODE_WORDS, filesRead, workFor } from './your-work.mjs';
 
 function esc(str) {
@@ -503,8 +504,8 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   body:not(.dark) .chair-bubble, body:not(.dark) .chair-bubble::after, body:not(.dark) .scroll-more-cue:not(:hover) { border-color: var(--line); }
   body:not(.dark) .confess-bubble { background: var(--side); }
   body:not(.dark) .chair-model { color: var(--accent); }
-  body:not(.dark) :is(.chair-billing.api, .chair-stance.objects, .chamber-live-note, .plan-burn-notice) { color: var(--amber); }
-  body:not(.dark) :is(.chair-billing.signin, .chair-stance.silent, .playback-why-strip, .plan-burn-notice.high) { color: var(--rose); }
+  body:not(.dark) :is(.chair-billing.api, .chamber-live-note, .plan-burn-notice) { color: var(--amber); }
+  body:not(.dark) :is(.chair-billing.signin, .playback-why-strip, .plan-burn-notice.high) { color: var(--rose); }
 
 
   body:not(.dark) :is(.team-pill.active, .vibe-btn.active, .plan-signin-btn, .btn.copied-flash) { color: var(--ink) !important; }
@@ -1370,8 +1371,6 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .table-chair.playback-active { transform:translateY(-4px) scale(1.06); box-shadow:0 0 0 2.5px var(--accent), 0 0 24px rgb(var(--glow) / .36); z-index:8; }
   .chair-stance { font-size:9px; font-weight:700; border-radius:999px; padding:1px 6px; margin-top:2px; white-space:nowrap; }
   .chair-stance.agrees { color:var(--green); background:rgba(95,227,184,.16); border:1px solid rgba(95,227,184,.4); }
-  .chair-stance.objects { color:#fde68a; background:rgba(255,196,77,.16); border:1px solid rgba(255,196,77,.4); }
-  .chair-stance.silent { color:#fecdd3; background:rgba(255,95,115,.16); border:1px solid rgba(255,95,115,.45); }
   #advancedPanel, #viewReview, #viewDirect, #viewShip { scroll-margin-top:68px; }
   dialog { max-height:calc(100vh - 48px); overflow-y:auto; margin:auto; }
   /* SPATIAL 7-CHAIR TABLE MAP INSIDE MODELS & SEATS */
@@ -1808,6 +1807,7 @@ body:not(.dark) .bb-stance.kept{color:var(--amber)}
 .bb-mind{margin-bottom:8px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--side);break-inside:avoid}
 .bb-mind.changed{border-left:3px solid var(--green)}
 ${PLAN_ROW_CSS}
+${SEAT_VERDICTS_CSS}
 ${CARRY_ORBS_CSS}
 /* ONE SCREEN: the app window itself stays put. Each view fills the space between header and footer, and whatever is longer
    than its space scrolls inside it (see scrollArea). The card inside chat apps keeps its own height. */
@@ -2454,12 +2454,13 @@ ${LONG_TABLE_CSS}
                   <button id="playbackCloseBtn" type="button" class="btn ghost" style="padding:3px 7px;font-size:11.5px;" title="Start a new question — this review stays saved in Recent Reviews">New question</button>
                 </div>
               </div>
-              <div id="playbackActionText" class="playback-action"></div>
+              <div class="playback-body"><div id="playbackActionText" class="playback-action"></div>${surface === 'standalone' ? '<div id="saidPane" role="region" aria-label="What is behind it" tabindex="0"></div>' : ''}</div>
               <button id="playbackExpandBtn" type="button" class="playback-expand-btn hidden">Read full output</button>
               <div id="playbackWhyStrip" class="playback-why-strip hidden"></div>
               <div id="playbackVoiceNote" class="playback-voice-note"></div>
               <div class="playback-bar">
                 <button id="playbackSendBtn" type="button" class="btn primary" style="font-size:12px;">Use in table →</button>
+                ${surface === 'standalone' ? '<button id="saidBtn" type="button" class="btn" style="font-size:12px;"></button>' : ''}
                 <button id="playbackCopyBtn" type="button" class="btn" style="font-size:12px;">Copy</button>
                 <button id="playbackAskSeatBtn" type="button" class="btn" style="font-size:12px;">Ask this expert</button>
                 <button id="playbackFollowUpBtn" type="button" class="btn ghost" style="font-size:12px;">Ask whole table</button>
@@ -7520,13 +7521,14 @@ function renderCouncilTable() {
           ? (canSend ? say('Send consensus prompt →') : say('Use prompt in table →'))
           : (canSend ? say('Send next step to chat →') : say('Use in table →'));
       }
+      if (typeof drawSaid === 'function') drawSaid();
       const rawSeats = Array.isArray(r.rawSeats) ? r.rawSeats : [];
       const curSeat = rawSeats.length > 0 ? rawSeats[(state.playbackStep || 0) % rawSeats.length] : null;
       const vn = document.getElementById('playbackVoiceNote');
       const askSeatBtn = document.getElementById('playbackAskSeatBtn');
       if (curSeat && vn) {
         const who = curSeat.provider || curSeat.id || 'Expert';
-        const line = curSeat.parsed?.conclusion || curSeat.parsed?.summary || (Array.isArray(curSeat.parsed?.key_points) ? curSeat.parsed.key_points[0] : '') || say('Shared its perspective on this review.');
+        const line = curSeat.parsed?.verdict || curSeat.parsed?.recommended_action || curSeat.parsed?.key_points?.[0] || say('Shared its perspective on this review.');
         vn.textContent = who + ': “' + line + '”';
         if (askSeatBtn) {
           askSeatBtn.textContent = say('Ask ' + who + ' 1-on-1', 'Ask only ' + memberName({ seat: who }));
@@ -7679,20 +7681,7 @@ function renderCouncilTable() {
       const about = [modelEl, stEl, ...bill];
       if (orbs || chat) btn.append(bubbleEl, mascotWrap, orbWords([...btn.querySelectorAll('.chair-crown'), nameEl, ...(i ? about : [])], i ? [] : about), ...(inRow ? [leftTag(seat)] : []));
       else btn.append(bubbleEl, mascotWrap, nameEl, ...about);
-      if (state.tablePlayback && state.review) {
-        const provLow = id.toLowerCase();
-        const participated = (state.review.rawSeats || []).some((rs) => String(rs.provider || rs.id || '').toLowerCase().includes(provLow));
-        const failed = !participated || (state.review.failures || []).some((f) => String(f.provider || f.seatLabel || '').toLowerCase().includes(provLow));
-        const uncompared = state.review.decisionBrief?.comparison === 'not_compared';
-        const named = (list) => list.some((who) => String(who || '').toLowerCase().includes(provLow));
-        const against = state.review.decisionBrief?.againstStep;
-        const differs = participated && !uncompared && (state.review.conflicts || []).some((c) => named((c.positions || []).map((p) => p.reviewer)));
-        const objected = against ? participated && named(against) : differs;
-        const stanceEl = document.createElement('span');
-        stanceEl.className = 'chair-stance ' + (failed ? 'silent' : objected ? 'objects' : 'agrees');
-        stanceEl.textContent = failed ? say('⚠ Silent') : objected ? say('⚡ Objects') : uncompared ? '✓ Answered' : differs ? '✓ Agrees on this step' : '✓ Agrees';
-        (btn.querySelector('.orb-who') || btn).appendChild(stanceEl);
-      }
+      if (state.tablePlayback && state.review && typeof markVerdict === 'function') markVerdict(btn, i, answersAtSeats());
     } else if (i < places) {
       btn.className = 'table-chair occupied free-place';
       btn.tabIndex = -1;
@@ -7933,13 +7922,12 @@ if (typeof window !== 'undefined' && !window.__COUNCIL_BANTER_STARTED__) {
     if (!stage || raw.length === 0) return;
     const step = (state.playbackStep || 0) % raw.length;
     const cur = raw[step];
-    const rawLine = cur?.parsed?.conclusion || cur?.parsed?.summary || (Array.isArray(cur?.parsed?.key_points) ? cur.parsed.key_points[0] : '') || 'Ready to move forward.';
+    const rawLine = cur?.parsed?.verdict || cur?.parsed?.recommended_action || cur?.parsed?.key_points?.[0] || 'Answered.';
     const cleanLine = stripDevJargon(rawLine);
     const shortLine = cleanLine.slice(0, 108) + (cleanLine.length > 108 ? '…' : '');
     clearTableBubbles();
     stage.querySelectorAll('.table-chair.playback-active').forEach((el) => el.classList.remove('playback-active'));
-    const provLow = String(cur?.provider || cur?.id || '').toLowerCase();
-    let idx = (state.seats || []).findIndex((s) => provLow.includes(String(s.provider || '').toLowerCase()));
+    let idx = answersAtSeats().findIndex((a) => a && a.name === (cur?.provider || cur?.id));
     if (idx < 0) idx = step % Math.max(1, (state.seats || []).length);
     const bubble = stage.querySelector('.chair-bubble[data-chair-idx="' + idx + '"]');
     if (bubble) {
@@ -7961,7 +7949,7 @@ if (typeof window !== 'undefined' && !window.__COUNCIL_BANTER_STARTED__) {
   function startTablePlayback() {
     stopTablePlaybackTimer();
     const raw = Array.isArray(state.review?.rawSeats) ? state.review.rawSeats : [];
-    if (!state.tablePlayback || raw.length === 0) return;
+    if (!state.tablePlayback || raw.length === 0 || standaloneCfg) return; // in the app every seat shows it at once (seat-verdicts.mjs)
     setTimeout(showPlaybackBubble, 90);
     if (raw.length > 1 && !state.calmMode) {
       let ticks = 0;
@@ -9130,6 +9118,7 @@ ${ORBS_TABLE_JS}
 ${SMOOTH_JS}
 ${LONG_TABLE_JS}
 ${PLAN_ROW_JS}
+${SEAT_VERDICTS_JS}
 ${CARRY_ORBS_JS}
 const CHAT_MESSAGE = ${JSON.stringify(CHAT_MESSAGE)};
 ${CONNECT_JS}
@@ -11198,6 +11187,17 @@ function renderReviewPages(r, isDev) {
     b.onclick = () => openReviewPage(id);
     return b;
   }));
+  // Back to the seats, where everyone's own answer is one press away
+  if (!r.fromLead && (r.rawSeats || []).length && isIdle()) {
+    const table = document.createElement('button');
+    table.type = 'button';
+    table.className = 'btn';
+    table.textContent = 'At the table';
+    table.setAttribute('role', 'tab');
+    table.setAttribute('aria-selected', 'false');
+    table.onclick = () => document.getElementById('playReviewAtTableBtn').click();
+    bar.append(table);
+  }
   if (hadFocus) bar.querySelector('[aria-selected="true"]')?.focus();
 }
 
@@ -11443,6 +11443,7 @@ if (standaloneCfg) {
   scrollArea(byId('ideaPages'), () => state.ideaBoard?.rounds[0].at);
   ['modelsPages', 'proseBody', 'directConstraints', 'shipReqs', 'promptLibraryList', 'whereWereWeCard', 'shiplistContent'].forEach((id) => scrollArea(byId(id)));
   scrollArea(byId('playbackActionText'), () => state.review?.runId);
+  scrollArea(byId('saidPane'), () => saidShown);
   scrollArea(document.querySelector('.ideas-head h2'), () => state.ideaBoard?.want);
 
   let queued = false;

@@ -1,0 +1,72 @@
+/**
+ * How the next step was put together, so a person can check the one who did it.
+ *
+ * One AI reads all answers without names and writes the next step. It may drop a good idea because only one member had it, or
+ * because it is small. It also says itself where each part came from. Nothing here takes its word for that: every line below is
+ * held against what the members really wrote.
+ */
+import { wordStems } from './synthesizer.mjs';
+
+const nameOf = (r) => r?.seatLabel || r?.provider || '';
+const plain = (text) => String(text || '').toLowerCase().replace(/\s+/g, ' ').replace(/[\s.,;:!]+$/, '').trim();
+/** How much of these words is in the other ones, from 0 to 1. */
+function shared(text, stems) {
+  const own = [...wordStems(text)];
+  return own.length ? own.filter((w) => stems.has(w)).length / own.length : 0;
+}
+const allWords = (parsed = {}) => [parsed.verdict, parsed.recommended_action, parsed.case_against, ...(parsed.key_points || []), ...(parsed.bugs_or_risks || []).flatMap((b) => [b?.location, b?.issue, b?.check])].filter(Boolean).join(' ');
+
+/**
+ * The parts of the next step, each with the members it came from. A part counts only when it stands in the step word for word, and a
+ * member only when those words are in its own answer too: `by` is found there, `unsure` was named but not found.
+ * Null when the comparing model did not say, as in answers from before this was asked.
+ */
+export function stepParts({ synthesis, results = [] }) {
+  if (!Array.isArray(synthesis?.step_from)) return null;
+  const step = plain(synthesis.do_first);
+  const parts = synthesis.step_from
+    .filter((p) => plain(p.part) && step.includes(plain(p.part)))
+    .map((p) => {
+      const named = results.filter((r) => p.reviewers.includes(nameOf(r)));
+      const found = (r) => shared(p.part, wordStems(allWords(r.parsed))) >= 0.34;
+      return { part: p.part.trim(), by: named.filter(found).map(nameOf), unsure: named.filter((r) => !found(r)).map(nameOf) };
+    });
+  if (!parts.length) return null;
+  const traced = wordStems(parts.map((p) => p.part).join(' '));
+  return { parts, whole: shared(synthesis.do_first, traced) >= 0.8 };
+}
+
+/**
+ * What a member said that is nowhere in the outcome: not in the step, and not in what is agreed, disputed or seen by one.
+ * Worked out from the words themselves. In doubt a point is listed, because a repeat is better than a loss.
+ */
+export function notUsed({ synthesis = {}, results = [], refs = {} }) {
+  const items = [...(synthesis.agree || []), ...(synthesis.only_one || [])];
+  const credited = new Set(items.flatMap((i) => i.refs || []).map((ref) => refs[ref]?.risk?.issue).filter(Boolean));
+  const kept = [
+    synthesis.do_first, synthesis.deliverable, synthesis.case_against?.point, ...items.map((i) => i.point),
+    ...(synthesis.conflicts || []).flatMap((c) => [c.topic, ...(c.positions || []).map((p) => p.stance)]),
+  ].map(wordStems);
+  return results.flatMap((r) => {
+    const own = [];
+    const add = (kind, point) => {
+      const text = String(point || '').trim();
+      if (!text || credited.has(point) || [...kept, ...own.map((o) => wordStems(o.point))].some((stems) => shared(text, stems) >= 0.5)) return;
+      own.push({ reviewer: nameOf(r), kind, point: text });
+    };
+    add('step', r.parsed?.recommended_action);
+    for (const b of r.parsed?.bugs_or_risks || []) add('risk', b?.issue);
+    for (const point of r.parsed?.key_points || []) add('point', point);
+    return own;
+  });
+}
+
+/** Small ideas are not put to a vote: the one who compares never sees them, and everyone's is kept in its own words. */
+export const touchesOf = (results = []) => results
+  .map((r) => ({ reviewer: nameOf(r), point: String(r.parsed?.fine_touch || '').trim() }))
+  .filter((t) => t.point && !/^(?:none|n\/?a|null|nothing|empty)\.?$/i.test(t.point));
+export function withoutTouch(parsed) {
+  if (!parsed || typeof parsed !== 'object') return parsed;
+  const { fine_touch, ...rest } = parsed;
+  return rest;
+}

@@ -137,6 +137,8 @@ export const POLISH_SCALE_CSS = String.raw`
 .one-screen .check-who li{display:flex;flex-wrap:wrap;gap:2px var(--s-3);justify-content:space-between;align-items:baseline;padding:var(--s-2) var(--s-3);border:1px solid var(--line);border-radius:var(--r-sm);font-size:var(--t-sm)}
 .one-screen .check-who span{color:var(--muted)}
 .one-screen :is(#phoneMenuBtn,#headerProject){display:none}
+/* The switch beside it already says so */
+.one-screen #generalPill{display:none!important}
 @media (max-width:640px){
 .one-screen header.topbar{flex-wrap:nowrap;padding:6px var(--s-2);gap:var(--s-1)}
 .one-screen header.topbar .top-left{flex:none;gap:0}

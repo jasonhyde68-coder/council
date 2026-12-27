@@ -126,5 +126,8 @@ test('the page offers it for any project with files, shows it first, and never c
   assert.ok(!/callHostTool/.test(html), 'only calls the page really has');
   assert.ok(!/whole project/i.test(html.slice(html.indexOf('function renderWorkStart('), html.indexOf('function showStart('))));
   const go = html.slice(html.indexOf('async function checkProject('), html.indexOf('function showProjectCheck('));
+  const windowOf = html.slice(html.indexOf('function showProjectCheck('), html.indexOf('function selectGuideTab('));
+  for (const kind of ["'quick'", "'deep'", "'distill'"]) assert.ok(windowOf.includes('[' + kind), kind + ' can be picked in the window');
+  assert.ok(go.indexOf('return checkProject(go)') < go.indexOf('preview_key'), 'another kind shows its own files and price before anything goes out');
   assert.ok(go.indexOf("op: 'preview'") > 0 && go.indexOf("op: 'preview'") < go.indexOf('showProjectCheck(plan)') && go.indexOf('showProjectCheck(plan)') < go.indexOf('preview_key: plan.previewKey'));
 });

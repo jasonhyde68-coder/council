@@ -118,7 +118,7 @@ test('the tour sends nothing, gives back what was typed, and is offered once', (
   assert.match(tour, /write\(keep \? \{ objective: example \} : before\)/);
   for (const [, id] of tour.matchAll(/at: '#([\w-]+)'/g)) assert.ok(page.includes(`id="${id}"`), id);
   assert.match(page, /textContent: 'Example'/);
-  assert.match(page, /if \(!tourTaken\(\) && !state\.recentRuns\?\.length/);
+  assert.match(page, /!tourTaken\(\) && !state\.recentRuns\?\.length/);
 });
 
 test('the motto is on the front page, word for word, in both views and at every size', () => {

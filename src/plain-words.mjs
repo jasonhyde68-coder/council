@@ -96,6 +96,7 @@ export const PLAIN_WORDS = {
   'Craft prompt': 'Help me ask',
   'Turn a rough idea into an expert prompt — converge on one direction or vary wildly into distinct creative worlds': 'Turn a rough thought into a clear question',
   'Track work': 'Save as a goal',
+  'Keep this question as a goal across sessions': 'It waits on the left until it is done',
   'Save goal into a remembered thread across sessions (optionally on its own branch or worktree)': 'Council remembers it, so you can come back to it later',
   'Clear the input box': 'Clear what you typed',
   'Run a one-shot blind review (Ctrl+Enter)': 'Ask everyone at the table (Ctrl+Enter)',

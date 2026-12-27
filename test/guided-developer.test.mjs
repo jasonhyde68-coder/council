@@ -27,7 +27,7 @@ test('companion sidebar complements host chat without duplicating standalone com
 
   assert.match(standaloneHtml, /data-surface="standalone"/);
   assert.match(companionHtml, /data-surface="companion"/);
-  assert.match(companionHtml, /id="composerCard" class="composer companion-collapsed"/);
+  assert.match(companionHtml, /id="composerCard" class="composer"/); // the chamber stands open in the panel too
   assert.match(companionHtml, /id="companionOverview"/);
   assert.match(standaloneHtml, /id="tonePlainBtn"[^>]*>Guided<\/button>/);
   assert.match(standaloneHtml, /id="toneTechBtn"[^>]*>Developer<\/button>/);

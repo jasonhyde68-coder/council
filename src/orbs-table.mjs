@@ -13,18 +13,65 @@
  * the long table of a chat (see long-table.mjs). String.raw: no backticks or dollar-braces.
  */
 
+/** The badge of a member, the same in the app and in an editor's side panel. The page is '@B' here, as strong as the app's own rules. */
+export const BADGE_CSS = String.raw`
+/* A badge: dark on a dark table, light on a light one, and the bars carry the color of the AI */
+@B .orb{--badge:#171d29;--badge-edge:#56637d;--badge-lead:#f0c25a}
+@B:not(.dark) .orb{--badge:#fff;--badge-edge:color-mix(in srgb,var(--ink) 26%,#fff);--badge-lead:#d29a1e}
+@B .voice-body{fill:var(--badge);stroke:var(--badge-edge);stroke-width:1.4}
+@B .orb-lead .voice-body{stroke:var(--badge-lead);stroke-width:2.6}
+@B .voice-well{fill:color-mix(in srgb,var(--voice) 14%,#0d1119)}
+@B:not(.dark) .voice-well{fill:color-mix(in srgb,var(--voice) 11%,#fff)}
+@B .voice-bar{fill:color-mix(in srgb,var(--voice-light) var(--light),var(--voice));transform-origin:36px 36px;transition:transform .24s var(--ease)}
+@B:not(.dark) .voice-bar{fill:color-mix(in srgb,var(--voice) 88%,#000)}
+/* A badge stands still. While its member works the bars move like a voice; at a limit the voice is quiet and grey */
+@B .speaking .voice-bar{animation:voiceWave 1.7s ease-in-out infinite;animation-delay:calc(var(--at,0s) - var(--n)*.22s - var(--seat,0)*.37s)}
+@B .cooldown .orb{--orb-shine:saturate(.1);filter:var(--orb-shine)}
+@B .cooldown .voice-bar{transform:scaleY(.26);opacity:.6}
+@keyframes voiceWave{0%,100%{transform:scaleY(1)}50%{transform:scaleY(.5)}}
+`.replaceAll('@B', ':is(body,.one-screen)');
+
+/** The seats in an editor's side panel. The members stand free there too: a badge with its words under it, and no box. '@P' is the panel. */
+export const PANEL_SEATS_CSS = String.raw`
+@P #councilTableStage .table-chair.occupied{justify-content:flex-start;width:100%;min-height:0;padding:0;border:0;border-radius:14px;background:none;box-shadow:none;animation:none}
+/* Everyone in one row with the Lead in the middle, the chamber under it, the free places under that */
+@P #councilTableStage[data-count]{display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:14px 8px;max-width:none;padding-top:26px}
+@P #councilTableStage[data-count] .table-slot{flex:0 1 min(92px,calc(25% - 6px));width:auto;min-width:0;align-self:flex-start;transform:none}
+@P #councilTableStage[data-count] .table-slot:empty{display:none}
+@P #councilTableStage .table-slot-6{order:1}@P #councilTableStage .table-slot-4{order:2}@P #councilTableStage .table-slot-2{order:3}@P #councilTableStage .table-slot-0{order:4}
+@P #councilTableStage .table-slot-1{order:5}@P #councilTableStage .table-slot-3{order:6}@P #councilTableStage .table-slot-5{order:7}
+@P #councilTableStage .table-center-surface{order:20;flex:1 0 100%;margin:6px 0}
+@P #councilTableStage .table-center-surface::after{content:none}
+@P .composer-bar .ask-pair{margin-left:auto}
+@media(min-width:700px) and (min-height:900px){@P #councilTableStage .composer textarea{min-height:170px}}
+/* Too narrow for five or more in a row: the Lead keeps the middle of the first, the others stand under it */
+@container(max-width:680px){
+@P #councilTableStage:is([data-count="5"],[data-count="6"],[data-count="7"])::before{content:'';order:8;flex:0 0 100%}
+@P #councilTableStage:is([data-count="5"],[data-count="6"],[data-count="7"]) .table-slot-6{order:9}
+@P #councilTableStage:is([data-count="5"],[data-count="6"],[data-count="7"]) .table-slot-4{order:10}
+@P #councilTableStage:is([data-count="5"],[data-count="6"],[data-count="7"]) .table-slot-3{order:11}
+@P #councilTableStage:is([data-count="5"],[data-count="6"],[data-count="7"]) .table-slot-5{order:12}
+}
+/* LEAD stands above its badge without pushing it down */
+@P #councilTableStage .chair-crown{position:absolute;bottom:calc(100% + 5px);margin:0}
+@P #councilTableStage .chair-pay:not(:empty){margin-left:4px}
+@P #councilTableStage .chair-mascot{width:66px;height:66px;margin:-6px 0 -5px}
+@P #councilTableStage .table-chair.occupied:is(.drag-over,.playback-active){box-shadow:none!important}
+@P #councilTableStage .table-chair:is(.drag-over,.playback-active,:hover) .voice-body{stroke:var(--accent)}
+@P #councilTableStage .chair-name{max-width:none!important;overflow:visible}
+@P #councilTableStage .chair-model{max-width:100%;font-size:10.5px;white-space:normal}
+/* A free place is a ring with a plus, as in the app */
+@P #vacantChairs:not([hidden]){display:flex;flex-wrap:wrap;justify-content:center;gap:10px 2px}
+@P #vacantChairs .table-slot{flex:none;width:auto}
+@P #vacantChairs .vacant{flex-direction:column;gap:5px;width:84px;min-height:0;padding:0;border:0;background:none;text-align:center;line-height:1.3}
+@P #vacantChairs .vacant :is(b,br){display:none}
+@P #vacantChairs .add{display:grid;place-items:center;width:44px;height:44px;border:1px dashed var(--muted);color:var(--muted);font-size:18px}
+@P #vacantChairs .vacant:is(:hover,:focus-visible) .add{border-color:var(--accent);color:var(--accent)}
+`.replaceAll('@P', 'body[data-surface="companion"]');
+
 export const ORBS_TABLE_CSS = String.raw`
 /* ---- The table with its rim ---- */
 .one-screen .chair-face:has(.orb){line-height:0}
-/* A badge: dark on a dark table, light on a light one, and the bars carry the color of the AI */
-.one-screen .orb{--badge:#171d29;--badge-edge:#56637d;--badge-lead:#f0c25a}
-.one-screen:not(.dark) .orb{--badge:#fff;--badge-edge:color-mix(in srgb,var(--ink) 26%,#fff);--badge-lead:#d29a1e}
-.one-screen .voice-body{fill:var(--badge);stroke:var(--badge-edge);stroke-width:1.4}
-.one-screen .orb-lead .voice-body{stroke:var(--badge-lead);stroke-width:2.6}
-.one-screen .voice-well{fill:color-mix(in srgb,var(--voice) 14%,#0d1119)}
-.one-screen:not(.dark) .voice-well{fill:color-mix(in srgb,var(--voice) 11%,#fff)}
-.one-screen .voice-bar{fill:color-mix(in srgb,var(--voice-light) var(--light),var(--voice));transform-origin:36px 36px;transition:transform .24s var(--ease)}
-.one-screen:not(.dark) .voice-bar{fill:color-mix(in srgb,var(--voice) 88%,#000)}
 .one-screen .chair-face .orb{border-radius:50%}
 @@{--orb:clamp(66px,9.4vh,84px);--rim:clamp(700px,58vw,1040px);max-width:1640px}
 .one-screen:not(.no-table,.picking) #viewStart.orbs{justify-content:flex-start;padding-top:8px}
@@ -348,11 +395,6 @@ export const ORBS_TABLE_CSS = String.raw`
 @@ .table-center-surface:has(#tablePlaybackCard:not(.hidden)){border-radius:44px;padding:30px}
 @@ #tablePlaybackCard{position:relative;z-index:1;padding:14px 22px}
 
-/* A badge stands still. While its member works the bars move like a voice; at a limit the voice is quiet and grey */
-.one-screen .speaking .voice-bar{animation:voiceWave 1.7s ease-in-out infinite;animation-delay:calc(var(--at,0s) - var(--n)*.22s - var(--seat,0)*.37s)}
-.one-screen .cooldown .orb{--orb-shine:saturate(.1);filter:var(--orb-shine)}
-.one-screen .cooldown .voice-bar{transform:scaleY(.26);opacity:.6}
-@keyframes voiceWave{0%,100%{transform:scaleY(1)}50%{transform:scaleY(.5)}}
 
 /* Light on the rim */
 .one-screen .rim-light{position:absolute;inset:0;z-index:0;width:100%;height:100%;overflow:visible;pointer-events:none}
@@ -361,7 +403,6 @@ export const ORBS_TABLE_CSS = String.raw`
 .one-screen .rim-light circle.busy{animation:orbHalo 1.8s var(--ease) infinite}
 .one-screen .rim-light path{stroke-width:5;stroke-dasharray:10 9;opacity:.9;animation:rimRun 1.1s linear infinite}
 @@ .table-chair.speaking .chair-mascot{animation:none}
-@@ #councilTableStage.user-typing .table-chair.occupied .chair-mascot{transform:none}
 /* The Lead leans in while someone writes */
 @@ .orchestrator-chair .orb{transition:scale .45s var(--ease)}
 @@ #councilTableStage.user-typing .orchestrator-chair .orb{scale:1.06}

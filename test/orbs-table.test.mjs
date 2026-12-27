@@ -9,7 +9,7 @@ process.env.COUNCIL_HOME = path.join(own, 'home');
 process.env.COUNCIL_RUNS_DIR = path.join(own, 'runs');
 test.after(() => fs.rmSync(own, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
-const { ORBS_TABLE_CSS, ORBS_TABLE_JS } = await import('../src/orbs-table.mjs');
+const { BADGE_CSS, ORBS_TABLE_CSS, ORBS_TABLE_JS, PANEL_SEATS_CSS } = await import('../src/orbs-table.mjs');
 const { renderInteractiveFlightCard } = await import('../src/card-ui.mjs');
 const page = renderInteractiveFlightCard({ snapshot: { repoName: 'demo', branch: 'main', dirtyFiles: [] } }, {}, []);
 
@@ -116,10 +116,10 @@ test('a badge stands still at rest, moves like a voice while its member works, a
   heard.pointermove();
   assert.equal(on.has('orbs-rest'), false, 'the first touch wakes it');
 
-  const css = ORBS_TABLE_CSS;
+  const css = BADGE_CSS + ORBS_TABLE_CSS;
   const moving = css.split('\n').filter((line) => line.includes('animation:voiceWave'));
   assert.equal(moving.length, 1);
-  assert.match(moving[0], /^\.one-screen \.speaking \.voice-bar\{/, 'only a member who works moves');
+  assert.match(moving[0], /^:is\(body,\.one-screen\) \.speaking \.voice-bar\{/, 'only a member who works moves');
   assert.match(moving[0], /var\(--seat,0\)/, 'and no two in step');
   assert.match(css, /\.cooldown \.orb\{--orb-shine:saturate\(\.1\)/);
   assert.match(css, /\.cooldown \.voice-bar\{transform:scaleY\(\.26\)/);
@@ -127,6 +127,17 @@ test('a badge stands still at rest, moves like a voice while its member works, a
   assert.doesNotMatch(css, /\.table-chair[^{}]*::before/, 'no halo behind a member');
   assert.match(css, /calm-mode :is\([^)]*\.voice-bar/);
   assert.match(css, /prefers-reduced-motion:reduce\)\{\.one-screen :is\([^)]*\.voice-bar/);
+});
+
+test("in an editor's side panel the members stand free too, and none of it reaches the app", () => {
+  assert.match(PANEL_SEATS_CSS, /\.table-chair\.occupied\{[^}]*border:0;[^}]*background:none;box-shadow:none/);
+  assert.match(PANEL_SEATS_CSS, /#vacantChairs \.vacant\{[^}]*border:0;background:none/);
+  // One row with the Lead in the middle, then the chamber
+  const order = (seat) => Number(PANEL_SEATS_CSS.match(new RegExp('#councilTableStage \\.' + seat + '\\{order:(\\d+)'))[1]);
+  assert.deepEqual([6, 4, 2, 0, 1, 3, 5].map((seat) => order('table-slot-' + seat)), [1, 2, 3, 4, 5, 6, 7]);
+  assert.ok(order('table-center-surface') > 12);
+  const rules = PANEL_SEATS_CSS.replace(/\/\*[^]*?\*\//g, '').replace(/@(container|media)[^{]*\{/g, '').split('}').map((rule) => rule.trim()).filter(Boolean);
+  assert.deepEqual(rules.filter((rule) => !rule.startsWith('body[data-surface="companion"]')), []);
 });
 
 test('nobody at the table has bigger words than the Lead', () => {
@@ -202,8 +213,8 @@ test('only the Lead has the gold ring, whichever AI it is, and every AI has a vo
   assert.equal(new Set(all.map((who) => voice(who, 'medium', '', '', false))).size, 6, 'told apart without color too');
   assert.equal(new Set(all.map((who) => buildOrbSvg(who, 'medium', '', '', false).match(/--voice:(#\w+)/)[1])).size, 6);
   assert.equal(voice('codex', 'high', '', '', true), voice('codex', 'low', '', '', false), 'a Lead keeps the voice of its AI');
-  assert.match(ORBS_TABLE_CSS, /\.orb-lead \.voice-body\{stroke:var\(--badge-lead\)/);
-  assert.match(ORBS_TABLE_CSS, /:not\(\.dark\) \.orb\{--badge:#fff/, 'light on a light table');
+  assert.match(BADGE_CSS, /\.orb-lead \.voice-body\{stroke:var\(--badge-lead\)/);
+  assert.match(BADGE_CSS, /:not\(\.dark\) \.orb\{--badge:#fff/, 'light on a light table');
   assert.ok(!page.includes('data:image/webp'), 'drawn, not a picture');
   assert.deepEqual(['claude', 'openai', 'gemini', 'openrouter', 'something new', undefined].map(orbKind), ['claude', 'codex', 'gemini', 'openrouter', 'other', 'other']);
 });

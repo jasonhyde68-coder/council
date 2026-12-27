@@ -7,17 +7,31 @@ const html = renderInteractiveFlightCard();
 const script = html.split('<script>')[1].split('</script>')[0];
 const between = (from, to) => script.slice(script.indexOf(from), script.indexOf(to));
 
-test('pages turn one whole page at a time and stop at both ends', () => {
-  const area = { page: 0, pages: 3, el: { clientWidth: 640, scrollLeft: 0 }, label: {}, back: {}, next: {} };
-  const turn = (by) => runInNewContext(`${between('function pageStep(', 'function countPages(')}; turnPage(area, by)`, {
-    area, by, getComputedStyle: () => ({ paddingLeft: '20px', paddingRight: '20px', columnGap: '40px' }),
-  });
-  turn(-1);
-  assert.deepEqual([area.el.scrollLeft, area.label.textContent, area.back.disabled, area.next.disabled], [0, 'Page 1 of 3', true, false]);
-  turn(1);
-  assert.equal(area.el.scrollLeft, 640);
-  turn(5);
-  assert.deepEqual([area.el.scrollLeft, area.label.textContent, area.next.disabled], [1280, 'Page 3 of 3', true]);
+test('what is longer than its space scrolls: it opens on the newest part, keeps the place, and shows when there is more', () => {
+  const el = { clientHeight: 300, scrollHeight: 900, scrollTop: 0, on: {}, dataset: {}, classList: { add() {} }, addEventListener(what, go) { this.on[what] = go; }, getBoundingClientRect: () => ({ top: 100 }) };
+  const at = { key: 'one', start: null };
+  const { fitScroll, scrollAreas, scrollArea } = runInNewContext(`${between('const scrollAreas = []', '/** Trims the Ask screen')}; ({ fitScroll, scrollAreas, scrollArea })`, { standaloneCfg: {} });
+  scrollArea(el, () => at.key, () => at.start);
+  const look = () => { fitScroll(scrollAreas[0]); return [el.scrollTop, el.dataset.more]; };
+  assert.deepEqual(look(), [0, 'below']);
+  el.scrollTop = 600;
+  el.on.scroll();
+  assert.equal(el.dataset.more, 'above', 'nothing is below the end');
+  el.scrollTop = 0; // what a browser does to a part that is moved
+  assert.equal(look()[0], 600, 'drawing the screen again does not move the text someone reads');
+  Object.assign(at, { key: 'two', start: { getClientRects: () => [1], getBoundingClientRect: () => ({ top: 40 }) } });
+  assert.deepEqual(look(), [532, 'below'], 'a new answer comes up with its question on top');
+  Object.assign(at, { key: 'three', start: null });
+  el.scrollHeight = 300;
+  assert.deepEqual(look(), [0, undefined]);
+});
+
+test('nothing in the window is cut into pages or needs a press to be read on', () => {
+  assert.doesNotMatch(script, /Next page|Previous page|'Page ' \+/);
+  assert.doesNotMatch(html, /class="pager|\.pager\b|column-fill/);
+  assert.match(script, /expBtn\.classList\.toggle\('hidden', !isLong \|\| Boolean\(standaloneCfg\)\)/);
+  assert.match(html, /\.one-screen \.scrolls\{overflow:hidden auto!important/);
+  assert.match(html, /\.one-screen dialog\{max-height:calc\(100dvh - 24px\);overflow:hidden auto\}/, 'a pop-up that is too tall scrolls too');
 });
 
 test('a review only offers the parts it has', () => {
@@ -34,6 +48,6 @@ test('the one-screen layout is for the app only, never the card inside a chat', 
   assert.match(script, /if \(standaloneCfg\) \{\s+document\.body\.classList\.add\('one-screen'\)/);
   for (const page of [html, renderMcpAppHtml()]) assert.doesNotMatch(page.match(/<body[^>]*>/)[0], /one-screen/);
   const css = html.split('/* ONE SCREEN')[1].split('</style>')[0].split('@media screen{')[1];
-  const loose = css.split('\n').filter((l) => /^[.#a-z]/.test(l) && !/^(body)?\.one-screen|^\.(rail )?\.?pager|^\.rail \.pager/.test(l));
+  const loose = css.split('\n').filter((l) => /^[.#a-z]/.test(l) && !/^(body)?\.one-screen/.test(l));
   assert.deepEqual(loose, [], 'every rule is tied to the app window');
 });

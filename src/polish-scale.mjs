@@ -169,7 +169,7 @@ export const POLISH_SCALE_CSS = String.raw`
 }
 
 /* ---- ANSWER SCREEN POLISH (Step 4: Findings 1 & 3) ---- */
-/* Flatten nested card-inside-card so headline, reason, and Yes button fit on Page 1 at all 3 sizes including 375x740 */
+/* Flatten nested card-inside-card so headline, reason, and Yes button are in view at all 3 sizes including 375x740 */
 .one-screen #viewReview .verdict-card{padding:var(--s-3) var(--s-4)}
 .one-screen #viewReview .certainty-hero{padding:0;background:transparent;border:0;margin-bottom:var(--s-2)}
 .one-screen #viewReview #reviewQuestion{margin-bottom:var(--s-2)}
@@ -189,8 +189,8 @@ export const POLISH_SCALE_CSS = String.raw`
 /* ---- MEMBERS & SEATS, WAITING, ERROR, TOUR, AND OTHER SCREENS (Step 4: Findings 11 & 14) ---- */
 /* Finding 11: occupied seats 1..N in clean order before vacant slots, with wide unclipped model selects */
 .one-screen #seatList{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))!important;gap:var(--s-3)!important;align-items:stretch}
-.one-screen .paged #seatList{display:block!important}
-.one-screen .paged #seatList :is(.seat-map-center,.seat-card){width:100%!important;margin-bottom:var(--s-2)}
+.one-screen .scrolls #seatList{display:block!important}
+.one-screen .scrolls #seatList :is(.seat-map-center,.seat-card){width:100%!important;margin-bottom:var(--s-2)}
 .one-screen #seatList .seat-map-center{grid-column:1 / -1!important;grid-area:auto!important;padding:var(--s-2) var(--s-3);border-radius:var(--r-md)}
 .one-screen #seatList .seat-card{grid-area:auto!important;width:auto!important;min-width:0}
 .one-screen #seatList .seat-card select{width:100%;font-size:var(--t-xs)}
@@ -232,12 +232,11 @@ export const POLISH_SCALE_CSS = String.raw`
 .one-screen .finding-act-btn.fix-now:not(:disabled){border-color:rgb(var(--glow) / .6);font-weight:650}
 .one-screen .change-title{margin:0;font-size:var(--t-md);font-weight:650;line-height:1.4}
 .one-screen .change-file{margin-bottom:var(--s-4)}
-.one-screen .change-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px var(--s-3);margin-bottom:var(--s-2);break-after:avoid}
+.one-screen .change-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px var(--s-3);margin-bottom:var(--s-2)}
 .one-screen .change-head small{color:var(--muted)}
 .one-screen .change-line{padding:2px var(--s-2);border-left:3px solid transparent;font:12.5px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--muted)}
 .one-screen .change-line.added{border-color:var(--green);color:var(--ink);background:color-mix(in srgb,var(--green) 11%,transparent)}
 .one-screen .change-line.removed{border-color:var(--rose);color:var(--ink);background:color-mix(in srgb,var(--rose) 11%,transparent)}
-.one-screen :is(.mini-head,.sides-topic){break-after:avoid}
 /* The label above already says what this follows up on */
 .one-screen #viewStart.chatting #priorContext{display:none}
 @media (max-width:640px){.one-screen #viewStart.fit-5 #priorContext{display:none}}

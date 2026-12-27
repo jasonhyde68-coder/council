@@ -327,14 +327,8 @@ test('the page of an idea waits too, and never asks about work nobody kept', () 
   assert.deepEqual([howItWent({ ...kept, checkIn: { answeredAt: 'x' } }, 'visit-2'), howItWent({ ...kept, checkIn: { dismissed: true } }, 'visit-2')], ['', '']);
 });
 
-test('after a yes, the page with the work and its buttons comes up by itself', () => {
-  const html = renderInteractiveFlightCard();
-  assert.match(html, /activeRawSeatIdx, workNow\(\)\]\.join\(\)\);\n\s*pagedAreas\.at\(-1\)\.startAt = \(area\) => pageWith\(area, byId\('workBox'\)\)/);
-  const pageWith = runInNewContext(`${slice('function pageWith(', '/** In Guided the Lead comes first')}; pageWith`, { pageStep: () => 800, Math });
-  const area = { el: { scrollLeft: 0, getBoundingClientRect: () => ({ left: 220 }) } };
-  assert.equal(pageWith(area, { getClientRects: () => [{ left: 1037 }] }), 1, 'the second page');
-  assert.equal(pageWith(area, { getClientRects: () => [{ left: 237 }] }), 0);
-  assert.equal(pageWith(area, { getClientRects: () => [] }), 0, 'no work yet');
+test('after a yes, the work and its buttons come up by themselves', () => {
+  assert.match(renderInteractiveFlightCard(), /activeRawSeatIdx, workNow\(\)\]\.join\(\), \(\) => byId\('workBox'\)\)/);
 });
 
 test('a phone has one header row, and everything that left it is in the menu under its own name', () => {

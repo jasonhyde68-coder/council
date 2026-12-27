@@ -30,6 +30,7 @@
   },
   "scripts": {
     "init": "node src/cli.mjs init",
+    "app": "node src/cli.mjs ui",
     "start": "node src/server.mjs",
     "cli": "node src/cli.mjs",
     "test": "node --test test/*.test.mjs"

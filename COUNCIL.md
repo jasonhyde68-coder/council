@@ -1,0 +1,83 @@
+# Council
+
+**Read this first. Every new session starts here,** person or AI, whichever app you work in. It says what Council is, what is settled, and where to go next.
+
+## What Council is
+
+**One invocation. Multiple minds. One direction.**
+
+You ask once. Several AIs answer, and none of them sees what the others say. Council puts the answers together into **one next step**, and shows who agrees, who does not, and what only one of them saw. One press gets that step done in a separate copy of your project, and you decide whether to keep it.
+
+It works with the AI plans or keys someone already has, even with just one. It is for everyone, from a first question to an expert's hardest one, and everyone gets the same screen.
+
+## What Council is not
+
+- Not a list of answers to compare yourself. The weighing is Council's work.
+- Not a vote. What one member saw and can back up counts for more than what most of them assume.
+- Not only for code, and not only for developers.
+- Not a table with chairs. That was an earlier look.
+
+## The words
+
+| Word | What it means here |
+| --- | --- |
+| Member | One AI in the Council, with its name and exact model. Up to seven, the Lead included |
+| Lead | The member someone talks things through with. It organizes and reports. It never decides who was right |
+| Next step | The one thing to do now. Every answer ends in it, with a button |
+| Review | One question put to all members at the same time, apart from each other |
+| Second round | Members see each other's points, without names, and keep or change their view. At most one |
+| Plan / credits | Covered by a subscription, or paid for each question |
+| Table, orb, badge, chamber, Guided, Developer | Old names. They live on in the code. Do not use them for anything new |
+
+## What decides, when you are not sure
+
+1. **One question in, one next step out.** Anything that adds a choice, a screen or a paragraph has to earn it.
+2. **The next step is always a button right there.** Nobody should have to look for what to do.
+3. **Blind means blind.** No member sees another's answer before all first answers are in.
+4. **What only one member saw is never lost**, however many others agree.
+5. **Say only what is true.** The exact model or "unconfirmed", never a guess. No AI poses as Council. Say what was not checked.
+6. **Plans and money belong to the person.** Nothing costs extra without them knowing. Real AI in a test only when the owner says so.
+7. **Plain words, never talking down.**
+8. **What is good stays.** The settled list in [COUNCIL-LOOK.md](COUNCIL-LOOK.md) is not up for a new opinion.
+
+## Where to go
+
+| You want to | Read | Then look in |
+| --- | --- | --- |
+| Use Council | [README.md](README.md) | |
+| Change anything at all | [AGENTS.md](AGENTS.md), first | |
+| Change how something looks | [DESIGN-TASTE.md](DESIGN-TASTE.md), then [COUNCIL-LOOK.md](COUNCIL-LOOK.md) | `src/flow-page.mjs` (the main screen), `src/card-ui.mjs` (the page), `src/styles.mjs` |
+| Change what members are told | The rules above, 3 to 5 | `src/providers.mjs`, `src/design-taste.mjs` |
+| Change how answers become one step | The rules above, 1 and 4 | `src/synthesizer.mjs`, `src/put-together.mjs`, `src/reconvene.mjs` |
+| Change the talk with the Lead | | `src/lead-chat.mjs`, `src/lead-page.mjs` |
+| Change how a step gets done | [SECURITY.md](SECURITY.md) | `src/do-work.mjs` |
+| Change what is left of a plan | | `src/plan-usage.mjs`, `src/plan-row.mjs` |
+| Change how Council sits in an editor or AI app | | `src/server.mjs`, `src/setup.mjs`, `src/connect-page.mjs` |
+| Change what may be read or sent | [SECURITY.md](SECURITY.md) | `src/context.mjs`, `src/workspace.mjs` |
+| Change the app and its shortcut | [desktop/README.md](desktop/README.md) | `src/web-app.mjs`, `scripts/open-council.mjs` |
+| Know why it was built this way | [CASE_STUDY.md](CASE_STUDY.md) | |
+
+## Not there yet
+
+Never write or show these as if they work today:
+
+- Eight members. It is seven.
+- Lenses: ready-made ways of looking at a question. An idea in progress. They will be a choice, never forced.
+- Installers to download.
+
+## Before an agent starts
+
+Say these four things to the owner first, in a few short lines. It takes a minute, and it shows right away when you read something differently than it was meant:
+
+1. What you understood the request to be.
+2. What will be different for the person using Council.
+3. Which settled point it touches, or none.
+4. How you will know that it works.
+
+A question, or a small fix that is plainly asked for, needs none of this.
+
+## When two pages disagree
+
+What the owner said last comes first, then this page, then COUNCIL-LOOK.md, then the rest. The code shows what is, not always what is meant. Do not pick a side in silence: tell the owner, and correct the page that was wrong.
+
+This page stays at one page. What changes goes in place of what was there. History is in Git, never here.

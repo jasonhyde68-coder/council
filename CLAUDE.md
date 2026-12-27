@@ -1,1 +1,2 @@
+@COUNCIL.md
 @AGENTS.md

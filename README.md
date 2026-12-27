@@ -2,30 +2,35 @@
 
 **One invocation. Multiple minds. One direction.**
 
-Council is a local-first, model-agnostic MCP server and CLI that gives developers independent blind peer review (**Claude, Codex, and Gemini**), authorization-checked engineering directives, evidence-based verification, quota-aware failover, and portable cross-agent task continuity across any repository or AI coding host.
+You ask once. Several AIs (Claude, Codex, Gemini and others) answer, and none of them sees what the others say. Council puts the answers together into **one next step**, and shows who agrees, who does not, and what only one of them saw. One press gets that step done in a separate copy of your project, and you decide whether to keep it.
 
-> Read the engineering story & adversarial audit receipts in [CASE_STUDY.md](./CASE_STUDY.md) and our threat model in [SECURITY.md](./SECURITY.md).
+It runs on your own computer, with the AI plans or keys you already have. Use it as an app, inside your code editor or AI app, or from the command line.
+
+> **New here, or an AI about to work on this project? Start at [COUNCIL.md](./COUNCIL.md).** It is one page: what Council is, what the words mean, what is settled, and where to go next.
 
 ---
 
-## 60-Second Quickstart (Works With Just ONE Subscription)
-
-You do **not** need Claude + OpenAI + Gemini accounts to get value on Day 1. If you only have one subscription (e.g. Claude, Codex, or Antigravity), Council automatically spins up a **3-seat blind quorum** on your existing account using distinct Role Lenses (`Architect · Red-Team · Minimalist`) — and adds cross-vendor diversity whenever you connect another provider.
+## Start using it (one subscription is enough)
 
 ```bash
 git clone https://github.com/jasonhyde68-coder/council.git && cd council
 npm install && npm run init
+npm run app
 ```
 
-Restart your AI app (Claude Code, Codex, Cursor, or Antigravity), open any repo (or a blank chat), and type:
+The last line opens Council in your browser. To use it where you already work, restart your AI app (Claude Code, Codex, Cursor or Antigravity) and type:
 
 ```text
-/council is this auth change safe to merge?
+/council is this change safe to merge?
 ```
 
-- **Quick questions** stay fast and read-only (no branch ceremony).
-- **Implementation tasks** auto-isolate onto `council/<slug>`, auto-checkpoint across hosts, and gate merges to `main` on verified diffs (`council_merge`).
-- Type `/council off` anytime to pause back to solo mode.
+With only one plan, three members of the same AI answer, each with its own job (architect, red team, minimalist). Other AIs join as soon as you connect them.
+
+- **Quick questions** stay read-only.
+- **Work on a project** happens on its own branch, and reaches `main` only after a check and your yes.
+- `/council off` pauses it.
+
+How it was built and tested is in [CASE_STUDY.md](./CASE_STUDY.md). What is read, sent and kept is in [SECURITY.md](./SECURITY.md).
 
 ---
 
@@ -67,7 +72,7 @@ Restart your AI app (Claude Code, Codex, Cursor, or Antigravity), open any repo 
 
 ---
 
-## 8-Tool Contract (MCP & CLI Parity)
+## The main tools for AI apps (MCP)
 
 | Tool | Responsibility |
 | :--- | :--- |
@@ -88,6 +93,6 @@ Restart your AI app (Claude Code, Codex, Cursor, or Antigravity), open any repo 
 
 ```bash
 npm install
-npm test          # Runs 18/18 offline tests (zero API keys or network required)
+npm test          # Runs every test offline: no keys, no network, no plan used
 node src/cli.mjs init
 ```

@@ -214,7 +214,7 @@ export function classicCss() {
 @@ header.topbar,@@ .footer{background:var(--side);color:var(--muted);border-color:var(--line)}
 @@ header.topbar .rail-brand svg{color:var(--accent)}
 @@ :is(.segmented,.ask-modes){background:var(--paper);border-color:var(--line)}
-@@ .segmented .active,@@ #councilTableStage .ask-modes .btn[aria-pressed="true"]{
+@@ .segmented .active,@@ .ask-modes .btn[aria-pressed="true"]{
   color:var(--ink);background:var(--card);box-shadow:0 1px 4px rgb(var(--shade) / .14),0 0 0 1px var(--line)
 }
 @@ :is(#viewStart.orbs .table-center-surface,#viewStart #longTable){

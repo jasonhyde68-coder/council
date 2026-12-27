@@ -22,8 +22,8 @@ const RULES = String.raw`
 }
 @@ header.topbar :is(.segmented,select,#railToggleBtn){border-color:var(--glass-line);background-color:color-mix(in srgb,var(--card) 62%,transparent)}
 @@ .top-right .segmented .active{background:var(--chosen);color:var(--on-chosen)}
-@@ #councilTableStage .ask-modes{border-color:var(--glass-line);background:var(--glass)}
-@@ #councilTableStage .ask-modes .btn[aria-pressed="true"]{border-color:transparent;background:var(--chosen-soft);color:var(--on-chosen)}
+@@ .page-bar :is(.ask-modes,#navTabs,.segmented){border-color:var(--glass-line);background:var(--glass)}
+@@ .page-bar{--bar-chosen:var(--chosen-soft);--bar-ink:var(--on-chosen)}
 @@ #appPill{border:1px solid var(--glass-line);background:none;color:var(--ink)}
 @@ header.topbar .rail-brand svg{color:var(--logo)}
 @@ :is(#planRow,#viewStart:is(.orbs,.chatting) :is(.orb-words,#newChatBtn,#estMeta)){text-shadow:0 0 2px var(--word-back),0 0 5px var(--word-back),0 0 12px var(--word-back)}

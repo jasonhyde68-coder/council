@@ -34,7 +34,7 @@ export const orbitControls = `
   <label id="skyPairRow">Pair <select id="skyPair"><option value="space">Orbit day &amp; night</option><option value="classic">Light &amp; Dark</option></select></label>
   <fieldset id="skyJourney"><legend>Visit each day, in order</legend>${STYLES.filter(s=>SPACE_STYLES.includes(s.id)).map(s=>'<label><input type="checkbox" value="'+s.id+'">'+s.name+'</label>').join('')}</fieldset>
   <label>Motion <select id="skyMotion"><option value="still">Still</option><option value="drift">Drift</option><option value="cinematic">Cinematic</option></select></label>
-  <div><label><input type="checkbox" id="skyOrbs">Orb effects</label> <label><input type="checkbox" id="skyRim">Rim effects</label></div>
+  <div><label><input type="checkbox" id="skyOrbs">Member effects</label> <label><input type="checkbox" id="skyRim">Rim effects</label></div>
   <small id="skyNote" role="status"></small>
 </div>`;
 
@@ -72,7 +72,7 @@ body.one-screen:has(>#livingSky){isolation:isolate}
 .one-screen:not(.dark) .track-haze i{opacity:.39}
 }
 }
-.one-screen.no-sky-orbs :is(.orb-life,.orb-life *,.orb-turn,.chair-face,.chair-mascot),
+.one-screen.no-sky-orbs :is(.voice-bar,.orb-turn,.chair-face,.chair-mascot),
 .one-screen.no-sky-rim :is(.rim-light *,.table-center-surface,.table-center-surface::before){animation:none!important;transition:none!important}
 `;
 

@@ -149,7 +149,7 @@ export function leadFor({ seats = [], ...rest }) {
 /** The Lead as it sits at the table, with the model on its card. When it cannot answer, the next member who can. */
 export function leadSeat({ seats = [], ...rest }) {
   const lead = leadFor({ seats, ...rest });
-  return lead && { ...seats[lead.chair], provider: lead.provider, name: lead.name.replace(/ Sonnet$/, ''), chair: lead.chair };
+  return lead && { ...seats[lead.chair], provider: lead.provider, name: lead.name.replace(/ Sonnet.*$/, ''), chair: lead.chair };
 }
 
 const LEAD_PROMPT = `You speak for Council, the app this person is using right now. They may be new to AI.

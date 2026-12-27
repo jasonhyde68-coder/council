@@ -32,14 +32,14 @@ const GROW = 'How do I find more customers for my shop?';
 test('a small ask costs one call to a low-cost member, and still gives three angles', () => {
   const { who, models, angles, why } = pick(NAME, { claude: plan, codex: plan, gemini: plan });
   assert.deepEqual([who, models, angles], [['claude'], ['claude-cli:claude-sonnet-5-6'], [3]], 'never the flagship at the table');
-  assert.match(why, /just one: Claude Sonnet/);
+  assert.match(why, /just one: Claude Sonnet 5\.6/);
   assert.equal(pick('A name for my business', { claude: plan, codex: plan }).who.length, 1, 'a name is a small ask, whatever it is for');
 });
 
 test('a bigger ask brings in different AIs, never the same one twice', () => {
   const all = pick(GROW, { claude: plan, codex: plan, gemini: plan });
   assert.deepEqual([all.who, all.angles], [['claude', 'codex', 'gemini'], [1, 1, 1]]);
-  assert.match(all.why, /Claude Sonnet, Codex and Gemini/);
+  assert.match(all.why, /Claude Sonnet 5\.6, Codex and Gemini/);
   const alone = pick(GROW, { claude: plan }, table.slice(0, 2));
   assert.deepEqual([alone.who, alone.angles], [['claude'], [3]]);
   assert.match(alone.why, /adds cost, not better ideas/);

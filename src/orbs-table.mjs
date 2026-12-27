@@ -1,9 +1,9 @@
 /**
- * The table with its rim: every member is an orb seated on the edge of one sculpted table, with the question box in the middle.
+ * The table with its rim: every member is a round badge (in the code: an orb) seated on the edge of one sculpted table, with the question box in the middle.
  *
- * - An orb says who it is by color and mark, and what it watches for by its ring (red team, bug hunt, security and so on).
- * - Beside every orb: name, who pays, model, and what is left of the plan for now and this week.
- * - While members answer, their orbs glow. Light runs along the rim to the Lead when the answers are put together.
+ * - A badge says who it is by its color and by five bars, one voice per AI. The Lead's has a gold ring. What it watches for is the ring around it.
+ * - Beside every badge: name and exact model.
+ * - While members answer, their bars move. Light runs along the rim to the Lead when the answers are put together.
  *
  * It needs room around it, so it only shows when the page is wide and high enough (the class 'orbs', see orbsFit).
  * Between two open sides it gets narrower (the class 'snug'). Phones, low windows and the chat with the Lead use the cards.
@@ -16,12 +16,20 @@
 export const ORBS_TABLE_CSS = String.raw`
 /* ---- The table with its rim ---- */
 .one-screen .chair-face:has(.orb){line-height:0}
-.one-screen .orb{background:center/100% no-repeat}
-.one-screen .orb.bright{--orb-shine:brightness(1.3) saturate(1.1);filter:var(--orb-shine)}
+/* A badge: dark on a dark table, light on a light one, and the bars carry the color of the AI */
+.one-screen .orb{--badge:#171d29;--badge-edge:#56637d;--badge-lead:#f0c25a}
+.one-screen:not(.dark) .orb{--badge:#fff;--badge-edge:color-mix(in srgb,var(--ink) 26%,#fff);--badge-lead:#d29a1e}
+.one-screen .voice-body{fill:var(--badge);stroke:var(--badge-edge);stroke-width:1.4}
+.one-screen .orb-lead .voice-body{stroke:var(--badge-lead);stroke-width:2.6}
+.one-screen .voice-well{fill:color-mix(in srgb,var(--voice) 14%,#0d1119)}
+.one-screen:not(.dark) .voice-well{fill:color-mix(in srgb,var(--voice) 11%,#fff)}
+.one-screen .voice-bar{fill:color-mix(in srgb,var(--voice-light) var(--light),var(--voice));transform-origin:36px 36px;transition:transform .24s var(--ease)}
+.one-screen:not(.dark) .voice-bar{fill:color-mix(in srgb,var(--voice) 88%,#000)}
+.one-screen .chair-face .orb{border-radius:50%}
 @@{--orb:clamp(66px,9.4vh,84px);--rim:clamp(700px,58vw,1040px);max-width:1640px}
 .one-screen:not(.no-table,.picking) #viewStart.orbs{justify-content:flex-start;padding-top:8px}
 @@ :is(#vacantChairs,.chair-bubble){display:none}
-.one-screen:has(#viewStart.orbs:not(.hidden)) #councilTableSub,.one-screen:has(#viewStart.orbs:not(.hidden)) .subbar:has(>.nav-tabs.hidden){display:none}
+.one-screen:has(#viewStart.orbs:not(.hidden)) #councilTableSub,.one-screen:has(#viewStart.orbs:not(.hidden)) .subbar{display:none}
 @@ #councilTableStage{display:flex;flex-direction:column;align-items:center;gap:0;width:100%;max-width:none;margin:0 auto;padding:0}
 @@ #councilTableStage #leadRow{width:min(var(--rim),100%);margin:0}
 @@ #leadRow .work-start::before{top:auto;bottom:-6px;border-width:0 1px 1px 0}
@@ -103,7 +111,6 @@ export const ORBS_TABLE_CSS = String.raw`
 @@:is(.orb-2,.orb-3) #composerCard:has(#contextMenu #startLine) #northStar{height:calc(76px + var(--more,0px))}
 
 .one-screen #viewStart:not(.orbs) #ctxGoalBtn{display:none}
-@@ .mode-row{position:absolute;z-index:2;top:-46px;left:-80px;width:auto;margin:0}
 
 /* Seats: the orb is the button, its words stand outside the rim */
 @S .table-slot.on-rim{position:absolute;z-index:3;top:var(--y);left:var(--x);display:block;width:auto;height:auto;margin:0;transform:translate(-50%,-50%);transition:top var(--dur-mid) var(--ease),left var(--dur-mid) var(--ease),opacity .2s,visibility 0s}
@@ -214,7 +221,6 @@ export const ORBS_TABLE_CSS = String.raw`
 .one-screen #viewStart.fit-6 #councilTableStage>.table-slot .table-chair.occupied{width:calc((100cqw - 34px)/3);min-width:0;padding:4px 6px}
 .one-screen #viewStart.fit-6 #leadRow .work-words span{display:none}
 .one-screen #viewStart.fit-6 #northStar{height:40px;min-height:40px}
-.one-screen:not(:has(.nav-tabs.hidden)) #viewStart.fit-6 .mode-row{justify-content:flex-end}
 .one-screen #viewStart.fit-6 #vacantChairs:not([hidden]){margin:2px auto 0}
 }
 
@@ -228,13 +234,12 @@ export const ORBS_TABLE_CSS = String.raw`
 .one-screen.dev-inspector-open .rail-extras svg{display:none}
 }
 @@.snug .table-center-surface{width:calc(100% - 330px)}
-@@.snug #councilTableStage .mode-row{position:relative;top:22px;left:6px;order:2;align-self:flex-start;align-items:flex-start;width:max-content;height:0;margin:0}
 @@.snug .orb-words{max-width:134px}
 @@.snug:not(.ideas-mode) #composerCard:not(.hidden){padding:46px 16px 56px}
 @@.snug #composerCard #northStar{padding-left:14px;padding-right:14px}
 @@.snug .composer-bar #craftPromptBtn{padding-left:7px;padding-right:7px}
 @@.snug .composer-bar #depthSelect{flex:none;max-width:none}
-@@.snug #councilTableStage.live :is(.mode-row,.composer-bar){display:none}
+@@.snug #councilTableStage.live .composer-bar{display:none}
 @@.snug.orb-3 #composerCard #northStar{height:54px}
 @@.snug.orb-3 #councilTableStage #leadRow .work-words span{display:none}
 @@.snug.orb-3 #councilTableStage.live #composerCard:not(.hidden){padding-bottom:12px}
@@ -249,7 +254,6 @@ export const ORBS_TABLE_CSS = String.raw`
 @@.snug.sidebar-table #councilTableStage[data-count] .table-slot.on-rim{transform:translate(-50%,-50%)}
 @@.snug.sidebar-table #councilTableStage .on-rim .table-chair.occupied{width:var(--orb);height:var(--orb);min-height:0}
 @@.snug.sidebar-table #councilTableStage .on-rim .table-chair.orchestrator-chair{width:calc(var(--orb)*1.4);height:calc(var(--orb)*1.4)}
-@@.snug.sidebar-table #councilTableStage .mode-row{position:static;align-self:center;height:auto;margin:0 0 6px}
 @@.snug.sidebar-table #councilTableStage[data-count] .table-center-surface{
   order:3;width:min(490px,calc(100% - 36px));padding:24px 19px;border-radius:66px;
   margin:calc(var(--orb)*.60 + var(--lead-stack,100px) + 8px) 0 48px;box-sizing:border-box
@@ -314,24 +318,10 @@ export const ORBS_TABLE_CSS = String.raw`
 @@.snug.sidebar-table #councilTableStage.live #copyPrompt{display:none}
 .one-screen.no-table #viewStart.orbs.sidebar-table #councilTableStage>.table-center-surface{min-height:360px}
 .one-screen.no-table #viewStart.orbs.sidebar-table #leadRow .work-start{width:min(330px,calc(100% - 130px))}
-/* Matching switches at the two shoulders of the full table. */
-@@:not(.snug) #councilTableStage .table-center-surface > :is(.mode-row,.segmented){
-  --switch-rise:64px;position:absolute;top:calc(-18px - var(--switch-rise));z-index:2;width:174px;height:36px;margin:0;
-  display:flex;align-items:stretch;box-sizing:border-box;justify-content:center;border-radius:999px
-}
-@@:not(.snug) .table-center-surface > .mode-row{left:-64px}
-@@:not(.snug) .table-center-surface > .segmented{right:-64px;padding:2px}
-@@:not(.snug) .table-center-surface > .mode-row .ask-modes{width:100%;box-sizing:border-box}
-@@:not(.snug) #councilTableStage :is(.mode-row .ask-modes .btn,.table-center-surface > .segmented .seg-btn){
-  flex:1 1 0;min-width:0;padding:0 4px;font-size:13px;font-weight:600;border-radius:999px
-}
-@@:not(.snug) .table-center-surface > :is(.mode-row:has(.ask-modes:not(.hidden)),.segmented)::after{
-  content:'';position:absolute;pointer-events:none;top:50%;width:72px;height:var(--switch-rise);
-  border-top:1px solid var(--table-wire);
-  border-right:1px solid var(--table-wire);border-top-right-radius:28px
-}
-@@:not(.snug) .table-center-surface > .mode-row::after{left:100%}
-@@:not(.snug) .table-center-surface > .segmented::after{right:100%;transform:scaleX(-1)}
+/* "API" or "Credits" stands on the far side of the name, so both sides stay each other's mirror and the Lead stays in the middle */
+@S [data-side="left"] .orb-words .chair-name{flex-direction:row-reverse;justify-content:flex-start}
+@S [data-side="lead"] .orb-words .chair-name{position:relative}
+@S [data-side="lead"] .orb-words .chair-pay{position:absolute;left:calc(100% + 6px);top:50%;translate:0 -50%}
 /* The button for the right side, the mirror of the one on the left */
 .one-screen #devInspectorToggleBtn.side-btn{width:auto;min-width:34px;height:32px;margin-left:6px;padding:0 9px 0 11px;gap:7px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink);font-size:13px;font-weight:600}
 .one-screen #devInspectorToggleBtn.side-btn:hover{border-color:var(--accent)}
@@ -358,34 +348,11 @@ export const ORBS_TABLE_CSS = String.raw`
 @@ .table-center-surface:has(#tablePlaybackCard:not(.hidden)){border-radius:44px;padding:30px}
 @@ #tablePlaybackCard{position:relative;z-index:1}
 
-/* What moves in an orb: the sphere itself (core) with two layers of energy, its sparks (air) and a rare glint */
-.one-screen .chair-face:has(.orb-life){position:relative}
-.one-screen .chair-face:has(.orb-life) .orb{background-image:none}
-.one-screen .orb-life{position:absolute;inset:0;width:100%;aspect-ratio:1;margin:auto;transition:transform .45s var(--ease);pointer-events:none}
-.one-screen .orb-life :is(.orb-air,.orb-core,i,u,b){position:absolute;display:block;background-position:center;background-size:100%;background-repeat:no-repeat}
-.one-screen .orb-air{inset:0;-webkit-mask:radial-gradient(closest-side,transparent 64%,#000 67%);mask:radial-gradient(closest-side,transparent 64%,#000 67%);animation:orbTurn 48s linear infinite;animation-delay:var(--at)}
-.one-screen .orb-core{inset:16.7%;overflow:hidden;border-radius:50%;background-size:150%!important;isolation:isolate;box-shadow:0 7px 10px rgb(0 16 20 / .34)}
-.one-screen .orb-core :is(i,u){inset:-25%;mix-blend-mode:lighten;will-change:transform,opacity}
-.one-screen .orb-core i{animation:orbTurn 19s linear infinite,orbFlare 5.3s ease-in-out infinite;animation-delay:calc(var(--at) - var(--seat)*3.1s)}
-.one-screen .orb-core i+i{animation:orbBack 13s linear infinite,orbFlare 3.7s ease-in-out infinite;animation-delay:calc(var(--at) - var(--seat)*4.7s)}
-.one-screen .orb-core b{inset:-20%;background:linear-gradient(115deg,transparent 40%,rgb(255 255 255 / .08) 44%,rgb(255 255 255 / .42) 50%,rgb(255 255 255 / .08) 56%,transparent 60%);mix-blend-mode:screen;transform:translateX(-105%)}
-.one-screen .glint .orb-core b{animation:orbGlint 1.8s ease-in-out}
-/* The Lead: the energy keeps clear of the crown, and the crown lights up by itself */
-.one-screen .of-lead .orb-core i{-webkit-mask:radial-gradient(closest-side,rgb(0 0 0 / .18) 36%,#000 62%);mask:radial-gradient(closest-side,rgb(0 0 0 / .18) 36%,#000 62%)}
-.one-screen .of-lead .orb-core u{mix-blend-mode:color-dodge;animation:orbCrown 4.6s ease-in-out infinite;animation-delay:var(--at)}
-/* Thinking: everything runs faster. At its limit: the light is out */
-.one-screen .speaking .orb-air{animation-duration:11s}
-.one-screen .speaking .orb-core i{animation-duration:4.2s,1.3s}
-.one-screen .speaking .orb-core i+i{animation-duration:3.1s,.9s}
-.one-screen .cooldown .orb-life{filter:grayscale(.75) brightness(.55)}
-.one-screen .cooldown .orb-life *{animation:none!important}
-.one-screen .cooldown .orb-core :is(i,u,b){visibility:hidden}
-/* Nobody has touched the page for a while: the orbs hold still until someone does, except while members answer */
-.one-screen.orbs-rest #councilTableStage:not(.live) .orb-life *{animation-play-state:paused!important}
-@keyframes orbBack{from{transform:scaleX(-1) rotate(0)}to{transform:scaleX(-1) rotate(360deg)}}
-@keyframes orbFlare{0%,100%{opacity:.35}50%{opacity:1}}
-@keyframes orbCrown{0%,100%{opacity:0}50%{opacity:.6}}
-@keyframes orbGlint{to{transform:translateX(105%)}}
+/* A badge stands still. While its member works the bars move like a voice; at a limit the voice is quiet and grey */
+.one-screen .speaking .voice-bar{animation:voiceWave 1.7s ease-in-out infinite;animation-delay:calc(var(--at,0s) - var(--n)*.22s - var(--seat,0)*.37s)}
+.one-screen .cooldown .orb{--orb-shine:saturate(.1);filter:var(--orb-shine)}
+.one-screen .cooldown .voice-bar{transform:scaleY(.26);opacity:.6}
+@keyframes voiceWave{0%,100%{transform:scaleY(1)}50%{transform:scaleY(.5)}}
 
 /* Light on the rim */
 .one-screen .rim-light{position:absolute;inset:0;z-index:0;width:100%;height:100%;overflow:visible;pointer-events:none}
@@ -394,19 +361,18 @@ export const ORBS_TABLE_CSS = String.raw`
 .one-screen .rim-light circle.busy{animation:orbHalo 1.8s var(--ease) infinite}
 .one-screen .rim-light path{stroke-width:5;stroke-dasharray:10 9;opacity:.9;animation:rimRun 1.1s linear infinite}
 @@ .table-chair.speaking .chair-mascot{animation:none}
-@@ .table-chair.speaking:not(.arriving) .chair-face{animation:orbFloat 2.1s var(--ease) infinite}
 @@ #councilTableStage.user-typing .table-chair.occupied .chair-mascot{transform:none}
 /* The Lead leans in while someone writes */
-@@ #councilTableStage.user-typing .orb-life.of-lead{transform:scale(1.1)}
+@@ .orchestrator-chair .orb{transition:scale .45s var(--ease)}
+@@ #councilTableStage.user-typing .orchestrator-chair .orb{scale:1.06}
 @@ .table-chair.speaking .orb-turn{animation:orbTurn 7s linear infinite}
 @@ .table-chair.arriving .chair-face{animation:orbSit 420ms cubic-bezier(.22,1,.36,1) both}
 @keyframes orbHalo{0%,100%{opacity:.35}50%{opacity:.95}}
 @keyframes rimRun{to{stroke-dashoffset:-19}}
-@keyframes orbFloat{50%{transform:translateY(-3px) scale(1.04)}}
 @keyframes orbTurn{to{transform:rotate(360deg)}}
 @keyframes orbSit{0%{opacity:0;transform:translateY(16px) scale(.7)}70%{opacity:1;transform:translateY(-2px) scale(1.05)}}
-.one-screen.calm-mode :is(.chair-face,.chair-mascot,.orb-turn,.orb-life *,.rim-light *){animation:none!important}
-@media (prefers-reduced-motion:reduce){.one-screen :is(.chair-face,.chair-mascot,.orb-turn,.orb-life *,.rim-light *){animation:none!important}}
+.one-screen.calm-mode :is(.chair-face,.chair-mascot,.orb-turn,.voice-bar,.rim-light *){animation:none!important}
+@media (prefers-reduced-motion:reduce){.one-screen :is(.chair-face,.chair-mascot,.orb-turn,.voice-bar,.rim-light *){animation:none!important}}
 `.replaceAll('@@', '.one-screen #viewStart.orbs').replaceAll('@S', '.one-screen #viewStart:is(.orbs,.long)');
 
 export const ORBS_TABLE_JS = String.raw`
@@ -436,8 +402,20 @@ function orbsChanged(view) {
   return fits !== view.classList.contains('orbs') || longFits() !== view.classList.contains('long') || (fits && (orbsSnug() !== view.classList.contains('snug') || (pageSize()[0] < 740) !== view.classList.contains('sidebar-table')));
 }
 
-/** The light each AI gives off. Its face is a picture (see orb-pictures.mjs). */
-const ORB_COLORS = { claude: '#fe6700', codex: '#19d39a', gemini: '#9b4dff', openrouter: '#2b8cff', cursor: '#22c7d6', other: '#b9c0c4', lead: '#eab308' };
+/** The color of each AI: in its badge, and in the light it throws on the rim. */
+const ORB_COLORS = { claude: '#d97757', codex: '#10a37f', gemini: '#7b7ceb', openrouter: '#e0659b', cursor: '#22c7d6', other: '#94a3b8', lead: '#eab308' };
+/**
+ * The voice of each AI: how high its five bars stand, and the two colors they run between.
+ * Council's own drawing. A company's logo may only be used with its permission.
+ */
+const VOICES = {
+  claude: [[11, 20, 26, 20, 11], '#f2b59e', '#d97757'],
+  codex: [[10, 16, 22, 26, 15], '#7ae5c8', '#10a37f'],
+  gemini: [[23, 11, 8, 11, 23], '#9b72cb', '#4285f4'],
+  openrouter: [[14, 24, 12, 24, 14], '#f7b5d0', '#e0659b'],
+  cursor: [[13, 21, 16, 21, 13], '#9cf0f7', '#22c7d6'],
+  other: [[12, 20, 14, 20, 12], '#d5dde8', '#94a3b8'],
+};
 const orbKind = (provider) => Object.keys(ORB_COLORS).find((k) => k !== 'lead' && String(provider || '').toLowerCase().includes(k)) || (/openai/i.test(provider) ? 'codex' : 'other');
 /** What a member watches for, as the shape of the ring around it. */
 function orbRing(role, color, stuck) {
@@ -450,31 +428,21 @@ function orbRing(role, color, stuck) {
   if (role === 'polish') return ring(27.5, 1.2, .7) + '<path d="M57 7l1.5 3.7 3.7 1.5-3.7 1.5L57 17.4l-1.5-3.7-3.7-1.5 3.7-1.5z" fill="' + color + '" stroke="none"/>';
   return '';
 }
-/** A member's face. The Lead is the gold one with the crown, whichever AI it is; its name stands beside it. */
+/** A member's badge. The Lead is the one with the gold ring, whichever AI it is. */
 function buildOrbSvg(provider, effort, mood, roleLens, lead) {
   const kind = orbKind(provider);
-  const deep = effort === 'high' && !lead;
   const stuck = mood === 'irritated';
-  const look = lead ? 'lead' : deep && kind === 'claude' ? 'deep' : kind;
-  return '<svg class="chair-mascot orb orb-' + look + (deep && look !== 'deep' ? ' bright' : '') + '" viewBox="0 0 72 72" aria-hidden="true">'
+  const [highs, light, deep] = VOICES[kind];
+  const bars = highs.map((high, i) => '<rect class="voice-bar" style="--n:' + i + ';--light:' + (70 - i * 10) + '%" x="' + (22 + i * 6.2).toFixed(1) + '" y="' + (36 - high / 2) + '" width="3.2" height="' + high + '" rx="1.6"/>').join('');
+  return '<svg class="chair-mascot orb orb-' + (lead ? 'lead' : kind) + '" style="--voice:' + deep + ';--voice-light:' + light + '" viewBox="0 0 72 72" aria-hidden="true">'
+    + '<circle class="voice-body" cx="36" cy="36" r="25.2"/><circle class="voice-well" cx="36" cy="36" r="21"/>' + bars
     + '<g fill="none" stroke="' + ORB_COLORS[lead ? 'lead' : kind] + '" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">' + orbRing(roleLens, ORB_COLORS[kind], stuck) + '</g></svg>';
 }
 
-/**
- * What moves in an orb at the table: energy that turns two ways inside it, sparks drifting around it, and now and then a glint.
- * The seats are drawn again often. Everything picks up where the clock says it is ('--at'), so nothing jumps back to its start.
- */
-function orbLife(provider, effort, lead, number) {
-  const kind = orbKind(provider);
-  const deep = effort === 'high' && kind === 'claude';
-  const face = lead ? 'lead' : deep ? 'deep' : kind;
-  const inside = lead ? 'deep' : face;
-  return '<span class="orb-life' + (lead ? ' of-lead' : '') + '" style="--at:-' + (performance.now() / 1000).toFixed(2) + 's;--seat:' + number + '" data-seat="' + number + '" aria-hidden="true">'
-    + '<span class="orb-air face-' + face + '"></span><span class="orb-core face-' + face + '"><i class="face-' + inside + '"></i><i class="face-' + inside + '"></i>'
-    + (lead ? '<u class="face-lead"></u>' : '') + '<b></b></span></span>';
-}
+/** The seats are drawn again often. A voice picks up where the clock says it is, so nothing jumps back to its start, and no two members move in step. */
+const voiceAt = (number) => '--at:-' + (performance.now() / 1000).toFixed(2) + 's;--seat:' + number;
 
-/** Moving things keep a computer busy. After two minutes without a touch the orbs rest, and the first touch wakes them. */
+/** Moving things keep a computer busy. After two minutes without a touch the sky and the light on the rim rest, and the first touch wakes them. */
 function restOrbs(after = 120000) {
   const on = document.body.classList;
   let timer;
@@ -485,23 +453,6 @@ function restOrbs(after = 120000) {
   };
   for (const touch of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'focus']) window.addEventListener(touch, wake, { passive: true });
   wake();
-}
-
-/** Now and then, never on a beat, a glint passes over one orb. Never two at once, and never the same one twice in a row. */
-function glintOrbs(wait = () => 20000 + Math.random() * 50000) {
-  let last;
-  setTimeout(function glint() {
-    const on = document.body.classList;
-    const still = document.hidden || on.contains('orbs-rest') || on.contains('calm-mode');
-    const orbs = still ? [] : [...document.querySelectorAll('.on-rim .table-chair:not(.cooldown) .orb-life')].filter((orb) => orb.dataset.seat !== last);
-    const orb = orbs[Math.floor(Math.random() * orbs.length)];
-    if (orb) {
-      last = orb.dataset.seat;
-      orb.classList.add('glint');
-      setTimeout(() => orb.classList.remove('glint'), 2000);
-    }
-    setTimeout(glint, wait());
-  }, wait());
 }
 
 /** The words beside an orb: who it is and which model. The Lead has them in two parts, so that they can stand at both sides of it. */
@@ -656,7 +607,7 @@ function placeOrbs() {
 }
 /** The color an orb throws on the rim beside it. Only a metal rim shows it (see space-look.mjs). */
 function socketColor(slot) {
-  const face = !slot.classList.contains('resting') && slot.querySelector('.table-chair.occupied:not(.cooldown) .orb-air')?.className.split('face-')[1];
+  const face = !slot.classList.contains('resting') && slot.querySelector('.table-chair.occupied:not(.cooldown) .orb')?.getAttribute('class').match(/ orb-([a-z]+)/)?.[1];
   return face && (ORB_COLORS[face] || ORB_COLORS.claude);
 }
 function orbShine(color,x,y) {
@@ -667,7 +618,6 @@ function dressTable(orbs, numbers, places) {
   if (!document.body.classList.contains('one-screen')) return;
   const stage = document.getElementById('councilTableStage');
   const rim = stage.querySelector('.table-center-surface');
-  const modes = document.querySelector('.mode-row');
   const snug = orbs && orbsSnug();
   document.getElementById('viewStart').classList.toggle('snug', snug);
   document.getElementById('viewStart').classList.toggle('sidebar-table', orbs && pageSize()[0] < 740);
@@ -677,7 +627,6 @@ function dressTable(orbs, numbers, places) {
   }
   const long = !orbs && longFits();
   document.getElementById('viewStart').classList.toggle('long', long);
-  if (modes && (orbs && !snug ? modes.parentElement !== rim : modes.parentElement === rim)) (orbs && !snug ? rim : stage).prepend(modes);
   let low = '';
   for (let i = 0; i < 7; i++) {
     const slot = document.getElementById('tableChairSlot' + i);

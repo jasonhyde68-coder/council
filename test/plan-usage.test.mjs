@@ -246,6 +246,7 @@ test('each card names the model that answers there', () => {
   assert.equal(name(claude('claude-cli'), true, 'claude-opus-5-6[1m]'), 'Opus 5.6', 'nobody picked one: the one the app says it uses');
   assert.equal(name({ provider: 'codex', model: 'codex-cli' }, true, 'gpt-6.3-astra'), 'GPT-6.3 Astra');
   assert.equal(name(claude('claude-cli'), true, null), 'Auto · model unconfirmed', 'and no guess when the app has not said');
+  assert.equal(name(claude('claude-cli:opus'), true), 'Opus · version unconfirmed', 'a name alone is not a model');
 });
 
 test('a speech bubble covers nothing, or stays away', () => {

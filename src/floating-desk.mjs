@@ -20,11 +20,12 @@ export const FLOATING_DESK_CSS = `
     var(--pool-floor)
 }
 @D header.topbar{
-  background:transparent;border-color:transparent;box-shadow:none;backdrop-filter:none
+  background:transparent;border-color:color-mix(in srgb,var(--lip) 60%,transparent);box-shadow:none;backdrop-filter:none
 }
+@D .page-bar{--bar-chosen:var(--active-pane)}
 @D #navTabs,
 @D header.topbar :is(#railToggleBtn,.segmented,#repoSelect,#modeBadge,#healthTogglePill:not(.warn,.alert)),
-@D #viewStart.orbs #councilTableStage :is(.mode-row .ask-modes,.table-center-surface > .segmented),
+@D .page-bar :is(.ask-modes,.segmented),
 @D #viewStart.orbs #composerCard :is(.ask-pair .btn:not(.primary),#copyPrompt:disabled,#attachDiffBtn,.depth-trigger),
 @D #viewStart.orbs #contextMenu,
 @D .preview-dock{
@@ -35,7 +36,6 @@ export const FLOATING_DESK_CSS = `
 }
 @D #viewStart.orbs #composerCard #contextMenu{border-radius:20px;background-color:color-mix(in srgb,var(--card) 78%,transparent)}
 @D header.topbar .seg-btn{border-radius:999px}
-@D #viewStart.orbs #councilTableStage .ask-modes .btn[aria-pressed="true"],
 @D .segmented .seg-btn.active,
 @D #navTabs .nav-tab.active{
   background:var(--active-pane);color:var(--ink);border-color:transparent;

@@ -98,8 +98,6 @@ export const SMOOTH_CSS = String.raw`
 }
 
 /* The chosen half of a switch glides to where you press */
-.one-screen #navTabs{padding:2px!important;border-radius:999px}
-.one-screen #navTabs .nav-tab{padding:3px 12px;border-radius:999px}
 .one-screen .glides{position:relative}
 .one-screen .glides>:not(.glide){position:relative;z-index:1}
 .one-screen .glides>.glide{position:absolute;z-index:0;top:0;left:0;box-sizing:border-box;border:1px solid transparent;border-radius:var(--glide-round,999px);pointer-events:none}
@@ -392,11 +390,13 @@ function setGlides() {
     const before = g.chosen, was = g.to, run = g.run?.now();
     const from = was && run ? Object.fromEntries(Object.keys(to).map((k) => [k, g.from[k] + (was[k] - g.from[k]) * run.at])) : was;
     g.run?.stop(); g.run = null;
-    g.el.classList.add('off'); // its own look, before the glide takes it over
+    g.el.classList.add('off'); // its own look, before the glide takes it over, and not one halfway through fading in
+    chosen.style.transition = 'none';
     const look = getComputedStyle(chosen);
     g.el.style.cssText = 'background:' + (look.backgroundImage === 'none' ? '' : look.backgroundImage + ' ') + look.backgroundColor + ';border-color:' + look.borderTopColor
       + ';box-shadow:' + look.boxShadow + ';--glide-round:' + look.borderTopLeftRadius + ';width:' + to.w + 'px;height:' + to.h + 'px;transform:translate(' + to.x + 'px,' + to.y + 'px)';
     g.el.classList.remove('off');
+    chosen.style.transition = '';
     Object.assign(g, { chosen, look: style, from, to });
     if (!before || before === chosen || noMotion()) continue;
     const at = (k, p) => (from[k] + (to[k] - from[k]) * p).toFixed(2) + 'px';

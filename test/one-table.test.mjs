@@ -81,6 +81,8 @@ test('the week only takes the place of the session when it is what stops you, or
   assert.deepEqual(look(quota(null, 60)), ['claudeWeek 60%', '', 'Ready', 'Week60% left | Not used yet today'], 'named, so nobody takes it for the session');
   assert.deepEqual(look(quota(null, 60, { sessionOverLabel: '8:50 PM' })), ['claudeFresh again', '', 'Ready', 'Fresh again since 8:50 PM | 60% left this week'], 'after a reset there is no number until the app says one');
   assert.deepEqual(look(quota(74, 18, { weeklyResetLabel: 'Tuesday' }), developer).slice(0, 2), ['claude5h 74%Week 18%', '']);
+  assert.equal(look(quota(100, 90, { seenLabel: '7:47 AM' }))[0], 'claude100% left', 'from when it is stands in the bubble');
+  assert.match(look(quota(100, 90, { seenLabel: '7:47 AM' }), developer)[0], /as of 7:47 AM$/);
 });
 
 test('the row never makes up a number, and someone who cannot answer leads to the seat', () => {
@@ -271,7 +273,7 @@ test('Models is the table from above: seven seats, each a press away', () => {
   const seats = document.getElementById('seatList').children;
   assert.equal(seats.length, 7, 'drawn again, not added to');
   assert.deepEqual(seats.map((b) => b.dataset.chair), ['1', '5', '2', '3', '4', '6', '7']);
-  assert.match(seats[0].textContent, /★ claudePlanclaude-cli:x$/, 'nothing was chosen for it, so nothing is said about it');
+  assert.match(seats[0].textContent, /★ claudeclaude-cli:x$/, 'nothing was chosen for it, so nothing is said about it');
   assert.match(seats[1].textContent, /gemini.*Checks security · Think hard/);
   seats[1].onclick();
   seats[2].onclick();
@@ -290,4 +292,19 @@ test('Health opens as a small panel under its button, with one card per plan', (
   assert.match(page, /const samePlan = \(a, b\) => a\.provider === b\.provider && paidBy\(a\) === paidBy\(b\)/);
   assert.match(body, /samePlan\(s, seat\)\) < idx\) return/);
   assert.match(body, /chooseChair\(idx\)/, 'a press opens the seat');
+});
+
+test('the numbers stay in the middle of the bar: they lose their words first, then get their own row', () => {
+  const js = part('function fitPageBar() {', 'const bubble = {');
+  const fit = (room) => {
+    const names = new Set(['two']);
+    const need = () => (names.has('own') ? 100 : names.has('two') && names.has('tight') ? 200 : names.has('two') ? 300 : names.has('tight') ? 400 : 500);
+    const left = { scrollWidth: 0, clientWidth: 0 };
+    const bar = { clientWidth: room, get scrollWidth() { return Math.max(room, need()); }, firstElementChild: left, classList: { add: (...n) => n.forEach((x) => names.add(x)), remove: (...n) => n.forEach((x) => names.delete(x)) }, getBoundingClientRect: () => ({ left: 0, right: room }) };
+    const row = { scrollWidth: 0, clientWidth: 0, getBoundingClientRect: () => ({ left: 10, right: room - 10, width: room - 20 }) };
+    new Function('document', js + ';fitPageBar()')({ getElementById: (id) => (id === 'pageBar' ? bar : row) });
+    return [...names].join(' ');
+  };
+  assert.deepEqual([600, 450, 350, 250, 120].map(fit), ['', 'tight', 'two', 'two tight', 'two tight own']);
+  assert.match(page, /header\.topbar\{display:grid;grid-template-columns:minmax\(max-content,1fr\) auto minmax\(max-content,1fr\)/, 'Council stands in the middle of the header');
 });

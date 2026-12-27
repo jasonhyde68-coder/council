@@ -37,7 +37,8 @@ export function ideaCast({ want = '', seats = [], providers = {}, catalog = [], 
     const model = light && weight > 2 ? light : seat.model;
     const free = planPays(model, provider, info); // the lighter one can be covered where the picked one is not
     const price = free ? 0 : pricing[model]?.output ?? 99;
-    const name = NAMES[provider] || provider[0].toUpperCase() + provider.slice(1) + (/sonnet/.test(model) ? ' Sonnet' : '');
+    const [, major, minor] = String(model).match(/sonnet-(\d+)[.-](\d+)/) || [];
+    const name = NAMES[provider] || provider[0].toUpperCase() + provider.slice(1) + (/sonnet/.test(model) ? ' Sonnet' + (major ? ' ' + major + '.' + minor : '') : '');
     members.push({ provider, model, name, chair, onPlan: free, price });
   });
   members.sort((a, b) => b.onPlan - a.onPlan || justAsked.includes(a.provider) - justAsked.includes(b.provider) || a.price - b.price);

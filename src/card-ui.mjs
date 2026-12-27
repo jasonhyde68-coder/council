@@ -1220,6 +1220,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .chair-billing { font-size:8.5px; font-weight:600; border-radius:999px; padding:1px 5px; margin-top:1px; white-space:nowrap; }
   .chair-name > span:first-child { overflow:hidden; text-overflow:ellipsis; }
   .chair-pay { flex:none; padding:0 5px; border:1px solid; border-radius:999px; font-size:10px; font-weight:700; line-height:1.4; }
+  .chair-pay:empty { display:none; }
   .chair-pay.plan { color:var(--green); background:color-mix(in srgb, var(--green) 6%, transparent); border-color:color-mix(in srgb, var(--green) 40%, transparent); }
   .chair-pay.api { color:var(--amber); background:color-mix(in srgb, var(--amber) 6%, transparent); border-color:color-mix(in srgb, var(--amber) 45%, transparent); }
   .chair-billing.api { color:#ffc44d; background:rgba(255,196,77,.12); border:1px solid rgba(255,196,77,.3); }
@@ -1878,8 +1879,6 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
 .one-screen #viewStart:is(.fit-3,.fit-4,.fit-5) :is(.intro,#expectBox){display:none}
 /* The motto stays, however small the window is. With little height it shares a row with Review and Ideas. */
 .one-screen .motto{margin:0;color:var(--ink);font-size:14px;font-weight:600;line-height:1.35;white-space:nowrap}
-.one-screen .mode-row{display:flex;flex-direction:column;align-items:center;gap:8px;flex:none;width:min(720px,calc(100% - 32px));margin:0 auto}
-@media(min-width:700px){.one-screen #viewStart:is(.fit-1,.fit-2,.fit-3,.fit-4,.fit-5) .mode-row{flex-direction:row;justify-content:space-between}.one-screen #viewStart:is(.fit-1,.fit-2,.fit-3,.fit-4,.fit-5) .ask-modes{margin-right:0}}
 .one-screen #viewStart:is(.fit-4,.fit-5) :is(.chair-billing.api,.meta-row){display:none}
 .one-screen #viewStart.fit-5>*{zoom:.82}
 /* Models opens as its own screen, Health as a small panel under its button */
@@ -5716,7 +5715,7 @@ function syncPrompt() {
   if (invokeEl) invokeEl.textContent = buildInvokeCommand();
 }
 
-/** A member as it looks at the table: an orb in the app, the small figure in an editor's side panel. */
+/** A member as it looks at the table: its badge in the app, the small figure in an editor's side panel. */
 function memberFace(provider, effort, lens, index) {
   return document.body.classList.contains('one-screen') ? buildOrbSvg(provider, effort || '', '', lens || 'neutral', index === 0) : buildMascotSvg(provider, effort || 'medium', 'calm', index, lens || 'neutral');
 }
@@ -5739,7 +5738,7 @@ function drawSeatMap() {
       b.innerHTML = '<span class="seat-face">' + memberFace(seat.provider, seat.reasoningEffort, seat.roleLens, i) + '</span><span class="seat-words"><span class="seat-who"><strong></strong><span class="chair-pay"></span></span><span class="seat-model"></span><small></small></span>';
       b.querySelector('strong').textContent = (i ? '' : '★ ') + chair.providerLabel;
       b.querySelector('.chair-pay').className = 'chair-pay ' + (pays === 'plan' ? 'plan' : 'api');
-      b.querySelector('.chair-pay').textContent = pays === 'plan' ? 'Plan' : pays === 'credits' ? 'Credits' : 'API';
+      b.querySelector('.chair-pay').textContent = pays === 'plan' ? '' : pays === 'credits' ? 'Credits' : 'API';
       b.querySelector('.seat-model').textContent = chair.modelLabel;
       const effort = seat.reasoningEffort || 'medium';
       b.querySelector('small').textContent = [jobWords(seat.roleLens), effort !== 'medium' && effortWords(effort)].filter(Boolean).join(' · '); // only what was chosen for it
@@ -7330,6 +7329,7 @@ function formatChairLabels(seat) {
   }
   const automatic = !picked || picked === id + '-cli' || picked === 'cursor:auto';
   if (automatic && !usual) modelLabel = 'Auto · model unconfirmed';
+  else if (/^(opus|sonnet|haiku|fable)$/i.test(modelLabel)) modelLabel += ' · version unconfirmed'; // a name alone is not a model
   else if (isGuided()) modelLabel = modelLabel.replace(/ [(][^)]*[)]$/, '');
   else if (/^Gemini .*[(]/.test(modelLabel) && !/Default/.test(modelLabel)) modelLabel = modelLabel.slice(7); // with its thinking level it is too long for a card, and the card says Gemini above it
   return {
@@ -7623,22 +7623,23 @@ function renderCouncilTable() {
 
       const mascotWrap = document.createElement('span');
       mascotWrap.className = 'chair-face';
-      mascotWrap.innerHTML = buildMascotSvg(id, effort, seatMood, i, seat.roleLens || 'neutral') + (typeof orbLife === 'function' && document.body.classList.contains('one-screen') ? orbLife(id, effort, i === 0, number) : '');
+      mascotWrap.innerHTML = buildMascotSvg(id, effort, seatMood, i, seat.roleLens || 'neutral');
+      if (typeof voiceAt === 'function') mascotWrap.style.cssText = voiceAt(number);
 
       const nameEl = document.createElement('span');
       nameEl.className = 'chair-name';
-      nameEl.innerHTML = '<span></span><span class="chair-pay"></span>';
+      nameEl.innerHTML = '<span></span><span class="chair-pay"></span>'; // the tag only stands there when a member costs something extra
       nameEl.firstChild.textContent = chairLabels.providerLabel;
       const paidByPlan = isPlanSeat || id === 'cursor';
       nameEl.lastChild.classList.add(paidByPlan ? 'plan' : 'api');
       if (onCredits) nameEl.lastChild.classList.add('credits');
       if (chairLabels.providerLabel.length > 8) nameEl.className += ' long';
-      nameEl.lastChild.textContent = paidByPlan ? 'Plan' : onCredits ? 'Credits' : 'API';
+      nameEl.lastChild.textContent = paidByPlan ? '' : onCredits ? 'Credits' : 'API';
       nameEl.lastChild.title = onCredits ? 'Your plan does not cover this model. Claude charges paid usage credits for it' : paidByPlan ? say('Included in your subscription plan ($0 extra API cost)', 'Covered by the plan you already pay for') : say('Pay-per-question API key', 'You pay a little for each question');
 
       const modelEl = document.createElement('span');
       modelEl.className = 'chair-model';
-      modelEl.textContent = (chairLabels.modelSource ? chairLabels.modelSource + ' · ' : '') + chairLabels.modelLabel;
+      modelEl.textContent = chairLabels.modelLabel;
       if (chairLabels.modelLabel.length > 16) modelEl.className += ' long';
 
       const stEl = document.createElement('span');
@@ -8178,7 +8179,7 @@ function renderMemberPulseGrid() {
     if (activeSeats.findIndex((s) => samePlan(s, seat)) < idx) return;
     const sharing = activeSeats.filter((s) => samePlan(s, seat));
     const chair = formatChairLabels(seat);
-    const displayName = chair.providerLabel + ' · ' + (sharing.length > 1 ? sharing.length + ' members' : (chair.modelSource ? chair.modelSource + ' · ' : '') + chair.modelLabel);
+    const displayName = chair.providerLabel + ' · ' + (sharing.length > 1 ? [...new Set(sharing.map((s) => formatChairLabels(s).modelLabel))].join(', ') : chair.modelLabel);
     const health = memberHealth(seat);
 
     const card = document.createElement('div');
@@ -8209,7 +8210,7 @@ function renderMemberPulseGrid() {
     head.append(left, sEl);
     const face = document.createElement('span');
     face.className = 'pulse-face';
-    face.innerHTML = memberFace(seat.provider, seat.reasoningEffort, seat.roleLens, idx);
+    face.innerHTML = memberFace(seat.provider, seat.reasoningEffort, seat.roleLens, 1); // a plan has no Lead
     card.append(face, head, ...health.details);
 
     const button = (words, go) => {
@@ -11313,6 +11314,7 @@ function fitIdeas() {
   else pages.classList.toggle('snug', rows.some((row) => row.offsetHeight > pages.clientHeight));
 }
 function layoutScreen() {
+  fitPageBar();
   fitStart();
   fitLine();
   fitIdeas();
@@ -11326,12 +11328,17 @@ function layoutScreen() {
 }
 if (standaloneCfg) {
   document.body.classList.add('one-screen');
-  const modeRow = Object.assign(document.createElement('div'), { className: 'mode-row' });
-  document.querySelector('.intro').after(modeRow);
   const headerBrand = Object.assign(document.createElement('div'), { className: 'header-brand' });
   headerBrand.append(document.querySelector('.rail-brand'), document.querySelector('.motto'));
   document.querySelector('header.topbar .top-left').after(headerBrand);
-  modeRow.append(document.getElementById('askModes'));
+  // The bar under the header (plan-row.mjs)
+  const viewSwitch = document.getElementById('tonePlainBtn').parentElement;
+  const pageBar = Object.assign(document.createElement('div'), { id: 'pageBar', className: 'page-bar' });
+  document.getElementById('navTabs').removeAttribute('style');
+  const pageDoes = Object.assign(document.createElement('div'), { className: 'page-does' });
+  document.querySelector('.subbar').before(pageBar);
+  pageDoes.append(document.getElementById('navTabs'), document.getElementById('askModes'));
+  pageBar.append(pageDoes, document.getElementById('planRow'));
   setUpLead();
   let savedStyle = '';
   try { savedStyle = localStorage.getItem('council_style') || ''; } catch {}
@@ -11371,18 +11378,15 @@ if (standaloneCfg) {
   }
   new MutationObserver(placeComposerTools).observe(tableView,{attributes:true,attributeFilter:['class']});
   placeComposerTools();
-  // The same view switch returns to the header outside the wide table.
-  const viewSwitch = document.getElementById('tonePlainBtn').parentElement;
+  // The very first screens have no bar yet: there the view switch stands in the header.
   const viewHome = document.createComment('View mode');
   viewSwitch.before(viewHome);
   function dockViewSwitch() {
-    const dock = tableView.matches('.orbs:not(.snug,.hidden,.chatting)') &&
-      !document.body.matches('.no-table,.picking') && modeRow.closest('.table-center-surface');
-    if (dock && viewSwitch.parentElement !== dock) dock.append(viewSwitch);
-    if (!dock && viewSwitch.parentElement !== viewHome.parentElement) viewHome.after(viewSwitch);
+    const first = document.body.matches('.no-table,.picking');
+    if (!first && viewSwitch.parentElement !== pageBar) pageBar.append(viewSwitch);
+    if (first && viewSwitch.parentElement === pageBar) viewHome.after(viewSwitch);
   }
-  const dockObserver = new MutationObserver(dockViewSwitch);
-  for (const target of [tableView,document.body]) dockObserver.observe(target,{attributes:true,attributeFilter:['class']});
+  new MutationObserver(dockViewSwitch).observe(document.body,{attributes:true,attributeFilter:['class']});
   dockViewSwitch();
   plus.title = 'Add files, prompt help and more';
   plus.setAttribute('aria-label',plus.title);

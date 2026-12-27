@@ -657,6 +657,22 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .icon-btn:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
   .icon-btn.paused { background:var(--soft); color:var(--accent); }
   .icon-btn .activity-badge { position:absolute; top:-2px; right:-3px; margin:0; }
+  #configuredRoster{display:none}
+  @media(min-width:641px){
+    .one-screen #modeBadge:not(.paused) #modeBadgeText::before{content:'Models · '}
+    .one-screen .top-right :is(#modeBadge,#healthTogglePill){border-radius:999px;padding-inline:10px;white-space:nowrap;border-color:var(--line)}
+    .one-screen #healthTogglePill:not(.warn,.alert,.open)::before{position:static;flex:none}
+    .one-screen #healthTogglePill:not(.warn,.alert,.open) .ico{display:none}
+    .one-screen #healthTogglePill:not(.warn,.alert,.open){color:var(--green)}
+  }
+  @media(min-width:1450px){
+    .one-screen:has(#viewStart.orbs:not(.snug,.hidden)) #modeBadge:not(.paused) #modeBadgeText{display:none}
+    .one-screen:has(#viewStart.orbs:not(.snug,.hidden)) #modeBadge #configuredRoster:not(:empty){display:block;max-width:23vw;text-overflow:ellipsis;overflow:hidden}
+  }
+  .one-screen .pulse-head{flex-wrap:wrap;overflow-wrap:anywhere}
+  .one-screen .pulse-seat-count{white-space:nowrap}
+  .one-screen #healthTogglePill.unknown:not(.warn,.alert,.open){color:var(--muted)}
+  .one-screen #healthTogglePill.unknown::before{background:var(--muted)}
   .health-btn #healthPillLabel:not(:empty) { font-size:12px; }
   .health-btn::before { content:''; position:absolute; top:5px; right:5px; width:7px; height:7px; border-radius:999px; background:var(--green); box-shadow:0 0 0 2px var(--paper); }
   .health-btn:is(.warn, .alert, .open)::before { display:none; }
@@ -2188,7 +2204,7 @@ ${orbitCss}
         </div>
         <button id="modeBadge" type="button" class="icon-btn${paused ? ' paused' : ''}">
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/></svg>
-          <span id="modeBadgeText"></span>
+          <span id="modeBadgeText"></span><span id="configuredRoster"></span>
         </button>
         <button id="healthTogglePill" type="button" class="icon-btn health-btn" aria-expanded="false">
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
@@ -5364,6 +5380,7 @@ function renderAll() {
   badge.classList.toggle('paused', Boolean(state.paused));
   const seatNames = [...new Set(state.seats.map((s) => (s.provider || 'seat')[0].toUpperCase() + (s.provider || 'seat').slice(1)))];
   document.getElementById('modeBadgeText').textContent = state.paused ? say('Paused') : String(state.seats.length);
+  document.getElementById('configuredRoster').textContent = state.paused ? '' : 'Models · ' + formatActiveRosterSummary();
   nameIcon(badge, state.paused ? say('Paused') : say('Configured: ', 'At the table: ') + (formatActiveRosterSummary() || seatNames.join(' · ')) + say('. Click to configure.', '. Choose who answers'));
   document.getElementById('togglePause').textContent = state.paused ? say('Turn On') : say('Pause');
 
@@ -6737,7 +6754,16 @@ function syncPulseGridVisibility() {
     const open = typeof standaloneCfg !== 'undefined' && standaloneCfg && state.healthExpanded;
     pill.classList.toggle('open', Boolean(open));
     pillLbl.textContent = open ? '‹ Back to table' : issueN > 0 ? String(issueN) : '';
-    nameIcon(pill, open
+    const unknown = !issueN && (!state.seats.length || state.seats.some(s => typeof provs[String(s.provider).toLowerCase()]?.ready !== 'boolean'));
+    pill.classList.toggle('unknown', unknown);
+    if (standaloneCfg && !open) {
+      const status = signInNeededCount === issueN && issueN ? 'Sign in needed'
+        : alertCount ? issueN + (issueN === 1 ? ' needs attention' : ' need attention')
+        : warnCount ? issueN + (issueN === 1 ? ' warning' : ' warnings')
+        : unknown ? 'Unconfirmed' : 'All ready';
+      pillLbl.textContent = 'Health · ' + status;
+    }
+    nameIcon(pill, !open && unknown ? 'Health · Unconfirmed' : open
       ? '‹ Back to table'
       : signInNeededCount > 0
       ? say('Health · ' + signInNeededCount + ' need sign-in', signInNeededCount + (signInNeededCount === 1 ? ' needs' : ' need') + ' you to sign in')
@@ -8218,11 +8244,8 @@ function renderMemberPulseGrid() {
     const id = String(seat.provider || 'seat').toLowerCase();
     const info = provs[id] || {};
     const u = byProv[id] || { calls: 0, totalTokens: 0, costUsd: 0, billing: id === 'codex' ? 'subscription' : 'api', rateLimit: null };
-    const catalogMatch = (state.catalog || []).find((c) => c.value === seat.model);
-    const rawName = catalogMatch
-      ? catalogMatch.label.replace(/\s*\([^)]*\)\s*$/, '').trim()
-      : String(seat.label || '').trim();
-    const displayName = say(rawName || (id[0].toUpperCase() + id.slice(1)), memberName({ seat: id }));
+    const chair = formatChairLabels(seat);
+    const displayName = chair.providerLabel + ' · ' + (chair.modelSource ? chair.modelSource + ' · ' : '') + chair.modelLabel;
     const pq = planLeft(seat);
     const inCooldown = Boolean(info.cooldownUntil || pq?.backAtIso);
     const isUnavailable = inCooldown || info.ready === false;
@@ -8233,11 +8256,14 @@ function renderMemberPulseGrid() {
     const spendPct = isApi && softCapUsd > 0 ? Math.min(100, Math.round(((u.costUsd || 0) / softCapUsd) * 100)) : null;
 
     let cardClass = 'pulse-card';
-    let stateLabel = info.ready !== false ? 'Ready' : say('Not configured', info.cliAvailable && info.cliSignedIn === false ? 'Needs you to sign in' : 'Not set up');
+    let stateLabel = typeof info.ready !== 'boolean' ? 'Unconfirmed' : info.ready ? 'Ready' : say('Not configured', info.cliAvailable && info.cliSignedIn === false ? 'Needs you to sign in' : 'Not set up');
     const sw = info.sessionWarning || null;
     if (inCooldown) {
       cardClass += ' cooldown';
       stateLabel = 'At its limit';
+    } else if (isPlanSeat && info.cliAvailable && info.cliSignedIn === false) {
+      cardClass += ' cooldown';
+      stateLabel = 'Sign in needed';
     } else if (sw) {
       cardClass += ' warn';
       stateLabel = say('Usage warning');
@@ -8278,9 +8304,10 @@ function renderMemberPulseGrid() {
     head.className = 'pulse-head';
     const left = document.createElement('span');
     left.textContent = displayName;
+    left.title = chair.modelId || displayName;
     const seatTag = document.createElement('span');
     seatTag.className = 'pulse-seat-count';
-    seatTag.textContent = say('Seat ' + (idx + 1), idx === 0 ? '★ Lead' : '');
+    seatTag.textContent = idx === 0 ? '★ Lead' : 'Seat ' + chairNumbers(activeSeats)[idx];
     if (seatTag.textContent) left.appendChild(seatTag);
     const sEl = document.createElement('span');
     sEl.className = 'pulse-state';

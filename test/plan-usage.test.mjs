@@ -283,3 +283,33 @@ test('preview seats keep versioned names and show a shared plan instead of fabri
   assert.equal(demoProviders.claude.planQuota.fiveHourPct,null);
   assert.ok(page.includes('class="fuel-word"> left'));
 });
+
+test('standalone Health shows readiness, usage warnings, sign-in, missing status and a return path', () => {
+  const body = page.slice(page.indexOf('function syncPulseGridVisibility()'),page.indexOf('function replaceUnavailableSeat('));
+  const control = {classList:{toggle(){}},setAttribute(k,v){this[k]=v}};
+  const label = {};
+  const document = {getElementById:id=>id==='healthPillLabel'?label:control};
+  const info = {ready:true};
+  const state = {seats:[{provider:'codex'}],providers:{codex:info}};
+  const draw = new Function('document','state','standaloneCfg','nameIcon','onPlan','creditLeft','planLeft','say',
+    body+';return syncPulseGridVisibility')(document,state,{},()=>{},()=>true,()=>null,()=>info.planQuota,x=>x);
+  draw();
+  assert.equal(label.textContent,'Health · All ready');
+  info.planQuota={lowWarning:'18% left'};
+  draw();
+  assert.equal(label.textContent,'Health · 1 warning');
+  info.cliAvailable=true;
+  info.cliSignedIn=false;
+  draw();
+  assert.equal(label.textContent,'Health · Sign in needed');
+  state.healthExpanded=true;
+  draw();
+  assert.equal(label.textContent,'‹ Back to table');
+  assert.equal(control['aria-expanded'],'true');
+  state.healthExpanded=false;
+  state.providers={};
+  info.planQuota=null;
+  draw();
+  assert.equal(label.textContent,'Health · Unconfirmed');
+  assert.equal(control['aria-expanded'],'false');
+});

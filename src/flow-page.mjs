@@ -22,6 +22,7 @@ export const FLOW_HTML = `
           <div id="flowTop"></div>
           <h1 id="flowHead" tabindex="-1"></h1>
           <p id="flowSub" role="status"></p>
+          <p id="flowDoubt"></p>
           <div id="flowPane" role="region" aria-label="What is behind it" tabindex="0"></div>
           <div id="flowBox"></div>
           <div id="flowDo"></div>
@@ -158,6 +159,9 @@ body.one-screen.flow-on main.workspace>#flow{display:flex;flex:1 1 0;min-height:
 #flowHead.scrolls:not([data-more]){overflow:visible!important} /* a part of a pixel is not worth a scroll bar */
 #flowHead.long{font-family:inherit;font-size:16px;line-height:1.55;letter-spacing:0;text-wrap:wrap}
 #flowSub{max-width:56ch;color:var(--muted);font-size:15.5px;line-height:23px;text-wrap:pretty}
+#flowDoubt{max-width:62ch;color:var(--muted);font-size:14.5px;line-height:21px;text-wrap:pretty}
+#flowDoubt b{color:var(--ink);font-weight:600}
+#flow:not([data-mode="answer"]) #flowDoubt,#flowDoubt:empty{display:none}
 #flowPane{flex:0 1 auto;min-height:0;font-size:14.5px;line-height:1.5}
 #flowPane h3{margin:0;font-size:15px;font-weight:650}
 #flowPane h4{margin:18px 0 4px;color:var(--muted);font-size:12.5px;font-weight:600}
@@ -226,8 +230,8 @@ body.one-screen.flow-on main.workspace>#flow{display:flex;flex:1 1 0;min-height:
 
 /* The words that change come in quietly */
 @keyframes flowIn{from{opacity:0;transform:translateY(6px)}}
-#flow.comes :is(#flowTop,#flowHead,#flowSub,#flowPane,#flowDo){animation:flowIn .42s cubic-bezier(.23,1,.32,1) backwards}
-#flow.comes #flowHead{animation-delay:.04s}#flow.comes #flowSub{animation-delay:.08s}#flow.comes :is(#flowPane,#flowDo){animation-delay:.12s}
+#flow.comes :is(#flowTop,#flowHead,#flowSub,#flowDoubt,#flowPane,#flowDo){animation:flowIn .42s cubic-bezier(.23,1,.32,1) backwards}
+#flow.comes #flowHead{animation-delay:.04s}#flow.comes :is(#flowSub,#flowDoubt){animation-delay:.08s}#flow.comes :is(#flowPane,#flowDo){animation-delay:.12s}
 
 /* A side pane or a small window: everyone in a row on top, the threads run down into the step */
 #flow.tall #flowStage{display:flex;flex-direction:column;width:auto;flex:1 1 0;min-width:0;margin:0;padding:8px 14px 12px}
@@ -259,6 +263,7 @@ body.one-screen.flow-on main.workspace>#flow{display:flex;flex:1 1 0;min-height:
 #flow.tall:not([data-mode="chat"],[data-mode="behind"]) #flowStage{justify-content:safe center}
 #flow.tall #flowHead{--head:clamp(24px,7.4vw,34px)}
 #flow.tall #flowSub{font-size:14px;line-height:20px}
+#flow.tall #flowDoubt{font-size:13px;line-height:18px}
 #flow.tall:is([data-mode="chat"],[data-mode="behind"]) #flowGap{height:26px}
 #flow.tall:is([data-mode="chat"],[data-mode="behind"]) #flowSay{flex:1 1 0}
 #flow.tall[data-mode="chat"] :is(.flow-model,.flow-is){display:none}
@@ -511,6 +516,16 @@ function flowWords(mode) {
   if (table) return { head: 'What are you trying to decide?', sub: table[1], buttons: table[2] };
   return { head: 'What are you trying to decide?', sub: say('Every member answers blind. You get one next step.', 'Each member answers on its own. You get one next step.') };
 }
+/** What speaks against the step stands right under it, in the words of a member. An answer without it looks surer than it is. */
+function drawDoubt(mode) {
+  const box = flowEl('flowDoubt'), r = state.review, against = mode === 'answer' ? r.decisionBrief?.caseAgainst : null;
+  const nobody = mode === 'answer' && !r.fromLead && (r.rawSeats || []).some((s) => madeCase(s));
+  const text = against?.point ? inRoom(cleanPoint(against.point), 30) : nobody ? 'No member said.' : '';
+  const by = against?.point && against.reviewer ? 'What could be wrong, says ' + memberName({ seat: against.reviewer }) + ': ' : 'What could be wrong: ';
+  if (box.dataset.said === by + text) return;
+  box.dataset.said = by + text;
+  box.replaceChildren(...(text ? [el('b', '', by), text] : []));
+}
 const SURE_TONE = { high: 'var(--green)', medium: 'var(--amber)', low: 'var(--rose)' };
 function drawFlowWords(mode) {
   const page = flowEl('flow'), top = flowEl('flowTop'), head = flowEl('flowHead'), sub = flowEl('flowSub'), r = state.review;
@@ -519,6 +534,7 @@ function drawFlowWords(mode) {
   const secs = mode === 'work' ? document.getElementById('chamberElapsed').textContent.match(/^\d+/)?.[0] : '';
   const line = (w.sub || '') + (secs ? ' · ' + secs + 's' : '');
   if (sub.textContent !== line) sub.textContent = line;
+  drawDoubt(mode);
   const key = JSON.stringify([mode, w.head, w.sure, w.asked, project]);
   if (key === flow.words) return;
   flow.words = key;

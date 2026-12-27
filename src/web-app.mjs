@@ -6,11 +6,12 @@ import http from 'node:http';
 import { pipeline } from 'node:stream';
 import { execFileSync, spawn } from 'node:child_process';
 import { MODEL_CATALOG, renderInteractiveFlightCard } from './card-ui.mjs';
-import { buildContextPacket, filterGitDiff, filesForCouncil, filesForLead, findBase, findWork, isExcludedPath, listProjectFiles, loadCouncilIgnore, otherFiles, readNamed, scanSecrets, suggestFiles } from './context.mjs';
+import { buildContextPacket, filterGitDiff, formatPreviewManifest, filesForCouncil, filesForLead, findBase, findWork, isExcludedPath, listProjectFiles, loadCouncilIgnore, otherFiles, readNamed, scanSecrets, suggestFiles } from './context.mjs';
 import {
   buildVarianceSeats,
   checkImageCompatibility,
   checkProviderStatus as readProviderStatus,
+  describeAskCost,
   fanOutBlind,
   findLocalClaudeExe,
   findLocalCodexExe,
@@ -900,6 +901,10 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         mode: args.mode || 'quick',
         allowRedact: Boolean(args.allow_redact),
       });
+      if (args.preview) { // only a look: nobody is asked, and nothing counts as seen
+        const cost = describeAskCost({ seats: activeSeats, selectedModels, providers, packetTokens: packet.manifest.estimatedTokens });
+        return { content: [{ type: 'text', text: formatPreviewManifest(packet.manifest, selectedModels, cost) }], structuredContent: { preview: true, manifest: packet.manifest, cost } };
+      }
       if (args.preview_key && args.preview_key !== previewKey(packet)) {
         throw new Error('Review context changed. Check the preview again before sending.');
       }

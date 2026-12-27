@@ -10,7 +10,7 @@ import { callClaude, callCodex, callGemini, getActiveCooldown, parseJsonLoose } 
 import { actualRunCost, normalizeUsage, recordProviderUsage } from './usage.mjs';
 import { detectTaskTopic, pickTopicModels, TIER_MODELS_BY_PROVIDER } from './model-intel.mjs';
 import { getPlanModels } from './plan-models.mjs';
-import { notUsed, stepParts, touchesOf, withoutTouch } from './put-together.mjs';
+import { forComparing, notUsed, stepParts, touchesOf } from './put-together.mjs';
 
 const DEFAULT_RUNS_DIR = path.join(os.homedir(), '.council', 'runs');
 
@@ -147,7 +147,7 @@ A concrete, evidence-backed minority finding (1/3) is MORE important than an uns
 Silence from a reviewer does NOT mean disagreement.
 A conflict needs at least two reviewers whose positions cannot both be right. Give one position for each reviewer who took one.
 "refs" lists the "ref" values of the reviewer findings an item came from. Copy them exactly, and use [] when it came from anywhere else.
-"case_against" is the strongest argument any reviewer gave in their own "case_against" field. Keep its force. Never soften it and never add your own.
+"case_against" is the strongest argument against "do_first" that any reviewer gave. A reviewer's own "case_against" field argues against that reviewer's own answer, so it only counts here when that reviewer supports "do_first". From a reviewer in "against_step", take the reason for its own answer instead. Keep its force. Never soften it and never add your own.
 Whoever does "do_first" can open every file in the project and look things up. When the user asked for a change, "do_first" is that whole change, done completely. Never only the looking-up that comes before it, and never asking the user to send, open or run something that can be read in the project.
 "step_by" is "person" only when no AI could do "do_first": trying something on a real device, talking to someone, paying, or a choice only they can make. Otherwise it is "member".
 "against_step" lists every reviewer whose own next step cannot go together with "do_first", and is [] when there is none. A different view on a detail is a conflict and does not belong here.
@@ -640,12 +640,22 @@ function listDisagreements(run) {
   });
 }
 
-/** The strongest objection a reviewer really made. Falls back to a reviewer's own words, never to an invented one. */
+/**
+ * The strongest objection to the step that a reviewer really made. Falls back to a reviewer's own words, never to an invented one.
+ * Someone who is against the step argued the other side too, and that speaks for the step. Its own case is the objection.
+ */
 export function pickCaseAgainst(synthesis, results = []) {
+  const opposed = new Set(synthesis?.against_step || []);
   const made = results
-    .map((r) => ({ reviewer: r.seatLabel || r.provider || '', point: String(r.parsed?.case_against || '').trim() }))
-    .filter((c) => c.point && !/^(?:none|n\/?a|null|nothing)\.?$/i.test(c.point));
+    .map((r) => {
+      const reviewer = r.seatLabel || r.provider || '', own = opposed.has(reviewer);
+      return { reviewer, own, point: String((own ? r.parsed?.my_case || r.parsed?.verdict : r.parsed?.case_against) || '').trim() };
+    })
+    .filter((c) => c.point && !/^(?:none|n\/?a|null|nothing)\.?$/i.test(c.point))
+    .sort((a, b) => b.own - a.own)
+    .map(({ own, ...c }) => c);
   const chosen = synthesis?.case_against;
+  if (opposed.has(chosen?.reviewer)) return made.find((c) => c.reviewer === chosen.reviewer) || made[0] || null;
   const point = stripInventedConfidence(chosen?.point || '');
   if (point && made.some((c) => c.reviewer === chosen.reviewer)) return { reviewer: chosen.reviewer, point };
   return made[0] || null;
@@ -1463,7 +1473,7 @@ export async function synthesizeAndSave({
     const shuffled = shuffleWithLabels(results, secondRound?.labelOf);
     const { labeled, labelToProvider } = shuffled;
     refs = shuffled.refs;
-    const payload = `# ORIGINAL QUESTION\n${safeQuestion}\n\n${secondRound ? `# BEFORE THIS ROUND\n${secondRound.before}\n\n` : ''}# ANONYMOUS REVIEWS\n${JSON.stringify(labeled.map(({ label, review }) => ({ label, review: withoutTouch(review) })), null, 2)}`;
+    const payload = `# ORIGINAL QUESTION\n${safeQuestion}\n\n${secondRound ? `# BEFORE THIS ROUND\n${secondRound.before}\n\n` : ''}# ANONYMOUS REVIEWS\n${JSON.stringify(labeled.map(({ label, review }) => ({ label, review: forComparing(review) })), null, 2)}`;
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), COMPARE_TIME_MS);
     const synthPrompt = SYNTHESIZER_SYSTEM_PROMPT

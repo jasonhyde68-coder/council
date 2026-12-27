@@ -54,6 +54,10 @@ export const SEAT_VERDICTS_CSS = String.raw`
 .one-screen .said-line small{display:inline-flex;align-items:center;gap:4px;color:var(--muted);font-size:12px}
 .one-screen .said-line small svg{flex:none;width:23px;height:23px;margin:-2px 0 -2px -4px}
 .one-screen .said-line small.odd{color:var(--amber)}
+.one-screen .said-case .said-by{margin:0 0 3px}
+.one-screen .said-case .said-by small{color:var(--ink);font-weight:600}
+.one-screen .said-other{margin:7px 0 2px!important;padding-left:12px;border-left:2px solid var(--line);color:var(--muted)!important}
+.one-screen .said-other b{color:var(--ink);font-weight:600}
 .one-screen .said-foot{margin-top:12px!important;padding-top:8px;border-top:1px solid var(--line);color:var(--muted)!important;font-size:12px}
 .one-screen :is(#playbackNextBtn,#playbackAskSeatBtn,#playbackVoiceNote){display:none}
 .one-screen #saidBtn{display:none}
@@ -153,6 +157,27 @@ function saidPart(pane, title, lines) {
   if (!lines.length) return;
   pane.append(el('h4', '', title), ...lines);
 }
+/** Everyone gets the same room. Whole sentences only, and what goes over is in its raw answer. */
+function inRoom(text, most = 75) {
+  const all = String(text || '').trim(), count = (s) => s.split(/\s+/).filter(Boolean).length;
+  if (count(all) <= most) return all;
+  let fits = '';
+  for (const part of all.match(/[^.!?]+[.!?]+\s*|[^.!?]+$/g) || [all]) {
+    if (fits && count(fits + part) > most) break;
+    fits += part;
+  }
+  return fits.trim();
+}
+/** In a second round they have seen each other's points, so nobody may read that they had not. */
+const casesTitle = (r, n) => (r.influencedRound ? 'Their case, after seeing the points of the others' : n > 1 ? 'Each made its case, without hearing the others' : 'The case it made');
+const madeCase = (a) => String(a?.parsed?.my_case || '').trim();
+/** What a member took for granted. Whether it really looked is its own word, so that is how it is said. */
+const restsOn = (a) => (Array.isArray(a?.parsed?.assumes) ? a.parsed.assumes : []).filter((x) => x?.what).map((x) => ({ what: x.what, seen: String(x.checked || '').trim() }));
+function saidOther(text) {
+  const p = el('p', 'said-other');
+  p.append(el('b', '', 'The other side: '), inRoom(cleanPoint(text)));
+  return p;
+}
 /** One line, and under it whoever it came from. */
 function saidLine(at, names, text, note = '', odd = false) {
   const line = el('div', 'said-line'), by = el('span', 'said-by');
@@ -193,10 +218,22 @@ function togetherPane(pane, r, at) {
   const many = (tone, words) => { const n = tones.filter((t) => tone.includes(t)).length; return n ? n + ' ' + words(n) : ''; };
   const counts = [many(['agrees', 'partly'], (n) => (n === 1 ? 'agrees' : 'agree')), many(['against'], (n) => (n === 1 ? 'disagrees' : 'disagree')), many(['said'], () => 'answered'), many(['silent'], () => 'did not answer')].filter(Boolean);
   pane.append(el('h3', '', counts.join(', ') || 'What stands behind it'));
+  const cases = all.filter((a) => !a.failed && madeCase(a)), against = brief.caseAgainst;
+  if (!cases.length && against?.point) saidPart(pane, 'What could be wrong', [saidLine(at, [against.reviewer], against.point)]);
   const { parts, whole } = brief.stepParts || {};
   saidPart(pane, 'Where the step came from', (parts || []).map((p) => saidLine(at, p.by, p.part,
     p.unsure.length ? 'Credited to ' + p.unsure.join(' and ') + ', but not found in its answer' : p.by.length ? '' : 'No member said this', !p.by.length)).concat(parts && !whole ? [el('small', 'said-foot', 'Part of the step could not be traced to a member.')] : []));
-  if (!parts && !(r.onlyOne || []).length) saidPart(pane, 'What each one said', all.flatMap((a) => (a.parsed.verdict ? [saidLine(at, [a.name], a.parsed.verdict)] : [])));
+  saidPart(pane, casesTitle(r, cases.length), cases.map((a) => {
+    const line = saidLine(at, [a.name], inRoom(madeCase(a)));
+    line.classList.add('said-case');
+    line.prepend(line.querySelector('.said-by')); // who speaks comes first
+    if (a.parsed.case_against) line.append(saidOther(a.parsed.case_against));
+    return line;
+  }));
+  const open = new Map();
+  all.forEach((a) => restsOn(a).filter((x) => !x.seen).forEach((x) => { const key = x.what.toLowerCase().replace(/[\s.]+$/, ''); open.set(key, { what: x.what, by: [...(open.get(key)?.by || []), a.name] }); }));
+  saidPart(pane, 'Taken for granted, not checked', [...open.values()].map((x) => saidLine(at, x.by, x.what)));
+  if (!parts && !cases.length && !(r.onlyOne || []).length) saidPart(pane, 'What each one said', all.flatMap((a) => (a.parsed.verdict ? [saidLine(at, [a.name], a.parsed.verdict)] : [])));
   saidPart(pane, 'Small touches, kept out of the vote', (brief.touches || []).map((t) => keepable(saidLine(at, [t.reviewer], t.point), t.point)));
   saidPart(pane, 'Only one member saw this', (r.onlyOne || []).map((o) => keepable(saidLine(at, [o.reviewer], o.point), o.point)));
   saidPart(pane, 'Left out', (brief.notUsed || []).map((n) => keepable(saidLine(at, [n.reviewer], n.point), n.point)));
@@ -217,12 +254,15 @@ function memberPane(pane, r, at, i) {
   const missed = (text) => ((r.decisionBrief?.notUsed || []).some((n) => n.reviewer === a.name && n.point === String(text).trim()) ? 'Left out of the step' : '');
   const list = (items) => items.filter(([text]) => text).map(([text, note]) => { const line = el('div', 'said-line'); line.append(el('p', '', cleanPoint(text)), ...(note ? [el('small', '', note)] : [])); return line; });
   saidPart(pane, 'What it would do', list([[p.recommended_action, missed(p.recommended_action)]]));
+  saidPart(pane, 'Its case', list([[inRoom(madeCase(a))]]));
+  if (madeCase(a)) saidPart(pane, 'The best case for the other side', list([[inRoom(p.case_against)]]));
+  saidPart(pane, 'What it takes for granted', list(restsOn(a).map((x) => [x.what, x.seen ? 'It says it checked this: ' + x.seen : 'Not checked'])));
   saidPart(pane, 'Its answer', list([[p.verdict]]));
   saidPart(pane, 'Where it differs', list(clashesOf(a, r).map((c) => [c.stance, c.topic])));
   saidPart(pane, 'Only this member saw', list(onlyBy(a, r).map((o) => [o.point])));
   saidPart(pane, 'What it found', list((p.bugs_or_risks || []).filter((b) => !onlyBy(a, r).some((o) => cleanPoint(o.point) === cleanPoint(b?.issue))).map((b) => [b?.issue, [state.details ? [b?.location, b?.severity && b.severity + ' risk'].filter(Boolean).join(' · ') : '', missed(b?.issue)].filter(Boolean).join(' · ')])));
   saidPart(pane, 'Why', list((p.key_points || []).map((k) => [k, missed(k)])));
-  saidPart(pane, 'Its own doubt', list([[p.case_against]]));
+  if (!madeCase(a)) saidPart(pane, 'Its own doubt', list([[p.case_against]])); // from before members made their case
   saidPart(pane, 'A small touch', list([[p.fine_touch]]));
   const ask = el('button', 'btn', 'Ask only ' + providerLabel);
   ask.type = 'button';

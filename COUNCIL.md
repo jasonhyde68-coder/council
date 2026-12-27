@@ -36,9 +36,11 @@ It works with the AI plans or keys someone already has, even with just one. It i
 3. **Blind means blind.** No member sees another's answer before all first answers are in.
 4. **What only one member saw is never lost**, however many others agree.
 5. **Say only what is true.** The exact model or "unconfirmed", never a guess. No AI poses as Council. Say what was not checked.
-6. **Plans and money belong to the person.** Nothing costs extra without them knowing. Real AI in a test only when the owner says so.
-7. **Plain words, never talking down.**
-8. **What is good stays.** The settled list in [COUNCIL-LOOK.md](COUNCIL-LOOK.md) is not up for a new opinion.
+6. **Say what speaks against it.** Every answer names its strongest objection and what nobody could check. Agreement is not proof: members can share a blind spot. Nobody here agrees just to please, not a member, not the Lead, and not an agent who works on Council.
+7. **Plans and money belong to the person.** Nothing costs extra without them knowing. Real AI in a test only when the owner says so.
+8. **Plain words, never talking down.**
+9. **Only what is worth looking after goes in.** Passing the tests is not enough, and what is no longer used comes out.
+10. **What is good stays.** The settled list in [COUNCIL-LOOK.md](COUNCIL-LOOK.md) is not up for a new opinion.
 
 ## Where to go
 
@@ -47,8 +49,8 @@ It works with the AI plans or keys someone already has, even with just one. It i
 | Use Council | [README.md](README.md) | |
 | Change anything at all | [AGENTS.md](AGENTS.md), first | |
 | Change how something looks | [DESIGN-TASTE.md](DESIGN-TASTE.md), then [COUNCIL-LOOK.md](COUNCIL-LOOK.md) | `src/flow-page.mjs` (the main screen), `src/card-ui.mjs` (the page), `src/styles.mjs` |
-| Change what members are told | The rules above, 3 to 5 | `src/providers.mjs`, `src/design-taste.mjs` |
-| Change how answers become one step | The rules above, 1 and 4 | `src/synthesizer.mjs`, `src/put-together.mjs`, `src/reconvene.mjs` |
+| Change what members are told | The rules above, 3 to 6 | `src/providers.mjs`, `src/design-taste.mjs` |
+| Change how answers become one step | The rules above, 1, 4 and 6 | `src/synthesizer.mjs`, `src/put-together.mjs`, `src/reconvene.mjs` |
 | Change the talk with the Lead | | `src/lead-chat.mjs`, `src/lead-page.mjs` |
 | Change how a step gets done | [SECURITY.md](SECURITY.md) | `src/do-work.mjs` |
 | Change what is left of a plan | | `src/plan-usage.mjs`, `src/plan-row.mjs` |

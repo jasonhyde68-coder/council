@@ -5418,6 +5418,8 @@ function renderAll() {
   const ensemble = computeEnsembleDepth();
   renderDepthTimes();
   document.getElementById('depthSelect').value = ensemble.tier;
+  const depthControl = document.getElementById('depthSelect');
+  depthControl.title = 'Review depth · ' + (depthControl.selectedOptions?.[0]?.textContent || ensemble.tier);
   renderAskCost();
   const limits = Object.entries(state.providers || {})
     .filter(([, info]) => info && info.limitNote)
@@ -10363,6 +10365,13 @@ function renderWorkStart() {
   const now = on && !table && startLine(w, typed);
   line.classList.toggle('quiet', !now);
   if (now) showLine(line, ...now, w?.edited.length);
+  // Keep file-sharing choices visible when they affect a pending question.
+  if (line.closest?.('#viewStart.orbs')) {
+    const menu = document.getElementById('contextMenu');
+    const disclosure = (typed || state.parentRunId) && now && now[2].length;
+    if (disclosure && line.parentElement === menu) document.getElementById('northStar').after(line);
+    else if (!disclosure && line.parentElement !== menu) menu.prepend(line);
+  }
 }
 /**
  * The one line in the question box: words, more words for whoever points at them, and buttons. Only about now, never about earlier
@@ -10437,7 +10446,7 @@ function showLine(line, words, more, buttons, edited) {
 /** Whole words and whole buttons: what does not fit on the line steps back, the last one first. */
 function fitLine() {
   const line = document.getElementById('startLine');
-  if (!line?.offsetWidth) return;
+  if (!line?.offsetWidth || line.parentElement?.id === 'contextMenu') return;
   const words = line.querySelector('span');
   const buttons = [...line.querySelectorAll('button')];
   buttons.forEach((b) => { b.style.display = ''; });
@@ -11490,6 +11499,66 @@ if (standaloneCfg) {
   pickStyle('dark');
   pickStyle(/^[a-z]+$/.test(savedStyle) ? savedStyle : 'dark');
   document.querySelectorAll('.style-pick').forEach((b) => { b.onclick = () => pickStyle(b.dataset.styleId, true); });
+  // Move the actual controls, so shortcuts, live labels and handlers stay in sync.
+  const toolsMenu = document.getElementById('contextMenu');
+  const plus = document.getElementById('attachDiffBtn');
+  const reviewDepth = document.getElementById('depthSelect');
+  const depthTrigger = document.createElement('div');
+  depthTrigger.className = 'depth-trigger';
+  const shortcuts = ['startLine','craftPromptBtn','clearDraftBtn'].map(id => {
+    const control = document.getElementById(id);
+    const anchor = document.createComment(id);
+    control.before(anchor);
+    return {control,anchor};
+  });
+  const tableView = document.getElementById('viewStart');
+  let compactTools;
+  function placeComposerTools() {
+    const onTable = tableView.classList.contains('orbs');
+    if (compactTools === onTable) return;
+    compactTools = onTable;
+    toolsMenu.classList.add('hidden');
+    if (onTable) {
+      shortcuts[0].control.querySelectorAll('button').forEach(b => b.style.display = '');
+      toolsMenu.prepend(shortcuts[0].control,shortcuts[1].control);
+      toolsMenu.append(shortcuts[2].control);
+      renderWorkStart();
+      reviewDepth.before(depthTrigger);
+      depthTrigger.append(reviewDepth);
+    } else if (depthTrigger.parentNode) {
+      for (const {control,anchor} of shortcuts) anchor.after(control);
+      depthTrigger.replaceWith(reviewDepth);
+    }
+  }
+  new MutationObserver(placeComposerTools).observe(tableView,{attributes:true,attributeFilter:['class']});
+  placeComposerTools();
+  plus.title = 'Add files, prompt help and more';
+  plus.setAttribute('aria-label',plus.title);
+  plus.setAttribute('aria-controls','contextMenu');
+  const showExpanded = () => plus.setAttribute('aria-expanded',String(!toolsMenu.classList.contains('hidden')));
+  new MutationObserver(showExpanded).observe(toolsMenu,{attributes:true,attributeFilter:['class']});
+  showExpanded();
+  toolsMenu.addEventListener('click',e => {
+    if (e.target.closest('button')) toolsMenu.classList.add('hidden');
+  });
+  plus.parentElement.addEventListener('keydown',e => {
+    if (toolsMenu.classList.contains('hidden')) return;
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      toolsMenu.classList.add('hidden');
+      plus.focus();
+    }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const choices = [...toolsMenu.querySelectorAll('button:enabled')].filter(b => b.offsetWidth);
+      if (!choices.length) return;
+      e.preventDefault();
+      const i = choices.indexOf(document.activeElement);
+      choices[(i + (e.key === 'ArrowDown' ? 1 : i === -1 ? 0 : -1) + choices.length) % choices.length].focus();
+    }
+  });
+  plus.parentElement.addEventListener('focusout',e => {
+    if (e.relatedTarget && !plus.parentElement.contains(e.relatedTarget)) toolsMenu.classList.add('hidden');
+  });
   ${orbitScript()}
   document.getElementById('railThemeLabel').textContent = 'Colors';
   document.querySelector('#railThemeBtn svg').innerHTML = '<path d="M12 3a9 9 0 1 0 0 18c1.6 0 2.1-1.2 1.4-2.3-.8-1.3 0-2.7 1.5-2.7H17a4 4 0 0 0 4-4c0-5-4-9-9-9z"/><path d="M7.5 12h.01M9.5 8h.01M14.5 8h.01"/>';

@@ -61,6 +61,33 @@ export const ORBS_TABLE_CSS = String.raw`
 @@ .composer-bar #trackSessionBtn{display:none}
 @@ .composer-bar #attachDiffBtn{justify-content:center;width:34px;height:34px;padding:0;border:1px solid var(--line);border-radius:50%}
 @@ .composer-bar #attachDiffLabel{display:none}
+/* Mirror the two controls around the fixed central Ask button. */
+@@ #composerCard .composer-bar{padding-inline:clamp(0px,calc(15% - 32px),86px)}
+@@ #composerCard .composer-bar #attachDiffBtn,@@ #composerCard .depth-trigger{
+  box-sizing:border-box;width:36px;height:36px;min-width:36px;display:grid;place-items:center;
+  border:1px solid var(--line);border-radius:50%;background:transparent;color:var(--ink);padding:0;margin:0
+}
+@@ #composerCard .depth-trigger{position:relative;order:4}
+@@ #composerCard .depth-trigger::before{content:'';width:8px;height:8px;border-right:1.7px solid;border-bottom:1.7px solid;transform:translateY(-2px) rotate(45deg);pointer-events:none}
+@@ #composerCard .depth-trigger #depthSelect{position:absolute;inset:0;width:100%;height:100%;opacity:0;padding:0;margin:0;cursor:pointer}
+@@ #depthSelect::picker(select){min-width:max-content;opacity:1}
+@@ #composerCard .depth-trigger:focus-within{outline:2px solid var(--accent);outline-offset:3px}
+@@ #composerCard .composer-bar #attachDiffBtn:hover,@@ #composerCard .depth-trigger:hover{background:var(--soft);border-color:var(--accent)}
+@@ #composerCard .composer-bar #attachDiffBtn.attached{color:var(--accent);border-color:var(--accent)}
+@@ #composerCard #contextMenu{width:min(290px,70vw);min-width:0;max-height:min(360px,49dvh);overflow:auto;overscroll-behavior:contain;gap:2px;padding:7px;border-radius:15px}
+@@ #contextMenu #startLine{height:auto;display:block;margin:0;padding:0 0 4px;border-bottom:1px solid var(--line)}
+@@ #contextMenu #startLine:is(.quiet,.hidden){display:none}
+@@ #contextMenu .start-line>span:not(:empty){display:block;padding:6px 10px;white-space:normal}
+@@ #contextMenu .start-do{display:grid;gap:2px}
+@@ #composerCard #contextMenu :is(.start-do button,#craftPromptBtn,#clearDraftBtn,.ctx-item){
+  position:static;order:initial;justify-content:flex-start;align-items:flex-start;width:100%;text-align:left;height:auto;
+  padding:8px 10px;white-space:normal;border:none;border-radius:8px;color:var(--ink);font-size:13px
+}
+@@ #contextMenu button:is(:hover,:focus-visible){background:var(--soft)}
+@@ #composerCard:has(#contextMenu #clearDraftBtn) #northStar{padding-right:2px}
+@@ #composerCard:has(#contextMenu #startLine) #northStar{height:calc(110px + var(--more,0px))}
+@@:is(.orb-2,.orb-3) #composerCard:has(#contextMenu #startLine) #northStar{height:calc(76px + var(--more,0px))}
+
 .one-screen #viewStart:not(.orbs) #ctxGoalBtn{display:none}
 @@ .mode-row{position:absolute;z-index:2;top:-46px;left:-80px;width:auto;margin:0}
 

@@ -101,10 +101,8 @@ export const LEAD_CSS = String.raw`
 .one-screen .needed-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px}
 .one-screen .needed-top>div{flex:1 1 260px}
 .one-screen .needed-top h2{margin:0 0 2px;font-size:20px}
-.one-screen #neededPages.paged{display:block}
+.one-screen #neededPages.scrolls{display:block}
 .one-screen .needed-group{margin-bottom:16px}
-.one-screen .needed-group h3{break-after:avoid}
-.one-screen :is(.needed-row,.done-row){break-inside:avoid}
 .one-screen .needed-group h3{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 9px;margin:0 0 6px;font-size:13.5px;font-weight:650}
 .one-screen .needed-group h3 button{padding:0;border:0;background:none;color:var(--ink);font:inherit;text-align:left}
 .one-screen .needed-group h3 button:hover{color:var(--accent);text-decoration:underline}
@@ -172,7 +170,7 @@ export const LEAD_CSS = String.raw`
 .one-screen #composerCard:has(#clearDraftBtn:not(.hidden)) #northStar{padding-right:58px}
 }
 
-/* The chat: the Lead's bubble grows to hold it. Longer chats become pages, like everything else. */
+/* The chat: the Lead's bubble grows to hold it. Longer chats scroll inside it, like everything else. */
 .one-screen .lead-talk-box{display:none}
 .one-screen .chatting .lead-talk-box{display:flex;flex:1 1 0;flex-direction:column;min-width:0;min-height:0;padding:14px 18px 8px;border:1px solid rgb(var(--glow) / .45);border-radius:15px;background:var(--card)}
 .one-screen .chatting :is(#workStart,#startLine),.one-screen .chatting #vacantChairs,.one-screen .chatting #councilTableStage>.table-slot{display:none!important}
@@ -188,14 +186,14 @@ export const LEAD_CSS = String.raw`
 .one-screen #newChatBtn{display:none}
 .one-screen .chatting #newChatBtn{display:inline-flex;font-size:12.5px}
 .one-screen #leadTalk{flex:1 1 0;font-size:14px;line-height:1.5}
-.one-screen .talk-turn{break-inside:avoid;padding-bottom:14px}
+.one-screen .talk-turn{padding-bottom:14px}
 .one-screen .talk-turn p{margin:0 0 8px}
 .one-screen .talk-turn ul{margin:0 0 8px;padding-left:20px}
 .one-screen .talk-turn pre{margin:0 0 8px;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--side);font-size:12px;white-space:pre-wrap}
 .one-screen .talk-turn code{padding:1px 4px;border-radius:4px;background:var(--side);font-size:.92em}
 .one-screen .talk-turn pre code{padding:0;background:none}
 .one-screen .talk-me{width:fit-content;max-width:82%;margin:0 0 10px auto!important;padding:8px 13px;border-radius:14px 14px 4px 14px;background:var(--side);white-space:pre-wrap;overflow-wrap:anywhere}
-.one-screen .talk-next,.one-screen .talk-council{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:0 0 10px;padding:9px 12px;border-radius:11px;break-inside:avoid}
+.one-screen .talk-next,.one-screen .talk-council{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:0 0 10px;padding:9px 12px;border-radius:11px}
 .one-screen .talk-next{border:1px solid var(--line);background:var(--side)}
 .one-screen .talk-council{border:1px solid var(--blaze);background:rgb(var(--glow) / .1)}
 .one-screen :is(.talk-next,.talk-council)>span{flex:1 1 220px;min-width:0}
@@ -502,12 +500,6 @@ function renderLeadChat() {
     talk.append(turn);
   }
 }
-/** Which page of the chat to open on: the one with the latest step, or else where the latest message starts. */
-function talkPage(area) { const turn = area.el.lastElementChild; return pageWith(area, turn?.querySelector('.talk-next') || turn); }
-function pageWith(area, inside) {
-  const at = inside?.getClientRects()[0];
-  return at ? Math.max(0, Math.round((at.left - area.el.getBoundingClientRect().left + area.el.scrollLeft) / pageStep(area.el))) : 0;
-}
 
 /** They already chose everyone: an answer from another AI app to check, "Ask Council" on an idea, or a follow-up on a Council answer. */
 function forTheCouncil() {
@@ -742,7 +734,7 @@ function renderIdeaPage() {
   if (!links.childNodes.length) links.append(el('span', 'sub', say('No linked runs or chats yet.', 'No chats or Council answers linked yet.')));
   section(say('Linked artifacts', 'Chats and answers'), links);
   host.append(body);
-  pageArea(body, () => g.id);
+  scrollArea(body, () => g.id);
 
   // The next step stays below, however much there is to read above it
   const foot = el('div', 'idea-foot');
@@ -803,7 +795,7 @@ function renderChangesPage() {
   foot.classList.toggle('hidden', !row.children.length);
   host.replaceChildren(el('h2', 'change-title', commit ? commit.subject : r.work?.step || ''), body, foot);
   host.prepend(top);
-  pageArea(body, () => name);
+  scrollArea(body, () => name);
 }
 /** The work is in. The Lead knows the chat it came from and what is still open, so it says what follows. */
 async function whatIsNext(r) {
@@ -1306,7 +1298,7 @@ function renderSessionPage() {
   if (done.length || asked.length > 1) row.append(button(say('Audit this session', 'Ask Council to look it over'), '', () => lookOver(s, open, done)));
   if (row.children.length) foot.append(row);
   host.replaceChildren(top, body, foot);
-  pageArea(body, () => s.id);
+  scrollArea(body, () => s.id);
 }
 /** Puts what happened in one session in the question box. Nothing is sent yet. */
 function lookOver(s, open, done) {
@@ -1506,8 +1498,7 @@ function setUpLead() {
     newChat();
     askLead(say('Rank everything still open in this project. What comes first, what can be dropped, and why?', 'Out of everything still open in this project, what comes first, and what can I let go of?'), { whole: true });
   };
-  pageArea(byId('neededPages'), () => [currentFolder(), state.view === 'needed', state.focusPoint].join());
-  pagedAreas.at(-1).startAt = (area) => pageWith(area, area.el.querySelector('.needed-row.here'));
+  scrollArea(byId('neededPages'), () => [currentFolder(), state.view === 'needed', state.focusPoint].join(), (el) => el.querySelector('.needed-row.here'));
   // The Lead, and what it says or the chat with it
   const row = el('div'); row.id = 'leadRow';
   const side = el('div', 'lead-side');
@@ -1520,8 +1511,7 @@ function setUpLead() {
   byId('councilTableStage').prepend(document.querySelector('.mode-row'), row);
   byId('composerCard').append(document.querySelector('.ask-pair'));
   byId('askLeadBtn').onclick = () => askLead();
-  pageArea(talk, () => talkShown);
-  pagedAreas.at(-1).startAt = talkPage;
+  scrollArea(talk, () => talkShown, (el) => el.lastElementChild); // the latest question, with its answer under it
   byId('northStar').addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || !isGuided() || !isWide() || state.askMode === 'ideas') return;
     e.preventDefault();

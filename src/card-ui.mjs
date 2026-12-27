@@ -171,7 +171,7 @@ async function checkReviewContext(q, lead = '', leadId = '') {
   const options = add('div','');
   const manifest = add('div','');
   manifest.setAttribute('role','status');
-  if (typeof pageArea === 'function') [options, manifest].forEach((el) => pageArea(el));
+  if (typeof scrollArea === 'function') [options, manifest].forEach((el) => scrollArea(el));
   const footer = add('footer','');
   action(say('Back to draft'), () => dialog.close(), false, footer);
   let key, version = 0;
@@ -1771,8 +1771,8 @@ body:not(.dark) .bb-stance.kept{color:var(--amber)}
 .bb-plain li{margin-bottom:4px}
 .bb-mind{margin-bottom:8px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--side);break-inside:avoid}
 .bb-mind.changed{border-left:3px solid var(--green)}
-/* ONE SCREEN: the app window never scrolls. Each view fills the space between header and footer, and whatever is longer
-   than its space becomes pages to turn (see pageArea). The card inside chat apps keeps its own height. */
+/* ONE SCREEN: the app window itself stays put. Each view fills the space between header and footer, and whatever is longer
+   than its space scrolls inside it (see scrollArea). The card inside chat apps keeps its own height. */
 .review-pages{display:none}
 @media screen{
 body.one-screen{height:100dvh;min-height:0;overflow:hidden}
@@ -1784,17 +1784,11 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
 .one-screen #pausedView{justify-content:center;align-items:center;padding-top:0!important}
 .one-screen .scroll-more-cue{display:none}
 .one-screen .footer{padding:5px 20px}
-.one-screen .paged{column-count:1;column-gap:40px;column-fill:auto;overflow:hidden!important;min-height:0;overflow-wrap:anywhere}
-.one-screen main.workspace>.stage>.paged,.one-screen #viewReview>.paged,.one-screen .dev-insp-body.paged,.one-screen #railHistory.paged{flex:1 1 0}
-.one-screen .paged :is(pre,.deliverable-body,#questionBody,.prompt-card-body){max-height:none!important;overflow:visible!important}
-.one-screen .paged :is(.signal-row,.prompt-card,.seat-card,.pulse-card,.rail-btn,.guide-step,.guide-cmd-row,.side-card,.guided-plan-box,.action-send-row,.guided-auth-row,li){break-inside:avoid}
-.one-screen .paged :is(h2,h3,.group-head,.kicker){break-after:avoid}
-.pager{display:flex;align-items:center;justify-content:center;gap:10px;flex:none;padding:6px 0 2px;font-size:12.5px;color:var(--muted)}
-.pager.hidden{display:none}
-.pager .btn{padding:4px 12px;font-size:12.5px}
-.pager .btn:disabled{opacity:.35;cursor:default}
-.rail .pager{padding:2px 0 0;gap:4px;font-size:11.5px}
-.rail .pager .btn{padding:2px 8px;font-size:11.5px}
+.one-screen .scrolls{overflow:hidden auto!important;overscroll-behavior:contain;scrollbar-color:var(--muted) transparent;min-height:0;overflow-wrap:anywhere}
+.one-screen .scrolls[data-more]{padding-right:12px}
+.one-screen .scrolls[data-more="below"]{mask-image:linear-gradient(#000 calc(100% - 30px),rgb(0 0 0 / .15))}
+.one-screen main.workspace>.stage>.scrolls,.one-screen #viewReview>.scrolls,.one-screen .dev-insp-body.scrolls,.one-screen #railHistory.scrolls{flex:1 1 0}
+.one-screen .scrolls :is(pre,.deliverable-body,#questionBody,.prompt-card-body){max-height:none!important;overflow:visible!important}
 
 /* Left menu */
 .one-screen aside.rail{overflow:clip;padding-bottom:8px}
@@ -1947,11 +1941,11 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
 .one-screen .idea-cast.problem{color:var(--rose)}
 .one-screen .idea-cast .btn{padding:3px 10px;font-size:12px}
 .one-screen #viewIdeas{width:100%;max-width:1120px;margin:0 auto}
-.one-screen .ideas-head h2{margin:2px 0 8px;font-size:19px;font-weight:600;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.one-screen .ideas-head h2{margin:2px 0 8px;font-size:19px;font-weight:600;line-height:1.35;max-height:2.7em}
 .one-screen #ideasMissed{color:var(--rose);font-size:12.5px;margin-bottom:6px}
 .one-screen #ideasMissed:empty{display:none}
-.one-screen .idea-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;break-inside:avoid;margin-bottom:14px}
-.one-screen .idea-card{display:flex;flex-direction:column;gap:8px;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--card);font-size:13.5px;line-height:1.5;break-inside:avoid}
+.one-screen .idea-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:14px}
+.one-screen .idea-card{display:flex;flex-direction:column;gap:8px;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--card);font-size:13.5px;line-height:1.5}
 .one-screen .idea-card.saved{border-color:var(--accent)}
 .one-screen .idea-card :is(h3,p){margin:0}
 .one-screen .idea-card h3{font-size:17px;line-height:1.3}
@@ -1963,7 +1957,7 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
 .one-screen #ideasNext .btn{padding:3px 10px;font-size:12px}
 .one-screen #ideaPages.snug .idea-card{gap:5px;padding:11px 13px;font-size:12.5px;line-height:1.4}
 .one-screen #ideaPages.snug .idea-card h3{font-size:15px}
-.one-screen #ideaPages.stacked .idea-row{display:block;break-inside:auto;margin:0}
+.one-screen #ideaPages.stacked .idea-row{display:block;margin:0}
 .one-screen #ideaPages.stacked .idea-card{display:grid;grid-template-columns:1fr auto;gap:6px 10px;padding:12px 14px;margin-bottom:12px}
 .one-screen #ideaPages.stacked .idea-card>:not(.by,.pick){grid-column:1/-1}
 .one-screen #ideaPages.stacked .idea-card .by{justify-content:flex-start;flex-wrap:wrap;gap:0 10px;align-self:center}
@@ -2029,17 +2023,17 @@ ${styleCss()}
 .one-screen #whereWereWeCard{max-height:40%}
 .one-screen #activityDrawer{position:absolute;top:92px;right:16px;z-index:15;width:min(440px,calc(100% - 32px));border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);max-height:none;overflow:visible}
 .one-screen #activityLogList{max-height:min(380px,calc(100dvh - 230px))}
-.one-screen dialog{max-height:calc(100dvh - 24px);overflow:hidden}
+.one-screen dialog{max-height:calc(100dvh - 24px);overflow:hidden auto}
 .one-screen dialog.guide-dialog[open]{display:flex;flex-direction:column;height:min(700px,calc(100dvh - 24px));max-height:none}
 .one-screen .guide-dialog>*{flex:none}
-.one-screen .guide-body.paged{flex:1 1 0;max-height:none}
-.one-screen :is(#promptLibraryList,#shiplistContent).paged{display:block}
+.one-screen .guide-body.scrolls{flex:1 1 0;max-height:none}
+.one-screen :is(#promptLibraryList,#shiplistContent).scrolls{display:block}
 .one-screen :is(#promptLibraryList,#shiplistContent)>*{margin-bottom:12px}
-.one-screen #promptLibraryList .prompt-card-body{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden!important}
-.one-screen .guide-body.paged:not([hidden]):not(.hidden){display:block}
-.one-screen .context-check>div:first-of-type:not(.paged){max-height:none;overflow:visible}
-.one-screen .context-check>.paged{max-height:26vh}
-/* A pop-up taller than the window tightens up, then uses the width, then shrinks a little (see fitDialogs) */
+.one-screen .playback-action{display:block;max-height:min(8.4em,20dvh)}
+.one-screen .guide-body.scrolls:not([hidden]):not(.hidden){display:block}
+.one-screen .context-check>div:first-of-type:not(.scrolls){max-height:none;overflow:visible}
+.one-screen .context-check>.scrolls{max-height:26vh}
+/* A pop-up taller than the window tightens up, then uses the width, then shrinks a little (see fitDialogs). What is still too tall scrolls. */
 .one-screen dialog:is(.tight-1,.tight-2,.tight-3){padding:14px 18px}
 .one-screen dialog:is(.tight-1,.tight-2,.tight-3) :is(h2,h3,p){margin-top:4px;margin-bottom:6px}
 .one-screen .context-check:is(.tight-1,.tight-2,.tight-3)>div{margin:8px 0}
@@ -2048,10 +2042,8 @@ ${styleCss()}
 .one-screen .member-picker:is(.tight-2,.tight-3) button small{font-size:11px;margin-top:1px}
 .one-screen .context-check:is(.tight-2,.tight-3){width:min(640px,94vw)}
 .one-screen dialog.tight-3{zoom:.8;max-height:calc((100dvh - 24px)/.8)}
-.one-screen .guide-dialog .pager{border-top:1px solid var(--line);padding:7px 0}
 .one-screen .dev-insp-body{display:block}
 .one-screen .dev-insp-body .dev-insp-card{margin-bottom:10px}
-.one-screen .dev-inspector .pager{border-top:1px solid var(--line);padding:6px 0}
 ${LEAD_CSS}
 ${CONNECT_CSS}
 .one-screen .to-connect #appPill{display:none}
@@ -7494,7 +7486,7 @@ function renderCouncilTable() {
       const expBtn = document.getElementById('playbackExpandBtn');
       if (expBtn) {
         const isLong = fullAction.length > 180;
-        expBtn.classList.toggle('hidden', !isLong);
+        expBtn.classList.toggle('hidden', !isLong || Boolean(standaloneCfg)); // in the window it scrolls
         expBtn.textContent = say('Read full output (' + fullAction.split(/\s+/).length + ' words)', 'Read all of it');
       }
       const whyStrip = document.getElementById('playbackWhyStrip');
@@ -9673,7 +9665,7 @@ document.getElementById('reconveneBtn')?.addEventListener('click', async () => {
   };
   footer.append(cancelBtn, runBtn);
   dialog.append(h, meta, disc, pre, footer);
-  pageArea(pre);
+  scrollArea(pre);
   document.body.append(dialog);
   dialog.onclose = () => dialog.remove();
   dialog.showModal();
@@ -10486,7 +10478,7 @@ function showProjectCheck(plan) {
   files.setAttribute('role', 'status');
   add('strong', 'They read ' + plan.readWords, files);
   add('p', plan.files.join(' · '), files);
-  pageArea(files);
+  scrollArea(files);
   if (plan.hidden) add('p', say(plan.hidden + (plan.hidden === 1 ? ' possible secret' : ' possible secrets') + ' found in these files, redacted before sending.', 'These files seem to hold ' + (plan.hidden === 1 ? 'a password or secret key' : plan.hidden + ' passwords or secret keys') + '. Council hides that, so members do not see it.')).className = 'check-hidden';
   const asked = askedSeats().filter((s) => plan.members.some((m) => m.provider === String(s.provider).toLowerCase()));
   add('small', 'Cost if you send it: ' + askCostLabel(plan.estimatedTokens, Array.from({ length: plan.rounds }, () => asked).flat()));
@@ -11306,70 +11298,35 @@ function renderReviewPages(r, isDev) {
   if (hadFocus) bar.querySelector('[aria-selected="true"]')?.focus();
 }
 
-/** Every area that can hold more than its space. Each shows whole pages and a "Page 1 of 3" bar, never a scrollbar. */
-const pagedAreas = [];
-function pageArea(el, resetKey = () => '') {
+/**
+ * Every area that can hold more than its space. It scrolls, with a bar and a fade at the bottom while there is more below.
+ * It starts at the top again when resetKey changes, or at the element startAt gives.
+ */
+const scrollAreas = [];
+function scrollArea(el, resetKey = () => '', startAt = () => null) {
   if (!standaloneCfg || !el) return;
-  el.classList.add('paged');
-  const bar = document.createElement('div');
-  bar.className = 'pager hidden';
-  bar.setAttribute('role', 'group');
-  bar.setAttribute('aria-label', 'Pages');
-  const label = document.createElement('span');
-  label.setAttribute('aria-live', 'polite');
-  const area = { el, bar, page: 0, pages: 1, key: null, resetKey };
-  const button = (text, name, by) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'btn';
-    b.textContent = text;
-    b.setAttribute('aria-label', name);
-    b.onclick = (e) => { e.stopPropagation(); turnPage(area, by); };
-    return b;
-  };
-  area.back = button('‹ Back', 'Previous page', -1);
-  area.next = button('Next ›', 'Next page', 1);
-  area.label = label;
-  bar.append(area.back, label, area.next);
-  el.after(bar);
-  let turnedAt = 0;
-  el.addEventListener('wheel', (e) => {
-    if (area.pages < 2 || Math.abs(e.deltaY) < 8 || Date.now() - turnedAt < 350) return;
-    turnedAt = Date.now();
-    turnPage(area, Math.sign(e.deltaY));
-  }, { passive: true });
-  // Tabbing to something on another page makes the browser move there; settle on that whole page
-  el.addEventListener('scroll', () => {
-    const at = Math.round(el.scrollLeft / pageStep(el));
-    if (Math.abs(el.scrollLeft - at * pageStep(el)) > 2 || at !== area.page) turnPage(area, at - area.page);
-  });
-  pagedAreas.push(area);
+  el.classList.add('scrolls');
+  const area = { el, key: null, top: 0, resetKey, startAt };
+  el.addEventListener('scroll', () => { area.top = el.scrollTop; showMore(area); }, { passive: true });
+  scrollAreas.push(area);
 }
-function pageStep(el) {
-  const css = getComputedStyle(el);
-  return el.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) + (parseFloat(css.columnGap) || 0);
+/** Not a class: that would have the whole screen laid out again while someone scrolls. */
+function showMore({ el }) {
+  const left = el.scrollHeight - el.clientHeight;
+  if (left <= 1) delete el.dataset.more;
+  else el.dataset.more = left - el.scrollTop > 4 ? 'below' : 'above';
 }
-function turnPage(area, by) {
-  area.page = Math.max(0, Math.min(area.pages - 1, area.page + by));
-  area.el.scrollLeft = area.page * pageStep(area.el);
-  area.label.textContent = 'Page ' + (area.page + 1) + ' of ' + area.pages;
-  area.back.disabled = area.page === 0;
-  area.next.disabled = area.page === area.pages - 1;
-}
-function countPages(area) {
-  const { el, bar } = area;
+function fitScroll(area) {
+  const { el } = area;
+  if (!el.clientHeight) return;
   const key = area.resetKey();
-  const turned = key !== area.key;
-  if (turned) { area.key = key; area.page = 0; }
-  bar.classList.add('hidden');
-  const count = () => Math.max(1, Math.round((el.scrollWidth - el.clientWidth) / pageStep(el)) + 1);
-  area.pages = el.clientWidth ? count() : 1;
-  if (area.pages > 1) {
-    bar.classList.remove('hidden'); // takes a little room itself, so count again
-    area.pages = count();
-  }
-  if (turned && area.startAt) area.page = area.startAt(area);
-  turnPage(area, 0);
+  if (key !== area.key) {
+    area.key = key;
+    const start = area.startAt(el);
+    el.scrollTop = start?.getClientRects().length ? start.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 8 : 0;
+    area.top = el.scrollTop;
+  } else if (el.scrollTop !== area.top) el.scrollTop = area.top; // drawing the table again moves its parts, and a moved part forgets its place
+  showMore(area);
 }
 
 /** Trims the Ask screen one step at a time until it fits: tagline and empty chairs first, chair details next. */
@@ -11421,7 +11378,7 @@ function fitRail() {
     try { pick?.showPicker(); } catch { /* the focused list opens with the keyboard */ }
   };
   for (const row of spare) {
-    if (history.clientHeight >= 195) break; // the page buttons take about 25 of it
+    if (history.clientHeight >= 170) break;
     if (!hidden && !more.isConnected) list.appendChild(more);
     more.style.display = '';
     row.style.display = 'none';
@@ -11441,24 +11398,22 @@ function fitDialogs() {
   });
 }
 
-/** Ideas stay side by side while a whole one fits the screen, tightened a little if need be. If not, they stack. */
+/** Ideas stay side by side to compare, tightened a little when that lets a whole one fit. A narrow window stacks them. */
 function fitIdeas() {
   const pages = document.getElementById('ideaPages');
   if (!pages?.clientWidth) return;
   pages.classList.remove('snug', 'stacked');
   const rows = [...pages.querySelectorAll('.idea-row')];
-  pages.nextElementSibling.classList.toggle('hidden', rows.length < 2); // the page buttons take room too
-  const split = () => rows.some((row) => row.getClientRects().length > 1);
-  pages.classList.toggle('snug', split());
-  if (pages.clientWidth < 620 || split()) pages.classList.replace('snug', 'stacked') || pages.classList.add('stacked');
+  if (pages.clientWidth < 620) pages.classList.add('stacked');
+  else pages.classList.toggle('snug', rows.some((row) => row.offsetHeight > pages.clientHeight));
 }
 function layoutScreen() {
   fitStart();
   fitLine();
   fitIdeas();
   fitRail();
-  pagedAreas.splice(0, Infinity, ...pagedAreas.filter((a) => a.el.isConnected));
-  pagedAreas.forEach(countPages);
+  scrollAreas.splice(0, Infinity, ...scrollAreas.filter((a) => a.el.isConnected));
+  scrollAreas.forEach(fitScroll);
   fitDialogs();
 }
 if (standaloneCfg) {
@@ -11492,16 +11447,17 @@ if (standaloneCfg) {
   const missed = document.createElement('div');
   missed.id = 'missedMembers';
   byId('certaintyReason').after(missed);
-  // Once the work is on, it is what someone came to see: the page it is on comes up, not the one above it
+  // Once the work is on, it is what someone came to see, so that comes up and not what is above it
   const workNow = () => { const w = state.review?.work; return w ? [w.status, w.kept, w.next, state.review.workProblem].join() : ''; };
-  pageArea(document.querySelector('#viewReview > .stage'), () => [state.review?.runId, reviewPage, state.activeRawSeatIdx, workNow()].join());
-  pagedAreas.at(-1).startAt = (area) => pageWith(area, byId('workBox'));
-  pageArea(byId('railHistory'), () => state.searchQuery || '');
-  pageArea(byId('activityLogList'));
-  document.querySelectorAll('.guide-body').forEach((el) => pageArea(el, () => [document.querySelector('.guide-tab.active')?.dataset.guideTab, state.review?.runId].join()));
-  pageArea(document.querySelector('.dev-insp-body'), () => devInspectorTab + (state.review?.runId || ''));
-  pageArea(byId('ideaPages'), () => state.ideaBoard?.rounds[0].at);
-  ['modelsPages', 'proseBody', 'directConstraints', 'shipReqs', 'promptLibraryList', 'whereWereWeCard', 'shiplistContent'].forEach((id) => pageArea(byId(id)));
+  scrollArea(document.querySelector('#viewReview > .stage'), () => [state.review?.runId, reviewPage, state.activeRawSeatIdx, workNow()].join(), () => byId('workBox'));
+  scrollArea(byId('railHistory'), () => state.searchQuery || '');
+  scrollArea(byId('activityLogList'));
+  document.querySelectorAll('.guide-body').forEach((el) => scrollArea(el, () => [document.querySelector('.guide-tab.active')?.dataset.guideTab, state.review?.runId].join()));
+  scrollArea(document.querySelector('.dev-insp-body'), () => devInspectorTab + (state.review?.runId || ''));
+  scrollArea(byId('ideaPages'), () => state.ideaBoard?.rounds[0].at);
+  ['modelsPages', 'proseBody', 'directConstraints', 'shipReqs', 'promptLibraryList', 'whereWereWeCard', 'shiplistContent'].forEach((id) => scrollArea(byId(id)));
+  scrollArea(byId('playbackActionText'), () => state.review?.runId);
+  scrollArea(document.querySelector('.ideas-head h2'), () => state.ideaBoard?.want);
 
   let queued = false;
   const later = () => {
@@ -11520,10 +11476,10 @@ if (standaloneCfg) {
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'PageDown' && e.key !== 'PageUp') return;
     const top = [...document.querySelectorAll('dialog[open]')].pop() || document.querySelector('main.workspace');
-    const area = pagedAreas.find((a) => a.pages > 1 && top.contains(a.el) && a.el.clientWidth);
+    const area = scrollAreas.find((a) => top.contains(a.el) && a.el.scrollHeight > a.el.clientHeight + 1);
     if (!area) return;
     e.preventDefault();
-    turnPage(area, e.key === 'PageDown' ? 1 : -1);
+    area.el.scrollBy({ top: (e.key === 'PageDown' ? .85 : -.85) * area.el.clientHeight });
   });
   later();
 }

@@ -33,7 +33,7 @@ import {
 import { computeNextAction } from './orchestrator.mjs';
 import { appToOffer } from './desktop-app.mjs';
 import { SPACE_PICTURES } from './space-look.mjs';
-import { appsHere, connectApps } from './setup.mjs';
+import { appsHere, connectAndTry, tryApps } from './setup.mjs';
 import { askAgain, isGeneral as isGeneralRun, rememberAsk } from './ask-again.mjs';
 import { askForIdeas, ideaCast } from './ideas.mjs';
 import { attachWork, canCopy, checkPoints, commitChanges, discardWork, keepWork, showWork, startApprovedWork, readWork, workChanges, workerFor, workerReady } from './do-work.mjs';
@@ -1058,8 +1058,10 @@ document.getElementById('pairForm').onsubmit = async (e) => {
 
     if (name === 'council_connect_apps') {
       // Changes the settings of other apps, so only a press in Council's own window gets here, never a model.
-      return { structuredContent: connectApps({ home: appsHome }) };
+      return { structuredContent: await connectAndTry({ home: appsHome }) };
     }
+
+    if (name === 'council_try_apps') return { structuredContent: { apps: await tryApps({ home: appsHome }) } };
 
     if (name === 'council_models') {
       return { structuredContent: { models: getOpenRouterModels() } };
@@ -2289,7 +2291,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       try {
         const call = JSON.parse(body || '{}');
         if (call.name === 'council_browse_folder' && !canBrowse(req)) throw new Error('The folder window only opens on the computer Council runs on.');
-        if (call.name === 'council_connect_apps' && !atThisComputer(req)) throw new Error('Apps can only be connected from the computer Council runs on.');
+        if (['council_connect_apps', 'council_try_apps'].includes(call.name) && !atThisComputer(req)) throw new Error('Apps can only be connected from the computer Council runs on.');
         const answer = await answerCall(call);
         res.writeHead(answer.ok ? 200 : 400, { 'content-type': 'application/json' });
         res.end(JSON.stringify(answer));

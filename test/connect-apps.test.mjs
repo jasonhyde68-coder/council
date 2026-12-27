@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import vm from 'node:vm';
 import { renderInteractiveFlightCard } from '../src/card-ui.mjs';
 import { CONNECT_JS } from '../src/connect-page.mjs';
-import { CHAT_MESSAGE, COUNCIL_SKILL_MD, appsHere, connectApps, howToStart } from '../src/setup.mjs';
+import { CHAT_MESSAGE, COUNCIL_SKILL_MD, appsHere, connectAndTry, connectApps, howToStart, tryApps } from '../src/setup.mjs';
 import { startStandaloneWebApp } from '../src/web-app.mjs';
 import { aboutMyCode } from '../src/your-work.mjs';
 import { standIns } from './helpers/stand-ins.mjs';
@@ -84,6 +84,94 @@ test('the installed app starts Council by itself, so nobody needs Node', () => {
   assert.equal(howToStart({ electron: '' }).command, 'node');
 });
 
+/** A stand-in for Council that an app could have listed: it answers with the tools it is given, or does something worse. */
+const listed = (home, name, does) => {
+  const file = path.join(home, name + '.mjs');
+  const answers = (tools) => `import readline from 'node:readline';
+readline.createInterface({ input: process.stdin }).on('line', (line) => {
+  const { id, method, params } = JSON.parse(line);
+  const result = method === 'initialize' ? { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'x', version: process.env.MARK || '1' } }
+    : { tools: ${JSON.stringify(tools)}.filter(() => !process.env.EMPTY).map((name) => ({ name, inputSchema: { type: 'object' } })) };
+  if (id !== undefined) console.log(JSON.stringify({ jsonrpc: '2.0', id, result }));
+});`;
+  fs.writeFileSync(file, Array.isArray(does) ? answers(does) : does);
+  return file.replaceAll('\\', '/');
+};
+const withSkills = (home, ...folders) => folders.forEach((f) => {
+  fs.mkdirSync(path.join(home, f, 'council'), { recursive: true });
+  fs.writeFileSync(path.join(home, f, 'council/SKILL.md'), COUNCIL_SKILL_MD);
+});
+
+test('an app counts as connected only after Council, started its way, has answered', async (t) => {
+  const home = computer(t, { '.claude.json': '{}', '.cursor/mcp.json': '{}', '.gemini/config/x': '', '.codex/x': '' });
+  withSkills(home, '.claude/skills', '.cursor/skills', '.gemini/config/skills', '.agents/skills');
+  const list = (file, council) => fs.writeFileSync(path.join(home, file), JSON.stringify({ mcpServers: { council } }));
+  const good = listed(home, 'good', ['council_ask']);
+  const tried = async (wait) => Object.fromEntries((await tryApps({ home, wait })).map((a) => [a.id, a.why || a.state]));
+
+  list('.claude.json', { command: 'node', args: [good] });
+  list('.cursor/mcp.json', { command: 'no-such-program-here', args: [good] });
+  list('.gemini/config/mcp_config.json', { command: 'node', args: [listed(home, 'stops', 'process.exit(1)')] });
+  fs.writeFileSync(path.join(home, '.codex/config.toml'), `[mcp_servers.council]\ncommand = 'node'\nargs = [\n  "${listed(home, 'other', ['weather'])}",\n]\n`);
+  assert.deepEqual(states(home), { claude: 'on', cursor: 'on', antigravity: 'on', codex: 'on' }, 'their settings all look fine');
+  assert.deepEqual(await tried(), { claude: 'works', cursor: 'missing', antigravity: 'stopped', codex: 'other' });
+
+  // Started exactly as listed: switched off, and with the settings that go along
+  list('.claude.json', { command: 'node', args: [good], disabled: true });
+  list('.cursor/mcp.json', { command: 'node', args: [good], env: { EMPTY: '1' } });
+  list('.gemini/config/mcp_config.json', { command: 'node', args: [listed(home, 'silent', 'setInterval(() => {}, 1000)')] });
+  fs.writeFileSync(path.join(home, '.codex/config.toml'), `[mcp_servers.council]\ncommand = "node"\nargs = ["${good}"]\n\n[mcp_servers.council.env]\nEMPTY = "1"\n`);
+  assert.deepEqual(await tried(1500), { claude: 'off', cursor: 'other', antigravity: 'slow', codex: 'other' });
+});
+
+test('one press repairs an app where Council does not start, and keeps what someone added', async (t) => {
+  const home = computer(t, {
+    '.cursor/mcp.json': JSON.stringify({ mcpServers: { council: { command: 'no-such-program-here', args: ['x'], cwd: '/gone', disabled: true, env: { MY_KEY: 'mine' }, alwaysAllow: ['council_ask'] } } }),
+    '.codex/config.toml': '[mcp_servers.council]\ncommand = "no-such-program-here"\nargs = ["x"]\nenabled = false\nenv = { MY_KEY = "mine" }\nstartup_timeout_sec = 30\n\n[tui]\nx = 1\n',
+  });
+  withSkills(home, '.cursor/skills', '.agents/skills');
+  const { apps, failed } = await connectAndTry({ home });
+  assert.deepEqual([apps.map((a) => [a.id, a.state]), failed], [[['codex', 'works'], ['cursor', 'works']], []], 'the real Council answered in both');
+  const { command, args } = howToStart({ exact: true });
+  assert.deepEqual([command, path.isAbsolute(command)], [process.execPath.replaceAll('\\', '/'), true], 'not a name that has to be found first');
+  assert.deepEqual(JSON.parse(read(home, '.cursor/mcp.json')).mcpServers.council, { alwaysAllow: ['council_ask'], command, args, env: { MY_KEY: 'mine' } });
+  assert.equal(read(home, '.codex/config.toml'), `[mcp_servers.council]\ncommand = "${command}"\nargs = ["${args[0]}"]\nenv = { MY_KEY = "mine" }\nstartup_timeout_sec = 30\n\n[tui]\nx = 1\n`);
+});
+
+test('the screen says Checking before it says Connected, and what is wrong comes with a button', async () => {
+  const parts = {};
+  const node = () => ({ classList: { set: new Set(), toggle(name, on) { this.set[on ? 'add' : 'delete'](name); } }, dataset: {}, kids: [], append(...k) { this.kids.push(...k); }, replaceChildren(...k) { this.kids = k; }, showModal() {}, addEventListener() {}, focus() { this.focused = true; }, querySelector: () => null });
+  const answers = [];
+  const page = vm.createContext({
+    standaloneCfg: { apps: [{ id: 'claude', name: 'Claude Code', state: 'on' }, { id: 'codex', name: 'Codex', state: 'on' }] },
+    document: { getElementById: (id) => (parts[id] ??= node()), createElement: node, querySelectorAll: () => [], querySelector: () => null },
+    say: (dev, plain) => plain, closeGuideDialog() {}, setToast() {}, callMcpTool: (name) => new Promise((done) => answers.push([name, done])),
+  });
+  vm.runInContext(CONNECT_JS, page);
+  const shown = () => [parts.connectApps.kids.map((box) => box.kids[1].textContent), parts.connectSays.textContent, parts.connectAllBtn.classList.set.has('hidden') ? '' : parts.connectAllBtn.textContent];
+  const answer = async (apps) => { answers.shift()[1](apps && { ok: true, result: { structuredContent: { apps, failed: [] } } }); await new Promise(setImmediate); };
+  const [claude, codex] = [{ id: 'claude', name: 'Claude Code', state: 'works' }, { id: 'codex', name: 'Codex', state: 'works' }];
+
+  parts.connectPill.onclick();
+  assert.deepEqual(shown(), [['Checking…', 'Checking…'], 'Starting Council the way each app does…', '']);
+  assert.equal(answers[0][0], 'council_try_apps');
+  await answer([claude, { ...codex, state: 'silent', why: 'missing' }]);
+  assert.deepEqual(shown(), [['Connected', 'Does not start'], 'Codex: the program that starts it is missing.', 'Fix Codex']);
+  assert.deepEqual([parts.connectPill.textContent, parts.connectAllBtn.focused], ['Fix /council', true]);
+
+  parts.connectAllBtn.onclick();
+  assert.equal(answers[0][0], 'council_connect_apps');
+  await answer([claude, codex]);
+  assert.deepEqual(shown(), [['Connected', 'Connected'], 'Done, Council answered. An app that is open now needs a restart before /council works there.', '']);
+
+  parts.connectPill.onclick();
+  await answer(null);
+  assert.deepEqual(shown()[0], ['Set up, not tested yet', 'Set up, not tested yet'], 'a test that did not run proves nothing');
+  parts.connectPill.onclick();
+  await answer([claude, codex]);
+  assert.match(shown()[1], /open before the last update needs a restart first/);
+});
+
 test('only a press in the window on this computer can change other apps', async (t) => {
   const home = computer(t, { '.cursor/mcp.json': '{}' });
   const app = await startStandaloneWebApp({ port: 0, councilHome: path.join(home, 'council'), standIns: standIns({}).options, appsHome: home });
@@ -91,13 +179,14 @@ test('only a press in the window on this computer can change other apps', async 
   const page = await (await fetch(app.url)).text();
   assert.equal(page.match(/ apps: (.*?), app: /)?.[1], '[{"id":"cursor","name":"Cursor","state":"off"}]');
   const token = page.match(/__COUNCIL_STANDALONE__ = \{ token: "(\w+)"/)[1];
-  const call = (headers) => fetch(app.url + '/api/tool', { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify({ name: 'council_connect_apps', args: {} }) });
+  const call = (headers, name = 'council_connect_apps') => fetch(app.url + '/api/tool', { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify({ name, args: {} }) });
+  assert.equal((await call({}, 'council_try_apps')).ok, false);
   assert.equal((await call({})).ok, false, 'a page without the token gets nowhere');
   assert.equal(states(home).cursor, 'off');
   const res = await call({ 'x-council-token': token });
-  assert.deepEqual((await res.json()).result?.structuredContent?.apps, [{ id: 'cursor', name: 'Cursor', state: 'on' }]);
+  assert.deepEqual((await res.json()).result?.structuredContent?.apps, [{ id: 'cursor', name: 'Cursor', state: 'works' }]);
   const tools = fs.readFileSync(new URL('../src/server.mjs', import.meta.url), 'utf8');
-  assert.doesNotMatch(tools, /council_connect_apps/, 'a model cannot call it');
+  assert.doesNotMatch(tools, /council_(?:connect|try)_apps/, 'a model cannot call them');
 });
 
 test('the message for other chats forbids playing Council, and its answer comes back as a question to check', () => {

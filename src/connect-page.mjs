@@ -28,6 +28,7 @@ export const CONNECT_CSS = String.raw`
 .one-screen .connect-app b{display:block}
 .one-screen .connect-app span{color:var(--muted);font-size:12px}
 .one-screen .connect-app.on span{color:var(--green)}
+.one-screen .connect-app.silent span{color:var(--rose);font-weight:600}
 .one-screen .connect-do{display:flex;align-items:center;gap:16px;justify-content:space-between}
 .one-screen .connect-do p{margin:0;font-size:13px;line-height:1.5}
 .one-screen .connect-do .btn{flex:none}
@@ -41,11 +42,22 @@ export const CONNECT_JS = String.raw`
 // ---- Council in someone's other AI apps. Only the computer Council runs on can change them, so elsewhere none of this shows ----
 let myApps = standaloneCfg?.apps || null;
 let connecting = '';
-const toConnect = () => (myApps || []).filter((a) => a.state === 'off' || a.state === 'old');
-const appWords = { on: ['Connected', 'Connected'], off: ['Not connected', 'Not connected yet'], old: ['Out of date', 'Needs an update'], unreadable: ['Config unreadable', 'Its settings could not be read'] };
+let trying = false;
+const toConnect = () => (myApps || []).filter((a) => ['off', 'old', 'silent'].includes(a.state));
+// 'on' is what the settings say, 'works' is what Council answered when it was started the way that app does it
+const appWords = { works: ['Connected', 'Connected'], on: ['Configured, not tested', 'Set up, not tested yet'], silent: ['Does not start', 'Does not start'], off: ['Not connected', 'Not connected yet'], old: ['Out of date', 'Needs an update'], unreadable: ['Config unreadable', 'Its settings could not be read'] };
+const whyWords = {
+  missing: ['start command not found', 'the program that starts it is missing'],
+  stopped: ['the process exits before it answers', 'it stops before it answers'],
+  slow: ['no answer within 20 s', 'no answer within 20 seconds'],
+  other: ['the listed server has no council_ask', 'something else answers in its place'],
+  off: ['disabled in its settings', 'it is switched off there'],
+};
+const whySilent = () => (myApps || []).filter((a) => a.state === 'silent').map((a) => a.name + ': ' + say(...whyWords[a.why]) + '.').join(' ');
 function connectLabel() {
   const todo = toConnect();
-  const verb = todo.some((a) => a.state === 'off') ? 'Connect ' : 'Update ';
+  if (todo.every((a) => a.why === 'slow')) return 'Try again';
+  const verb = todo.some((a) => a.state === 'off') ? 'Connect ' : todo.some((a) => a.state === 'old') ? 'Update ' : 'Fix ';
   if (todo.length === 1) return verb + todo[0].name;
   if (todo.length < myApps.length) return verb + 'the other ' + todo.length;
   return verb + (todo.length === 2 ? 'both' : 'all ' + todo.length);
@@ -55,19 +67,20 @@ function renderConnect() {
   const todo = toConnect();
   document.getElementById('connectApps').replaceChildren(...myApps.map((a) => {
     const box = document.createElement('div');
-    box.className = 'connect-app' + (a.state === 'on' ? ' on' : '');
-    box.append(Object.assign(document.createElement('b'), { textContent: a.name }), Object.assign(document.createElement('span'), { textContent: say(...appWords[a.state]) }));
+    const asking = trying && ['on', 'works', 'silent'].includes(a.state);
+    box.className = 'connect-app' + (asking ? '' : a.state === 'works' ? ' on' : a.state === 'silent' ? ' silent' : '');
+    box.append(Object.assign(document.createElement('b'), { textContent: a.name }), Object.assign(document.createElement('span'), { textContent: asking ? 'Checking…' : say(...appWords[a.state]) }));
     return box;
   }));
-  const works = myApps.some((a) => a.state === 'on');
-  document.getElementById('connectSays').textContent = connecting === 'busy' ? 'One moment…' : connecting
+  const works = myApps.some((a) => a.state === 'works');
+  document.getElementById('connectSays').textContent = connecting === 'busy' ? 'One moment…' : trying ? 'Starting Council the way each app does…' : connecting || whySilent()
     || (!myApps.length ? 'Council works inside Claude Code, Codex, Antigravity and Cursor. None of them was found here.'
     : todo.length ? say('Adds the MCP server and the /council skill. Other settings stay as they are.', 'Then /council works there. Nothing else in the app changes.')
-    : works ? 'Type /council and your question in any of them.' : '');
+    : works ? 'Type /council and your question in any of them. An app that was open before the last update needs a restart first.' : '');
   const all = document.getElementById('connectAllBtn');
   all.classList.toggle('hidden', !todo.length);
   all.classList.toggle('primary', Boolean(todo.length));
-  all.disabled = connecting === 'busy';
+  all.disabled = trying || connecting === 'busy';
   if (todo.length) all.textContent = connectLabel();
   const copy = document.getElementById('connectCopyBtn');
   copy.textContent = 'Copy the message';
@@ -80,7 +93,7 @@ function renderConnect() {
 function renderConnectOffer() {
   const todo = toConnect();
   const pill = document.getElementById('connectPill');
-  pill.textContent = todo.some((a) => a.state === 'off') ? 'Connect your apps' : 'Update /council';
+  pill.textContent = todo.some((a) => a.state === 'off') ? 'Connect your apps' : todo.some((a) => a.state === 'old') ? 'Update /council' : 'Fix /council';
   pill.classList.toggle('hidden', !todo.length);
   document.getElementById('connectRow').classList.toggle('hidden', !myApps);
   document.querySelectorAll('[data-open-connect]').forEach((b) => b.classList.toggle('hidden', !myApps));
@@ -95,6 +108,21 @@ function openConnect() {
   const dialog = document.getElementById('connectDialog');
   if (!dialog.open) dialog.showModal();
   dialog.querySelector('.btn.primary')?.focus();
+  tryMyApps();
+}
+/** Nothing is called connected before Council has answered. */
+async function tryMyApps() {
+  if (trying || !myApps.some((a) => ['on', 'works', 'silent'].includes(a.state))) return;
+  trying = true;
+  renderConnect();
+  const res = await callMcpTool('council_try_apps', {}).catch(() => null);
+  trying = false;
+  const got = res?.ok && res.result?.structuredContent;
+  myApps = got ? got.apps : myApps.map((a) => (a.state === 'works' ? { ...a, state: 'on' } : a));
+  if (!got) connecting = 'The test did not run. Open this screen again to repeat it.';
+  renderConnect();
+  renderConnectOffer();
+  if (toConnect().length) document.getElementById('connectAllBtn').focus();
 }
 async function connectMyApps() {
   connecting = 'busy';
@@ -104,7 +132,7 @@ async function connectMyApps() {
   if (got) myApps = got.apps;
   connecting = !got ? 'That did not work. Try again.'
     : got.failed.length ? got.failed.map((f) => f.name).join(', ') + ' could not be changed. ' + say(got.failed[0].why, 'Close it, then try again.')
-    : 'Done. In a new chat there, type /council and your question.';
+    : whySilent() || 'Done, Council answered. An app that is open now needs a restart before /council works there.';
   renderConnect();
   renderConnectOffer();
 }

@@ -72,11 +72,11 @@ const samePath = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toL
 const skillOf = (app, home) => path.join(home, app.skills, 'council', 'SKILL.md');
 const textOf = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '') : '');
 
-/** How an app starts Council. The installed app does it by itself, so nobody needs Node for it. */
-export function howToStart({ electron = process.versions.electron, exe = process.execPath } = {}) {
+/** How an app starts Council. The installed app does it by itself, so nobody needs Node for it. 'exact' names this very program, for when "node" is not found. */
+export function howToStart({ electron = process.versions.electron, exe = process.execPath, exact = false } = {}) {
   return electron
     ? { command: exe.replaceAll('\\', '/'), args: [SERVER_PATH], env: { ELECTRON_RUN_AS_NODE: '1' } }
-    : { command: 'node', args: [SERVER_PATH] };
+    : { command: exact ? exe.replaceAll('\\', '/') : 'node', args: [SERVER_PATH] };
 }
 
 /** What an app has listed for Council: null for nothing, else which copy of Council it starts ('' when that is not a file). */
@@ -90,7 +90,28 @@ function listedIn(app, home) {
   return entry ? { server: (entry.args || []).find((arg) => /\.mjs$/.test(arg)) || '' } : null;
 }
 
-/** 'on', 'off' (nothing listed), 'old' (something is missing or out of date) or 'unreadable'. */
+/** The start command an app has listed for Council, as that app would run it. */
+function startIn(app, home) {
+  const raw = textOf(path.join(home, app.tools));
+  if (app.id !== 'codex') {
+    const { command, args, env, cwd, disabled } = JSON.parse(raw).mcpServers.council;
+    return { command, args, env, cwd, off: disabled === true };
+  }
+  const entry = raw.match(CODEX_ENTRY)[1];
+  const text = (quoted) => (quoted[0] === '"' ? JSON.parse(quoted) : quoted.slice(1, -1));
+  const QUOTED = /"(?:[^"\\]|\\.)*"|'[^']*'/g;
+  const texts = (name, value) => (entry.match(new RegExp(`^${name}\\s*=\\s*(${value})`, 'm'))?.[1].match(QUOTED) || []).map(text);
+  const env = entry.match(/^env\s*=\s*\{([^}\n]*)\}/m)?.[1] || raw.match(/^\[mcp_servers\.council\.env\][^\n]*\n([^]*?)(?=^\[|(?![^]))/m)?.[1] || '';
+  return {
+    command: texts('command', '[^\\n]*')[0],
+    args: texts('args', '\\[[^\\]]*\\]'),
+    env: Object.fromEntries([...env.matchAll(/([\w-]+)\s*=\s*("(?:[^"\\]|\\.)*"|'[^']*')/g)].map(([, name, value]) => [name, text(value)])),
+    cwd: texts('cwd', '[^\\n]*')[0],
+    off: /^enabled\s*=\s*false/m.test(entry),
+  };
+}
+
+/** Settings only: 'on', 'off' (nothing listed), 'old' (something is missing or out of date) or 'unreadable'. Whether Council starts there is for tryApps. */
 function stateOf(app, home) {
   try {
     const listed = listedIn(app, home);
@@ -104,10 +125,54 @@ function stateOf(app, home) {
   }
 }
 
-/** The AI apps found on this computer, and whether /council works in each. Only looks. */
+/** The AI apps found on this computer, and whether each has Council in its settings. Only looks. */
 export function appsHere({ home = os.homedir() } = {}) {
   return APPS.filter((app) => app.signs.some((sign) => fs.existsSync(path.join(home, sign))))
     .map((app) => ({ id: app.id, name: app.name, state: stateOf(app, home) }));
+}
+
+/** Starts Council the way an app would and waits for its list of tools. No AI is asked. '' when it answers, else what went wrong. */
+async function whyNot({ off, command, args = [], env = {}, cwd }, { home, wait }) {
+  if (off) return 'off';
+  if (!command) return 'missing';
+  const [{ Client }, { StdioClientTransport }] = await Promise.all([import('@modelcontextprotocol/sdk/client/index.js'), import('@modelcontextprotocol/sdk/client/stdio.js')]);
+  const client = new Client({ name: 'council-check', version: '1.0.0' });
+  let why = 'stopped';
+  const notThere = (err) => { if (err?.code === 'ENOENT') why = 'missing'; };
+  client.onerror = notThere;
+  let timer;
+  try {
+    return await Promise.race([
+      client.connect(new StdioClientTransport({ command, args, env, cwd: cwd || home, stderr: 'ignore' }))
+        .then(() => client.listTools())
+        .then(({ tools }) => (tools.some((tool) => tool.name === 'council_ask') ? '' : 'other')),
+      new Promise((done) => { timer = setTimeout(done, wait, 'slow'); }),
+    ]);
+  } catch (err) {
+    notThere(err);
+    return why;
+  } finally {
+    clearTimeout(timer);
+    await client.close().catch(() => {});
+  }
+}
+
+/** The same apps after really starting Council as each has it listed: 'works', or 'silent' with the reason. Apps that start it the same way share one try. */
+export async function tryApps({ home = os.homedir(), wait = 20_000 } = {}) {
+  const tries = new Map();
+  return Promise.all(appsHere({ home }).map(async (app) => {
+    if (app.state !== 'on') return app;
+    let why = 'other';
+    try {
+      const start = startIn(APPS.find(({ id }) => id === app.id), home);
+      const key = JSON.stringify(start);
+      if (!tries.has(key)) tries.set(key, whyNot(start, { home, wait }));
+      why = await tries.get(key);
+    } catch {
+      // Written in a way Council cannot follow: not something to call connected
+    }
+    return why ? { ...app, state: 'silent', why } : { ...app, state: 'works' };
+  }));
 }
 
 /** Writes beside the file first, so an app never reads half of one. What was there stays next to it as .bak. */
@@ -128,25 +193,32 @@ function writeWhole(file, text) {
 }
 
 /** Lists Council in one app and gives it /council. Everything else in the app's settings stays as it was. */
-function connectApp(app, home, { again = false } = {}) {
+function connectApp(app, home, { again = false, repair = false } = {}) {
   const file = path.join(home, app.tools);
   const listed = listedIn(app, home);
-  const works = listed && (!listed.server || fs.existsSync(listed.server));
-  const start = howToStart();
+  const works = !repair && listed && (!listed.server || fs.existsSync(listed.server));
+  const start = howToStart({ exact: repair });
   if (app.id === 'codex') {
     if (!works) {
       const raw = textOf(file);
-      const lines = [`command = ${JSON.stringify(start.command)}`, `args = ${JSON.stringify(start.args)}`, ...(start.env ? ['env = { ELECTRON_RUN_AS_NODE = "1" }'] : [])].join('\n');
-      const kept = (rest) => rest.replace(/^(?:command|env)\s*=.*\n?/gm, '').replace(/^args\s*=\s*\[[^\]]*\]\s*\n?/m, '');
-      writeWhole(file, listed
+      // Codex reads nothing at all when a name is there twice, so an env table that is already there gets the line
+      const ENV_TABLE = /^(\[mcp_servers\.council\.env\][^\n]*\n)(?:ELECTRON_RUN_AS_NODE\s*=.*\n)?/m;
+      const table = start.env && ENV_TABLE.test(raw);
+      const lines = [`command = ${JSON.stringify(start.command)}`, `args = ${JSON.stringify(start.args)}`, ...(start.env && !table ? ['env = { ELECTRON_RUN_AS_NODE = "1" }'] : [])].join('\n');
+      const kept = (rest) => rest.replace(start.env ? /^(?:command|url|cwd|enabled|env)\s*=.*\n?/gm : /^(?:command|url|cwd|enabled)\s*=.*\n?/gm, '').replace(/^args\s*=\s*\[[^\]]*\]\s*\n?/m, '');
+      const next = listed
         ? raw.replace(CODEX_ENTRY, (all, rest) => `[mcp_servers.council]\n${lines}\n${kept(rest)}`)
-        : `${raw.trimEnd()}${raw.trim() ? '\n\n' : ''}[mcp_servers.council]\n${lines}\n`);
+        : `${raw.trimEnd()}${raw.trim() ? '\n\n' : ''}[mcp_servers.council]\n${lines}\n`;
+      writeWhole(file, table ? next.replace(ENV_TABLE, (all, head) => `${head}ELECTRON_RUN_AS_NODE = "1"\n`) : next);
     }
   } else if (!works || (again && !samePath(listed.server || '.', SERVER_PATH))) {
     const raw = textOf(file);
     const all = raw.trim() ? JSON.parse(raw) : {};
     const others = all.mcpServers && typeof all.mcpServers === 'object' ? all.mcpServers : {};
-    writeWhole(file, JSON.stringify({ ...all, mcpServers: { ...others, council: start } }, null, 2) + '\n');
+    // What someone added themselves, such as their own keys, stays. What decides how it starts is replaced.
+    const { type, url, cwd, disabled, env, ...own } = others.council || {};
+    const council = { ...own, ...start, ...(env ? { env: { ...env, ...start.env } } : {}) };
+    writeWhole(file, JSON.stringify({ ...all, mcpServers: { ...others, council } }, null, 2) + '\n');
   }
   const skill = skillOf(app, home);
   if (textOf(skill) !== COUNCIL_SKILL_MD) writeWhole(skill, COUNCIL_SKILL_MD);
@@ -164,6 +236,23 @@ export function connectApps({ home = os.homedir(), again = false } = {}) {
     }
   }
   return { apps: appsHere({ home }), failed };
+}
+
+/** One press, start to finish: connects what needs it, tries every app, and writes the start command anew where Council does not start. */
+export async function connectAndTry({ home = os.homedir(), again = false, wait } = {}) {
+  const { failed } = connectApps({ home, again });
+  const apps = await tryApps({ home, wait });
+  // Too slow is not broken: that one only needs another try
+  const broken = apps.filter((app) => app.state === 'silent' && app.why !== 'slow');
+  if (!broken.length) return { apps, failed };
+  for (const { id, name } of broken) {
+    try {
+      connectApp(APPS.find((app) => app.id === id), home, { repair: true });
+    } catch (err) {
+      failed.push({ id, name, why: String(err?.message || err).split('\n')[0] });
+    }
+  }
+  return { apps: await tryApps({ home, wait }), failed };
 }
 
 /**
@@ -188,8 +277,8 @@ I paste that into Council, and the other AIs check it.
 
 For now, reply with one line: whether you have a tool called council_ask.`;
 
-export function runInit() {
-  const { apps, failed } = connectApps({ again: true });
+export async function runInit() {
+  const { apps, failed } = await connectAndTry({ again: true });
 
   // Auto-trust current working directory when invoked from a real project folder
   let trustedCwd = '';
@@ -212,11 +301,12 @@ export function runInit() {
   console.log('\nAI apps with /council:');
   for (const app of apps) {
     const problem = failed.find((f) => f.id === app.id);
-    console.log(`  ${problem ? '✗' : '✓'} ${app.name.padEnd(12)} ${problem ? `not changed (${problem.why})` : 'connected'}`);
+    const works = !problem && app.state === 'works';
+    console.log(`  ${works ? '✓' : '✗'} ${app.name.padEnd(12)} ${works ? 'connected' : problem ? `not changed (${problem.why})` : `Council does not start there (${app.why})`}`);
   }
   if (!apps.length) console.log('  None found (Claude Code, Codex, Antigravity, Cursor)');
   if (trustedCwd) {
     console.log(`\nTrusted Workspace:\n  • ${trustedCwd}`);
   }
-  console.log('\nDone! Restart your AI app (or open a new session) and type `/council <your question>` in ANY repo.\n');
+  console.log('\nDone. Restart any AI app that is open, then type `/council <your question>` in any project.\n');
 }

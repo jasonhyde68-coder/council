@@ -289,7 +289,7 @@ server.registerResource(
   COUNCIL_APP_URI,
   {
     title: 'Council Live Table & Companion',
-    description: 'Interactive 7-chair Council Table rendered inline in chat (or full-view from the sidebar) with Guided/Developer mode, Saved Teams, and Live Playback.',
+    description: 'Interactive 7-chair Council Table rendered inline in chat (or full-view from the sidebar) with details on request, Saved Teams, and Live Playback.',
     mimeType: 'text/html;profile=mcp-app',
     _meta: {
       ui: { prefersBorder: false },

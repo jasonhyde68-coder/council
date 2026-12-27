@@ -1,0 +1,665 @@
+/**
+ * The main screen of the app: every member on the left, a thread from each of them, and the one place where the threads meet.
+ * That place is the next step. Council's line, "One invocation. Multiple minds. One direction.", is what the picture shows.
+ *
+ * What the threads say:
+ * - at rest each has the color of its AI, and a dashed one runs to a free place;
+ * - while members work, a light runs along the thread of whoever has not answered yet;
+ * - with the answers in, a thread is green when its member backs the step, amber when it does so but differs on a point, and red
+ *   when it would do something else. A red one stops short of the step, so nobody has to know the colors;
+ * - in a chat with the Lead only the Lead has a thread, because nobody else is asked.
+ *
+ * It holds no logic of its own. The question box, the chat, the answer and what is behind it are the ones that were there; they
+ * stand here now, and the buttons press the same things. String.raw: no backticks or dollar-braces.
+ */
+export const FLOW_HTML = `
+    <section id="flow" aria-label="Council">
+      <div id="flowStage">
+        <svg id="flowLines" aria-hidden="true"></svg>
+        <div id="flowSeats" role="group" aria-label="Members"></div>
+        <div id="flowGap" aria-hidden="true"></div>
+        <div id="flowSay">
+          <div id="flowTop"></div>
+          <h1 id="flowHead" tabindex="-1"></h1>
+          <p id="flowSub" role="status"></p>
+          <div id="flowPane" role="region" aria-label="What is behind it" tabindex="0"></div>
+          <div id="flowBox"></div>
+          <div id="flowDo"></div>
+          <div id="flowDetails" role="region" aria-label="Details" tabindex="0"></div>
+          <div id="flowFoot"></div>
+        </div>
+      </div>
+    </section>
+`;
+
+/** Council's sign: three strands that become one. The light runs along them now and then, toward the point. */
+export function strandsSvg(light = true) {
+  const ways = ['M2 6C18 6 12 18 30 18', 'M2 18H30', 'M2 30C18 30 12 18 30 18'];
+  const lines = ways.map((d, i) => `<path class="strand" style="stroke:var(--strand-${i + 1})" d="${d}"/>`).join('');
+  const shine = light ? ways.map((d) => `<path class="strand-light" pathLength="100" d="${d}"/>`).join('') : '';
+  return `<svg class="strands" viewBox="0 0 36 36" fill="none" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">${lines}${shine}<circle class="strand-end" cx="30" cy="18" r="4"/></svg>`;
+}
+/** The same sign as the icon of the app: on its own ground, because it stands on any desktop. */
+export const appIcon = () => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" rx="27" fill="#101317"/><g transform="translate(24 24) scale(2)" fill="none" stroke-width="3" stroke-linecap="round">${[['M2 6C18 6 12 18 30 18', '#e98a63'], ['M2 18H30', '#2fb58d'], ['M2 30C18 30 12 18 30 18', '#8f8cf5']].map(([d, color]) => `<path d="${d}" stroke="${color}"/>`).join('')}<circle cx="30" cy="18" r="4.6" fill="#f5f2ea"/></g></svg>`;
+/** Also needed by the opening screen, which is drawn before the page and its styles are there. */
+export const STRANDS_CSS = String.raw`
+.strands{--strand-1:#e98a63;--strand-2:#2fb58d;--strand-3:#8f8cf5;overflow:visible}
+.strand-end{fill:currentColor}
+.strand-light{stroke:#fff;stroke-width:2.4;stroke-dasharray:9 191;stroke-dashoffset:9;opacity:0;animation:strandLight 7s cubic-bezier(.45,.05,.4,1) infinite}
+@keyframes strandLight{0%{stroke-dashoffset:9;opacity:0}5%{opacity:.75}24%{opacity:.75}30%,100%{stroke-dashoffset:-91;opacity:0}}
+@media (prefers-reduced-motion:reduce){.strand-light{display:none}}
+`;
+
+export const FLOW_CSS = String.raw`
+${STRANDS_CSS}
+/* The colors of the AIs, for threads and signatures */
+.one-screen{--ai-claude:#d07a52;--ai-codex:#0f8f6e;--ai-gemini:#6a66d9;--ai-openrouter:#c2528a;--ai-cursor:#12899a;--ai-other:#6b7a90;--serif:Georgia,"Times New Roman",serif}
+.one-screen.dark{--ai-claude:#f0a17e;--ai-codex:#5fcaa8;--ai-gemini:#aaa7ff;--ai-openrouter:#f29ac4;--ai-cursor:#6fd6e2;--ai-other:#adb8c8}
+.one-screen #flow{display:none}
+body.one-screen.flow-on main.workspace>#viewStart{display:none!important}
+#flowNewBtn{display:none}
+body.one-screen.flow-on.flow-open #flowNewBtn{display:inline-flex;align-items:center;gap:7px;width:auto;height:36px;margin-left:6px;padding:0 14px 0 11px;border:1px solid var(--line);border-radius:999px;background:none;color:var(--ink);font-size:13px;font-weight:550}
+#flowNewBtn .ico{width:15px;height:15px}
+#flowNewBtn:hover{border-color:var(--accent)!important;color:var(--accent)!important}
+@media (max-width:640px){body.one-screen.flow-on.flow-open #flowNewBtn{width:38px;margin:0;padding:0;justify-content:center;border-radius:12px}#flowNewBtn span{display:none}}
+body.one-screen.flow-on #mobileActionDock{display:none}
+body.one-screen.flow-on .footer{border:0;background:none;backdrop-filter:none}
+body.one-screen.flow-on .footer>div{display:none!important} /* the keys are under the question mark in the menu */
+body.one-screen .footer .toast{color:var(--muted);font-family:inherit;font-size:12.5px}
+body.one-screen.flow-on .footer .toast{margin:0 auto}
+body.one-screen.flow-on main.workspace>#flow{display:flex;flex:1 1 0;min-height:0;color:var(--ink)}
+#flowStage{position:relative;isolation:isolate;display:grid;grid-template-columns:23fr 19fr 58fr;grid-template-rows:minmax(0,1fr);align-items:center;box-sizing:border-box;width:min(1200px,92%);height:100%;margin:0 auto;padding:10px 0 14px;transition:grid-template-columns .42s cubic-bezier(.23,1,.32,1)}
+#flowStage::before{content:'';position:absolute;inset:4% 46% 4% 4%;z-index:-1;background:radial-gradient(color-mix(in srgb,var(--ink) 46%,transparent) .7px,transparent 1px) 0 0/16px 16px;opacity:.2;mask-image:radial-gradient(ellipse 50% 50%,#000 20%,transparent)}
+#flowLines{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.calm-mode #flow *{transition:none!important}
+
+/* Members: name, exact model and signature, the thread starts at the signature */
+#flowSeats{display:grid;align-content:center;min-width:0;height:100%}
+.flow-seat{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 13px;box-sizing:border-box;width:100%;height:var(--pitch,76px);padding:0;border:0;border-radius:16px;background:none;color:var(--ink);text-align:right;transition:opacity .3s}
+.flow-who{min-width:0}
+.flow-who>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.flow-name{font-size:15.5px;font-weight:600;line-height:21px;letter-spacing:-.02em}
+.flow-name i{margin-right:7px;color:var(--muted);font-size:12px;font-style:normal;font-weight:500;letter-spacing:0}
+.flow-name em{margin-left:6px;padding:0 5px;border:1px solid var(--line);border-radius:6px;color:var(--muted);font-size:10.5px;font-style:normal;font-weight:600;letter-spacing:0}
+.flow-model{color:var(--muted);font-size:13px;line-height:18px}
+.flow-is{font-size:12.5px;font-weight:600;line-height:17px;color:var(--muted)}
+.flow-is:empty{display:none}
+.flow-is.low{color:var(--rose)}
+.flow-sign{position:relative;display:block;width:var(--sign,44px);height:var(--sign,44px);color:var(--tone);line-height:0;transition:transform .24s cubic-bezier(.23,1,.32,1)}
+.flow-sign svg{display:block;width:100%;height:100%;overflow:visible}
+.flow-sign .sign{box-sizing:border-box;padding:14%}
+.flow-sign svg.ring{position:absolute;inset:0;overflow:visible}
+.ring circle{stroke:var(--ink);stroke-opacity:.13;stroke-width:1.5}
+.ring .fuel{stroke-opacity:.5;stroke-width:2;stroke-linecap:round;transition:stroke-dasharray .8s cubic-bezier(.23,1,.32,1),stroke .4s}
+.ring[data-tone="warn"] .fuel{stroke:var(--amber);stroke-opacity:1}
+.ring[data-tone="low"] circle{stroke:var(--rose);stroke-opacity:.35}
+.ring[data-tone="low"] .fuel{stroke-opacity:1}
+.ring .fuel[stroke-dasharray^="0 "]{opacity:0}
+.ring{transition:opacity .3s}
+/* With the answers in, green, amber and red say who agrees, and nothing else has those colors */
+.ring.none,#flow:is([data-mode="answer"],[data-mode="behind"]) .ring{opacity:0}
+.flow-sign .alone-mark{top:1px;right:-3px}
+.flow-seat[data-state="off"]{opacity:.34}
+.flow-seat[data-state="needs"] .flow-sign{color:var(--muted);opacity:.6}
+.flow-seat[data-verdict="agrees"]{--verdict:var(--green)}
+.flow-seat[data-verdict="partly"]{--verdict:var(--amber)}
+.flow-seat[data-verdict="against"]{--verdict:var(--rose)}
+.flow-seat[data-verdict] .flow-is{color:var(--verdict,var(--muted))}
+.flow-seat[data-state="working"] .flow-sign .sign{animation:flowThink 9s linear infinite}
+@keyframes flowThink{to{transform:rotate(360deg)}}
+.flow-seat:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.flow-seat[aria-pressed="true"] .flow-name{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
+.flow-seat.free{--tone:var(--muted);color:var(--muted);font-size:13.5px;height:min(var(--pitch,76px),62px)}
+.flow-seat.free .flow-sign{display:grid;place-items:center}
+.flow-seat.free .flow-sign::before{content:'';box-sizing:border-box;width:74%;height:74%;border:1px dashed currentColor;border-radius:50%}
+.flow-seat.free.soon{opacity:.75}
+.flow-seat.free:not(.soon) .flow-sign::after{content:'+';position:absolute;font-size:19px;font-weight:300;line-height:1}
+@media (hover:hover){
+.flow-seat:not(:disabled):hover .flow-sign{transform:scale(1.08)}
+.flow-seat.free:hover{color:var(--accent);--tone:var(--accent)}
+}
+.flow-seat.drag-over .flow-sign{border-radius:50%;box-shadow:0 0 0 3px rgb(var(--glow) / .5)}
+
+/* The threads */
+.flow-thread[hidden]{display:none}
+.flow-thread{color:var(--tone);transition:opacity .24s,color .7s}
+.flow-thread path{fill:none;stroke:currentColor;transition:stroke-dasharray .8s cubic-bezier(.23,1,.32,1)}
+.flow-thread[data-state="off"]{opacity:0}
+.flow-thread[data-state="free"]{color:var(--muted);opacity:.75}
+.flow-thread[data-state="silent"]{color:var(--muted);opacity:.35}
+.flow-thread .run{stroke-width:2.6;stroke-linecap:round;stroke-dasharray:11 89;opacity:0;transition:opacity .4s}
+.flow-thread[data-state="working"] .run{opacity:1;animation:flowRun 1.9s linear infinite;animation-delay:calc(var(--n)*-.31s)}
+@keyframes flowRun{from{stroke-dashoffset:11}to{stroke-dashoffset:-89}}
+#flowLines.picks .flow-thread:not(.lit){opacity:.14}
+#flowEnd{fill:var(--paper);stroke:var(--ink);stroke-width:1.6;transition:fill .5s,r .3s}
+#flow:is([data-mode="answer"],[data-mode="behind"]) #flowEnd{fill:var(--ink)}
+#flow[data-mode="work"].joining #flowEnd{animation:flowJoin 1.5s ease-in-out infinite}
+@keyframes flowJoin{50%{fill:var(--ink)}}
+/* Looking for who can answer: the dashes walk toward the point */
+#flow[data-mode="setup"].joining .flow-thread[data-state="free"] path{animation:flowLook 1.1s linear infinite}
+#flow[data-mode="setup"].joining #flowEnd{animation:flowJoin 1.5s ease-in-out infinite}
+@keyframes flowLook{to{stroke-dashoffset:-16}}
+
+/* Where they meet: the question, then the step */
+#flowSay{display:flex;flex-direction:column;justify-content:center;gap:14px;box-sizing:border-box;min-width:0;max-width:680px;height:100%;min-height:0;padding-left:34px}
+#flowSay>*{flex:none;min-width:0;margin:0}
+#flowSay>:empty{display:none}
+#flowTop{display:flex;align-items:center;gap:8px;min-width:0;color:var(--muted);font-size:13.5px;line-height:20px}
+#flowTop .certain{flex:none;display:inline-flex;align-items:center;gap:7px;color:var(--ink);font-weight:600}
+#flowTop .certain::before{content:'';width:8px;height:8px;border-radius:50%;background:var(--sure,var(--muted))}
+#flowTop .asked{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#flowTop button{display:inline-flex;align-items:center;gap:7px;min-width:0;max-width:100%;padding:0;border:0;background:none;color:inherit;font:inherit}
+#flowTop button:hover{color:var(--accent)}
+#flowTop button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#flowHead{color:var(--ink);font:400 var(--head,clamp(30px,3.1vw,44px))/1.12 var(--serif);letter-spacing:-.032em;text-wrap:balance;overflow-wrap:anywhere;white-space:pre-line;outline:none}
+#flowHead.scrolls{text-wrap:wrap}
+#flowHead.long{font-family:inherit;font-size:16px;line-height:1.55;letter-spacing:0;text-wrap:wrap}
+#flowSub{max-width:56ch;color:var(--muted);font-size:15.5px;line-height:23px;text-wrap:pretty}
+#flowPane{flex:0 1 auto;min-height:0;font-size:14.5px;line-height:1.5}
+#flowPane h3{margin:0;font-size:15px;font-weight:650}
+#flowPane h4{margin:18px 0 4px;color:var(--muted);font-size:12.5px;font-weight:600}
+#flowPane p{margin:0}
+#flowPane .said-head{min-height:44px}
+#flowPane .said-head h3{font:400 24px/1.2 var(--serif);letter-spacing:-.02em}
+#flowPane .said-head>svg{width:44px;height:44px;margin:0}
+#flowPane .said-head .btn{display:none}
+#flowDo{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#flowDo .btn{min-height:42px;padding:9px 18px;border-radius:999px;font-size:14.5px;font-weight:600}
+#flowDo .btn:not(.primary){border-color:var(--line);background:none;color:var(--ink)}
+#flowDo .btn.plain{padding-inline:10px;border-color:transparent;color:var(--muted);font-weight:500}
+#flowDo .btn.more::after{content:'';flex:none;width:6px;height:6px;margin-left:9px;border-right:1.6px solid;border-bottom:1.6px solid;transform:translateY(-2px) rotate(45deg);transition:transform .2s cubic-bezier(.23,1,.32,1)}
+#flowDo .btn.more[aria-expanded="true"]::after{transform:translateY(2px) rotate(225deg)}
+#flowDo .btn:not(.primary):hover{border-color:var(--accent);color:var(--accent)}
+#flowSay>#flowDetails{flex:0 1 auto;min-height:min(168px,26dvh);padding:14px 0 2px;border-top:1px solid var(--line)}
+#flowDetails .details-do{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:14px}
+#flowDetails .details-do .btn{min-height:32px;padding:0;border:0;background:none;color:var(--accent);font-size:13px;font-weight:550}
+#flowDetails .details-do .btn:hover{text-decoration:underline;text-underline-offset:4px}
+#flowFoot{display:flex;flex-direction:column;gap:4px;color:var(--muted);font-size:12.5px;line-height:18px}
+#flowFoot>*{margin:0!important;padding:0!important;text-align:left}
+#flowFoot :is(#estMeta,#availNote){font-size:12.5px}
+#flowFoot .idea-cast:not(.hidden){justify-content:flex-start;text-align:left}
+
+/* The question box */
+#flowBox{display:flex;flex-direction:column;gap:10px;min-height:0}
+#flow #composerCard:not(.hidden){position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;box-sizing:border-box;width:100%;margin:0;padding:14px 14px 12px 18px;border:1px solid color-mix(in srgb,var(--ink) 30%,transparent);border-radius:20px;background:var(--card);box-shadow:none;backdrop-filter:none;text-shadow:none;transition:border-color .18s}
+#flow #composerCard::before{content:none}
+#flow #composerCard:focus-within{border-color:var(--accent)}
+#flow #composerCard>*,#flow #composerCard>#northStar{grid-column:1/-1;min-width:0}
+#flow #northStar{field-sizing:content;box-sizing:border-box;width:100%;min-height:76px;max-height:min(232px,30dvh);margin:0;padding:0 2px;resize:none;color:var(--ink);font-size:16px;line-height:24px}
+#flow #northStar:focus-visible{outline:none} /* the whole box shows it */
+#flow #composerCard :is(#trackSessionBtn,.composer-bar .spacer){display:none} /* it is behind the plus as well */
+#flow .depth-trigger{position:relative;display:flex;align-items:center;gap:7px;height:40px;padding:0 10px;border-radius:999px;color:var(--muted)}
+#flow .depth-trigger:hover{color:var(--ink)}
+#flow .depth-trigger #depthSelect{height:100%;margin:0;padding:0;border:0;background:none;color:inherit!important;font-size:13px;appearance:none;cursor:pointer}
+#flow .depth-trigger::after{content:'';flex:none;width:6px;height:6px;border-right:1.6px solid;border-bottom:1.6px solid;transform:translateY(-2px) rotate(45deg);pointer-events:none}
+#flow #composerCard>.composer-bar{grid-column:1;display:flex;flex-wrap:nowrap;align-items:center;gap:6px;margin:8px 0 0;padding:0;border:0}
+#flow #composerCard>.ask-pair{grid-column:2!important;grid-row:auto;align-self:end;display:flex;flex-direction:row;align-items:center;justify-content:flex-end;gap:6px;margin:8px 0 0}
+#flow .ask-pair .btn{min-width:0;min-height:40px;padding:8px 16px;border-radius:999px;font-size:14px;font-weight:600;white-space:nowrap}
+#flow .ask-pair .btn:not(.primary){border-color:var(--line);background:none;color:var(--ink)}
+#flow .ask-pair .btn:disabled{opacity:.62}
+#flow #attachDiffBtn{display:grid;place-items:center;width:40px;height:40px;padding:0;border:1px solid transparent;border-radius:50%;color:var(--muted)}
+#flow #attachDiffBtn:hover{border-color:var(--line);color:var(--ink)}
+#flow #attachDiffBtn:not(.attached) #attachDiffLabel{display:none}
+#flow #attachDiffBtn.attached{display:inline-flex;width:auto;padding:0 12px;border-radius:999px}
+#flow #contextMenu{z-index:8}
+#flow :is(#imageCompatNotice,#diffManifestChip,#contextChipsBar,#startLine){margin-top:8px}
+#flow[data-mode="work"] :is(#composerCard,#followUpPill,#priorContext),#flow:is([data-mode="answer"],[data-mode="behind"]) :is(#flowBox,#flowFoot){display:none!important}
+#flow[data-mode="ideas"] :is(.ctx-wrap,#depthSelect,.depth-trigger,#craftPromptBtn,#trackSessionBtn,#diffManifestChip,#contextChipsBar,#imageCompatNotice,#followUpPill,#priorContext,#availNote){display:none!important}
+
+/* A chat with the Lead has the height there is, and only the Lead has a thread */
+#flow[data-mode="chat"] #flowStage{grid-template-columns:19fr 9fr 72fr}
+#flow[data-mode="chat"] #flowSay{max-width:820px;gap:10px;padding-left:28px}
+#flow[data-mode="chat"] :is(#flowHead,#flowSub){display:none}
+#flow[data-mode="chat"] #flowBox{flex:1 1 0}
+#flow .lead-talk-box{display:none}
+#flow[data-mode="chat"] .lead-talk-box{display:flex;flex:1 1 0;flex-direction:column;min-height:0;margin:0;padding:0;border:0;background:none;box-shadow:none}
+#flow #leadTalk{flex:1 1 0;min-height:0;padding:4px 6px 0 0;font-size:15.5px;line-height:1.6}
+#flow .talk-turn p{margin:0 0 11px}
+#flow[data-mode="chat"] #northStar{min-height:48px;max-height:min(170px,24dvh)}
+#flow:is([data-mode="behind"],[data-mode="work"]) #flowSay{gap:16px}
+#flow[data-mode="behind"] #flowSay{max-width:760px}
+#flow[data-mode="behind"] :is(#flowHead,#flowSub){display:none}
+#flow:not([data-mode="behind"]) #flowPane{display:none}
+
+/* The words that change come in quietly */
+@keyframes flowIn{from{opacity:0;transform:translateY(6px)}}
+#flow.comes :is(#flowTop,#flowHead,#flowSub,#flowPane,#flowDo){animation:flowIn .42s cubic-bezier(.23,1,.32,1) backwards}
+#flow.comes #flowHead{animation-delay:.04s}#flow.comes #flowSub{animation-delay:.08s}#flow.comes :is(#flowPane,#flowDo){animation-delay:.12s}
+
+/* A side pane or a small window: everyone in a row on top, the threads run down into the step */
+#flow.tall #flowStage{display:flex;flex-direction:column;width:auto;flex:1 1 0;min-width:0;margin:0;padding:8px 14px 12px}
+#flow.tall #flowStage::before{inset:0 0 auto;height:230px}
+#flow.tall #flowSeats{display:flex;flex:none;justify-content:center;gap:2px;height:auto}
+#flow.tall .flow-seat{flex:1 1 0;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;align-content:end;justify-items:center;gap:5px;max-width:112px;height:auto;padding:2px 0 0;text-align:center}
+#flow.tall .flow-who{width:100%}
+#flow.tall .flow-name{font-size:12.5px;line-height:16px}
+#flow.tall .flow-name i{display:block;margin:0;font-size:10.5px;line-height:13px}
+#flow.tall .flow-name em{margin-left:3px;padding:0 3px;font-size:9px}
+#flow.tall .flow-model{font-size:11px;line-height:14px;white-space:normal;text-wrap:balance}
+#flow.tall .flow-is{font-size:11px;line-height:14px;white-space:normal}
+#flow.tall .flow-sign{--sign:44px}
+#flow.tall.many .flow-seat.free:not(.soon){display:none} /* the menu has it under Members */
+#flow.tall.many.bare .flow-name{font-size:0}#flow.tall.many.bare .alone-mark{display:none}#flow.tall.many.bare .flow-name i{font-size:10.5px} /* every name or none: a name cut in half says nothing. The bubble has it */
+#flow.tall .flow-seat.free{max-width:60px;height:auto;font-size:11px;line-height:14px}
+#flow.tall.many .flow-model{display:none}
+#flow.tall.many .flow-name{font-size:10.5px;letter-spacing:-.045em;text-overflow:clip}
+#flow.tall.many .flow-sign{--sign:36px}
+/* No room for words: the same answer as a mark */
+#flow.tall.many .flow-seat[data-verdict] .flow-is{font-size:0;line-height:15px}
+#flow.tall.many .flow-seat[data-verdict] .flow-is:not(:empty)::before{content:'✓';font-size:13px}
+#flow.tall.many .flow-seat[data-verdict="partly"] .flow-is:not(:empty)::before{content:'≈'}
+#flow.tall.many .flow-seat[data-verdict="against"] .flow-is:not(:empty)::before{content:'✕'}
+#flow.tall.many .flow-is{font-size:10px;line-height:12px}
+#flow.tall #flowGap{flex:none;height:var(--gap,clamp(26px,9dvh,84px))}
+#flow.tall #flowSay{flex:0 1 auto;justify-content:flex-start;gap:11px;width:100%;max-width:640px;height:auto;margin:0 auto;padding:8px 0 0}
+#flow.tall:not([data-mode="chat"],[data-mode="behind"]) #flowStage{justify-content:safe center}
+#flow.tall #flowHead{--head:clamp(24px,7.4vw,34px)}
+#flow.tall #flowSub{font-size:14px;line-height:20px}
+#flow.tall:is([data-mode="chat"],[data-mode="behind"]) #flowGap{height:26px}
+#flow.tall:is([data-mode="chat"],[data-mode="behind"]) #flowSay{flex:1 1 0}
+#flow.tall[data-mode="chat"] :is(.flow-model,.flow-is){display:none}
+#flow.tall #northStar{min-height:72px;font-size:15px;line-height:22px}
+#flow.tall #leadTalk{font-size:14px;line-height:1.5}
+#flow.tall #flowDo .btn{min-height:38px;padding:7px 14px;font-size:13.5px}
+#flow.tall #flowDo .btn.plain{padding-inline:7px}
+@container flowbox (max-width:400px){
+#flow #composerCard:not(.hidden){padding:11px 11px 10px 13px;border-radius:17px}
+#flow .ask-pair .btn{min-height:36px;padding:6px 11px;font-size:13px}
+}
+@container flowbox (max-width:330px){
+#flow #composerCard>:is(.composer-bar,.ask-pair){grid-column:1/-1!important}
+#flow #composerCard>.ask-pair{display:grid;grid-template-columns:1fr 1fr;align-self:auto;margin-top:6px}
+#flow #composerCard>.ask-pair .btn:only-child,#flow #composerCard>.ask-pair .btn.hidden~.btn{grid-column:1/-1}
+}
+@container flowbox (max-width:400px){
+#flow #copyPrompt .ico{display:none}
+}
+@container flowbox (min-width:331px) and (max-width:400px){
+#flow .depth-trigger{width:26px;height:36px;padding:0;justify-content:center}
+#flow .depth-trigger #depthSelect{position:absolute;inset:0;width:100%;opacity:0}
+}
+@container flowbox (max-width:400px){
+#flow .depth-trigger{height:34px;padding:0 6px}
+#flowPane .said-head{flex-wrap:wrap}
+#flowPane .said-head h3{font-size:21px;overflow-wrap:normal}
+#flowPane .said-head>svg{width:34px;height:34px}
+#flow #attachDiffBtn{width:32px;height:36px}
+}
+#flowSay{container:flowbox/inline-size}
+.calm-mode #flow *,.calm-mode #flowLines *{animation:none!important}
+@media (prefers-reduced-motion:reduce){#flow *,#flowStage{animation:none!important;transition:none!important}.flow-thread .run{display:none}}
+`;
+
+export const FLOW_JS = String.raw`
+/* ---- The main screen: a thread from every member to the one next step ---- */
+const flow = { on: false, mode: '', behind: '', built: '', words: '', shown: '', details: '', pick: -1 };
+const flowEl = (id) => document.getElementById(id);
+/** It is the start page, from the very first visit on. Models and everything else keep their own page. */
+function flowShows() {
+  const start = document.getElementById('viewStart');
+  return Boolean(standaloneCfg && flowEl('flow') && start && !start.classList.contains('hidden') && !flowEl('advancedPanel')?.open);
+}
+function flowMode() {
+  if (document.body.classList.contains('no-table')) return 'setup';
+  if (state.tablePlayback && state.review) return flow.behind === state.review.runId || readsOf(state.review) ? 'behind' : 'answer';
+  if (inChat()) return 'chat';
+  if (!isIdle()) return 'work';
+  return state.askMode === 'ideas' ? 'ideas' : 'ask';
+}
+/** How one member stands right now. */
+function flowSeat(seat, i, mode, only, at) {
+  const left = leftNow(seat), words = left.needs ? left.parts[0][1] : '';
+  if (at) {
+    const v = verdictOf(at[i]);
+    return v ? { state: v.tone === 'silent' ? 'silent' : 'done', tone: v.tone, words: v.words.replace(/^\S+ /, '') } : { state: 'off' };
+  }
+  if (mode === 'chat') return i ? { state: 'off' } : { state: state.chatAsk ? 'working' : 'rest' };
+  const cast = only ? only.findIndex((m) => m.chair === i) : i;
+  if (cast < 0) return { state: 'off' };
+  if (mode !== 'work') return left.needs ? { state: 'needs', words, low: true } : { state: 'rest' };
+  const live = (state.liveProgress?.seats || [])[cast]?.status;
+  if (live === 'complete') return { state: 'done', words: 'Answered' };
+  if (live === 'failed' || live === 'cooldown') return { state: 'silent', words: live === 'failed' ? 'Did not answer' : 'At its limit', low: true };
+  return { state: state.liveProgress?.phase === 'synthesizing' || state.activity === 'synthesizing' ? 'done' : 'working' };
+}
+/** The signature of an AI: one oval, turned round and round. The same one for the same AI, wherever it stands. */
+const SIGNS = { claude: [16, 5.6, 17, -13.5, 23, -12], codex: [16, 14.4, 21.6, -8.6, 54, -12], gemini: [16, 8.6, 20, -10, 0, 0], openrouter: [9, 4.2, 27, 0, 0, 0], cursor: [14, 11.5, 11.5, -17, 0, 0], other: [12, 7, 26, -3, 30, 0] };
+function signature(kind, name = '') {
+  const [n, rx, ry, out, tilt, about] = SIGNS[kind] || SIGNS.other;
+  let ovals = '';
+  for (let j = 0; j < n; j++) ovals += '<ellipse cx="36" cy="' + (36 + out) + '" rx="' + rx + '" ry="' + ry + '" transform="rotate(' + (j * 360 / n).toFixed(2) + ' 36 36) rotate(' + tilt + ' 36 ' + (36 + about) + ')"/>';
+  return '<svg class="sign ' + name + '"' + (name ? ' style="color:var(--ai-' + (SIGNS[kind] ? kind : 'other') + ')"' : '') + ' viewBox="0 0 72 72" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">' + ovals + '</svg>';
+}
+/**
+ * What is left with a member, as a ring around its signature: of its session limit, or of the week once that is what counts.
+ * Members on one plan have the same ring. Money has no "full" to measure against, so there the ring is whole and only its color
+ * says that it runs low; the amount is in the bubble. Nothing known, no ring.
+ */
+function flowRing(seat) {
+  const left = leftNow(seat), money = creditLeft(seat), limit = planLeft(seat) && workLimit(planLeft(seat));
+  if (left.needs) return [0, 'low'];
+  if (limit) return [limit.left, fuelTone(limit.left)];
+  if (planLeft(seat)?.sessionOverLabel) return [100, ''];
+  return money ? [money.left > 0 ? 100 : 0, money.low > 1 ? 'low' : money.low ? 'warn' : ''] : null;
+}
+const RING = '<svg class="ring" viewBox="0 0 60 60" fill="none" aria-hidden="true"><circle cx="30" cy="30" r="28.6"/><circle class="fuel" cx="30" cy="30" r="28.6" pathLength="100" transform="rotate(-90 30 30)"/></svg>';
+function drawRing(sign, seat) {
+  const ring = flowRing(seat), svg = sign.querySelector('.ring'), key = ring ? ring.join() : 'none';
+  if (svg.dataset.at === key) return;
+  svg.dataset.at = key;
+  svg.classList.toggle('none', !ring);
+  svg.dataset.tone = ring?.[1] || '';
+  svg.lastChild.setAttribute('stroke-dasharray', (ring?.[0] || 0) + ' 100');
+}
+function drawFlowSeats(mode) {
+  const box = flowEl('flowSeats'), seats = state.seats || [], only = onlyThese();
+  const at = mode === 'answer' || mode === 'behind' ? answersAtSeats() : null;
+  // On a first visit the places are there before anyone sits in them
+  const free = mode === 'setup' ? freePlaces() : (mode === 'ask' || mode === 'ideas') && isIdle() && seats.length < 7 ? 1 : 0;
+  const numbers = chairNumbers(seats);
+  const built = seats.map((s) => orbKind(s.provider)).join() + '+' + free + mode.startsWith('setup');
+  if (built !== flow.built) {
+    const had = document.activeElement?.closest?.('.flow-seat')?.dataset.seat;
+    flow.built = built;
+    box.replaceChildren(...seats.map((s, i) => {
+      const b = el('button', 'flow-seat'), who = el('span', 'flow-who'), sign = el('span', 'flow-sign');
+      b.type = 'button';
+      b.style.setProperty('--tone', 'var(--ai-' + orbKind(s.provider) + ')');
+      sign.innerHTML = signature(orbKind(s.provider)) + RING;
+      who.append(el('span', 'flow-name'), el('span', 'flow-model'), el('span', 'flow-is'));
+      b.append(who, sign);
+      return b;
+    }), ...Array.from({ length: free }, () => flowFree(mode === 'setup')));
+    if (had) box.querySelector('[data-seat="' + had + '"]')?.focus({ preventScroll: true });
+  }
+  const now = [];
+  seats.forEach((seat, i) => {
+    const b = box.children[i], is = flowSeat(seat, i, mode, only, at), pays = paidBy(seat);
+    const works = only?.find((m) => m.chair === i);
+    const { providerLabel, modelLabel } = formatChairLabels(works?.model ? { ...seat, model: works.model } : seat);
+    const [name, model, says] = b.firstChild.children;
+    const extra = pays === 'credits' ? 'Credits' : pays === 'plan' || seat.provider === 'cursor' ? '' : 'API';
+    const key = [providerLabel, i === 0, extra].join();
+    if (name.dataset.key !== key) {
+      name.dataset.key = key;
+      name.replaceChildren(...(i ? [] : [el('i', '', say('Orchestrator', 'Lead'))]), providerLabel, ...(extra ? [el('em', '', extra)] : []));
+    }
+    if (model.textContent !== modelLabel) model.textContent = model.title = modelLabel;
+    if (says.textContent !== (is.words || '')) says.textContent = is.words || '';
+    says.classList.toggle('low', Boolean(is.low));
+    b.dataset.seat = String(i);
+    b.dataset.chair = String(numbers[i]);
+    b.dataset.state = is.state;
+    if (is.tone) b.dataset.verdict = is.tone; else delete b.dataset.verdict;
+    b.disabled = mode === 'work' || Boolean(state.chatAsk);
+    drawRing(b.lastChild, seat);
+    const alone = at?.[i] ? onlyBy(at[i], state.review).length : 0, sign = b.lastChild;
+    if (String(alone || '') !== (sign.dataset.alone || '')) {
+      sign.dataset.alone = alone || '';
+      sign.querySelector('.alone-mark')?.remove();
+      if (alone) sign.append(Object.assign(el('span', 'alone-mark', '+' + alone), { title: 'Saw ' + aloneWords(alone) }));
+    }
+    const reads = at?.[i] && readsOf(state.review) === at[i].name;
+    if (at?.[i]) {
+      b.setAttribute('aria-pressed', String(Boolean(reads)));
+      b.onclick = () => readSeat(readsOf(state.review) === at[i].name ? '' : at[i].name);
+    } else {
+      b.removeAttribute('aria-pressed');
+      b.onclick = () => chooseChair(i);
+    }
+    b.setAttribute('aria-label', (i ? '' : say('Orchestrator: ', 'Your Lead: ')) + providerLabel + ', ' + modelLabel + (is.words ? '. ' + is.words : '') + (at?.[i] ? '. Read its answer' : '. Choose who sits here'));
+    now.push({ el: b, state: is.state, tone: is.tone });
+  });
+  for (let i = 0; i < free; i++) now.push({ el: box.children[seats.length + i], state: 'free' });
+  return now;
+}
+function flowFree(soon) {
+  const b = el(soon ? 'div' : 'button', 'flow-seat free' + (soon ? ' soon' : ''));
+  if (soon) { b.append(el('span', 'flow-who'), el('span', 'flow-sign')); b.setAttribute('aria-hidden', 'true'); return b; }
+  b.type = 'button';
+  b.append(el('span', 'flow-who', say('Add member', 'Add a member')), el('span', 'flow-sign'));
+  b.onclick = () => chooseChair(state.seats.length);
+  return b;
+}
+/** What stands where the threads meet, for each moment. */
+function flowWords(mode) {
+  const r = state.review;
+  if (mode === 'answer' || mode === 'behind') {
+    const cert = r.decisionBrief?.certainty || {}, text = String(extractReviewDeliverable(r) || r.doFirst || '').trim();
+    const quiet = (Array.isArray(cert.whyMissing) ? cert.whyMissing : []).filter((m) => m.seat !== 'Other seats').map((m) => memberName(m)); // with one member asked, nobody is missing
+    return { sure: howSure(cert), asked: r.question || '', head: text, sub: quiet.length ? inWords(quiet) + ' did not answer.' : '' };
+  }
+  if (mode === 'work') {
+    const seats = state.liveProgress?.seats || [], total = state.asking?.length || seats.length || state.seats.length;
+    const done = seats.filter((s) => s.status === 'complete').length;
+    const joining = state.activity === 'synthesizing' || state.liveProgress?.phase === 'synthesizing';
+    return { joining, head: state.objective.trim(), sub: joining ? say('Everyone has answered. Converging on one direction', 'Everyone has answered. Making one next step of it')
+      : state.askMode === 'ideas' ? 'Thinking of many, keeping the best three' : state.asking?.length === 1 ? state.asking[0].name + ' is answering' : done + ' of ' + total + ' have answered' };
+  }
+  const table = tableSays();
+  if (mode === 'setup' && table) return { head: table[0], sub: table[1], buttons: table[2], joining: table[2].length === 0 };
+  if (mode === 'ideas') return { head: 'What do you want ideas for?' };
+  if (state.parentRunId) return { head: 'What do you want to ask about it?' };
+  // Right after the table was set: who can answer, and what could come first
+  if (table) return { head: 'What are you trying to decide?', sub: table[1], buttons: table[2] };
+  return { head: 'What are you trying to decide?', sub: say('Every member answers blind. You get one next step.', 'Each member answers on its own. You get one next step.') };
+}
+const SURE_TONE = { high: 'var(--green)', medium: 'var(--amber)', low: 'var(--rose)' };
+function drawFlowWords(mode) {
+  const page = flowEl('flow'), top = flowEl('flowTop'), head = flowEl('flowHead'), sub = flowEl('flowSub'), r = state.review;
+  const w = flowWords(mode), project = state.scope === 'repo' ? state.repoName || 'Your project' : 'No project';
+  page.classList.toggle('joining', Boolean(w.joining));
+  const secs = mode === 'work' ? document.getElementById('chamberElapsed').textContent.match(/^\d+/)?.[0] : '';
+  const line = (w.sub || '') + (secs ? ' · ' + secs + 's' : '');
+  if (sub.textContent !== line) sub.textContent = line;
+  const key = JSON.stringify([mode, w.head, w.sure, w.asked, project]);
+  if (key === flow.words) return;
+  flow.words = key;
+  if (w.sure) {
+    const sure = el('span', 'certain', w.sure);
+    const against = (r.decisionBrief?.againstStep || []).length;
+    sure.style.setProperty('--sure', !(r.rawSeats || []).length || (r.rawSeats || []).length === 1 ? 'var(--muted)' : against ? 'var(--rose)' : (r.conflicts || []).length ? 'var(--amber)' : SURE_TONE[r.decisionBrief?.certainty?.band] || 'var(--green)');
+    top.replaceChildren(sure, ...(w.asked ? [Object.assign(el('span', 'asked', w.asked), { title: w.asked })] : []));
+  } else if (mode === 'ask' || mode === 'ideas') {
+    const b = el('button');
+    b.type = 'button';
+    b.title = 'Pick another project';
+    b.innerHTML = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+    b.append(el('span', '', project));
+    b.onclick = (e) => { e.stopPropagation(); document.getElementById('phoneMenuBtn').click(); };
+    top.replaceChildren(b);
+  } else top.replaceChildren();
+  const text = w.head || '';
+  head.classList.toggle('long', (mode === 'answer' && (text.length > 460 || (text.match(/\n/g) || []).length > 3)));
+  head.textContent = text;
+}
+const flowDid = (id) => () => document.getElementById(id).click();
+function drawFlowButtons(mode) {
+  const box = flowEl('flowDo'), r = state.review;
+  const list = mode === 'answer' ? [
+    [yesIsNext(r) ? 'Continue →' : document.getElementById('playbackSendBtn').textContent, flowDid('playbackSendBtn'), 'primary'],
+    ['What is behind it', () => { flow.behind = r.runId; renderAll(); flowEl('flowPane').focus({ preventScroll: true }); }],
+    ['Ask a follow-up', flowDid('playbackFollowUpBtn')],
+    ['Copy', (b) => copyReviewText(String(extractReviewDeliverable(r) || r.doFirst || '').trim()).then(() => flashCopiedBtn(b, '✓ Copied')), 'plain'],
+    ['Details', () => showDetails(!state.details), 'plain more'],
+  ] : mode === 'behind' ? [
+    ['← ' + (readsOf(r) && flow.behind === r.runId ? 'Everyone' : 'The next step'), () => { if (readsOf(r)) return readSeat(''); flow.behind = ''; renderAll(); }],
+    [say('Full report', 'Full answer'), flowDid('playbackToBriefBtn'), 'plain'],
+  ] : (flowWords(mode).buttons || []).map(([label, go, look]) => [label, go, look === 'ghost' ? 'plain' : look === 'primary' && mode === 'ask' && state.objective.trim() ? '' : look]);
+  const key = JSON.stringify([mode, r?.runId, list.map((b) => [b[0], b[2]])]);
+  box.querySelector('.more')?.setAttribute('aria-expanded', String(state.details));
+  if (key === flow.buttons) return;
+  flow.buttons = key;
+  box.replaceChildren(...list.map(([label, go, look = '']) => {
+    const b = el('button', 'btn ' + look, label);
+    b.type = 'button';
+    b.onclick = () => go(b);
+    if (look.includes('more')) { b.setAttribute('aria-expanded', String(state.details)); b.setAttribute('aria-controls', 'flowDetails'); }
+    return b;
+  }));
+}
+/** Below the step, for who opens it: files and lines, what they disagreed on, the exact models, time and cost. */
+function drawFlowDetails(mode) {
+  const box = flowEl('flowDetails'), r = state.review, open = mode === 'answer' && state.details;
+  const key = open ? JSON.stringify([r.runId, state.branch, r.decisionBrief?.cost, Boolean(state.verification)]) : '';
+  if (key === flow.details) return;
+  flow.details = key;
+  if (!open) return box.replaceChildren();
+  drawDetails(box, r);
+  const row = el('div', 'details-do');
+  [['Full answer', flowDid('playbackToBriefBtn')], ['Every raw answer', () => { inspecting = true; selectDevInspectorTab('seats'); renderDevInspector(); }], ['Save as a file', flowDid('exportReviewBtn')]].forEach(([label, go]) => {
+    const b = el('button', 'btn', label);
+    b.type = 'button';
+    b.onclick = go;
+    row.append(b);
+  });
+  box.append(row);
+}
+function drawFlowPane(mode) {
+  if (mode !== 'behind') return;
+  const r = state.review, at = answersAtSeats(r), i = at.findIndex((a) => a && a.name === readsOf(r));
+  const key = JSON.stringify([r.runId, i, state.details, state.seats.map((s) => [s.provider, s.model])]);
+  if (key === flow.shown) return;
+  flow.shown = key;
+  const pane = flowEl('flowPane');
+  pane.replaceChildren();
+  (i < 0 ? togetherPane : memberPane)(pane, r, at, i);
+}
+/** The size of the step or the question: as large as leaves it whole. Only a very long one scrolls. */
+function fitFlow() {
+  const page = flowEl('flow'), stage = flowEl('flowStage'), say = flowEl('flowSay'), head = flowEl('flowHead'), mode = flow.mode;
+  const room = page.parentElement.clientWidth, n = state.seats.length, count = flowEl('flowSeats').childElementCount;
+  page.classList.toggle('tall', room <= 760);
+  page.classList.toggle('many', room / Math.max(1, count) < 64);
+  page.classList.remove('bare');
+  if (page.matches('.tall.many') && [...page.querySelectorAll('.flow-name')].some((name) => name.scrollWidth > name.clientWidth + 1)) page.classList.add('bare');
+  const pitch = Math.max(46, Math.min(88, Math.floor((stage.clientHeight - 40) / Math.max(1, count))));
+  stage.style.setProperty('--pitch', pitch + 'px');
+  stage.style.setProperty('--sign', Math.min(56, Math.round(pitch * .74)) + 'px');
+  head.style.removeProperty('--head');
+  head.style.maxHeight = '';
+  stage.style.removeProperty('--gap');
+  const tall = page.classList.contains('tall');
+  const over = () => say.scrollHeight - say.clientHeight;
+  if (mode !== 'answer' && mode !== 'work') {
+    // With little height the threads get shorter first
+    for (const gap of [44, 30, 22]) if (tall && over() > 0) stage.style.setProperty('--gap', gap + 'px');
+    return;
+  }
+  const long = head.classList.contains('long'), text = head.textContent.length;
+  if (!long) {
+    // A short step may be large. A long one in large letters is hard to read, even when it fits
+    const sizes = tall ? [30, 26, 23, 20, 18, 16.5] : [44, 38, 33, 28, 24, 21, 18.5];
+    const from = text > 300 ? 4 : text > 200 ? 3 : text > 120 ? 2 : text > 70 ? 1 : 0;
+    for (const size of sizes.slice(Math.min(from, sizes.length - 1))) {
+      head.style.setProperty('--head', size + 'px');
+      if (over() <= 0) return;
+    }
+  }
+  head.style.maxHeight = Math.max(96, head.offsetHeight - Math.max(0, over())) + 'px';
+}
+/** Draws the threads from where the members stand to where they meet. */
+function drawThreads(now) {
+  const svg = flowEl('flowLines'), stage = flowEl('flowStage'), page = flowEl('flow');
+  if (!stage.clientWidth) return;
+  const tall = page.classList.contains('tall'), zero = boxOf(stage), gap = boxOf(flowEl('flowGap')), words = boxOf(flowEl('flowSay'));
+  const end = tall ? [zero.w / 2, gap.y - zero.y + gap.h - 7] : [words.x - zero.x + 14, zero.h / 2];
+  const wide = tall ? 5 : 10;
+  const built = now.map((n) => n.state === 'free').join() + tall;
+  if (svg.dataset.built !== built) {
+    svg.dataset.built = built;
+    svg.innerHTML = now.map((n, i) => {
+      let d = '';
+      if (n.state === 'free') d = '<path data-j="0" stroke-width="1.2" stroke-dasharray="3 5"/>';
+      else {
+        for (let j = -wide; j <= wide; j++) d += '<path data-j="' + j + '" class="' + (j ? 'fine' : 'core') + '" pathLength="100" stroke-dasharray="100 0" stroke-opacity="' + (j ? (.34 - Math.abs(j) * (.24 / wide)).toFixed(3) : .92) + '" stroke-width="' + (j ? .75 : 1.35) + '"/>';
+        d += '<path data-j="0" class="run" pathLength="100"/>';
+      }
+      return '<g class="flow-thread" style="--n:' + i + '">' + d + '</g>';
+    }).join('') + '<circle id="flowEnd" r="5.5"/>';
+  }
+  now.forEach((n, i) => {
+    const g = svg.children[i], sign = boxOf(n.el.lastChild), kind = n.tone ? 'verdict' : n.state;
+    g.toggleAttribute('hidden', !sign.w); // a place that is not shown has no thread
+    // The signature is a drawing in a square. A thread starts at the edge of the drawing
+    const from = tall ? [sign.x - zero.x + sign.w / 2, sign.y - zero.y + sign.h * (n.state === 'free' ? .87 : 1)] : [sign.x - zero.x + sign.w * (n.state === 'free' ? .87 : 1), sign.y - zero.y + sign.h / 2];
+    const [x, y] = from, [ex, ey] = end, w = ex - x, h = ey - y, spread = Math.min(tall ? 3.4 : 3.6, (tall ? h : w) / (tall ? 18 : 60));
+    for (const path of g.children) {
+      const a = Number(path.dataset.j) * spread;
+      path.setAttribute('d', tall
+        ? 'M' + x + ' ' + y + 'C' + (x + a) + ' ' + (y + h * .45) + ' ' + (ex - a * .35) + ' ' + (y + h * .5) + ' ' + ex + ' ' + ey
+        : 'M' + x + ' ' + y + 'C' + (x + w * .41) + ' ' + (y + a) + ' ' + (x + w * .56) + ' ' + (ey - a * .35) + ' ' + ex + ' ' + ey);
+      // Someone who would do something else does not reach the step
+      if (!path.classList.contains('run') && n.state !== 'free') path.setAttribute('stroke-dasharray', n.tone === 'against' ? '80 100' : '100 0');
+    }
+    g.dataset.state = n.state;
+    g.style.setProperty('--tone', kind === 'verdict' ? { agrees: 'var(--green)', partly: 'var(--amber)', against: 'var(--rose)' }[n.tone] || 'var(--muted)' : getComputedStyle(n.el).getPropertyValue('--tone') || 'var(--muted)');
+  });
+  const dot = flowEl('flowEnd');
+  dot.setAttribute('cx', end[0]);
+  dot.setAttribute('cy', end[1]);
+  lightThread();
+}
+/** The thread of whoever is pointed at, or whose answer is open, stands out. */
+function lightThread() {
+  const svg = flowEl('flowLines'), reads = [...document.querySelectorAll('.flow-seat')].findIndex((b) => b.getAttribute('aria-pressed') === 'true');
+  const pick = flow.pick >= 0 ? flow.pick : reads;
+  svg.classList.toggle('picks', pick >= 0);
+  [...svg.querySelectorAll('.flow-thread')].forEach((g, i) => g.classList.toggle('lit', i === pick));
+}
+function drawFlow() {
+  const page = flowEl('flow');
+  if (!page) return;
+  const on = flowShows();
+  if (on !== flow.on) {
+    flow.on = on;
+    document.body.classList.toggle('flow-on', on);
+    renderCouncilTable(); // the seats elsewhere are only drawn while someone can see them
+  }
+  if (!on) return;
+  if (carry.on) return drawThreads(flow.now); // a member in someone's hand takes its thread along
+  const mode = flowMode();
+  if (mode !== 'answer' && mode !== 'behind') flow.behind = '';
+  if (mode !== flow.mode) {
+    const had = flow.mode;
+    flow.mode = mode;
+    page.dataset.mode = mode;
+    document.body.classList.toggle('flow-open', ['answer', 'behind', 'chat'].includes(mode));
+    page.classList.remove('comes');
+    if (had) { void page.offsetWidth; page.classList.add('comes'); }
+  }
+  flow.now = drawFlowSeats(mode);
+  drawFlowWords(mode);
+  drawFlowButtons(mode);
+  drawFlowPane(mode);
+  drawFlowDetails(mode);
+  fitFlow();
+  drawThreads(flow.now);
+}
+function setUpFlow() {
+  const fresh = el('button', 'icon-btn');
+  fresh.id = 'flowNewBtn';
+  fresh.type = 'button';
+  fresh.title = 'Ask something new';
+  fresh.innerHTML = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>New question</span>';
+  fresh.onclick = () => (inChat() && !state.review ? newChat() : flowDid('railNewBtn')());
+  document.querySelector('header.topbar > .header-brand').after(fresh);
+  const move = (id, to) => { const node = document.getElementById(id); if (node) flowEl(to).append(node); };
+  ['driftSection', 'followUpPill', 'priorContext'].forEach((id) => move(id, 'flowBox'));
+  flowEl('flowBox').append(document.querySelector('.lead-talk-box'));
+  move('composerCard', 'flowBox');
+  ['ideaCastLine', 'estMeta', 'availNote'].forEach((id) => move(id, 'flowFoot'));
+  scrollArea(flowEl('flowHead'), () => flow.words);
+  scrollArea(flowEl('flowPane'), () => flow.shown);
+  scrollArea(flowEl('flowDetails'), () => flow.details);
+  const seats = flowEl('flowSeats');
+  const point = (e) => { flow.pick = [...seats.children].indexOf(e.target.closest?.('.flow-seat:not(.free,[data-state="off"])')); lightThread(); };
+  const leave = () => { flow.pick = -1; lightThread(); };
+  seats.addEventListener('pointerover', point);
+  seats.addEventListener('focusin', (e) => { if (e.target.matches(':focus-visible')) point(e); });
+  seats.addEventListener('pointerleave', leave);
+  seats.addEventListener('focusout', leave);
+  const watch = new ResizeObserver(() => { if (flow.on && flow.now) drawThreads(flow.now); });
+  ['flowStage', 'flowSeats', 'flowSay'].forEach((id) => watch.observe(flowEl(id)));
+}
+`;

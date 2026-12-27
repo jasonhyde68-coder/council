@@ -28,6 +28,7 @@ import { LONG_TABLE_CSS, LONG_TABLE_JS } from './long-table.mjs';
 import { PLAN_ROW_CSS, PLAN_ROW_JS } from './plan-row.mjs';
 import { CARRY_ORBS_CSS, CARRY_ORBS_JS } from './carry-orbs.mjs';
 import { SEAT_VERDICTS_CSS, SEAT_VERDICTS_JS } from './seat-verdicts.mjs';
+import { FLOW_CSS, FLOW_HTML, FLOW_JS, strandsSvg } from './flow-page.mjs';
 import { aboutMyCode, checkInDue, CODE_WORDS, filesRead, workFor } from './your-work.mjs';
 
 function esc(str) {
@@ -655,7 +656,6 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .icon-btn.paused { background:var(--soft); color:var(--accent); }
   .icon-btn .activity-badge { position:absolute; top:-2px; right:-3px; margin:0; }
   @media(min-width:641px){
-    .one-screen #modeBadge:not(.paused) #modeBadgeText::before{content:'Models · '}
     .one-screen .top-right :is(#modeBadge,#healthTogglePill){border-radius:999px;padding-inline:10px;white-space:nowrap;border-color:var(--line)}
     .one-screen .top-right #healthTogglePill{margin-left:6px}
     .one-screen #healthTogglePill:not(.warn,.alert,.open)::before{position:static;flex:none}
@@ -1161,11 +1161,13 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .context-check footer { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:8px; }
   .participant-strip { display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:12px; color:var(--muted); margin:0 0 10px; padding:7px 10px; border-radius:8px; background:var(--side); border:1px solid var(--line); }
   .participant-strip strong { color:var(--fg); font-weight:600; }
-  .dev-meta { margin:12px 0; padding:12px; border-radius:10px; background:var(--side); border:1px solid var(--line); font-size:12px; display:flex; flex-direction:column; gap:8px; }
-  .dev-meta-row { display:flex; flex-wrap:wrap; gap:6px 14px; color:var(--muted); }
-  .dev-meta-row strong { color:var(--fg); font-weight:600; }
-  .dev-meta-list { margin:2px 0 0; padding-left:16px; color:var(--fg); }
-  .dev-meta-list li { margin-bottom:3px; line-height:1.4; }
+  .dev-meta { margin:12px 0; }
+  .details-list { display:grid; grid-template-columns:auto minmax(0,1fr); gap:9px 18px; margin:0; font-size:13px; line-height:1.5; }
+  .details-list dt { color:var(--muted); }
+  .details-list dd { display:grid; gap:4px; min-width:0; margin:0; overflow-wrap:anywhere; }
+  .details-list dd > div { display:flex; flex-wrap:wrap; gap:0 9px; }
+  .details-list code { font:12.5px/1.6 ui-monospace,Consolas,monospace; color:var(--ink); }
+  .details-list small { color:var(--muted); font-size:12px; line-height:1.7; }
   .companion-only { display:none; }
   body[data-surface="companion"] .rail,
   body[data-surface="companion"] #railToggleBtn,
@@ -1547,7 +1549,7 @@ linear-gradient(var(--blaze),var(--blaze)) right center/10px 1px;background-repe
 #vacantChairs .vacant:hover,#vacantChairs .vacant:focus-visible{background:var(--card);border-color:var(--blaze)}
 
 .member-picker{color:var(--ink);background:var(--paper);padding:22px 24px;width:min(720px,94vw);box-sizing:border-box;max-height:90dvh;overflow:auto;border:1px solid var(--line);border-radius:18px;box-shadow:0 24px 80px #0009}
-.member-picker::backdrop{background:#000f18b3;backdrop-filter:blur(4px)}
+.member-picker::backdrop{background:rgb(8 10 13 / .62);backdrop-filter:blur(4px)}
 .member-picker small{color:var(--tint);letter-spacing:1px}
 .member-picker h2{font:26px Georgia;margin:10px 0 18px}
 .member-picker button{display:block;text-align:left;background:var(--card);border:1px solid var(--line);color:var(--ink);padding:12px;border-radius:9px;width:100%;margin:6px 0;cursor:pointer}
@@ -1589,7 +1591,7 @@ linear-gradient(var(--blaze),var(--blaze)) right center/10px 1px;background-repe
 .first-run-copy span{color:var(--muted)}
 .first-run-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}
 .guide-dialog{width:min(660px,94vw);max-height:86dvh;padding:0;border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--ink);box-shadow:0 24px 72px rgba(0,0,0,.45);overflow:hidden}
-.guide-dialog::backdrop{background:rgba(0,15,24,.7);backdrop-filter:blur(4px)}
+.guide-dialog::backdrop{background:rgb(8 10 13 / .62);backdrop-filter:blur(4px)}
 .guide-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:18px 20px 14px;border-bottom:1px solid var(--line);background:var(--side)}
 .guide-head h2{margin:0;font-size:17px;font-weight:650;color:var(--ink)}
 .guide-head p{margin:3px 0 0;font-size:12.5px;color:var(--muted)}
@@ -1597,6 +1599,8 @@ linear-gradient(var(--blaze),var(--blaze)) right center/10px 1px;background-repe
 .guide-tab{padding:5px 11px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--muted);font-size:12.5px;font-weight:500;cursor:pointer}
 .guide-tab:hover{color:var(--ink);background:var(--panel)}
 .guide-tab.active{color:var(--ink);background:var(--panel);border-color:var(--line);font-weight:600}
+.guide-more{margin-top:14px;border-top:1px solid var(--line)}
+.guide-more>summary{padding:12px 0;font-weight:600;cursor:pointer}
 .guide-body{padding:18px 20px 20px;overflow-y:auto;max-height:calc(86dvh - 165px);font-size:13px;line-height:1.55;color:var(--ink)}
 .guide-pane.hidden{display:none}
 .guide-step{padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--side);margin-bottom:10px}
@@ -1625,7 +1629,6 @@ body:not(.dark) .exec-rec-badge.flagship{color:var(--rose)}
 .exec-rec-plan{font-size:11.5px;color:var(--green);font-weight:500}
 .exec-rec-reason{color:var(--muted);font-size:12px}
 .exec-rec-supervision{color:var(--muted);font-size:11.5px;opacity:.88}
-body:not(.guided) .for-guided,body.guided .for-dev{display:none!important}
 .guided-plan-box{margin:12px 0 14px;padding:13px 15px;border-radius:12px;border:1px solid var(--line);background:var(--side);display:flex;flex-direction:column;gap:8px}
 .guided-plan-box.hidden{display:none}
 .guided-plan-head{font-size:12px;font-weight:650;color:var(--ink);letter-spacing:.01em}
@@ -1649,9 +1652,7 @@ body:not(.dark) .guided-blocker-box strong{color:var(--rose)}
 .guided-sec-link:hover{color:var(--ink)}
 #viewReview.guided-governance .action-send-row,
 #viewReview.guided-governance #reviewVibeRow,
-#viewReview.guided-governance #convergenceStrip,
-#viewReview.guided-governance #participantBreakdown,
-#viewReview.guided-governance #provenanceBadge,
+#viewReview.guided-governance:not([data-page="about"]) :is(#convergenceStrip,#participantBreakdown,#provenanceBadge),
 #viewReview.guided-governance #sendSelectedBtn,
 #viewReview.guided-governance #fixSelectedBtn,
 #viewReview.guided-governance #copyReviewBtn{display:none}
@@ -1837,9 +1838,18 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
 .one-screen :is(#closeModelsBtn,#seatApplyStatus){display:none}
 @media (min-width:1100px){.one-screen #advancedPanel #modelsPages{scrollbar-gutter:stable both-edges;padding-inline:0}}
 .one-screen #advancedPanel .adv-footer{justify-content:flex-end;gap:8px}
-.one-screen #advancedPanel :is(.models-head,.adv-footer,#planBurnNotice,#tableSettings){box-sizing:border-box;width:100%;max-width:1000px;margin-inline:auto}
+.one-screen #advancedPanel :is(.models-head,.adv-footer,#planBurnNotice,#tableSettings,#seatList){box-sizing:border-box;width:100%;max-width:860px;margin-inline:auto}
+.one-screen:has(#advancedPanel[open]) .page-does{display:none}
+.one-screen #advancedPanel .models-head{padding:clamp(8px,4vh,38px) 0 10px}
+.one-screen #advancedPanel .models-head h2{font:400 clamp(24px,3vw,34px)/1.15 var(--serif);letter-spacing:-.03em}
 .one-screen #advancedPanel :is(#planBurnNotice,#tableSettings){margin-top:12px}
-.one-screen #teamsInMembers .teams-bar{justify-content:center}
+.one-screen #seatList.table-map{grid-template:none;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:2px 48px;align-items:start}
+.one-screen #seatList .seat-card{grid-area:auto;grid-column:1;min-height:62px}
+.one-screen #seatList .vacant-slot~.vacant-slot{display:none}
+.one-screen #seatList .seat-who em{color:var(--muted);font-size:12px;font-style:normal;font-weight:450}
+.one-screen #seatList .seat-map-center{grid-area:1/2/span 7/auto;align-items:flex-start;justify-content:flex-start;padding:14px 0 0;text-align:left;border:0;border-radius:0;background:none;box-shadow:none}
+.one-screen #teamsInMembers .teams-bar{justify-content:flex-start}
+@media (max-width:720px){.one-screen #seatList.table-map{grid-template-columns:minmax(0,1fr)}.one-screen #seatList .seat-map-center{grid-area:auto;order:9;padding-top:16px}}
 .one-screen #advancedPanel[open]{margin:0;border:0}
 .one-screen #advancedPanel[open] .adv-body{position:absolute;inset:4px 20px 8px;margin:0;display:flex;flex-direction:column}
 .one-screen #advancedPanel .adv-body>*{flex:none}
@@ -1954,7 +1964,7 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
 .one-screen #ideaPages.stacked .idea-card>:not(.by,.pick){grid-column:1/-1}
 .one-screen #ideaPages.stacked .idea-card .by{justify-content:flex-start;flex-wrap:wrap;gap:0 10px;align-self:center}
 .one-screen #ideaPages.stacked .idea-card .pick{grid-area:1/2;margin:0;align-self:center}
-.one-screen.guided #ideaPages.stacked .idea-card .pick{grid-area:auto;grid-column:1/-1}
+.one-screen #ideaPages.stacked .idea-card .pick{grid-area:auto;grid-column:1/-1}
 @media (min-width:900px) and (max-width:1440px){.one-screen header.topbar{padding-left:14px;padding-right:14px}.dev-inspector-open.one-screen #repoSelect{max-width:104px!important}.dev-inspector-open.one-screen .icon-btn{min-width:29px;padding:0 5px}}
 .one-screen .top-right{margin-left:auto}
 .one-screen .app-pill{margin-right:8px;padding:5px 13px;border-radius:999px;background:var(--blaze);color:var(--on-blaze);font-size:12.5px;font-weight:650;line-height:1.35;text-decoration:none;white-space:nowrap}
@@ -2011,7 +2021,7 @@ ${styleCss()}
 /* Other screens */
 .one-screen #directBody{flex:1 1 0!important;min-height:90px;resize:none}
 .one-screen #directConstraints{max-height:84px}
-.one-screen.guided #directConstraints{align-items:flex-start}
+.one-screen #directConstraints{align-items:flex-start}
 .one-screen #whereWereWeCard{max-height:40%}
 .one-screen #activityDrawer{position:absolute;top:92px;right:16px;z-index:15;width:min(440px,calc(100% - 32px));border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);max-height:none;overflow:visible}
 .one-screen #activityLogList{max-height:min(380px,calc(100dvh - 230px))}
@@ -2049,6 +2059,7 @@ ${orbitCss}
 ${FLOATING_DESK_CSS}
 ${SMOOTH_CSS}
 ${LONG_TABLE_CSS}
+${FLOW_CSS}
 
 </style>
 </head>
@@ -2085,7 +2096,7 @@ ${LONG_TABLE_CSS}
   <!-- PERSISTENT LEFT RAIL (desktop >= 900px) / SLIDE-OVER DRAWER (narrow sidebar < 900px) -->
   <aside id="rail" class="rail" aria-label="Council navigation">
     <div class="rail-brand">
-      <svg aria-hidden="true"><use href="#markSmall"/></svg>
+      ${surface === 'standalone' ? strandsSvg() : '<svg aria-hidden="true"><use href="#markSmall"/></svg>'}
       <span>Council</span>
     </div>
 
@@ -2162,10 +2173,6 @@ ${LONG_TABLE_CSS}
       <div class="top-right">
         <a id="appPill" class="app-pill hidden" download>Download app</a>
         <button id="connectPill" type="button" class="app-pill hidden">Connect your apps</button>
-        <div class="segmented" role="tablist" aria-label="View mode">
-          <button id="tonePlainBtn" class="seg-btn ${detailLevel === 'plain' ? 'active' : ''}" data-tone="plain" title="Plain language outcome, why it matters, and one next action">Guided</button>
-          <button id="toneTechBtn" class="seg-btn ${detailLevel === 'technical' ? 'active' : ''}" data-tone="technical" title="Paths, lines, evidence, dissent, and cost up front">Developer</button>
-        </div>
         <button id="modeBadge" type="button" class="icon-btn${paused ? ' paused' : ''}">
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/></svg>
           <span id="modeBadgeText"></span>
@@ -2295,7 +2302,7 @@ ${LONG_TABLE_CSS}
       <pre id="proseBody" style="margin:0;padding:14px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-size:12.5px;white-space:pre-wrap;word-break:break-word;max-height:60vh;overflow:auto;"></pre>
     </div>
 
-    <!-- VIEW 1: CALM OPENING COMPOSER -->
+${surface === 'standalone' ? FLOW_HTML : ''}    <!-- VIEW 1: CALM OPENING COMPOSER -->
     <div id="viewStart" class="stage">
       <button id="scrollMoreCue" type="button" class="scroll-more-cue hidden" aria-label="Scroll down for more">↓ More below</button>
       <div id="driftSection" style="display:${driftAlerts.length > 0 ? 'block' : 'none'};">
@@ -2313,7 +2320,7 @@ ${LONG_TABLE_CSS}
       </div>
 
       <!-- SETTING THE TABLE: who can answer, and what to do about it. Ways to start are in the question box (startLine) -->
-      <div id="workStart" class="work-start hidden" role="group" aria-label="Your table">
+      <div id="workStart" class="work-start hidden" role="group" aria-label="Setting up">
         <div class="work-words"><strong></strong><span></span></div>
         <div class="work-do"></div>
       </div>
@@ -2475,7 +2482,7 @@ ${LONG_TABLE_CSS}
         </div>
         <div id="vacantChairs" aria-label="Vacant chairs"></div>
       </section>
-      <div id="ideaCastLine" class="idea-cast hidden" aria-live="polite"><span></span><button type="button" class="btn hidden">Choose who is at the table</button></div>
+      <div id="ideaCastLine" class="idea-cast hidden" aria-live="polite"><span></span><button type="button" class="btn hidden">Choose members</button></div>
 
       <!-- Quiet Meta Row: Clickable Reviewer Avatars + Cost + Contextual Continue Review -->
       <div class="meta-row">
@@ -2503,7 +2510,7 @@ ${LONG_TABLE_CSS}
         <summary style="display:none;">Models &amp; Seats</summary>
         <div class="adv-body">
           <div class="models-head">
-            <h2>Who sits at the table</h2>
+            <h2>Who answers</h2>
             <button id="closeModelsBtn" type="button" class="btn ghost" aria-label="Close model selector" title="Close model selector" style="padding:3px 7px;font-size:13px;">×</button>
           </div>
 
@@ -2906,11 +2913,10 @@ ${CONNECT_HTML}
     <button type="button" class="guide-tab active" data-guide-tab="quickstart" role="tab" aria-selected="true">Quick Start</button>
     <button type="button" class="guide-tab" data-guide-tab="questions" role="tab" aria-selected="false">Common questions</button>
     <button type="button" class="guide-tab" data-guide-tab="ide" role="tab" aria-selected="false">IDE /council</button>
-    <button type="button" class="guide-tab for-dev" data-guide-tab="web" role="tab" aria-selected="false">Web Connectors</button>
     <button type="button" class="guide-tab" data-guide-tab="safety" role="tab" aria-selected="false">Privacy &amp; Billing</button>
   </div>
   <div class="guide-body">
-    <div class="guide-pane for-guided" data-guide-pane="quickstart">
+    <div class="guide-pane" data-guide-pane="quickstart">
       <div class="guide-step">
         <h3>1. Ask</h3>
         <ul>
@@ -2936,13 +2942,13 @@ ${CONNECT_HTML}
       </div>
     </div>
     <div class="guide-pane hidden" data-guide-pane="questions"><div id="howList" class="how-list"></div></div>
-    <div class="guide-pane for-guided hidden" data-guide-pane="ide">
+    <div class="guide-pane hidden" data-guide-pane="ide">
       <div class="connect-do" style="margin:0 0 12px"><p>Council also works inside Claude Code, Codex, Antigravity and Cursor. These go in your chat there:</p><button type="button" class="btn" data-open-connect>Connect your apps</button></div>
       <div class="guide-cmd-list">
         <div class="guide-cmd-row">
           <div class="guide-cmd-meta">
             <code class="guide-cmd-code">/council Is this a good plan?</code>
-            <div class="guide-cmd-desc">Asks everyone at the table your question.</div>
+            <div class="guide-cmd-desc">Asks every member your question.</div>
           </div>
           <button type="button" class="btn guide-copy-btn" data-copy-cmd="/council Is this a good plan?" style="padding:4px 10px;font-size:11.5px;">Copy</button>
         </div>
@@ -2968,90 +2974,13 @@ ${CONNECT_HTML}
           <button type="button" class="btn guide-copy-btn" data-copy-cmd="keep it simple" style="padding:4px 10px;font-size:11.5px;">Copy</button>
         </div>
       </div>
-      <p style="margin:12px 0 0;color:var(--muted);font-size:12.5px;">For ChatGPT or Claude in a web browser, <strong>Developer</strong> has a technical setup on this page.</p>
-    </div>
-    <div class="guide-pane for-guided hidden" data-guide-pane="safety">
-      <div class="guide-step">
-        <h3>What it costs</h3>
-        <ul>
-          <li>Council uses the AI plans you already pay for, such as Claude, ChatGPT or Gemini. That costs nothing extra, but it does count toward the limits of those plans.</li>
-          <li>Some members cost a little for each question. You see about how much before you ask.</li>
-          <li>One AI is enough to start. Council then lets it look at your question from three sides.</li>
-        </ul>
-      </div>
-      <div class="guide-step">
-        <h3>What is shared</h3>
-        <ul>
-          <li>Members see your question, and only the files you choose. You see what will be sent first.</li>
-          <li>If something looks like a password or a secret key, Council stops and asks you.</li>
-          <li>Your questions and answers are saved on this computer.</li>
-        </ul>
-      </div>
-      <div class="guide-step">
-        <h3>What can change</h3>
-        <ul>
-          <li>Asking never changes your files.</li>
-          <li>Work you approve is done on a separate copy. It is added to your project only when you say so.</li>
-        </ul>
-      </div>
-    </div>
-    <div class="guide-pane for-dev" data-guide-pane="quickstart">
-      <div class="guide-step">
-        <h3>1. Ask the table</h3>
-        <ul>
-          <li>Type any question, architecture decision, or bug in the box on the Council Table.</li>
-          <li>Click <strong>Add context</strong> to attach <strong>Current code changes</strong> (git diff), specific files, or <strong>screenshots</strong> (paste or drag-and-drop).</li>
-          <li>Pick a <strong>Team</strong> in the left rail: <strong>Everyday</strong> (balanced second opinion), <strong>Bug hunt</strong> (root-cause focus), or <strong>Red team</strong> (stress-test before shipping).</li>
-        </ul>
-      </div>
-      <div class="guide-step">
-        <h3>2. Watch the blind review</h3>
-        <ul>
-          <li>Every seated model answers <strong>blind</strong> — without seeing what the other models said, eliminating groupthink.</li>
-          <li>Council synthesizes <strong>Do First</strong> (one clear next step), <strong>Where they agree</strong>, <strong>Where they clash</strong>, and the strongest <strong>Case Against</strong>.</li>
-          <li>Expand <strong>Inspect raw answers</strong> anytime to verify each model's exact words.</li>
-        </ul>
-      </div>
-      <div class="guide-step">
-        <h3>3. Act or dig deeper</h3>
-        <ul>
-          <li><strong>Ask follow-up</strong> to refine with the whole table or a single expert.</li>
-          <li><strong>Create directive</strong> to turn the review into one copyable execution plan for your coding agent.</li>
-          <li>Toggle <strong>Guided</strong> (plain English) and <strong>Developer</strong> (file paths, lines, dissent, cost) anytime with zero extra model calls.</li>
-        </ul>
-      </div>
-    </div>
-
-    <div class="guide-pane for-dev hidden" data-guide-pane="ide">
-      <div class="connect-do" style="margin:0 0 12px"><p>Copy any command straight into Antigravity, Claude Code, Codex or Cursor:</p><button type="button" class="btn" data-open-connect>Connect hosts</button></div>
-      <div class="guide-cmd-list">
-        <div class="guide-cmd-row">
-          <div class="guide-cmd-meta">
-            <code class="guide-cmd-code">/council Is this migration safe?</code>
-            <div class="guide-cmd-desc">One-shot blind review. Doesn't hijack your session or create a branch.</div>
-          </div>
-          <button type="button" class="btn guide-copy-btn" data-copy-cmd="/council Is this migration safe?" style="padding:4px 10px;font-size:11.5px;">Copy</button>
-        </div>
+      <details class="guide-more"><summary>More commands</summary><div class="guide-cmd-list">
         <div class="guide-cmd-row">
           <div class="guide-cmd-meta">
             <code class="guide-cmd-code">/council start Fix checkout race</code>
             <div class="guide-cmd-desc">Starts a tracked session on a safe task branch (keeps <code>main</code> untouched).</div>
           </div>
           <button type="button" class="btn guide-copy-btn" data-copy-cmd="/council start Fix checkout race" style="padding:4px 10px;font-size:11.5px;">Copy</button>
-        </div>
-        <div class="guide-cmd-row">
-          <div class="guide-cmd-meta">
-            <code class="guide-cmd-code">/council off</code>
-            <div class="guide-cmd-desc">Instant Solo Mode — zero Council interruptions until you type <code>/council on</code>.</div>
-          </div>
-          <button type="button" class="btn guide-copy-btn" data-copy-cmd="/council off" style="padding:4px 10px;font-size:11.5px;">Copy</button>
-        </div>
-        <div class="guide-cmd-row">
-          <div class="guide-cmd-meta">
-            <code class="guide-cmd-code">/council on</code>
-            <div class="guide-cmd-desc">Wakes Council back up right where you left off.</div>
-          </div>
-          <button type="button" class="btn guide-copy-btn" data-copy-cmd="/council on" style="padding:4px 10px;font-size:11.5px;">Copy</button>
         </div>
         <div class="guide-cmd-row">
           <div class="guide-cmd-meta">
@@ -3063,14 +2992,12 @@ ${CONNECT_HTML}
         <div class="guide-cmd-row">
           <div class="guide-cmd-meta">
             <code class="guide-cmd-code">show me the evidence</code>
-            <div class="guide-cmd-desc">Switch between Guided (<code>keep it simple</code>) and Developer view with 0 extra calls.</div>
+            <div class="guide-cmd-desc">Shows file names, lines and evidence in the chat. It costs nothing extra.</div>
           </div>
           <button type="button" class="btn guide-copy-btn" data-copy-cmd="show me the evidence" style="padding:4px 10px;font-size:11.5px;">Copy</button>
         </div>
-      </div>
-    </div>
-
-    <div class="guide-pane for-dev hidden" data-guide-pane="web">
+      </div></details>
+      <details class="guide-more"><summary>ChatGPT or Claude in a web browser</summary>
       <div class="guide-step">
         <h3>Connect ChatGPT Web, Claude.ai Web &amp; Cloud IDEs</h3>
         <ul>
@@ -3101,28 +3028,30 @@ ${CONNECT_HTML}
           <li><strong>Gemini Web:</strong> Does not yet support custom user MCP connectors — use Antigravity, Gemini CLI, or keep this Council window open alongside it.</li>
         </ul>
       </div>
+      </details>
     </div>
-
-    <div class="guide-pane for-dev hidden" data-guide-pane="safety">
+    <div class="guide-pane hidden" data-guide-pane="safety">
       <div class="guide-step">
-        <h3>Works with 1 account or many</h3>
+        <h3>What it costs</h3>
         <ul>
-          <li>Have Claude, Codex, and Gemini connected? All 3 review blind side-by-side.</li>
-          <li>Only have 1 provider connected? Council automatically seats 3 blind lenses (<strong>Architect</strong>, <strong>Red-Team Skeptic</strong>, <strong>Minimalist</strong>).</li>
+          <li>Council uses the AI plans you already pay for, such as Claude, ChatGPT or Gemini. That costs nothing extra, but it does count toward the limits of those plans.</li>
+          <li>Some members cost a little for each question. You see about how much before you ask.</li>
+          <li>One AI is enough to start. Council then lets it look at your question from three sides.</li>
         </ul>
       </div>
       <div class="guide-step">
-        <h3>Plan CLI ($0) vs. API keys</h3>
+        <h3>What is shared</h3>
         <ul>
-          <li>Signed-in CLI plans (Claude Code, Codex CLI, Antigravity/Gemini CLI) use your existing subscription at <strong>$0 extra cost</strong>.</li>
-          <li>API keys show a pre-flight cost estimate before you send, and you can switch seats anytime in <strong>Models &amp; Seats</strong>.</li>
+          <li>Members see your question, and only the files you choose. You see what will be sent first.</li>
+          <li>If something looks like a password or a secret key, Council stops and asks you.</li>
+          <li>Your questions and answers are saved on this computer.</li>
         </ul>
       </div>
       <div class="guide-step">
-        <h3>Secret Gate &amp; merge safety</h3>
+        <h3>What can change</h3>
         <ul>
-          <li>Before anything leaves your machine, Council scans for API keys, tokens, and private keys. If something looks like a secret, it <strong>stops and asks you</strong> — it never silently uploads or auto-redacts behind your back.</li>
-          <li>Verified merges back to <code>main</code> always require your explicit confirmation.</li>
+          <li>Asking never changes your files.</li>
+          <li>Work you approve is done on a separate copy. It is added to your project only when you say so.</li>
         </ul>
       </div>
     </div>
@@ -3139,47 +3068,35 @@ ${CONNECT_HTML}
 
 <script>
 const state = ${initialPayload};
-state.showFullDetails = false;
+// Details: files and lines, evidence, exact models, timing and cost. Closed until someone opens them, and they stay the way they were left.
+state.details = (() => { try { return (localStorage.getItem('council_details') || (state.detailLevel === 'technical' ? 'open' : '')) === 'open'; } catch { return false; } })();
 
-// Guided says it in everyday words. Developer always gets its own words back, exactly as written here.
+// Everyone reads the same plain words. The first words are the key to them, or are what it says when there are none.
 const PLAIN_WORDS = ${plainWords};
-const isGuided = () => state.detailLevel !== 'technical';
 function say(words, plain) {
-  if (!isGuided()) return words;
   return plain ?? (Object.hasOwn(PLAIN_WORDS, words) ? PLAIN_WORDS[words] : words);
 }
-// The words that are part of the page itself: found once, then swapped when the view changes.
-const fixedWords = [];
-(function findFixedWords() {
+// The words that are part of the page itself
+(function plainFixedWords() {
   const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let node; (node = walk.nextNode());) {
     if (node.parentElement.closest('script,style')) continue;
     const words = node.nodeValue.replace(/\\s+/g, ' ').trim();
     if (!Object.hasOwn(PLAIN_WORDS, words)) continue;
-    const own = node.nodeValue;
-    fixedWords.push((guided) => { node.nodeValue = guided ? own.replace(own.trim(), () => PLAIN_WORDS[words]) : own; });
+    node.nodeValue = node.nodeValue.replace(node.nodeValue.trim(), () => PLAIN_WORDS[words]);
   }
   document.querySelectorAll('[title],[placeholder],[aria-label]').forEach((el) => ['title', 'placeholder', 'aria-label', 'data-tip'].forEach((name) => {
     const words = el.getAttribute(name);
-    if (words && Object.hasOwn(PLAIN_WORDS, words)) fixedWords.push((guided) => el.setAttribute(name, guided ? PLAIN_WORDS[words] : words));
+    if (words && Object.hasOwn(PLAIN_WORDS, words)) el.setAttribute(name, PLAIN_WORDS[words]);
   }));
 })();
 function wordSpending(atTheBottomToo) {
-  const line = say(state.usageOneLiner, 'Spent today: $' + Number(state.usage?.today?.costUsd || 0).toFixed(2));
+  const spent = Number(state.usage?.today?.costUsd || 0), line = spent ? 'Spent today: $' + spent.toFixed(2) : ''; // plans cost nothing extra, so then there is nothing to say
   const side = document.getElementById('railUsage'), bottom = document.getElementById('toast');
   if (atTheBottomToo && bottom.textContent === side.textContent) bottom.textContent = line;
   side.textContent = line;
 }
-let wordedFor = null;
-function wordPage() {
-  const guided = isGuided();
-  if (wordedFor === guided) return;
-  wordedFor = guided;
-  document.body.classList.toggle('guided', guided);
-  document.querySelectorAll('[data-orig-label]').forEach((b) => { delete b.dataset.origLabel; });
-  fixedWords.forEach((swap) => swap(guided));
-  wordSpending(true);
-}
+wordSpending(true);
 state.parentRunId = '';
 state.parentRunTitle = '';
 state.chamberReady = false;
@@ -3533,7 +3450,7 @@ function useMyPlan() {
   });
   renderAll();
   callMcpTool('council_set_prefs', { seats: state.seats, quorum: state.quorum }).catch(() => {});
-  setToast('Done. Everyone at the table now uses a plan you already pay for.');
+  setToast('Done. Every member now uses a plan you already pay for.');
 }
 /** What one question costs with a model, in words. */
 function questionPrice(model) {
@@ -3575,7 +3492,7 @@ const atTime = (label) => (/^[0-9]/.test(label) ? 'at ' : '') + label;
 function workLimit(pq) {
   const known = (n) => Number.isFinite(n) && n >= 0 && n <= 100;
   if (known(pq.weeklyPct) && (pq.lowLimit === 'week' || (!known(pq.fiveHourPct) && !pq.sessionOverLabel))) return { week: true, name: 'Week', left: pq.weeklyPct };
-  return known(pq.fiveHourPct) ? { week: false, name: '5h', left: pq.fiveHourPct } : null;
+  return known(pq.fiveHourPct) ? { week: false, name: 'Session', left: pq.fiveHourPct } : null;
 }
 /** A session limit that has started fresh, and no app has said yet what is left of the new one. */
 const freshWords = (pq) => say('5h reset ' + pq.sessionOverLabel, 'Fresh again since ' + pq.sessionOverLabel);
@@ -3796,7 +3713,7 @@ function renderProviderAvatars() {
 
   const statusEl = document.getElementById('seatApplyStatus');
   if (statusEl) {
-    statusEl.textContent = say('Live roster: ' + (formatActiveRosterSummary() || 'None') + ' (' + seats.length + ' seat' + (seats.length === 1 ? '' : 's') + ')', 'At the table: ' + (formatActiveRosterSummary() || 'nobody yet'));
+    statusEl.textContent = say('Live roster: ' + (formatActiveRosterSummary() || 'None') + ' (' + seats.length + ' seat' + (seats.length === 1 ? '' : 's') + ')', 'Members: ' + (formatActiveRosterSummary() || 'none yet'));
   }
 }
 
@@ -3863,7 +3780,7 @@ async function selectFolder(path, runId='', transferDraft=false) {
   const draft = state.objective;
   const empty = { activeGoalId:'', ideaOpen:'', parkedDraft:'', objective:'', view:'start', review:null, directive:null, verification:null,
     parentRunId:'', parentRunTitle:'', proseMarkdown:'', proseMode:false, chamberReady:false,
-    unreadReview:false, unreadDirect:false, unreadShip:false, activeRawSeatIdx:0, showFullDetails:false,
+    unreadReview:false, unreadDirect:false, unreadShip:false, activeRawSeatIdx:0,
     diffManifest:null, attachDiff:false, workAlong:null, pickFiles:false, dismissedResume:false, scroll:0, ideaBoard:null, ideaProblem:'', chat:null, chatAsk:'' };
   if (!folderLoading && currentFolder()) {
     const saved = {};
@@ -4264,7 +4181,7 @@ function renderConvergenceChamber() {
     const right = document.createElement('span');
     right.className = 'chamber-status' + (s.status === 'complete' ? ' done' : '');
     if (s.status === 'complete') {
-      right.textContent = say('Finished') + (s.durationMs && !isGuided() ? ' · ' + (s.durationMs / 1000).toFixed(1) + 's' : '');
+      right.textContent = say('Finished') + (s.durationMs && state.details ? ' · ' + (s.durationMs / 1000).toFixed(1) + 's' : '');
     } else if (s.status === 'cooldown') {
       right.textContent = s.note || 'Hit its usage limit';
     } else if (s.status === 'failed') {
@@ -4328,7 +4245,7 @@ function renderDirectView() {
     decision_request: say('Decision Required Before Editing'),
   };
   document.getElementById('directTypeBadge').textContent = typeLabels[rawType] || say('Ready-to-Execute ' + rawType.toUpperCase() + ' Prompt', 'Instructions for your AI');
-  document.getElementById('directExecutor').textContent = d.recommended_executor ? say('Target: ' + d.recommended_executor, '') : '';
+  document.getElementById('directExecutor').textContent = d.recommended_executor && state.details ? 'For ' + d.recommended_executor : '';
   const withheldEl = document.getElementById('directWithheld');
   if (d.authorization_withheld) {
     withheldEl.classList.remove('hidden');
@@ -4354,7 +4271,7 @@ function renderDirectView() {
       modelsSpan.textContent = Array.isArray(rec.models) ? rec.models.join(' · ') : '';
       topRow.appendChild(modelsSpan);
 
-      if (rec.topic && rec.topic.label && rec.topic.id !== 'general' && !isGuided()) {
+      if (rec.topic && rec.topic.label && rec.topic.id !== 'general' && state.details) {
         const topicSpan = document.createElement('span');
         topicSpan.className = 'chip';
         topicSpan.style.cssText = 'font-size:10.5px;padding:1px 7px;';
@@ -4427,13 +4344,19 @@ function renderParticipantBreakdown(r, isDev) {
     .map(([k]) => k[0].toUpperCase() + k.slice(1));
   const actualNames = raw.map((s) => s.provider || s.id).filter(Boolean);
   const failedNames = failures.map((f) => (f.provider || f.id || 'Reviewer').replace(/^[a-z]/, (c) => c.toUpperCase()) + (f.status === 'cooldown' || f.isQuota
-    ? ' (' + (f.note && Date.parse(f.resetAtIso) > Date.now() ? f.note[0].toLowerCase() + f.note.slice(1) : f.note || f.isQuota ? 'hit its usage limit' : 'cooldown') + ')'
+    ? ' (' + (f.note && Date.parse(f.resetAtIso) > Date.now() ? f.note[0].toLowerCase() + f.note.slice(1) : f.note || f.isQuota ? 'hit its usage limit' : 'at its limit') + ')'
     : f.timedOut ? ' (ran out of time)' : ' (gave no answer)'));
   const actualLower = new Set(actualNames.map((n) => String(n).toLowerCase().split(/\s+/)[0]));
   const failedLower = new Set(failures.map((f) => String(f.provider || f.id || '').toLowerCase().split(/\s+/)[0]));
   const notIncluded = configuredKeys.filter((c) => !actualLower.has(c.toLowerCase()) && !failedLower.has(c.toLowerCase()));
 
   el.innerHTML = '';
+  // In the app the names are above it already, so this line is only there when someone gave no answer
+  if (standaloneCfg) {
+    el.classList.toggle('hidden', !failedNames.length);
+    el.textContent = failedNames.length ? 'No answer from ' + failedNames.map(ownName).join(', ') : '';
+    return;
+  }
   const actualSpan = document.createElement('span');
   const actualStrong = document.createElement('strong');
   actualStrong.textContent = 'Participated: ';
@@ -4462,85 +4385,46 @@ function renderParticipantBreakdown(r, isDev) {
   el.classList.remove('hidden');
 }
 
+/** What a developer wants to see of an answer besides the answer: each line is a name and what there is to say, and nothing that is not known. */
+function detailLines(r) {
+  const read = r.manifest || {}, raw = Array.isArray(r.rawSeats) ? r.rawSeats : [], files = read.includedFiles || [];
+  const found = raw.flatMap((s) => (s.parsed?.bugs_or_risks || []).filter((b) => b?.issue || b?.location).map((b) => ({ where: b.location || '', what: [b.issue, b.severity && b.severity + ' risk'].filter(Boolean).join(' · '), by: ownName(s.provider || s.id) })));
+  const secs = (s) => s.durationMs ? (s.durationMs / 1000).toFixed(1) + ' s' : '';
+  return [
+    ['Found', found.slice(0, 12)],
+    ['Disagreed on', (r.conflicts || []).map((c) => ({ what: String(c.topic || c.point || c.summary || (typeof c === 'string' ? c : '')) })).filter((c) => c.what)],
+    ['Read', [...files.map((f) => ({ where: typeof f === 'string' ? f : f.path || f.name })), ...(read.diffHunks ? [{ what: 'Changes not saved in Git yet, ' + read.diffHunks + (read.diffHunks === 1 ? ' place' : ' places') }] : []), ...(read.designGuide ? [{ what: 'Your design guide' }] : [])]],
+    ['Models', raw.map((s) => ({ where: s.model || s.provider || s.id, what: secs(s) }))],
+    ['Cost', [{ what: r.decisionBrief?.cost?.label || (raw.length && raw.every((s) => /-cli/.test(s.model || '')) ? 'Covered by your plans' : 'Not reported') }]],
+    ['Checked', state.verification ? [{ what: (state.verification.demonstrated_regressions || []).length ? 'Tests failed' : 'Tests passed' }] : []],
+    ['Notes', (r.integrityNotes || []).map((what) => ({ what }))],
+    ['Folder', [{ where: r.workspacePath || state.repoPath || '', what: state.branch && !/^(?:general|no-git)$/.test(state.branch) ? 'on ' + state.branch : '' }].filter((f) => f.where)],
+    ['Run', [{ where: r.runId || '' }].filter((f) => f.where)],
+  ].filter(([, list]) => list.length);
+}
+function drawDetails(box, r) {
+  const list = document.createElement('dl');
+  list.className = 'details-list';
+  detailLines(r).forEach(([name, lines]) => {
+    const dt = document.createElement('dt'), dd = document.createElement('dd');
+    dt.textContent = name;
+    lines.forEach(({ where, what, by }) => {
+      const line = document.createElement('div');
+      if (where) line.append(Object.assign(document.createElement('code'), { textContent: where }));
+      if (what) line.append(Object.assign(document.createElement('span'), { textContent: what }));
+      if (by) line.append(Object.assign(document.createElement('small'), { textContent: by }));
+      dd.append(line);
+    });
+    list.append(dt, dd);
+  });
+  box.replaceChildren(list);
+}
 function renderDeveloperMeta(r, isDev) {
   const panel = document.getElementById('devMetaPanel');
   if (!panel) return;
-  if (!isDev || !r) {
-    panel.classList.add('hidden');
-    panel.innerHTML = '';
-    return;
-  }
-  panel.innerHTML = '';
-  const addRow = (pairs) => {
-    const row = document.createElement('div');
-    row.className = 'dev-meta-row';
-    pairs.forEach(([label, val]) => {
-      if (!val) return;
-      const item = document.createElement('span');
-      const strong = document.createElement('strong');
-      strong.textContent = label + ': ';
-      item.append(strong, document.createTextNode(String(val)));
-      row.appendChild(item);
-    });
-    if (row.childNodes.length) panel.appendChild(row);
-  };
-
-  addRow([
-    ['Run', r.runId || 'unsaved'],
-    ['Parent', r.parentRunId || 'none'],
-    ['Workspace', r.workspacePath || state.repoPath || 'General'],
-    ['Branch', state.branch || 'n/a'],
-    ['Workstream', r.workstreamId || state.workstreamId || 'unassigned'],
-  ]);
-
-  const manifest = r.manifest || {};
-  const filesList = Array.isArray(manifest.includedFiles) && manifest.includedFiles.length
-    ? manifest.includedFiles.join(', ')
-    : 'none';
-  const diffInfo = manifest.diffHunks ? ((manifest.diffMode || 'diff') + ' (' + manifest.diffHunks + ' hunks)') : 'none';
-  const verStatus = state.verification
-    ? ((state.verification.demonstrated_regressions || []).length ? 'Failed / regressions' : 'Verified')
-    : 'Not yet verified';
-  addRow([
-    ['Files inspected', filesList],
-    ['Diff', diffInfo],
-    ...(manifest.designGuide ? [['Design guide', 'Read by every member before the question']] : []),
-    ['Verification', verStatus],
-    ['Cost', r.decisionBrief?.cost?.label || ((r.rawSeats || []).every((s) => /-cli/.test(s.model || '')) ? 'Covered by your plans' : 'Not reported')],
-    ['Authority', 'Read-only presentation (permissions unchanged)'],
-  ]);
-
-  const raw = Array.isArray(r.rawSeats) ? r.rawSeats : [];
-  if (raw.length) {
-    addRow([
-      ['Models & timing', raw.map((s) => (s.provider || s.id) + ' (' + (s.model || 'default') + ', ' + (((s.durationMs || 0) / 1000).toFixed(1)) + 's)').join(' · ')],
-    ]);
-  }
-
-  const cited = [];
-  raw.forEach((s) => {
-    (s.parsed?.bugs_or_risks || []).forEach((b) => {
-      if (b && (b.location || b.issue)) {
-        cited.push('[' + String(b.severity || 'med').toUpperCase() + '] ' + (b.location ? b.location + ' — ' : '') + (b.issue || ''));
-      }
-    });
-  });
-  if (cited.length) {
-    const lbl = document.createElement('strong');
-    lbl.textContent = 'Cited paths & findings:';
-    const ul = document.createElement('ul');
-    ul.className = 'dev-meta-list';
-    cited.slice(0, 8).forEach((line) => {
-      const li = document.createElement('li');
-      li.textContent = line;
-      ul.appendChild(li);
-    });
-    panel.append(lbl, ul);
-  }
-  if (Array.isArray(r.integrityNotes) && r.integrityNotes.length) {
-    addRow([['Integrity notes', r.integrityNotes.join(' · ')]]);
-  }
-  panel.classList.remove('hidden');
+  panel.classList.toggle('hidden', !isDev || !r);
+  if (isDev && r) drawDetails(panel, r);
+  else panel.replaceChildren();
 }
 
 function checkMark(item) {
@@ -4641,7 +4525,7 @@ function extractReviewDeliverable(r) {
 function renderReviewView() {
   const r = state.review;
   if (!r) return;
-  const isDev = state.detailLevel === 'technical';
+  const isDev = state.details;
   const question = String(r.question || '').trim();
   const questionBox = document.getElementById('reviewQuestion');
   if (questionBox.dataset.run !== r.runId) {
@@ -4836,7 +4720,7 @@ function renderReviewView() {
   }
 
   renderParticipantBreakdown(r, isDev);
-  renderDeveloperMeta(r, isDev);
+  renderDeveloperMeta(r, isDev || standaloneCfg); // in the app it has a page of its own
   if (typeof renderReviewMatchCallout === 'function') renderReviewMatchCallout(r);
   const starBtn = document.getElementById('starReviewBtn');
   if (starBtn) {
@@ -4862,7 +4746,7 @@ function renderReviewView() {
       const mini = document.createElement('span');
       mini.className = 'mind-badge';
       if (typeof buildOrbSvg === 'function') mini.innerHTML = buildOrbSvg(s.provider || s.id);
-      node.append(mini, document.createTextNode(s.provider || s.id));
+      node.append(mini, document.createTextNode(ownName(s.provider || s.id)));
       convEl.appendChild(node);
     });
     if (raw.length > 0) {
@@ -4923,7 +4807,7 @@ function renderReviewView() {
   if (topRisksEl) {
     topRisksEl.innerHTML = '';
     const briefRisks = (r.decisionBrief?.topRisks || (r.onlyOne || []).slice(0, 3));
-    if (briefRisks.length > 0 && !state.showFullDetails) {
+    if (briefRisks.length > 0 && !state.details) {
       const h = document.createElement('div');
       h.className = 'sub';
       h.style.cssText = 'font-weight:600;margin-bottom:6px;text-transform:uppercase;font-size:11px;letter-spacing:.05em;break-after:avoid;';
@@ -4961,13 +4845,11 @@ function renderReviewView() {
 
   const detWrap = document.getElementById('reviewFullDetails');
   const detBtn = document.getElementById('toggleDetailsBtn');
-  const showDetails = isDev || Boolean(state.showFullDetails);
   if (detWrap && detBtn) {
-    detWrap.classList.toggle('hidden', !showDetails);
-    detBtn.classList.toggle('hidden', isDev);
-    detBtn.textContent = state.showFullDetails
-      ? say('Hide full details')
-      : say('Show full details (all models & findings)');
+    detWrap.classList.toggle('hidden', !isDev);
+    detBtn.textContent = 'Details';
+    detBtn.classList.add('details-btn');
+    detBtn.setAttribute('aria-expanded', String(isDev));
   }
 
   const catches = Array.isArray(r.onlyOne) ? r.onlyOne : [];
@@ -5135,7 +5017,7 @@ function renderReviewView() {
     const row = document.createElement('div');
     row.className = 'signal-row';
     const said = document.createElement('span');
-    said.append(document.createTextNode(isGuided() ? String(a.point || a).replace(/^\\s*\\[[^\\]]{1,160}\\]\\s*/, '') : a.point || a), checkMark(a));
+    said.append(document.createTextNode(!state.details ? String(a.point || a).replace(/^\\s*\\[[^\\]]{1,160}\\]\\s*/, '') : a.point || a), checkMark(a));
     const acts = document.createElement('div');
     acts.className = 'finding-actions';
     if (addFix(acts, r, 'agreed', i)) said.append(acts);
@@ -5159,7 +5041,7 @@ function renderReviewView() {
       btn.className = 'btn' + (i === activeIdx ? ' primary' : '');
       btn.style.padding = '4px 9px';
       btn.style.fontSize = '12px';
-      btn.textContent = (s.provider || s.id) + (s.roleLens && s.roleLens !== 'neutral' && !isGuided() ? ' [' + s.roleLens + ']' : '');
+      btn.textContent = (s.provider || s.id) + (s.roleLens && s.roleLens !== 'neutral' && state.details ? ' [' + s.roleLens + ']' : '');
       btn.onclick = () => { state.activeRawSeatIdx = i; renderReviewView(); };
       tabs.appendChild(btn);
     });
@@ -5179,7 +5061,7 @@ function renderReviewView() {
     ];
     body.textContent = lines.join('\\n');
   }
-  if (typeof renderReviewPages === 'function') renderReviewPages(r, isDev);
+  if (typeof renderReviewPages === 'function') renderReviewPages(r);
 }
 
 function renderShipView() {
@@ -5226,7 +5108,7 @@ function renderDrift() {
   ul.style.cssText = 'margin:5px 0 0 16px;padding:0;';
   alerts.forEach((a) => {
     const li = document.createElement('li');
-    li.textContent = say('[' + String(a.severity || 'high').toUpperCase() + '] ', '') + String(a.message || '');
+    li.textContent = String(a.message || '');
     ul.appendChild(li);
   });
   box.append(strong, ul);
@@ -5294,7 +5176,7 @@ function renderRepoSelector() {
   customOpt.textContent = standaloneCfg?.browse ? say('+ Browse for a folder…') : say('+ Other folder...');
   if (!list.some(w => folderKey(w.path) === currentFolder())) { customOpt.selected = true; customOpt.textContent = state.repoName || customOpt.textContent; }
   sel.appendChild(customOpt);
-  if (standaloneCfg?.browse && !isGuided()) {
+  if (standaloneCfg?.browse && state.details) {
     const typeOpt = document.createElement('option');
     typeOpt.value = '__typed__';
     typeOpt.textContent = '+ Type a path…';
@@ -5309,7 +5191,6 @@ function renderRepoSelector() {
 
 function renderAll() {
   if (typeof holdTable === 'function') holdTable();
-  wordPage();
   renderViewSwitch();
   renderReviewView();
   const clearDraftBtn = document.getElementById('clearDraftBtn');
@@ -5349,7 +5230,7 @@ function renderAll() {
   badge.classList.toggle('paused', Boolean(state.paused));
   const seatNames = [...new Set(state.seats.map((s) => (s.provider || 'seat')[0].toUpperCase() + (s.provider || 'seat').slice(1)))];
   document.getElementById('modeBadgeText').textContent = state.paused ? say('Paused') : String(state.seats.length);
-  nameIcon(badge, state.paused ? say('Paused') : say('Configured: ', 'At the table: ') + (formatActiveRosterSummary() || seatNames.join(' · ')) + say('. Click to configure.', '. Choose who answers'));
+  nameIcon(badge, state.paused ? say('Paused') : say('Configured: ', 'Members: ') + (formatActiveRosterSummary() || seatNames.join(' · ')) + say('. Click to configure.', '. Choose who answers'));
   document.getElementById('togglePause').textContent = state.paused ? say('Turn On') : say('Pause');
 
   const compLivePill = document.getElementById('companionLivePill');
@@ -5363,7 +5244,7 @@ function renderAll() {
   if (compStatus) {
     compStatus.textContent = state.paused
       ? say('Council is paused — host chat runs solo.')
-      : say('Seated: ', 'At the table: ') + seatNames.join(', ') + say(' (' + state.seats.length + ' of 7 chairs) · ', ' · ') + say(state.repoName || 'General');
+      : say('Seated: ', 'Members: ') + seatNames.join(', ') + say(' (' + state.seats.length + ' of 7 chairs) · ', ' · ') + say(state.repoName || 'General');
   }
   const compRecent = document.getElementById('companionRecent');
   if (compRecent) {
@@ -5392,15 +5273,12 @@ function renderAll() {
     }
   }
 
-  const isPlain = state.detailLevel !== 'technical';
-  document.getElementById('tonePlainBtn')?.classList.toggle('active', isPlain);
-  document.getElementById('toneTechBtn')?.classList.toggle('active', !isPlain);
   const curLayout = ['inline', 'sidebar', 'fullscreen'].includes(state.layoutMode) ? state.layoutMode : 'inline';
   document.getElementById('layoutInlineBtn')?.classList.toggle('active', curLayout === 'inline');
   document.getElementById('layoutSidebarBtn')?.classList.toggle('active', curLayout === 'sidebar');
   document.getElementById('layoutFullscreenBtn')?.classList.toggle('active', curLayout === 'fullscreen');
   const techExtras = document.getElementById('techExtras');
-  if (techExtras) techExtras.classList.toggle('hidden', isPlain);
+  if (techExtras) techExtras.classList.toggle('hidden', !state.details);
   const tempSel = document.getElementById('tempSelect');
   if (tempSel) tempSel.value = String(state.temperature ?? 0.2);
 
@@ -5411,7 +5289,7 @@ function renderAll() {
   depthControl.title = 'Review depth · ' + (depthControl.selectedOptions?.[0]?.textContent || ensemble.tier);
   renderAskCost();
   const notes = runningLow().filter((m) => m.id === 'money').map((m) => m.words)
-    .concat(state.autoRosterMode === 'single_account' && state.autoRosterNote && !isGuided() ? [state.autoRosterNote] : []);
+    .concat(state.autoRosterMode === 'single_account' && state.autoRosterNote && state.details ? [state.autoRosterNote] : []);
   const avail = document.getElementById('availNote');
   avail.textContent = notes.join(' · ');
   if (runningLow().some((m) => m.id === 'money')) {
@@ -5430,16 +5308,7 @@ function renderAll() {
   if (expectEl) {
     const hasHistory = Array.isArray(state.recentRuns) && state.recentRuns.length > 0;
     expectEl.classList.toggle('hidden', hasHistory);
-    const toneWord = isPlain ? 'Guided view' : 'Developer view';
-    const diffPart = state.scope === 'repo' && state.attachDiff ? ' using your current git changes' : '';
-    const rosterPart = ensemble.tier === 'variance'
-      ? state.seats.length + ' blind runs of the same model for variety'
-      : state.seats.length + ' reviewers (' + seatNames.join(', ') + ') blindly';
-    expectEl.textContent = say(
-      'First-use guide: Asks ' + rosterPart + diffPart +
-      ' (' + ensemble.time + ', ' + ensemble.costLabel + '), then converges on 1 recommended next step in ' +
-      toneWord + '. Read-only — no files are edited.',
-      seatNames.join(', ') + ' will each answer on their own. Then Council gives you one next step. Nothing in your project is changed.');
+    expectEl.textContent = seatNames.join(', ') + ' will each answer on their own. Then Council gives you one next step. Nothing in your project is changed.';
   }
 
   drawSeatMap();
@@ -5572,7 +5441,7 @@ function renderAll() {
                 clearInterval(window.__councilSignInPoll);
                 state.providers = nextProviders;
                 renderAll();
-                if (typeof setToast === 'function') setToast(say('✓ ' + c.short + ' is now signed in and ready at the table.', '✓ You are signed in. ' + plainName + ' is ready.'));
+                if (typeof setToast === 'function') setToast(say('✓ ' + c.short + ' is now signed in and ready.', '✓ You are signed in. ' + plainName + ' is ready.'));
               }
             }, 3000);
           } catch (err) {
@@ -5677,8 +5546,8 @@ function drawSeatMap() {
     if (seat) {
       const chair = formatChairLabels(seat);
       const pays = seat.provider === 'cursor' ? 'plan' : paidBy(seat);
-      b.innerHTML = '<span class="seat-face">' + memberFace(seat.provider, seat.reasoningEffort, seat.roleLens, i) + '</span><span class="seat-words"><span class="seat-who"><strong></strong><span class="chair-pay"></span></span><span class="seat-model"></span><small></small></span>';
-      b.querySelector('strong').textContent = (i ? '' : '★ ') + chair.providerLabel;
+      b.innerHTML = '<span class="seat-face">' + memberFace(seat.provider, seat.reasoningEffort, seat.roleLens, i) + '</span><span class="seat-words"><span class="seat-who">' + (i ? '' : '<em>Lead</em>') + '<strong></strong><span class="chair-pay"></span></span><span class="seat-model"></span><small></small></span>';
+      b.querySelector('strong').textContent = chair.providerLabel;
       b.querySelector('.chair-pay').className = 'chair-pay ' + (pays === 'plan' ? 'plan' : 'api');
       b.querySelector('.chair-pay').textContent = pays === 'plan' ? '' : pays === 'credits' ? 'Credits' : 'API';
       b.querySelector('.seat-model').textContent = chair.modelLabel;
@@ -5716,7 +5585,7 @@ function openModelsConfigurator(focusProvider = '', opts = {}) {
   toggleRail(false);
   renderAll();
   if (panel) {
-    if (!panel.open) document.getElementById('tableSettings').open = !isGuided();
+    if (!panel.open) document.getElementById('tableSettings').open = state.details;
     panel.open = true;
     document.getElementById('modeBadge')?.setAttribute('aria-expanded', 'true');
     syncPulseGridVisibility();
@@ -5770,10 +5639,7 @@ document.getElementById('dismissChamberBtn').onclick = () => {
   state.chamberReady = false;
   renderAll();
 };
-document.getElementById('toggleDetailsBtn').onclick = () => {
-  state.showFullDetails = !state.showFullDetails;
-  renderReviewView();
-};
+document.getElementById('toggleDetailsBtn').onclick = () => showDetails(!state.details);
 function previousRecommendation() {
   if (!standaloneCfg || !state.parentRunId || state.parentRunId !== state.review?.runId) return '';
   const did = state.review.work?.summary;
@@ -5855,7 +5721,7 @@ document.addEventListener('click', (e) => {
   closeOpenPanels(t);
   // 3. Models & Seats panel (when open and no modal dialog is active)
   const advPanel = document.getElementById('advancedPanel');
-  if (advPanel && advPanel.open && !document.querySelector('dialog[open]') && !t?.closest?.('#advancedPanel, #railModelsBtn, #modeBadge, #reviewerMetaBtn, .table-chair, .pulse-card')) {
+  if (advPanel && advPanel.open && !document.querySelector('dialog[open]') && !t?.closest?.('#advancedPanel, #railModelsBtn, #modeBadge, #reviewerMetaBtn, .table-chair, .flow-seat, .plan-chip, .pulse-card')) {
     advPanel.open = false;
     if (typeof syncPulseGridVisibility === 'function') syncPulseGridVisibility();
   }
@@ -6194,15 +6060,11 @@ document.getElementById('restartCouncilBtn').onclick = () => {
   restartCouncilPanel();
 };
 
-async function setDetailLevel(level) {
-  state.detailLevel = level;
-  if (typeof rememberView === 'function') rememberView();
+function showDetails(open) {
+  state.details = Boolean(open);
+  try { localStorage.setItem('council_details', open ? 'open' : 'closed'); } catch {}
   renderAll();
-  const res = await callMcpTool('council_set_prefs', { detail_level: level });
-  setToast(res.ok ? (level === 'plain' ? 'Guided view' : 'Developer view') : 'Updated locally.');
 }
-document.getElementById('tonePlainBtn').onclick = () => setDetailLevel('plain');
-document.getElementById('toneTechBtn').onclick = () => setDetailLevel('technical');
 
 async function setLayoutMode(mode) {
   const next = ['inline', 'sidebar', 'fullscreen'].includes(mode) ? mode : 'inline';
@@ -6282,7 +6144,6 @@ function presentAnswer(payload, submitted, parent) {
     state.attachDiff = false;
     state.workAlong = null;
     state.diffManifest = null;
-    state.showFullDetails = false;
     state.chamberReady = false;
     state.lateReview = null;
     state.liveProgress = null;
@@ -6661,7 +6522,7 @@ function chooseChair(index, openAt, whenReady) {
     dialog.remove();
     if (whenReady || document.activeElement !== document.body) return;
     const at = '[data-chair="' + number + '"]';
-    (document.querySelector('#advancedPanel[open] .seat-card' + at) || document.querySelector('.table-chair' + at))?.focus({ preventScroll: true });
+    (document.querySelector('#advancedPanel[open] .seat-card' + at) || document.querySelector((flow.on ? '.flow-seat' : '.table-chair') + at))?.focus({ preventScroll: true });
   };
   const line = (tag, text) => {
     const el = document.createElement(tag);
@@ -6682,7 +6543,7 @@ function chooseChair(index, openAt, whenReady) {
   function put(seats) {
     if (before !== asItIs() || state.activity !== 'idle') {
       dialog.close();
-      setToast('The table changed. Please choose the chair again.');
+      setToast('Your members changed. Choose again.');
       return false;
     }
     state.seats = seats;
@@ -6765,7 +6626,7 @@ function chooseChair(index, openAt, whenReady) {
         tag.textContent = item.tag;
         b.firstChild.appendChild(tag);
       }
-      const words = [item.note, isGuided() || !item.value ? '' : item.value].filter(Boolean).join(' · ');
+      const words = [item.note, state.details && item.value ? item.value : ''].filter(Boolean).join(' · ');
       if (words) {
         const s = document.createElement('small');
         s.textContent = words;
@@ -6911,7 +6772,7 @@ function chooseChair(index, openAt, whenReady) {
       return done();
     }
     if (key === 'cursor' && !info.cliAvailable) {
-      nextStep(say('Install Cursor Agent, sign in with cursor-agent login, then restart Council. The Cursor editor alone does not provide a reviewer.'), isGuided() ? [other, again] : [
+      nextStep(say('Install Cursor Agent, sign in with cursor-agent login, then restart Council. The Cursor editor alone does not provide a reviewer.'), [other,
         ['Copy the sign-in command', async () => { await copyReviewText('cursor-agent login'); setToast('Copied. This command, in a terminal window, signs you in.'); }], again]);
       leave();
       return done();
@@ -6958,7 +6819,7 @@ function chooseChair(index, openAt, whenReady) {
     if (shelf !== box) habits(box);
     if (key === 'openrouter' && standaloneCfg) search(extra);
     else if (['openrouter', 'custom', 'cursor'].includes(key)) typed(key, label);
-    leave((has.more.length > 0 || (own && !isGuided())) && [say('More models & custom ID', 'More models'), () => models(key, label, 'more')]);
+    leave((has.more.length > 0 || own) && [say('More models & custom ID', 'More models'), () => models(key, label, 'more')]);
     done();
   }
   /** Any other model, by its exact name. */
@@ -7061,12 +6922,17 @@ function niceModel(name) {
   return name.replace(/^claude-/i, '').replace(/[[].*$|-20[0-9]{6}$|-[01][0-9][0-3][0-9]$|-latest$/g, '').replace(/([0-9])-(?=[0-9])/g, '$1.')
     .split('-').map((w) => (/^(gpt|glm)$/i.test(w) ? w.toUpperCase() : /^deepseek$/i.test(w) ? 'DeepSeek' : w[0].toUpperCase() + w.slice(1))).join(' ').replace(/^GPT /, 'GPT-');
 }
+/** The app that answers gives a member its name: a Gemini plan is used through Antigravity. */
+function ownName(name) {
+  return /antigravity/i.test(state.providers?.gemini?.billingLabel || '') ? String(name || '').replace(/^gemini(?![- ][0-9])/i, 'Antigravity') : String(name || '');
+}
 function formatChairLabels(seat) {
   const id = String(seat?.provider || 'seat').toLowerCase();
   const picked = String(seat?.model || '').trim();
   const usual = (!picked || picked === id + '-cli') && onPlan(seat) ? state.providers?.[id]?.usualModel : '';
   const rawModel = usual ? id + '-cli:' + usual : picked;
   const provMap = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', cursor: 'Cursor', openrouter: 'OpenRouter', custom: say('Custom'), ollama: 'Local' };
+  if (id === 'gemini' && onPlan(seat)) provMap.gemini = ownName('Gemini');
   const providerLabel = provMap[id] || (id ? id[0].toUpperCase() + id.slice(1) : 'Seat');
   const catalogMatch = (state.catalog || []).find((c) => c.value === rawModel);
   const told = (state.providers?.[id]?.planModels || []).find((m) => [id + '-cli:' + m.id, id + '-cli:' + m.also, m.id].includes(rawModel));
@@ -7102,8 +6968,7 @@ function formatChairLabels(seat) {
   const automatic = !picked || picked === id + '-cli' || picked === 'cursor:auto';
   if (automatic && !usual) modelLabel = 'Auto · model unconfirmed';
   else if (/^(opus|sonnet|haiku|fable)$/i.test(modelLabel)) modelLabel += ' · version unconfirmed'; // a name alone is not a model
-  else if (isGuided()) modelLabel = modelLabel.replace(/ [(][^)]*[)]$/, '');
-  else if (/^Gemini .*[(]/.test(modelLabel) && !/Default/.test(modelLabel)) modelLabel = modelLabel.slice(7); // with its thinking level it is too long for a card, and the card says Gemini above it
+  else modelLabel = modelLabel.replace(/ [(][^)]*[)]$/, ''); // how hard it thinks is in its bubble
   return {
     providerLabel,
     modelSource: usual ? (state.providers?.[id]?.usualModelSource || 'Plan selection') : '',
@@ -7214,7 +7079,7 @@ function renderCouncilTable() {
           callMcpTool('council_set_prefs', { seats: state.seats, quorum: state.quorum }).catch(() => {});
         }
         renderAll();
-        if (typeof setToast === 'function') setToast(say('Seated team: ' + team.name + (team.line ? ' — ' + team.line : ''), say(team.name) + (team.line ? '. ' + say(team.line) + '.' : ': these members are at the table now.')));
+        if (typeof setToast === 'function') setToast(say('Seated team: ' + team.name + (team.line ? ' — ' + team.line : ''), say(team.name) + (team.line ? '. ' + say(team.line) + '.' : ': these members answer now.')));
       };
       teamsBar.appendChild(tp);
     });
@@ -7279,7 +7144,7 @@ function renderCouncilTable() {
         whyStrip.classList.toggle('hidden', !showWarn);
         if (showWarn) {
           const names = missing.map((m) => m.seat + ' (' + m.reason + ')').join(' · ');
-          const quiet = missing.map((m) => memberName(m)).join(' and ');
+          const quiet = missing.filter((m) => m.seat !== 'Other seats').map((m) => memberName(m)).join(' and ');
           whyStrip.textContent = cert.singleVoice
             ? say('Only 1 seat answered — not consensus. ' + (names ? 'Silent: ' + names : 'Open Text brief to see why.'), 'Only one member answered, so there was nothing to compare.' + (quiet ? ' ' + quiet + ' did not answer.' : ''))
             : say('Some seats did not answer: ' + names, quiet + ' did not answer.');
@@ -7311,6 +7176,8 @@ function renderCouncilTable() {
       }
     }
   }
+
+  if (typeof flow === 'object' && flow.on) return drawPlanRow(activeSeats.length > 0);
 
   for (let i = 0; i < 7; i++) {
     const slot = document.getElementById('tableChairSlot' + i);
@@ -7662,7 +7529,7 @@ if (typeof window !== 'undefined' && !window.__COUNCIL_BANTER_STARTED__) {
   let playbackTimer = null;
   function stripDevJargon(text) {
     const raw = String(text || '').trim();
-    if (state.detailLevel === 'technical') return raw;
+    if (state.details) return raw;
     return raw
       .replace(new RegExp('\\\\[[^\\\\]]*\\\\.(?:mjs|js|ts|tsx|py|json|md)[^\\\\]]*\\\\]\\\\s*', 'gi'), '')
       .replace(/Found at \\S+/gi, '')
@@ -7813,7 +7680,6 @@ if (typeof window !== 'undefined' && !window.__COUNCIL_BANTER_STARTED__) {
     if (isCalm) clearTableBubbles();
   };
   syncCalmModeUi();
-  fixedWords.push(syncCalmModeUi); // set only when it changes, so it needs the new words too
   if (calmBtn) {
     calmBtn.addEventListener('click', () => {
       state.calmMode = !state.calmMode;
@@ -7894,15 +7760,15 @@ function memberHealth(seat) {
     else if (limit?.week) metric = pq.weeklyResetLabel ? say('Weekly resets ' + pq.weeklyResetLabel, 'New week ' + pq.weeklyResetLabel) : '';
     else if (pq.fiveHourResetLabel) metric = say('5h resets ' + pq.fiveHourResetLabel, 'Starts fresh ' + pq.fiveHourResetLabel);
     // The week is there for who wants to know it, without a gauge or a color
-    const rest = limit?.week || pq.weeklyPct === null ? [] : [say('Weekly ', '') + pq.weeklyPct + '% left' + say('', ' this week') + (pq.weeklyResetLabel ? say(' · resets ', ', new week ') + pq.weeklyResetLabel : '')];
+    const rest = limit?.week || pq.weeklyPct === null ? [] : [say('Weekly ', '') + pq.weeklyPct + '% left' + say('', ' this week') + (pq.weeklyResetLabel ? say(' · resets ', ', until ') + pq.weeklyResetLabel : '')];
     if (pq.seenLabel) rest.push('as of ' + pq.seenLabel);
     if (rest.length) sub = rest.join(' · ');
   } else if (rl) {
     fuel = seatFuel(seat);
     sub = say(callsToday + ' · from the provider header' + (rl.reset ? ', resets ' + rl.reset : ''), usedToday);
   } else if (money) {
-    metric = '$' + money.left.toFixed(2) + ' left on OpenRouter' + (money.seenLabel ? ' (as of ' + money.seenLabel + ')' : '');
-    sub = spent + ' spent today';
+    metric = (money.low ? 'On' : '$' + money.left.toFixed(2) + ' left on') + ' OpenRouter' + (money.seenLabel ? ' (as of ' + money.seenLabel + ')' : ''); // when it runs low, the first line has the amount
+    sub = u.costUsd > 0 ? spent + ' spent today' : '';
   } else if (isApi) {
     metric = say(spent + ' / $' + softCapUsd.toFixed(2) + ' soft cap', spent + ' spent today');
     sub = say(callsToday + ' · Provider does not report % quota', usedToday);
@@ -7949,7 +7815,7 @@ function renderMemberPulseGrid() {
     const seatTag = document.createElement('span');
     seatTag.className = 'pulse-seat-count';
     seatTag.textContent = idx === 0 ? '★ Lead' : 'Seat ' + chairNumbers(activeSeats)[idx];
-    if (sharing.length === 1 && !(standaloneCfg && isGuided())) left.appendChild(seatTag); // the orb and the model already say who it is
+    if (sharing.length === 1 && !standaloneCfg) left.appendChild(seatTag); // the orb and the model already say who it is
     const sEl = document.createElement('span');
     sEl.className = 'pulse-state';
     sEl.textContent = health.words;
@@ -8003,8 +7869,8 @@ function renderTrackingStatusStrip() {
     } else if (bs && bs.created && bs.verified && bs.branchName) {
       addItem(say('Branch', 'Where'), say(bs.branchName + ' (verified)', 'a separate version'));
     } else if (state.scope === 'repo' && state.branch && state.branch !== 'no-git') {
-      if (!isGuided()) addItem('Branch', state.branch + ' (task-only, no new branch)');
-    } else if (!isGuided()) {
+      if (state.details) addItem('Branch', state.branch + ' (task-only, no new branch)');
+    } else if (state.details) {
       addItem('Git', 'Task-only (no branch)');
     }
   }
@@ -8388,7 +8254,7 @@ function renderPromptLibrary() {
     const ver = document.createElement('span');
     ver.className = 'prompt-tag';
     ver.textContent = 'v' + (p.version || 1);
-    titleWrap.append(strong, ...(isGuided() ? [] : [ver]));
+    titleWrap.append(strong, ...(state.details ? [ver] : []));
     if (p.mode && p.mode !== 'custom') {
       const mTag = document.createElement('span');
       mTag.className = 'prompt-tag';
@@ -8619,7 +8485,7 @@ document.getElementById('saveReviewPromptBtn')?.addEventListener('click', async 
 // ---- Questions about using Council: the guide answers for free, or the Lead answers alone ----
 let everyone = ''; // the question someone wants the whole table to answer anyway
 const leadAnswers = new Map();
-const leadMember = () => leadFor({ seats: state.seats, providers: state.providers, catalog: state.catalog, pricing: state.pricing });
+const leadMember = () => { const lead = leadFor({ seats: state.seats, providers: state.providers, catalog: state.catalog, pricing: state.pricing }); return lead && { ...lead, name: ownName(lead.name) }; };
 
 /** What a question about Council needs: a topic in the guide, 'lead' when only a member can answer it, or '' for the table. */
 function howToFor(question = state.objective) {
@@ -8645,7 +8511,7 @@ function onlyThese() {
 function addWords(parent, tag, text) {
   const el = document.createElement(tag);
   text.split(/([{][^{}]+[}])/).forEach((part) => el.append(part[0] === '{'
-    ? Object.assign(document.createElement('strong'), { textContent: howWords(part, isGuided()) }) : part));
+    ? Object.assign(document.createElement('strong'), { textContent: howWords(part) }) : part));
   parent.append(el);
   return el;
 }
@@ -8689,7 +8555,7 @@ const HOW_GO = {
   ideas: () => { state.view = 'start'; setAskMode('ideas'); },
   colors: () => document.getElementById('railThemeBtn').click(),
   settings: () => { document.getElementById('prefsMenu').classList.remove('hidden'); document.getElementById('togglePause').focus(); },
-  view: () => setDetailLevel(isGuided() ? 'technical' : 'plain'),
+  details: () => showDetails(!state.details),
   needed: () => openNeeded(),
 };
 
@@ -8733,7 +8599,7 @@ function askEveryone() {
 function askTheLead(question) {
   const known = leadAnswers.get(question);
   if (known) return showHowTo(known.topic, { asked: question, lead: known });
-  return doJob({ kind: 'help', question, members: [leadMember()].map(({ chair, model, name }) => ({ chair, model, name })) }, 'council_help', { question, seats: state.seats, guided: isGuided(), ...ideaFolder() });
+  return doJob({ kind: 'help', question, members: [leadMember()].map(({ chair, model, name }) => ({ chair, model, name })) }, 'council_help', { question, seats: state.seats, ...ideaFolder() });
 }
 function showLeadAnswer(res, job, here) {
   const lead = res.ok && res.result?.structuredContent?.answer && res.result.structuredContent;
@@ -8788,7 +8654,7 @@ function startTour() {
   };
   const example = exampleQuestion();
   const steps = [
-    { at: '#councilTableStage', title: 'Your table', say: [() => (isGuided() ? 'The one marked {★ Lead} is who you talk things through with. It takes a position, points out weak spots, and leaves you with one next step.' : 'Each card is an AI. They all answer on their own, so they cannot copy each other.'), '{Plan} means a plan you already pay for, and you see how much of it is left. {API} and {Credits} cost a little for each question.'] },
+    { at: '#flowSeats', title: 'Your members', say: ['The one marked {Lead} is who you talk things through with. It takes a position, points out weak spots, and leaves you with one next step.', 'The ring around each one shows how much of its plan is left. {API} and {Credits} cost a little for each question.'] },
     { at: '#askPair', title: 'Two ways to ask', say: ['{Ask your Lead|Ask Orchestrator} is a quick chat with one member. {Ask Council} asks everyone at once, for what is expensive or hard to undo.', () => 'What it costs is on the page before you ask. For this example: "' + document.getElementById('estMeta').textContent + '".', 'The tour itself sends nothing.'] },
     { title: 'What you get back', example: true, say: ['Say yes to the next step, ask a follow-up, or move on. Nothing in your files changes until you say yes, and what you leave open is kept for you on the left.'] },
   ];
@@ -8814,7 +8680,7 @@ function startTour() {
     const { offsetWidth: w, offsetHeight: h } = card;
     const inside = (v, size, all) => Math.max(8, Math.min(v, all - size - 8));
     // With no room next to it, the corner where the card covers the least of the table
-    const covered = ([cx, cy]) => [...document.querySelectorAll('#composerCard, #councilTableStage .table-chair.occupied')].map((el) => el.getBoundingClientRect())
+    const covered = ([cx, cy]) => [...document.querySelectorAll('#composerCard, #flowSeats .flow-seat')].map((el) => el.getBoundingClientRect())
       .reduce((sum, b) => sum + Math.max(0, Math.min(b.right, cx + w) - Math.max(b.left, cx)) * Math.max(0, Math.min(b.bottom, cy + h) - Math.max(b.top, cy)), 0);
     const corner = () => [[innerWidth - w - 8, innerHeight - h - 8], [8, innerHeight - h - 8], [innerWidth - w - 8, 8], [8, 8]].sort((a, b) => covered(a) - covered(b))[0].map((v) => Math.max(8, v));
     dialog.classList.toggle('no-spot', !r?.width);
@@ -8878,6 +8744,7 @@ ${LONG_TABLE_JS}
 ${PLAN_ROW_JS}
 ${SEAT_VERDICTS_JS}
 ${CARRY_ORBS_JS}
+${FLOW_JS}
 const CHAT_MESSAGE = ${JSON.stringify(CHAT_MESSAGE)};
 ${CONNECT_JS}
 // ---- Ideas: say what you want ideas for, see a few side by side, save the one you like ----
@@ -8893,12 +8760,12 @@ function renderIdeaCast(costEl) {
   const want = state.objective.trim();
   const { cast, why } = castForIdeas(want);
   const stuck = !cast.length;
-  const forReview = isGuided() && !stuck && !state.ideaProblem && soundsLikeReview(want);
+  const forReview = !stuck && !state.ideaProblem && soundsLikeReview(want);
   line.firstElementChild.textContent = state.ideaProblem || (forReview ? 'This sounds like something to check. In a review, members look at it and you get one clear answer. Ideas only gives you suggestions.'
     : stuck || want.length >= 3 ? why : 'Council picks who to ask, and keeps the cost down.');
   line.classList.toggle('problem', Boolean(state.ideaProblem || stuck));
   const button = line.lastElementChild;
-  button.textContent = forReview ? 'Ask for a review instead' : 'Choose who is at the table';
+  button.textContent = forReview ? 'Ask for a review instead' : 'Choose members';
   button.onclick = forReview ? () => setAskMode('review') : () => openModelsConfigurator('', { forceOpen: true });
   button.classList.toggle('hidden', !forReview && !stuck && !state.ideaProblem);
   costEl.style.color = 'var(--muted)';
@@ -9009,8 +8876,7 @@ function renderIdeas() {
 
   const board = state.ideaBoard;
   const saved = new Set((state.ideasList || []).map((i) => i.id));
-  const guided = isGuided();
-  const showing = JSON.stringify([board, [...saved], guided]);
+  const showing = JSON.stringify([board, [...saved], state.details]);
   if (!board || showing === ideasShown) return;
   ideasShown = showing;
   document.getElementById('ideasFor').textContent = '“' + board.want + '”';
@@ -9328,7 +9194,7 @@ document.getElementById('exportReviewBtn')?.addEventListener('click', () => {
   const dialog = document.createElement('dialog');
   dialog.className = 'context-check';
   let format = 'markdown';
-  let detail = state.detailLevel === 'technical' ? 'detailed' : 'short';
+  let detail = state.details ? 'detailed' : 'short';
   const h = document.createElement('h3');
   h.style.margin = '0 0 8px';
   h.textContent = say('Export Review');
@@ -9340,7 +9206,7 @@ document.getElementById('exportReviewBtn')?.addEventListener('click', () => {
   fmtSel.onchange = () => { format = fmtSel.value; };
   const detSel = document.createElement('select');
   detSel.style.cssText = 'width:100%;margin-bottom:12px;';
-  [['short', say('Short (Guided brief)')], ['detailed', say('Detailed (Developer evidence)')]].forEach(([v, l]) => {
+  [['short', 'Short'], ['detailed', 'With all details']].forEach(([v, l]) => {
     const o = document.createElement('option'); o.value = v; o.textContent = l; if (v === detail) o.selected = true; detSel.appendChild(o);
   });
   detSel.onchange = () => { detail = detSel.value; };
@@ -9502,7 +9368,6 @@ function applyStructuredPayload(payload, { autoSwitchView = false } = {}) {
   }
   if (typeof payload.objective === 'string' && payload.objective) state.savedObjective = payload.objective;
   if (typeof payload.paused === 'boolean') state.paused = payload.paused;
-  if (payload.detailLevel === 'plain' || payload.detailLevel === 'technical') state.detailLevel = payload.detailLevel;
   if (payload.layoutMode === 'inline' || payload.layoutMode === 'sidebar' || payload.layoutMode === 'fullscreen') state.layoutMode = payload.layoutMode;
   if (payload.hostIde) state.hostIde = payload.hostIde;
   if (Array.isArray(payload.seats) && payload.seats.length > 0) state.seats = payload.seats;
@@ -9983,7 +9848,7 @@ function renderWorkStart() {
   line.classList.toggle('quiet', !now);
   if (now) showLine(line, ...now, w?.edited.length);
   // Keep file-sharing choices visible when they affect a pending question.
-  if (line.closest?.('#viewStart.orbs')) {
+  if (line.closest?.('#viewStart.orbs,#flow')) {
     const menu = document.getElementById('contextMenu');
     const disclosure = (typed || state.parentRunId) && now && now[2].length;
     if (disclosure && line.parentElement === menu) document.getElementById('northStar').after(line);
@@ -10008,7 +9873,7 @@ function startLine(w, typed) {
   }
   if (typed || state.parentRunId) {
     // What the two buttons do, for someone who has both
-    if (!work) return typeof leadNow === 'function' && isGuided() && leadNow() ? ['Your Lead: one quick answer. Council: every view, one next step.', '', []] : null;
+    if (!work) return typeof leadNow === 'function' && leadNow() ? ['Your Lead: one quick answer. Council: every view, one next step.', '', []] : null;
     const along = state.workAlong ?? aboutMyCode(state.objective);
     const mode = typeof along === 'string' ? along : workFor(state.objective, w);
     const back = Number(mode.split('~')[1]);
@@ -10023,7 +9888,7 @@ function startLine(w, typed) {
     const buttons = [[n === 1 ? 'Review it' : 'Review them', reviewChanges]];
     if (w.commits) buttons.push([say('Review the whole branch', 'Check all my work'), reviewBranch]);
     if (state.files > 0) buttons.push(wholeCheck);
-    return ['You have ' + n + (n === 1 ? ' changed file' : ' changed files'), fewNames(files) + (w.branch ? say(' · on ' + w.branch, '') : ''), buttons];
+    return ['You have ' + n + (n === 1 ? ' changed file' : ' changed files'), fewNames(files) + (w.branch && state.details ? ' · on ' + w.branch : ''), buttons];
   }
   if (w?.commits) return [say(commits(w.commits) + ' on ' + (w.branch || 'this branch') + (w.commits === 1 ? ' is' : ' are') + ' not in ' + w.base + ' yet', 'You have finished work that is not in the main project yet'),
     w.branchFiles + (w.branchFiles === 1 ? ' changed file' : ' changed files'), [[say('Review this branch', 'Check it'), reviewBranch], ...(state.files > 0 ? [wholeCheck] : [])]];
@@ -10370,7 +10235,7 @@ function resolveGuidedNextAction(r) {
       type: 'human_decision',
       executable: false,
       headline: 'Nobody could answer this time.',
-      why: 'Council asked everyone at the table, but no answer came back.',
+      why: 'Council asked every member, but no answer came back.',
       blocker: 'Every member ran out of time, reached a limit, or needs you to sign in.',
       shortestPath: 'Open "Choose members" to sign in or pick someone else, then ask again.',
       steps: [],
@@ -10440,7 +10305,6 @@ function renderGuidedGovernance(r, isDev, cert) {
   const planBox = document.getElementById('guidedPlanBox');
   const authRow = document.getElementById('guidedAuthRow');
   const authBtn = document.getElementById('authorizeProceedBtn');
-  const adviceHead = document.getElementById('adviceHead');
   const pillEl = document.getElementById('certaintyPill');
   const reasonEl = document.getElementById('certaintyReason');
   if (!viewEl || !planBox || !authRow || !authBtn) return;
@@ -10449,14 +10313,8 @@ function renderGuidedGovernance(r, isDev, cert) {
   document.getElementById('watchBlackboardBtn')?.classList.toggle('hidden', isDev || !r?.blackboard?.plain);
 
   const action = resolveGuidedNextAction(r);
-  if (isDev) {
-    if (adviceHead) adviceHead.textContent = 'Recommended next action';
-  } else {
-    if (pillEl) pillEl.textContent = howSure(cert, r);
-    if (reasonEl && action.why) {
-      reasonEl.textContent = action.why;
-    }
-  }
+  if (pillEl) pillEl.textContent = howSure(cert, r);
+  if (reasonEl && action.why) reasonEl.textContent = action.why;
 
   planBox.innerHTML = '';
   planBox.classList.toggle('hidden', Boolean(r.work));
@@ -10482,7 +10340,7 @@ function renderGuidedGovernance(r, isDev, cert) {
   } else {
     const head = document.createElement('div');
     head.className = 'guided-plan-head';
-    head.textContent = action.type === 'your_step' ? 'When it is done' : isDev ? 'What happens when you approve (separate copy)' : 'What happens when you say yes';
+    head.textContent = action.type === 'your_step' ? 'When it is done' : 'What happens when you say yes';
     if (action.worker) {
       const who = document.createElement('div');
       who.className = 'work-line';
@@ -10808,7 +10666,7 @@ const missesSince = new Map(); // what a fix led to, until the review itself is 
 let askingSeat = '';
 const missKey = (r, m) => r.runId + '|' + m.seatKey;
 const missNow = (r, m) => ({ ...m, ...missesSince.get(missKey(r, m)) });
-function memberName(m) { return String(m.seat || 'A member').replace(/^[a-z]/, (c) => c.toUpperCase()); }
+function memberName(m) { return ownName(String(m.seat || 'A member').replace(/^[a-z]/, (c) => c.toUpperCase())); }
 /** Someone ready to answer in place of a member who can't, preferably a model not heard from yet. */
 function standIn(r, m) {
   const heard = (r.rawSeats || []).map((s) => String(s.id || '').split('-')[0]);
@@ -10895,7 +10753,7 @@ const REVIEW_PAGES = [
   ['views', 'What each one said', () => someoneMissing() || ['sidesPanel', 'briefAgainst', 'briefTopRisks'].some((id) => document.getElementById(id).textContent.trim())],
   ['findings', 'All findings', (r) => [r.onlyOne, r.conflicts, r.agree].some((list) => (list || []).length)],
   ['raw', 'Full answers', (r) => (r.rawSeats || []).length],
-  ['about', 'About this review', (r, isDev) => isDev],
+  ['about', 'Details', () => true],
 ];
 const someoneMissing = () => !document.getElementById('certaintyWhyBox').classList.contains('hidden');
 let reviewPage = 'decision';
@@ -10904,7 +10762,7 @@ function openReviewPage(id) {
   reviewPage = id;
   renderReviewView();
 }
-function renderReviewPages(r, isDev) {
+function renderReviewPages(r) {
   const view = document.getElementById('viewReview');
   const bar = document.getElementById('reviewPages');
   if (!standaloneCfg || !view || !bar) return;
@@ -10912,7 +10770,7 @@ function renderReviewPages(r, isDev) {
     reviewPageRun = r.runId;
     reviewPage = 'decision';
   }
-  const pages = REVIEW_PAGES.filter(([, , has]) => has(r, isDev));
+  const pages = REVIEW_PAGES.filter(([, , has]) => has(r));
   if (!pages.some(([id]) => id === reviewPage)) reviewPage = 'decision';
   view.dataset.page = reviewPage;
   document.getElementById('reviewFullDetails').classList.remove('hidden');
@@ -10950,7 +10808,7 @@ function renderReviewPages(r, isDev) {
     const table = document.createElement('button');
     table.type = 'button';
     table.className = 'btn';
-    table.textContent = 'At the table';
+    table.textContent = 'Back to the members';
     table.setAttribute('role', 'tab');
     table.setAttribute('aria-selected', 'false');
     table.onclick = () => document.getElementById('playReviewAtTableBtn').click();
@@ -10993,7 +10851,7 @@ function fitScroll(area) {
 /** Trims the Ask screen one step at a time until it fits: tagline and empty chairs first, chair details next. */
 function fitStart() {
   const view = document.getElementById('viewStart');
-  if (!view || view.classList.contains('hidden')) return;
+  if (!view || view.classList.contains('hidden') || flow.on) return;
   if (wideBox.layer) { if (longFits() !== view.classList.contains('long')) renderCouncilTable(); return; }
   const steps = ['fit-1', 'fit-2', 'fit-3', 'fit-4', 'fit-5', 'fit-6'];
   view.classList.remove(...steps);
@@ -11072,6 +10930,7 @@ function fitIdeas() {
   else pages.classList.toggle('snug', rows.some((row) => row.offsetHeight > pages.clientHeight));
 }
 function layoutScreen() {
+  drawFlow();
   fitPageBar();
   fitStart();
   fitLine();
@@ -11090,7 +10949,6 @@ if (standaloneCfg) {
   headerBrand.append(document.querySelector('.rail-brand'), document.querySelector('.motto'));
   document.querySelector('header.topbar .top-left').after(headerBrand);
   // The bar under the header (plan-row.mjs)
-  const viewSwitch = document.getElementById('tonePlainBtn').parentElement;
   const pageBar = Object.assign(document.createElement('div'), { id: 'pageBar', className: 'page-bar' });
   document.getElementById('navTabs').removeAttribute('style');
   const pageDoes = Object.assign(document.createElement('div'), { className: 'page-does' });
@@ -11098,6 +10956,7 @@ if (standaloneCfg) {
   pageDoes.append(document.getElementById('navTabs'), document.getElementById('askModes'));
   pageBar.append(pageDoes, document.getElementById('planRow'));
   setUpLead();
+  setUpFlow();
   let savedStyle = '';
   try { savedStyle = localStorage.getItem('council_style') || ''; } catch {}
   pickStyle('dark');
@@ -11119,7 +10978,7 @@ if (standaloneCfg) {
   const sidePane = window.matchMedia('(max-width:640px)');
   let compactTools, compactDepth;
   function placeComposerTools() {
-    const onTable = tableView.classList.contains('orbs');
+    const onTable = flow.on || tableView.classList.contains('orbs');
     // The speed is a small arrow at the table, and in a chat in a side pane
     const small = onTable || (sidePane.matches && tableView.classList.contains('chatting'));
     if (compactDepth !== small) {
@@ -11140,24 +10999,18 @@ if (standaloneCfg) {
     }
   }
   new MutationObserver(placeComposerTools).observe(tableView,{attributes:true,attributeFilter:['class']});
+  new MutationObserver(placeComposerTools).observe(document.body,{attributes:true,attributeFilter:['class']});
   sidePane.addEventListener('change', placeComposerTools);
   placeComposerTools();
-  // The very first screens have no bar yet: there the view switch stands in the header.
-  const viewHome = document.createComment('View mode');
-  viewSwitch.before(viewHome);
-  // In a side pane both switches are in the menu, so the page keeps the room.
   const headerMenu = document.querySelector('header.topbar .top-right');
-  function dockViewSwitch() {
-    const first = document.body.matches('.no-table,.picking');
-    const at = sidePane.matches ? headerMenu : pageBar;
+  function dockPageDoes() {
+    // The pages of an answer are tabs on the page itself, where that is wide enough
+    const at = sidePane.matches || flow.on ? headerMenu : pageBar;
     if (pageDoes.parentElement !== at) at.prepend(pageDoes);
-    if (first) { if (viewSwitch.previousSibling !== viewHome) viewHome.after(viewSwitch); }
-    else if (at === headerMenu) { if (pageDoes.nextSibling !== viewSwitch) pageDoes.after(viewSwitch); }
-    else if (viewSwitch.parentElement !== pageBar) pageBar.append(viewSwitch);
   }
-  new MutationObserver(dockViewSwitch).observe(document.body,{attributes:true,attributeFilter:['class']});
-  sidePane.addEventListener('change', dockViewSwitch);
-  dockViewSwitch();
+  new MutationObserver(dockPageDoes).observe(document.body,{attributes:true,attributeFilter:['class']});
+  sidePane.addEventListener('change', dockPageDoes);
+  dockPageDoes();
   plus.title = 'Add files, prompt help and more';
   plus.setAttribute('aria-label',plus.title);
   plus.setAttribute('aria-controls','contextMenu');
@@ -11255,12 +11108,7 @@ document.getElementById('challengeDecisionBtn')?.addEventListener('click', () =>
 });
 
 let devInspectorTab = 'seats';
-let devInspectorDismissed = (() => {
-  try {
-    const saved = localStorage.getItem('council_dev_inspector');
-    return saved === 'open' ? false : saved === 'closed' ? true : null;
-  } catch { return null; }
-})();
+let inspecting = false; // opened from Details, and never by itself
 
 function selectDevInspectorTab(tab) {
   devInspectorTab = tab || 'seats';
@@ -11278,11 +11126,8 @@ function renderDevInspector() {
   const pane = document.getElementById('devInspectorPane');
   const toggleBtn = document.getElementById('devInspectorToggleBtn');
   if (!pane) return;
-  const isDev = state.detailLevel === 'technical' && state.surface !== 'companion';
-  if (toggleBtn) toggleBtn.classList.toggle('hidden', !isDev);
-  // Stay closed by default when empty, on non-review views, or on smaller windows; once clicked, user choice sticks
-  const defaultClosed = !state.review || !['review', 'direct'].includes(state.view) || window.matchMedia?.('(max-width:1179px)').matches;
-  const shouldOpen = isDev && !(devInspectorDismissed ?? defaultClosed);
+  const shouldOpen = inspecting && state.surface !== 'companion';
+  if (toggleBtn) toggleBtn.classList.toggle('hidden', !shouldOpen);
   pane.classList.toggle('hidden', !shouldOpen);
   document.body?.classList.toggle('dev-inspector-open', shouldOpen);
   if (typeof wordInspectorButton === 'function') wordInspectorButton(shouldOpen);
@@ -11302,7 +11147,7 @@ function renderDevInspector() {
     } else if (!raw.length) {
       const empty = document.createElement('div');
       empty.className = 'dev-insp-card sub';
-      empty.textContent = 'Run a review on the Council Table to inspect individual model answers, timings, and dissent side-by-side here.';
+      empty.textContent = 'Ask the Council something, and every answer stands here side by side, with its time.';
       seatsEl.appendChild(empty);
     } else {
       raw.forEach((s) => {
@@ -11564,13 +11409,11 @@ function renderDevInspector() {
 }
 
 document.getElementById('devInspectorToggleBtn')?.addEventListener('click', () => {
-  devInspectorDismissed = document.body.classList.contains('dev-inspector-open');
-  try { localStorage.setItem('council_dev_inspector', devInspectorDismissed ? 'closed' : 'open'); } catch {}
+  inspecting = !inspecting;
   renderDevInspector();
 });
 document.getElementById('closeDevInspectorBtn')?.addEventListener('click', () => {
-  devInspectorDismissed = true;
-  try { localStorage.setItem('council_dev_inspector', 'closed'); } catch {}
+  inspecting = false;
   renderDevInspector();
 });
 document.querySelectorAll('#devInspectorPane [data-insp-tab]').forEach((btn) => {

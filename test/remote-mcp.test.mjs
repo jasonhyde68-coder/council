@@ -105,11 +105,11 @@ test('Remote MCP gateway exposes write tools only when allowWrites: true', async
   }
 });
 
-test('Quick Start Guide includes Web Connectors tab for ChatGPT Web & Claude.ai Web', () => {
+test('the guide still has how to use Council in ChatGPT or Claude in a web browser', () => {
   const html = renderInteractiveFlightCard();
   const script = html.split('<script>')[1].split('</script>')[0];
   assert.doesNotThrow(() => new Function(script));
-  assert.match(html, /data-guide-tab="web"/);
+  assert.match(html, /<summary>ChatGPT or Claude in a web browser<\/summary>/);
   assert.match(html, /data-copy-cmd="council remote"/);
   assert.match(html, /cloudflared tunnel --url http:\/\/127\.0\.0\.1:4174/);
 });

@@ -55,7 +55,7 @@ export function ideaCast({ want = '', seats = [], providers = {}, catalog = [], 
   });
 
   const names = cast.map((m) => m.name);
-  const why = !cast.length ? 'Nobody at your table can answer right now.'
+  const why = !cast.length ? 'None of your members can answer right now.'
     : names.length > 1 ? `A bigger question, so Council will ask ${names.slice(0, -1).join(', ')} and ${names.at(-1)}. Different AIs bring different ideas.`
     : !bigger ? `A small ask, so Council will ask just one: ${names[0]}. You still get three different ideas.`
     : `Only ${names[0]} is ready, and asking it several times adds cost, not better ideas. You still get three different ones.`;

@@ -163,7 +163,7 @@ const wideRim = () => document.querySelector('#councilTableStage .table-center-s
 /** What the tab opens: the chat with the Lead, the answer on the table, or the box you write in. */
 function wideLayer() {
   const view = document.getElementById('viewStart');
-  if (view.matches('.hidden,.ideas-mode') || document.body.matches('.no-table,.picking')) return null;
+  if (flow.on || view.matches('.hidden,.ideas-mode') || document.body.matches('.no-table')) return null;
   const stage = document.getElementById('councilTableStage');
   if (view.classList.contains('chatting')) return stage;
   const answer = document.getElementById('tablePlaybackCard');

@@ -267,30 +267,13 @@ test('switching between a chat sidebar and wide table reuses the seven seats', (
   assert.equal(table({ size: [320, 600] }).orbsFit(), true);
 });
 
-test('both switches stand in the bar under the header, and in the menu of a side pane, on every page but the very first screens', () => {
-  const code = page.slice(page.indexOf('function dockViewSwitch()'), page.indexOf('new MutationObserver(dockViewSwitch)'));
-  const header = {}, home = { after(el) { el.parentElement = header; el.previousSibling = home; } };
-  const box = () => ({ append(el) { el.parentElement = this; el.previousSibling = null; }, prepend(el) { el.parentElement = this; } });
-  const bar = box(), menu = box(), pane = { matches: false }, control = { parentElement: header, previousSibling: home };
-  const does = { parentElement: bar, after(el) { el.parentElement = this.parentElement; el.previousSibling = this; } };
-  let first = true;
-  const sync = new Function('document', 'pageBar', 'viewSwitch', 'viewHome', 'pageDoes', 'headerMenu', 'sidePane', code + ';return dockViewSwitch')({ body: { matches: () => first } }, bar, control, home, does, menu, pane);
-  sync();
-  assert.equal(control.parentElement, header);
-  first = false;
-  sync();
-  assert.equal(control.parentElement, bar);
-  pane.matches = true;
-  sync();
-  assert.equal(control.parentElement, menu, 'a side pane has them in the menu');
-  assert.equal(does.parentElement, menu);
-  pane.matches = false;
-  sync();
-  assert.equal(control.parentElement, bar);
-  assert.equal(does.parentElement, bar);
-  first = true;
-  sync();
-  assert.equal(control.parentElement, header);
+test('Review and Ideas are in the menu on the main screen and in a side pane, and tabs on the other pages', () => {
+  const code = page.slice(page.indexOf('function dockPageDoes()'), page.indexOf('new MutationObserver(dockPageDoes)'));
+  const box = () => ({ prepend(el) { el.parentElement = this; } });
+  const bar = box(), menu = box(), pane = { matches: false }, flow = { on: false }, does = { parentElement: null };
+  const sync = new Function('pageBar', 'pageDoes', 'headerMenu', 'sidePane', 'flow', code + ';return dockPageDoes')(bar, does, menu, pane, flow);
+  const at = (narrow, main) => { pane.matches = narrow; flow.on = main; sync(); return does.parentElement === menu ? 'menu' : 'bar'; };
+  assert.deepEqual([at(false, false), at(true, false), at(false, true), at(true, true), at(false, false)], ['bar', 'menu', 'menu', 'menu', 'bar']);
   assert.ok(ORBS_TABLE_CSS.includes('.on-rim:not(.next,[data-side="below"])'));
 });
 

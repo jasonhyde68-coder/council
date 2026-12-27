@@ -25,7 +25,7 @@ body .seat-card.drag-over .seat-face{scale:1.08}
 export const CARRY_ORBS_JS = String.raw`
 /* ---- Picking up an orb ---- */
 const carry = { on: false, missed: false, press: null, done: 0 };
-const orbOf = (el) => el.querySelector('.chair-face,.seat-face,.add') || el;
+const orbOf = (el) => el.querySelector('.chair-face,.seat-face,.flow-sign,.add') || el;
 const zoomed = (el, n) => (n / (el.currentCSSZoom || 1)).toFixed(2) + 'px';
 /** Glides the orb of a seat from where it was let go, or from the place it had, to where it sits now. */
 function glideOrb(room, index, from) {
@@ -34,7 +34,7 @@ function glideOrb(room, index, from) {
   const orb = orbOf(seat), to = boxOf(orb);
   const dx = from.x + from.w / 2 - to.x - to.w / 2, dy = from.y + from.h / 2 - to.y - to.h / 2;
   springPlay(SPRINGS.open, 0, [{ el: orb, draw: (p) => ({ translate: zoomed(orb, dx * (1 - p)) + ' ' + zoomed(orb, dy * (1 - p)), scale: String(from.w / to.w + (1 - from.w / to.w) * p) }) }]);
-  const words = seat.querySelector('.orb-words,.seat-words');
+  const words = seat.querySelector('.orb-words,.seat-words,.flow-who');
   words?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
 }
 /** Where an orb that is let go here would sit: the nearest place, when it is near enough. */
@@ -47,7 +47,7 @@ function nearestPlace(places, x, y) {
   return near;
 }
 function lift(press) {
-  const room = press.el.closest('#councilTableStage,#seatList');
+  const room = press.el.closest('#councilTableStage,#seatList,#flowSeats');
   const lead = press.el.dataset.seat === '0';
   carry.on = true;
   shutBubble();
@@ -92,9 +92,9 @@ function putDown(cancelled) {
 }
 function setUpCarry() {
   document.addEventListener('pointerdown', (e) => {
-    const el = e.target.closest?.('.table-chair.occupied[data-seat],.seat-card[data-seat]');
+    const el = e.target.closest?.('.table-chair.occupied[data-seat],.seat-card[data-seat],.flow-seat[data-seat]:not([data-verdict])');
     // A finger moves an orb at the table in the app window. On Models, and in a panel inside another app, it scrolls
-    if (!el || el.disabled || e.button || !e.isPrimary || (e.pointerType === 'touch' && !el.closest('.one-screen #councilTableStage'))) return;
+    if (!el || el.disabled || e.button || !e.isPrimary || (e.pointerType === 'touch' && !el.closest('.one-screen :is(#councilTableStage,#flowSeats)'))) return;
     carry.press = { el, orb: orbOf(el), id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0, to: null };
   });
   document.addEventListener('pointermove', (e) => {
@@ -108,6 +108,7 @@ function setUpCarry() {
       lift(press);
     }
     press.orb.style.translate = zoomed(press.orb, press.dx) + ' ' + zoomed(press.orb, press.dy);
+    if (flow.on) drawFlow(); // its thread comes along
     const to = nearestPlace(press.places, press.mid[0] + press.dx, press.mid[1] + press.dy);
     if (to === press.to) return;
     press.to?.el.classList.remove('drag-over');
@@ -117,7 +118,7 @@ function setUpCarry() {
   document.addEventListener('pointerup', (e) => { if (e.pointerId === carry.press?.id) carry.on ? putDown() : carry.press = null; });
   document.addEventListener('pointercancel', (e) => { if (e.pointerId === carry.press?.id) carry.on ? putDown(true) : carry.press = null; });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && carry.on) { e.preventDefault(); e.stopPropagation(); putDown(true); } }, true);
-  document.addEventListener('dragstart', (e) => { if (e.target.closest?.('.table-chair,.seat-card')) e.preventDefault(); });
+  document.addEventListener('dragstart', (e) => { if (e.target.closest?.('.table-chair,.seat-card,.flow-seat')) e.preventDefault(); });
 }
 setUpCarry();
 `;

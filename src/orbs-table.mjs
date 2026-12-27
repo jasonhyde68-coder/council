@@ -74,7 +74,7 @@ export const ORBS_TABLE_CSS = String.raw`
 .one-screen .chair-face:has(.orb){line-height:0}
 .one-screen .chair-face .orb{border-radius:50%}
 @@{--orb:clamp(66px,9.4vh,84px);--rim:clamp(700px,58vw,1040px);max-width:1640px}
-.one-screen:not(.no-table,.picking) #viewStart.orbs{justify-content:flex-start;padding-top:8px}
+.one-screen:not(.no-table) #viewStart.orbs{justify-content:flex-start;padding-top:8px}
 @@ :is(#vacantChairs,.chair-bubble){display:none}
 .one-screen:has(#viewStart.orbs:not(.hidden)) #councilTableSub,.one-screen:has(#viewStart.orbs:not(.hidden)) .subbar{display:none}
 @@ #councilTableStage{display:flex;flex-direction:column;align-items:center;gap:0;width:100%;max-width:none;margin:0 auto;padding:0}
@@ -230,12 +230,11 @@ export const ORBS_TABLE_CSS = String.raw`
 @@ .on-rim .free-place .chair-face{width:calc(var(--orb)*.74);height:calc(var(--orb)*.74);margin:calc(var(--orb)*.13);box-shadow:inset 0 3px 7px rgb(0 16 20 / .24);background:var(--side)}
 @@ .on-rim .orchestrator-chair.free-place .chair-face{margin:calc(var(--orb)*.33)}
 @@ .on-rim .free-place:not(.orchestrator-chair) .orb-words{display:none}
-.one-screen:is(.no-table,.picking) #viewStart.orbs .on-rim .vacant{pointer-events:none}
-.one-screen:is(.no-table,.picking) #viewStart.orbs .on-rim .vacant>*{visibility:hidden}
+.one-screen.no-table #viewStart.orbs .on-rim .vacant{pointer-events:none}
+.one-screen.no-table #viewStart.orbs .on-rim .vacant>*{visibility:hidden}
 .one-screen.no-table #viewStart.orbs #councilTableStage{display:grid;grid-template:none;justify-items:center}
 .one-screen.no-table #viewStart.orbs #councilTableStage>.table-center-surface{grid-area:1/1;min-height:270px}
 .one-screen.no-table #viewStart.orbs #leadRow .work-start{z-index:2;grid-area:1/1;align-self:center;width:min(500px,calc(100% - 480px));margin:0;padding:0;border:0;background:none;box-shadow:none;transform:translateY(calc((var(--orb) - 36px) / 2))}
-.one-screen.picking #viewStart.orbs .table-center-surface{padding:36px 40px;border-radius:60px}
 
 /* Less height: everything draws in a little. After that the cards take over (see fitStart) */
 @@:is(.orb-2,.orb-3){--orb:54px}
@@ -463,7 +462,7 @@ function orbsFit() {
   return wide >= 260 && high >= (wide < 740 ? 500 : 440) && orbsNoRoom !== onPage();
 }
 /** Between two open sides, or in a smaller window. */
-const orbsSnug = () => pageSize()[0] < (isGuided() ? 1000 : 1040);
+const orbsSnug = () => pageSize()[0] < 1000;
 /** The table changes shape when a side opens or closes. */
 function orbsChanged(view) {
   const fits = orbsFit();
@@ -499,6 +498,7 @@ function orbRing(role, color, stuck) {
 /** A member's badge. The Lead is the one with the gold ring, whichever AI it is. */
 function buildOrbSvg(provider, effort, mood, roleLens, lead) {
   const kind = orbKind(provider);
+  if (typeof signature === 'function' && standaloneCfg) return signature(kind, 'chair-mascot orb');
   const stuck = mood === 'irritated';
   const [highs, light, deep] = VOICES[kind];
   const bars = highs.map((high, i) => '<rect class="voice-bar" style="--n:' + i + ';--light:' + (70 - i * 10) + '%" x="' + (22 + i * 6.2).toFixed(1) + '" y="' + (36 - high / 2) + '" width="3.2" height="' + high + '" rx="1.6"/>').join('');

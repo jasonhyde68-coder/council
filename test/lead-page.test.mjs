@@ -11,7 +11,7 @@ function lead(over = {}) {
   const state = { askMode: 'review', activity: 'idle', objective: '', detailLevel: 'plain', left: { waiting: [], earlier: [], needed: [], wants: [] }, seats: [], ...over };
   const opened = [];
   const page = runInNewContext(`${LEAD_JS}\n({ inChat, chatQuestion, chatNotes, askContext, costOfBoth, waitingFirst, boxHint, countNeeded, WORK_WORDS, POINT_WORDS, goalOfChat, isSaved, saveStep, openChat, askLead })`, {
-    state, standaloneCfg: {}, isGuided: () => state.detailLevel === 'plain', say: (words, plain) => (state.detailLevel === 'plain' ? plain ?? words : words),
+    state, standaloneCfg: {}, ownName: (name) => name, say: (words, plain) => plain ?? words,
     previousRecommendation: () => '', leadSeat: () => over.lead ?? { provider: 'claude', name: 'Claude' }, onPlan: (s) => !s.paid, sayCost: () => 'about $0.01', estimateAskCost: () => ({ usd: 0.01, unknown: [] }),
     selectFolder: (...a) => opened.push(a), openHistoricalRun: (id) => opened.push([id]), ...over.page,
   });
@@ -71,17 +71,14 @@ test('what is asked after saving a step belongs to that step, also after coming 
 });
 
 test('the page has every part it refers to, and one button that opens and closes the left side', () => {
-  for (const [, id] of LEAD_JS.matchAll(/(?:byId|getElementById)\('([\w-]+)'\)/g)) assert.ok(page.includes(`id="${id}"`) || LEAD_JS.includes(`id = '${id}'`), id);
+  for (const [, id] of LEAD_JS.matchAll(/(?:byId|getElementById)\('([\w-]+)'\)/g)) assert.ok(page.includes(`id="${id}"`) || page.includes(`id = '${id}'`) || page.includes(`id: '${id}'`), id);
   for (const part of Object.values(LEAD_HTML)) assert.ok(page.includes(part));
   assert.ok(page.includes(LEAD_CSS.trim()) && page.includes(LEAD_JS.trim()), 'nothing was changed on the way to the page');
   assert.match(page, /id="askLeadBtn"[^]{0,900}id="copyPrompt"/, 'both ways to ask, side by side in the page');
   assert.equal(page.match(/id="railToggleBtn"/g).length, 1);
 });
 
-test('the first choice is about how someone likes to work, never about how much they know', () => {
-  const pick = LEAD_JS.slice(LEAD_JS.indexOf('const cards ='), LEAD_JS.indexOf("byId('composerCard').before(pick)"));
-  assert.match(pick, /How do you like to work\?/);
-  assert.match(pick, /Work with your Lead/);
-  assert.match(pick, /Go straight to the table/);
-  assert.doesNotMatch(pick, /\b(?:beginner|expert|experienced|new to|simple|easy|advanced|just|don't worry)\b/i);
+test('there is one screen for everyone: no modes, and nobody is asked what kind of user they are', () => {
+  assert.doesNotMatch(page, /How do you like to work\?|tonePlainBtn|toneTechBtn|isGuided|council_view/);
+  assert.doesNotMatch(page, />\s*(?:Guided|Developer)\s*</);
 });

@@ -8,18 +8,22 @@ const outDir = path.join(__dirname, 'assets');
 const outFile = path.join(outDir, 'icon.png');
 fs.mkdirSync(outDir, { recursive: true });
 
-// Generate a crisp 256x256 RGBA PNG of Council's 3-ring emblem on a dark rounded square
+// Generate a crisp 256x256 RGBA PNG of Council's sign on a dark rounded square: three strands that run into one point.
+// The same drawing as appIcon() in src/flow-page.mjs.
 const W = 256;
 const H = 256;
 const raw = Buffer.alloc((W * 4 + 1) * H);
 
 const cx = 128;
 const cy = 128;
-const rings = [
-  { x: cx, y: cy - 34, r: 44, col: [238, 147, 80] }, // Warm terracotta/amber
-  { x: cx - 30, y: cy + 20, r: 44, col: [153, 118, 231] }, // Soft violet
-  { x: cx + 30, y: cy + 20, r: 44, col: [67, 187, 156] }, // Emerald/teal
+const at = (x, y) => [51 + x * 4.3, 51 + y * 4.3]; // the drawing is 36 by 36
+const curve = (p) => Array.from({ length: 161 }, (_, i) => { const t = i / 160, u = 1 - t; return [0, 1].map((k) => u * u * u * p[0][k] + 3 * u * u * t * p[1][k] + 3 * u * t * t * p[2][k] + t * t * t * p[3][k]); });
+const strands = [
+  { points: curve([at(2, 6), at(18, 6), at(12, 18), at(30, 18)]), col: [233, 138, 99] }, // Orange
+  { points: curve([at(2, 18), at(12, 18), at(20, 18), at(30, 18)]), col: [47, 181, 141] }, // Green
+  { points: curve([at(2, 30), at(18, 30), at(12, 18), at(30, 18)]), col: [143, 140, 245] }, // Violet-blue
 ];
+const end = at(30, 18);
 
 function blend(dst, src, a) {
   return Math.round(dst * (1 - a) + src * a);
@@ -35,36 +39,22 @@ for (let y = 0; y < H; y++) {
     const cornerDist = Math.hypot(dx, dy);
     let alpha = cornerDist <= 44 ? 1 : cornerDist < 46 ? (46 - cornerDist) / 2 : 0;
 
-    let r = 18;
-    let g = 21;
-    let b = 27;
+    let r = 16;
+    let g = 19;
+    let b = 23;
 
     if (alpha > 0) {
-      // Subtle radial glow in center
-      const centerD = Math.hypot(x - cx, y - cy);
-      const glow = Math.max(0, 1 - centerD / 120) * 0.14;
-      r = blend(r, 238, glow);
-      g = blend(g, 147, glow);
-      b = blend(b, 80, glow);
-
-      // Draw 3 intersecting rings
-      for (const ring of rings) {
-        const d = Math.abs(Math.hypot(x - ring.x, y - ring.y) - ring.r);
-        if (d < 6.5) {
-          const a = d <= 4.5 ? 0.95 : ((6.5 - d) / 2) * 0.95;
-          r = blend(r, ring.col[0], a);
-          g = blend(g, ring.col[1], a);
-          b = blend(b, ring.col[2], a);
-        }
+      for (const strand of strands) {
+        const d = Math.min(...strand.points.map((p) => Math.hypot(x - p[0], y - p[1])));
+        const a = Math.min(1, Math.max(0, 7 - d));
+        r = blend(r, strand.col[0], a);
+        g = blend(g, strand.col[1], a);
+        b = blend(b, strand.col[2], a);
       }
-
-      // Bright center core dot
-      if (centerD < 11) {
-        const a = centerD <= 9 ? 1 : (11 - centerD) / 2;
-        r = blend(r, 255, a);
-        g = blend(g, 215, a);
-        b = blend(b, 168, a);
-      }
+      const a = Math.min(1, Math.max(0, 20.5 - Math.hypot(x - end[0], y - end[1])));
+      r = blend(r, 245, a);
+      g = blend(g, 242, a);
+      b = blend(b, 234, a);
     }
 
     const idx = rowStart + 1 + x * 4;

@@ -97,13 +97,12 @@ test('a question about a design says that the guide goes along, and that is in t
   assert.doesNotMatch(page({ providers: planOnly, detailLevel: 'plain', objective: 'Is this safe?' }).cost, /guide/);
 });
 
-test('both views show the same facts in their own words', () => {
-  assert.deepEqual(page({ providers: planOnly, detailLevel: 'technical' }), {
-    times: ['Fast (up to 1 min)', 'Balanced (up to 2 min)', 'Deep (up to 2 min)'], cost: 'All seats in your plan · Read-only',
-  });
-  const guided = page({ providers: planAndKey, detailLevel: 'plain' });
-  assert.deepEqual(guided.times, ['Quick (up to 1 min)', 'Normal (up to 2 min)', 'Think hard (up to 2 min)']);
-  assert.match(guided.cost, /^Cost: about \$0\.\d\d$/);
+test('everyone reads the same words about time and cost, whatever was saved before', () => {
+  const times = ['Quick (up to 1 min)', 'Normal (up to 2 min)', 'Think hard (up to 2 min)'];
+  assert.deepEqual(page({ providers: planOnly, detailLevel: 'technical' }), { times, cost: 'Covered by your plans, no extra charge' });
+  const keys = page({ providers: planAndKey, detailLevel: 'plain' });
+  assert.deepEqual(keys.times, times);
+  assert.match(keys.cost, /^Cost: about \$0\.\d\d$/);
 });
 
 test('the cost on the first screen already counts the code that goes along', () => {

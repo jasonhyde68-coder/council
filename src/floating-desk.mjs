@@ -1,24 +1,16 @@
 /** Floating controls for the classic table. Scope to the desk, leaving host cards and sky skins alone. */
 export const FLOATING_DESK_CSS = `
 .one-screen[data-style="dark"]{
-  --island:rgb(25 31 46 / .73);--lip:#f3faff26;--gleam:#fff2;
-  --pool-a:#45538b80;--pool-b:#20636466;--pool-c:#583d7666;--pool-floor:#0c111b;
-  --island-near:rgb(47 58 84 / .82);--desk-pane:rgb(23 30 46 / .76);--active-pane:rgb(198 218 255 / .16);
+  --island:rgb(26 30 36 / .8);--lip:#f5f2ea24;--gleam:#fff1;
+  --island-near:rgb(42 48 56 / .85);--desk-pane:rgb(26 30 36 / .86);--active-pane:rgb(245 242 234 / .13);
   --lift-shadow:0 2px 4px #03061336,0 10px 26px #03071340;
 }
 .one-screen[data-style="light"]{
-  --island:rgb(255 255 255 / .58);--lip:#ffffffdf;--gleam:#ffffffb0;
-  --pool-a:#a9bef0aa;--pool-b:#89d8d67a;--pool-c:#d9b5ee70;--pool-floor:#e9eff8;
+  --island:rgb(255 255 255 / .7);--lip:#18212b24;--gleam:#ffffffb0;
   --island-near:rgb(255 255 255 / .9);--desk-pane:rgb(255 255 255 / .74);--active-pane:#ffffffcc;
   --lift-shadow:0 1px 3px #23375b17,0 9px 25px #3846721a;
 }
-@D,@D:has(#viewStart:is(.orbs,.chatting):not(.hidden)){
-  background:
-    radial-gradient(ellipse 59% 90% at 12% -16%,var(--pool-a),transparent 88%),
-    radial-gradient(ellipse 48% 78% at 95% 30%,var(--pool-b),transparent 90%),
-    radial-gradient(ellipse 56% 72% at 28% 104%,var(--pool-c),transparent 92%),
-    var(--pool-floor)
-}
+@D,@D:has(#viewStart:is(.orbs,.chatting):not(.hidden)){background:var(--paper)}
 @D header.topbar{
   background:transparent;border-color:color-mix(in srgb,var(--lip) 60%,transparent);box-shadow:none;backdrop-filter:none
 }

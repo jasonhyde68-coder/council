@@ -23,7 +23,7 @@ export const LONG_TABLE_CSS = String.raw`
 @C #councilTableWrap{flex:1 1 0!important;display:flex;min-height:0;margin:0;padding:0 8px;background:none}
 @C #councilTableStage[data-count]{display:flex;flex:1;flex-flow:column nowrap;align-items:stretch;gap:6px;width:100%;min-width:0;max-width:960px;margin:0 auto;padding:0 20px 18px;box-sizing:border-box}
 @C :is(#workStart,#startLine,#vacantChairs,#chamberCard,#councilTableSub){display:none!important}
-.one-screen #viewStart.chatting>:is(.intro,#firstRunBanner,#expectBox),.one-screen #viewStart:not(.ideas-mode)>.intro,.one-screen.guided #viewStart:not(.ideas-mode)>#expectBox{display:none}
+.one-screen #viewStart.chatting>:is(.intro,#firstRunBanner,#expectBox),.one-screen #viewStart:not(.ideas-mode)>.intro,.one-screen #viewStart:not(.ideas-mode)>#expectBox{display:none}
 .one-screen:has(#viewStart.chatting:not(.hidden)) .subbar{display:none}
 @C #leadRow{position:static;order:0;display:flex;flex:1 1 0;flex-direction:column;gap:12px;width:100%;min-height:0}
 @C:not(.long) #leadRow{gap:20px}

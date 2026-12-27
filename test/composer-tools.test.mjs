@@ -16,7 +16,8 @@ test('the table moves original shortcuts into + and returns them in compact view
   });
   const bar=node(), ids={};
   const doc={getElementById:id=>ids[id]??=Object.assign(node(),{parentNode:bar}),createComment:node,createElement:node};
-  const place=Function('document','renderWorkStart','window',source+'; return placeComposerTools')(doc,()=>{},{matchMedia:()=>pane});
+  const flow={on:false};
+  const place=Function('document','renderWorkStart','window','flow',source+'; return placeComposerTools')(doc,()=>{},{matchMedia:()=>pane},flow);
   for (const mode of [false,true,true,false,true,false]){
     wide=mode;place();
     for (const id of ['startLine','craftPromptBtn','clearDraftBtn'])

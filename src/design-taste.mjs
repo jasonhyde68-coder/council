@@ -4,6 +4,8 @@
  */
 export const DESIGN_GUIDE = `DESIGN GUIDE. What the person asks for comes first, then the look the project already has, then this.
 
+ASK FIRST, and again before you hand it over: What deserves someone's attention first? What can disappear until it is needed? Does this part explain something, or does it only decorate? Would someone new know what to do without a manual?
+
 START FROM THE SUBJECT
 - Say in one sentence who opens this and what they come to do. Everything on the screen helps with that, or it goes.
 - Ask what this thing is in real life: who takes part, what happens there, what it is made of. Let that shape the layout, the pictures and the movement, on every screen. Keep the words plain. Test: with the name covered, could this belong to any other product? Then it is not there yet.

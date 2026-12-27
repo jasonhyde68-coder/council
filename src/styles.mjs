@@ -6,18 +6,18 @@
 // Keep the original IDs so saved preferences and automatic pairing still work.
 const PLAIN = [
   {
-    id: 'dark', name: 'Dark', base: 'dark', colors: ['#101216','#303641','#a9bdff'],
+    id: 'dark', name: 'Dark', base: 'dark', colors: ['#101317','#2a3038','#b8d9ff'],
     page: {
-      paper:'#101216', side:'#15181e', card:'#1d2129', line:'#454d5c', ink:'#f5f7fc', muted:'#bbc3d2',
-      blaze:'#a9bdff', 'blaze-hover':'#c3d1ff', 'on-blaze':'#101d42', accent:'#b7c9ff', glow:'145 173 255',
+      paper:'#101317', side:'#14181d', card:'#1a1e24', line:'#3d454f', ink:'#f5f2ea', muted:'#b1b9c4',
+      blaze:'#b8d9ff', 'blaze-hover':'#d3e7ff', 'on-blaze':'#0e2134', accent:'#b8d9ff', glow:'184 217 255',
       green:'#75dfb6', rose:'#ff9fa9', amber:'#ffd18c', gemini:'#cfbaff',
     },
   },
   {
-    id: 'light', name: 'Light', base: 'light', colors: ['#eef1f6','#ffffff','#284dcc'],
+    id: 'light', name: 'Light', base: 'light', colors: ['#f7f6f1','#ffffff','#144b83'],
     page: {
-      paper:'#eef1f6', side:'#f7f9fc', card:'#ffffff', line:'#bac3d2', ink:'#151d2c', muted:'#455167',
-      blaze:'#284dcc', 'blaze-hover':'#1b3eb2', 'on-blaze':'#ffffff', accent:'#2143ae', glow:'51 90 204',
+      paper:'#f7f6f1', side:'#f1f0ea', card:'#ffffff', line:'#cdcfcc', ink:'#18212b', muted:'#4b5866',
+      blaze:'#144b83', 'blaze-hover':'#0d3a69', 'on-blaze':'#ffffff', accent:'#144b83', glow:'20 75 131',
       green:'#006344', rose:'#a21d40', amber:'#794000', gemini:'#6138ad',
     },
   },
@@ -180,7 +180,7 @@ export function pageColors() {
 /** The rules for every set. Plain styles reuse their page colors in the menu. */
 export function styleCss() {
   return STYLES.map(({ id, page, menu = page }) => `.one-screen[data-style="${id}"]{${colorsOf(page)}}
-.one-screen[data-style="${id}"] :is(aside.rail,.footer,[aria-controls="rail"][aria-expanded="true"]){${colorsOf(menu)}}`).join('\n');
+.one-screen[data-style="${id}"] :is(aside.rail,[aria-controls="rail"][aria-expanded="true"]),.one-screen[data-style="${id}"]:not(.flow-on) .footer{${colorsOf(menu)}}`).join('\n');
 }
 
 /** One button per style: its colors side by side, with its name below. */

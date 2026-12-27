@@ -4,53 +4,59 @@ Read [DESIGN-TASTE.md](DESIGN-TASTE.md) first. This page adds what is settled fo
 
 Council gives a short version of that guide (`src/design-taste.mjs`) to every model by itself when the work is about a design. Change both together.
 
+## Four questions for every design
+
+They are at the top of [DESIGN-TASTE.md](DESIGN-TASTE.md): attention first, what can disappear, does it explain something, would someone new know what to do. Ask them before you draw something, and again before you keep it.
+
+**One invocation. Multiple minds. One direction.** is the design brief, not only the motto. One question goes in, several members work on it apart from each other, and one next step comes out. The screen shows exactly that.
+
 ## Who it is for
 
-People who are new to working with AI, and developers. Both are adults who know what they want. Guided does the weighing and leaves one obvious next step. Developer shows every detail and stays out of the way.
+Everyone, and everyone gets the same screen: the same setup, the same question and the same plainly worded next step. There are no modes. What a developer wants to see (files and lines, evidence, who disagreed, the exact models, time and cost) is complete and exact, one press away under **Details**, and stays open for who left it open.
 
 Plain words, never talking down: no hand-holding, no praise, no "press A to get B". The next step is always a button right there.
 
-## It is a council, so it looks like one
+## It is a council, and the lines show it
 
-Several minds sit around one table. One of them leads the room, each speaks for itself without hearing the others, and it ends in one direction with a record of who said what. Every screen is a moment of that:
+Members stand apart, because nobody hears the others. A line runs from each of them into one point, and what stands at that point is the one thing to read.
 
-| Screen | What it is at the table |
-|---|---|
-| Start | The question is put on the table |
-| Members working | Each one is thinking at its own seat |
-| Answer | What the table agreed on, and who does not agree |
-| Full answer | The record: what each one said |
-| Chat with the Lead | You and the head of the table |
-| Models | Choosing who sits where |
-| Health | Who can speak now, and how long |
+| Moment | What stands where the lines meet | What the lines say |
+|---|---|---|
+| First visit | What Council does, and one button | Dashed lines to places nobody has yet |
+| Start | The question box | Each line rests in the color of its AI |
+| Members working | The question, and how many have answered | Light runs along the line of who is still working |
+| Answer | The one next step, with its buttons | Green agrees, amber mostly agrees, red disagrees and does not reach the step |
+| What is behind it | How the step came together, or one member's own answer | The line of the open member stands out |
+| Chat with the Lead | The chat | Only the Lead's line is lit |
 
-A new screen gets its place in this table first. If it has none, ask whether Council needs it. This is about what people see. The words stay plain: a button says "Ask Council", never "Convene the assembly".
+The lines end at the next step, never at the Lead. A new screen gets its place in this first. If it has none, ask whether Council needs it. The words stay plain: a button says "Ask Council", never "Convene the assembly".
 
 ## Settled. Do not change these back
 
-- The motto on the front page, word for word: **One invocation. Multiple minds. One direction.**
+- The motto, word for word: **One invocation. Multiple minds. One direction.** Small, slanted, under the name. It is a tag, so it is never as large as the name.
+- The logo is three strands that run into one point: orange, green and violet-blue, one for each main AI. Now and then a faint light runs along them. The opening screen, the header and the icon of the app have the same drawing.
 - One screen. The window never scrolls. Long text scrolls inside its own box, keeps its place and shows that there is more. Never "page 1 of 2", never "read more".
-- A table with depth: seven seats around a rim, free seats included, the Lead at the top with a gold ring.
-- Crisp blue-gray glass in Dark and Light. The rim catches the color of each member.
-- A member is a round badge with five bars: one voice per AI, in its own color, dark on a dark table and light on a light one. It stands still at rest. The bars move while the member works, never two members in step, and are low and grey at a limit. No halo, no glowing spheres, no company logos. The side panel inside an editor has the same badges, and they stand free there too: everyone in one row with the Lead in the middle, the chamber under it, the free places under that. (The code still calls a badge an orb.)
-- A badge stands on its own, with its name and exact model beside it. No box, no card, no bar around or under it. Nothing else stands there, unless that member costs something extra: then "API" or "Credits", on the far side of the name.
-- While an answer lies on the table, each badge wears where that member stands, as a color and a word: green agrees, green with an amber part mostly agrees, red disagrees. No color when nothing was compared or nobody answered. A small +1 says that member saw something the others did not. The colors settle once, seat by seat, and then stand still.
-- Pressing a seat then shows that member's own answer beside the step. Without a press, what stands there is how the step came together: which member each part is from, what only one saw, what was left out, and the small touches, which nobody votes on. A part no member said is marked as that. Anything that is not in the step can be kept with one press.
-- The page is balanced around one middle line: Council in the header, what is left, the Lead and the table. What stands on the left has its mirror on the right, in the same size.
-- The logo is three rings that share one middle, each in the color of one of the three main AIs. It turns slowly, all the time, at one speed. Small sizes have their own drawing, with one solid ring each.
-- A side pane (up to 640 wide) is the same glass table, standing upright, down to 260 wide. The two switches are in the three-bar menu there, the motto is a small tag under the whole header, and the table, the answer and the chat take the height that is left. The box has a plus, Ask Council and a small arrow for the speed, nothing worded beside them. In a chat, a round arrow in the field sends to the Lead. With five or more members the chat has them on two lines: the Lead and New chat first, the others evenly below. The Lead always keeps its name and exact model. The bubble at any other member starts with theirs, because the seat has no room for it.
-- In a wide window the two switches hang from the header like tabs: Review and Ideas on the left, Guided and Developer on the right, in the same place on every page. There they belong to the page, not to the menu and not to the table.
-- What is left is said once: one row under the header, a badge and a number per plan, always in the same order. It is the limit of the session, because that is what people work against. The week is a quiet line in the bubble (Developer has it in the row too) and only takes over at 5% or less, when it is what stops you. Yellow from 50%, red under 30%.
-- Pointing at a badge opens a small glass bubble with the rest, gauges included. Moving off folds it away. Health has the same.
-- A badge can be picked up and put on another place, at the table, in a chat and on Models. The badge itself comes along. Nothing depends on it: the window of a seat has buttons for the same.
-- One strong button at a time. In Guided that is the Lead's, in Developer the Council's.
-- Models is the table seen from above. Press a seat to change who sits there, their job and their thinking; each choice counts at once.
-- The left side starts closed. The table opens clean, without earlier work on it.
-- A chat is the same table, grown long. It takes that size by itself when the chat starts, and goes back when the Council is asked or something new begins. Nobody leaves the room: the members keep their places along its sides, the Lead at the head. Without room at the sides they stand in one row above it. Nobody has to learn a control for this.
-- The tab on the edge of the chat opens it to the whole window, and the same tab brings it back.
+- No table, no rim, no glass room, no spheres. Dark is near black with warm white letters, Light is warm white with near black letters, both flat. Glass is only for what floats: a menu, a bubble.
+- The question and the next step are the largest thing on the screen, in a serif. Everything else is small and quiet.
+- A member is a fine line drawing in the color of its AI, with its name and exact model beside it. No box, no card and no company logo. Nothing else stands there, unless that member costs something extra: then "API" or "Credits".
+- The name is that of the app that answers. A Gemini plan is used through Antigravity, so the member is called Antigravity, with the Gemini model under it. When the app does not say which model it uses, that stands there. Never a guess.
+- A thin ring around each member empties as the limit of its session runs down. It is quiet with plenty left, amber from 50% and red under 30%. Two members on one plan have the same ring. For a member paid with credits, the ring only warns when the money runs low. The ring steps back once the answers are in, because the colors then say who agrees.
+- What is left is also one row at the top, a number per plan, always in the same order. It is the session, because that is what people work against. The week is a quiet line in the bubble and only takes over at 5% or less.
+- Pointing at a member opens a small glass bubble: what is left, when it starts fresh, and whether it is on the plan or costs extra. It never covers the question. Moving off folds it away.
+- Colors say something about an answer only when there is something to compare. A small +1 says that member saw something the others did not. The colors settle once, member by member, and then stand still.
+- Pressing a member shows that member's own answer beside the lines. Without a press, "What is behind it" shows how the step came together: which member each part is from, what only one saw, what was left out, and the small touches, which nobody votes on. A part no member said is marked as that. Anything that is not in the step can be kept with one press.
+- A member can be picked up and put on another place, and its line comes along. Nothing depends on it: the window of a member has buttons for the same.
+- One strong button at a time.
+- Everything that is not needed at every moment is in the one menu at the top right, each thing under its own name. While an answer or a chat is open, "New question" stands in the header.
+- Up to seven members. The one free place is a dashed line with "Add a member".
+- In a side pane, down to 260 wide, the members stand in a row on top and the lines run down into the step. A name that does not fit is left out for everyone, never cut in half: the bubble has it.
+- "Who answers" has the members under each other, as on the main screen, with the ready-made groups beside them. Each choice counts at once.
+- The left side starts closed, and Council opens clean, without earlier work on the screen.
 - New people start in Dark. After that Council opens in the style they chose.
 - Alerts only for what matters. One member at most explains something, and only who works shows it.
 - The Lead organizes the room and reports. It never decides who was right, and no screen may suggest that it does.
+
+The side panel inside an editor still has the table and the badges from before. It follows later.
 
 ## The scale to use
 
@@ -62,6 +68,7 @@ It exists already. Use the names, never loose numbers.
 | Colors of every style | `src/styles.mjs` (`--paper`, `--card`, `--ink`, `--muted`, `--line`, `--blaze`, `--accent`, `--green`, `--amber`, `--rose`) |
 | Movement | `SPRINGS` in `src/smooth-motion.mjs` (`--menu-ease`, `--touch-ease` …) |
 | Glass | `src/floating-desk.mjs` (`--island`, `--lip`, `--gleam`) |
+| The main screen: members, lines and what stands where they meet | `src/flow-page.mjs` (`--ai-…` for the color of an AI, `--serif` for large text) |
 
 `--blaze` is the main button and nothing else. `--green`, `--amber` and `--rose` are for state only.
 
@@ -70,7 +77,7 @@ It exists already. Use the names, never loose numbers.
 - The page is one long template string in `src/card-ui.mjs`. No backticks and no `${` in page code, comments included. Parts in other files use `String.raw`.
 - Styles for the app window start with `.one-screen`. The card inside a chat app keeps its own look.
 - Every style must work: Dark, Light, the five space styles and the color pairs. Check at least Dark, Light and one space style.
-- Measure at 1536×784, 1280×720 and 375×740.
+- Measure at 1536×784, 1280×720, 375×740 and 280×690, with one, three and seven members.
 - Calm mode and "less movement" in the system switch movement off. Test both.
 - Start a test copy with `COUNCIL_HOME` and `COUNCIL_RUNS_DIR` set to throwaway folders, so made-up reviews stay out of the real list.
 - Look at pictures of the real page, also halfway through a movement. The browser throttles a covered window, so judge smoothness in one that is visible.

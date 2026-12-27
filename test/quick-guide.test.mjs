@@ -26,7 +26,7 @@ test('Quick Start Guide modal, top-bar/rail triggers, and first-run banner rende
   assert.match(html, /data-guide-tab="quickstart"/);
   assert.match(html, /data-guide-tab="ide"/);
   assert.match(html, /data-guide-tab="safety"/);
-  assert.match(html, /data-copy-cmd="\/council Is this migration safe\?"/);
+  assert.match(html, /data-copy-cmd="\/council Is this a good plan\?"/);
   assert.match(html, /data-copy-cmd="\/council start Fix checkout race"/);
   assert.match(html, /data-copy-cmd="\/council off"/);
   assert.match(html, /id="guideTryExampleBtn"/);

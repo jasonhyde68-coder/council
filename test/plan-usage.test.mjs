@@ -234,19 +234,23 @@ test('a card always shows its face, its model and what is left, whatever the siz
 
 test('each card names the model that answers there', () => {
   const js = page.slice(page.indexOf('function niceModel('), page.indexOf('function renderCouncilTable()'));
-  const name = (seat, guided, usualModel) => new Function('state', 'onPlan', 'say', 'isGuided', `${js}; return formatChairLabels;`)(
-    { catalog: MODEL_CATALOG, providers: { [seat.provider]: { usualModel } } }, (s) => !s.model?.includes('/'), (words) => words, () => guided)(seat).modelLabel;
+  const labels = (seat, info) => new Function('state', 'onPlan', 'say', `${js}; return formatChairLabels;`)(
+    { catalog: MODEL_CATALOG, providers: { [seat.provider]: info } }, (s) => !s.model?.includes('/'), (words) => words)(seat);
+  const name = (seat, usualModel) => labels(seat, { usualModel }).modelLabel;
   const claude = (model) => ({ provider: 'claude', model });
-  assert.equal(name(claude('claude-cli:claude-opus-5-6'), true), 'Opus 5.6');
-  assert.equal(name(claude('claude-cli:claude-opus-5-6'), false), 'Opus 5.6');
-  assert.equal(name(claude('anthropic/claude-sonnet-5.6'), false), 'Sonnet 5.6');
-  assert.equal(name(claude('claude-cli:claude-opus-5-5-20260801'), true), 'Opus 5.5', 'also one that is not on the list');
-  assert.equal(name({ provider: 'gemini', model: 'gemini-cli:gemini-4-neon' }, true), 'Gemini 4 Neon');
-  assert.equal(name({ provider: 'gemini', model: 'gemini-cli:gemini-4-carbon-high' }, false), '4 Carbon (High)');
-  assert.equal(name(claude('claude-cli'), true, 'claude-opus-5-6[1m]'), 'Opus 5.6', 'nobody picked one: the one the app says it uses');
-  assert.equal(name({ provider: 'codex', model: 'codex-cli' }, true, 'gpt-6.3-astra'), 'GPT-6.3 Astra');
-  assert.equal(name(claude('claude-cli'), true, null), 'Auto · model unconfirmed', 'and no guess when the app has not said');
-  assert.equal(name(claude('claude-cli:opus'), true), 'Opus · version unconfirmed', 'a name alone is not a model');
+  assert.equal(name(claude('claude-cli:claude-opus-5-6')), 'Opus 5.6');
+  assert.equal(name(claude('anthropic/claude-sonnet-5.6')), 'Sonnet 5.6');
+  assert.equal(name(claude('claude-cli:claude-opus-5-5-20260801')), 'Opus 5.5', 'also one that is not on the list');
+  assert.equal(name({ provider: 'gemini', model: 'gemini-cli:gemini-4-neon' }), 'Gemini 4 Neon');
+  assert.equal(name({ provider: 'gemini', model: 'gemini-cli:gemini-4-carbon-high' }), 'Gemini 4 Carbon');
+  const gemini = { provider: 'gemini', model: 'gemini-cli:gemini-4-neon' };
+  assert.equal(labels(gemini, { billingLabel: 'Plan (Antigravity CLI)' }).providerLabel, 'Antigravity', 'named after the app that answers');
+  assert.equal(labels(gemini, { billingLabel: 'Plan (Antigravity CLI)' }).modelLabel, 'Gemini 4 Neon', 'and the model keeps its own name');
+  assert.equal(labels({ provider: 'gemini', model: 'google/gemini-4-neon' }, { billingLabel: 'Plan (Antigravity CLI)' }).providerLabel, 'Gemini', 'not when it is paid with a key');
+  assert.equal(name(claude('claude-cli'), 'claude-opus-5-6[1m]'), 'Opus 5.6', 'nobody picked one: the one the app says it uses');
+  assert.equal(name({ provider: 'codex', model: 'codex-cli' }, 'gpt-6.3-astra'), 'GPT-6.3 Astra');
+  assert.equal(name(claude('claude-cli'), null), 'Auto · model unconfirmed', 'and no guess when the app has not said');
+  assert.equal(name(claude('claude-cli:opus')), 'Opus · version unconfirmed', 'a name alone is not a model');
 });
 
 test('a speech bubble covers nothing, or stays away', () => {

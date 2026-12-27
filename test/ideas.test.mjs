@@ -57,7 +57,7 @@ test('it only asks members who are at your table and can answer', () => {
   const later = { ...plan, cooldownUntil: 'later' };
   assert.deepEqual(pick(NAME, { claude: later, codex: plan, gemini: plan }).who, ['codex']);
   assert.deepEqual(pick(NAME, { claude: { ...plan, cliAvailable: true, cliSignedIn: false }, gemini: plan }, [table[0]]).who, []);
-  assert.match(pick(NAME, { claude: later }, [table[0]]).why, /Nobody at your table/);
+  assert.match(pick(NAME, { claude: later }, [table[0]]).why, /None of your members/);
   assert.deepEqual(pick(NAME, { claude: plan, codex: plan }, table, { justAsked: ['claude'] }).who, ['codex'], 'different ideas come from a different AI when it costs nothing extra');
 });
 
@@ -150,5 +150,5 @@ test('the app does it end to end: ask, save one, ask for different ones, and fin
   const failed = await call(ask);
   assert.deepEqual([failed.missed, failed.inbox], [[{ name: 'your own model', fix: 'ask' }], undefined]);
   assert.deepEqual((await call({ op: 'list' })).inbox, more, 'a failed try changes nothing');
-  assert.match((await call({ ...ask, seats: [{ provider: 'cursor' }] })).error, /Nobody at your table|not/);
+  assert.match((await call({ ...ask, seats: [{ provider: 'cursor' }] })).error, /None of your members|not/);
 });

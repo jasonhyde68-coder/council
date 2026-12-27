@@ -135,7 +135,7 @@ test('nothing goes along unseen: the screen says so, and it counts in the size a
   assert.match(page, /Design guide included/);
   assert.match(page, /with the design guide/);
   assert.match(page, /if \(d\.design_guide\) promptParts\.push\('', d\.design_guide\)/, 'people can read and change it before they copy it');
-  assert.match(page, /'Read by every member before the question'/);
+  assert.match(page, /read\.designGuide \? \[\{ wh/, 'and it stands under Details of the answer');
 });
 
 test('the guide is short, and says the same as the full one', () => {

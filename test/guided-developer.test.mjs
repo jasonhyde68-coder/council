@@ -29,12 +29,12 @@ test('companion sidebar complements host chat without duplicating standalone com
   assert.match(companionHtml, /data-surface="companion"/);
   assert.match(companionHtml, /id="composerCard" class="composer"/); // the chamber stands open in the panel too
   assert.match(companionHtml, /id="companionOverview"/);
-  assert.match(standaloneHtml, /id="tonePlainBtn"[^>]*>Guided<\/button>/);
-  assert.match(standaloneHtml, /id="toneTechBtn"[^>]*>Developer<\/button>/);
+  assert.doesNotMatch(standaloneHtml, /tonePlainBtn|toneTechBtn/, 'one view for everyone');
+  assert.match(standaloneHtml, /id="toggleDetailsBtn"/);
   assert.match(standaloneHtml, /Configured:/);
 });
 
-test('Guided and Developer render one canonical review with zero provider calls, preserving draft, selections, and participant honesty', async () => {
+test('Details show more of the same answer: nothing is asked again, and the draft and the ticks stay', async () => {
   const html = renderInteractiveFlightCard();
   const script = html.split('<script>')[1].split('</script>')[0];
   const reviewCode = script.slice(
@@ -82,6 +82,8 @@ test('Guided and Developer render one canonical review with zero provider calls,
       },
       get childNodes() { return this.children; },
       set innerHTML(v) { if (v === '') this.children = []; },
+      replaceChildren(...items) { this.children = items; },
+      setAttribute() {},
     };
     return el;
   }
@@ -93,7 +95,7 @@ test('Guided and Developer render one canonical review with zero provider calls,
   };
 
   const state = {
-    detailLevel: 'plain',
+    details: false,
     scope: 'repo',
     repoPath: '/repo/council',
     branch: 'main',
@@ -169,25 +171,20 @@ test('Guided and Developer render one canonical review with zero provider calls,
     ctx
   );
 
-  // 1. Guided view (default): concise, hides devMetaPanel & fullDetails, distinguishes configured vs actual participants
+  // 1. Details closed: the step, and who gave no answer
   api.renderReviewView();
-  assert.equal(els.devMetaPanel.classList.contains('hidden'), true);
   assert.equal(els.reviewFullDetails.classList.contains('hidden'), true);
   assert.equal(els.reviewDoFirst.textContent, 'Keep tab restoration scoped by explicit workspace and run ID.');
-  const partGuided = textOf(els.participantBreakdown);
-  assert.match(partGuided, /Participated:\s*Codex/);
-  assert.match(partGuided, /Configured:\s*Claude, Codex, Gemini/);
-  assert.match(partGuided, /Unavailable:\s*Claude \(cooldown\)/);
+  assert.equal(textOf(els.participantBreakdown), 'No answer from Claude (at its limit)');
 
-  // Uncheck the second finding before switching modes
+  // Untick the second finding before opening Details
   const boxes1 = els.reviewCatches.querySelectorAll('input[type=checkbox]');
   assert.equal(boxes1.length, 2);
   boxes1[1].checked = false;
   boxes1[1].onchange();
 
-  // 2. Switch to Developer view: zero provider calls, shows paths/lines/evidence/authority, keeps same next action & checkbox selection
-  state.detailLevel = 'technical';
-  await ctx.callMcpTool('council_set_prefs', { detail_level: 'technical' });
+  // 2. Details open: files, lines, models and times, with the same step and the same ticks
+  state.details = true;
   api.renderReviewView();
   assert.equal(providerCalls.length, 0);
   assert.equal(els.devMetaPanel.classList.contains('hidden'), false);
@@ -196,21 +193,23 @@ test('Guided and Developer render one canonical review with zero provider calls,
   const devText = textOf(els.devMetaPanel);
   assert.match(devText, /202612241801-a179/);
   assert.match(devText, /src\/web-app\.mjs:77/);
-  assert.match(devText, /permissions unchanged/i);
+  assert.match(devText, /codex-cli\s+1\.4 s/);
+  assert.match(devText, /Order of slices/);
+  assert.match(devText, /Covered by your plans/);
   const boxes2 = els.reviewCatches.querySelectorAll('input[type=checkbox]');
   assert.equal(boxes2[0].checked, true);
   assert.equal(boxes2[1].checked, false);
 
-  // 3. Switch back to Guided: preserves unsent draft, parentRunId, and checkbox state with 0 provider calls
-  state.detailLevel = 'plain';
+  // 3. Closed again: the unsent draft and what it follows up on are still there
+  state.details = false;
   api.renderReviewView();
   assert.equal(providerCalls.length, 0);
   assert.equal(state.objective, 'unsent follow-up draft');
   assert.equal(state.parentRunId, 'run-parent-1');
-  assert.equal(els.devMetaPanel.classList.contains('hidden'), true);
+  assert.equal(els.reviewFullDetails.classList.contains('hidden'), true);
 });
 
-test('Guided/Developer preference persists across standalone reload with zero provider calls', async (t) => {
+test('who had Developer on before finds Details open, and everyone gets the same page', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'council-pref-reload-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const repo = join(dir, 'app');
@@ -219,7 +218,7 @@ test('Guided/Developer preference persists across standalone reload with zero pr
 
   const app = await startStandaloneWebApp({ port: 0, allowedWorkspaces: [repo], councilHome: join(dir, 'home') });
   try {
-    // Switch to Developer preference
+    // Saved by an earlier version
     const res = await fetch(app.url + '/api/tool', {
       method: 'POST',
       headers: { 'x-council-token': app.sessionToken },
@@ -229,10 +228,11 @@ test('Guided/Developer preference persists across standalone reload with zero pr
     assert.equal(data.ok, true);
     assert.equal(data.result.structuredContent.detailLevel, 'technical');
 
-    // Reload GET / and confirm Developer preference persisted in initial payload
     const html = await (await fetch(app.url)).text();
     assert.match(html, /"detailLevel":"technical"/);
-    assert.match(html, /id="toneTechBtn" class="seg-btn active"/);
+    const first = html.match(/state\.details = (.*);/)[1];
+    const open = (saved, detailLevel) => runInNewContext(first, { state: { detailLevel }, localStorage: { getItem: () => saved } });
+    assert.deepEqual([open(null, 'technical'), open(null, 'plain'), open('closed', 'technical'), open('open', 'plain')], [true, false, false, true], 'the last choice wins');
   } finally {
     app.server.close();
   }

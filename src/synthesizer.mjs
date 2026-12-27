@@ -834,7 +834,7 @@ export function prepareNextAction(run, context = {}) {
       scope: 'blocked',
       modifiesCode: false,
       headline: 'Nobody could answer this time.',
-      why: 'Council asked everyone at the table, but no answer came back.',
+      why: 'Council asked every member, but no answer came back.',
       blocker: 'Every member ran out of time, reached a limit, or needs you to sign in.',
       shortestPath: 'Open "Choose members" to sign in or pick someone else, then ask again.',
       steps: [],

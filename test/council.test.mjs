@@ -2342,8 +2342,8 @@ test('v0.8.0: Workspace trust & MCP roots, taskless On/Off toggle, Plain English
       },
       { claude: { ready: true }, gemini: { ready: true } }
     );
-    assert.ok(html.includes('id="tonePlainBtn"'));
-    assert.ok(html.includes('id="toneTechBtn"'));
+    assert.ok(!html.includes('id="tonePlainBtn"'), 'one view for everyone');
+    assert.ok(html.includes('id="toggleDetailsBtn"'));
     assert.ok(html.includes('id="pausedView"'));
     assert.ok(html.includes('id="variancePresetBtn"'));
     assert.ok(html.includes('id="tempSelect"'));

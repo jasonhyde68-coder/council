@@ -35,11 +35,8 @@ const RULES = String.raw`
 @@ #viewStart.orbs #councilTableStage[data-count] .table-center-surface::before{content:'';position:absolute;inset:13px;border:1.5px solid var(--metal-groove);border-radius:clamp(105px,calc(18vh - 13px),157px);box-shadow:0 0 0 1.5px var(--metal-cut),inset 0 0 0 1.5px var(--metal-cut),inset 0 3px 9px var(--metal-cut);pointer-events:none}
 @@ #viewStart.orbs #councilTableStage[data-count] .table-center-surface::after{content:'';position:absolute;display:block;inset:calc(var(--orb)*.55) calc(var(--orb)*.62);border:1px solid var(--box-edge);border-radius:clamp(86px,14vh,138px);background:var(--box);box-shadow:0 0 0 1.5px var(--metal-cut),inset 0 0 36px var(--box-light);pointer-events:none}
 @@ #viewStart.orbs.orb-3 #councilTableStage[data-count] .table-center-surface::after{top:22px;bottom:22px}
-@@.picking #viewStart.orbs #councilTableStage[data-count] .table-center-surface::after{inset:22px 24px 13px;border-radius:40px}
-@@.picking #viewStart.orbs #councilTableStage[data-count] .table-center-surface::before{border-radius:47px}
-@@:not(.picking) #viewStart.orbs.sidebar-table #councilTableStage[data-count] .table-center-surface::before{inset:9px;border-radius:57px}
-@@:not(.picking) #viewStart.orbs.sidebar-table #councilTableStage[data-count] .table-center-surface::after{inset:24px 19px;border-radius:44px}
-@@ #viewStart.orbs #viewPick{position:relative;z-index:1}
+@@ #viewStart.orbs.sidebar-table #councilTableStage[data-count] .table-center-surface::before{inset:9px;border-radius:57px}
+@@ #viewStart.orbs.sidebar-table #councilTableStage[data-count] .table-center-surface::after{inset:24px 19px;border-radius:44px}
 @@ #viewStart.orbs #councilTableStage[data-count] .table-center-surface:has(#tablePlaybackCard:not(.hidden))::before{border-radius:31px}
 @@ #viewStart.orbs #councilTableStage[data-count] .table-center-surface:has(#tablePlaybackCard:not(.hidden))::after{inset:24px;border-radius:26px}
 @@ #viewStart.orbs #composerCard:not(.hidden){border-color:var(--box-edge);background:var(--box);box-shadow:0 0 0 1.5px var(--metal-cut),inset 0 0 36px var(--box-light)}

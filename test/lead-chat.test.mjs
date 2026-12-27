@@ -172,7 +172,7 @@ test('the app does it end to end: chat, keep what was passed over, tick it off, 
   assert.deepEqual(await talk('And now?', { chat_id: withFiles.chat.id }), { look: true });
   assert.equal(asked.length, 7, 'nothing was sent');
   assert.match((await talk('key sk-ant-api03-' + 'a1B2'.repeat(24))).error, /secret/);
-  assert.match((await talk('Hi', { seats: [{ provider: 'cursor' }] })).error, /Nobody at your table|not/);
+  assert.match((await talk('Hi', { seats: [{ provider: 'cursor' }] })).error, /None of your members|not/);
   assert.equal(asked.length, 7);
 });
 

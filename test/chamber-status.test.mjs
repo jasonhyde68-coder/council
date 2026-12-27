@@ -33,11 +33,10 @@ test('finished results survive cleared live progress, reordered replies and dupl
   const state = { detailLevel: 'technical', chamberReady: true, activity: 'idle', liveProgress: null, seats: [{provider:'other'}],
     review: { rawSeats, totalSeats: 3, respondedCount: 3 } };
   const rows = render(state);
-  assert.deepEqual(rows.map(r=>r.textContent), [1,2,3].map(i=>'Finished · '+i+'.0s'));
+  assert.deepEqual(rows.map(r=>r.textContent), ['Answered','Answered','Answered'], 'the time each one took is under Details');
   assert.ok(rows.every(r => !r.className.includes('working')));
-  assert.deepEqual(render({ ...state, detailLevel: 'plain' }).map(r=>r.textContent), ['Answered','Answered','Answered'], 'Guided leaves the timings out');
   rawSeats.pop();
   state.review.respondedCount = 2;
   state.review.failures = [{ seatKey: 'claude-3', id: 'Claude' }];
-  assert.equal(render(state)[2].textContent, 'Unavailable');
+  assert.equal(render(state)[2].textContent, "Couldn't answer");
 });

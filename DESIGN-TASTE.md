@@ -9,6 +9,13 @@ Read this before you design, change or judge a screen. It works for any project.
 
 It is drawn from the official design systems of Apple, Google, Microsoft, IBM, Atlassian and Ant Design, with some points from two design skills, named at the end. Lines marked ◆ are our own judgment.
 
+## Four questions, before you draw and before you keep it ◆
+
+1. What deserves someone's attention first?
+2. What can disappear until it is needed?
+3. Does this part explain something? If it only decorates, it goes.
+4. Would someone who is here for the first time know what to do, without a manual?
+
 ## 1. Start with what the screen is for
 
 - Write one sentence: what did the person come here to do? Everything on the screen helps with that, or it goes.

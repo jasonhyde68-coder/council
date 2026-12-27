@@ -85,6 +85,7 @@ import {
 } from './shiplist.mjs';
 import { currentPricing, formatUsageOneLiner, getUsageSummary } from './usage.mjs';
 import { canPickFolder, pickFolder } from './pick-folder.mjs';
+import { appIcon } from './flow-page.mjs';
 import { askLead, leadFor, leadSeat } from './how-to.mjs';
 import { addToChat, changeYou, dropWant, letRead, loadChats, loadWants, loadYou, markTurn, rememberRead, saidBefore, talkToLead, WANTS_HEAD } from './lead-chat.mjs';
 import { leftToDo } from './left-to-do.mjs';
@@ -953,7 +954,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           parentRunId: args.parent_run_id || '',
           customCallers: callers,
           asked: rememberAsk(packet, { contextSummary: args.context_summary, diffMode: isGeneral ? 'none' : args.diff_mode, files: isGeneral ? [] : args.files, mode: args.mode }),
-          detailLevel: loadDeveloperMemory(councilHome).detailLevel || 'plain',
+          detailLevel: 'plain', // the same words for everyone; what a developer wants besides them is under Details
         });
       } catch (err) {
         publishLive({ owner: args.session_id || null, workspacePath: repo, activity: 'idle', activityMessage: '', liveProgress: null });
@@ -1122,7 +1123,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           useInstead: args.use_instead || '',
           repoPath: general ? process.cwd() : repo,
           callers,
-          detailLevel: loadDeveloperMemory(councilHome).detailLevel || 'plain',
+          detailLevel: 'plain', // the same words for everyone; what a developer wants besides them is under Details
         });
       } finally {
         publishLive({ ...live, activity: 'idle', activityMessage: '', liveProgress: null });
@@ -1195,7 +1196,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       const action = nameSources(prepareNextAction(savedRun, { scope: effectiveScope }), repo);
       // They agree on the step and still differ on something else: asking them about that is there too
       if (action.askAgain && args.action_type === 'reconvene') action.type = 'reconvene';
-      if (action.type === 'your_step') throw new Error('Nobody at the table can do this one for you.');
+      if (action.type === 'your_step') throw new Error('None of your members can do this one for you.');
       if (!action.executable) {
         return {
           structuredContent: {
@@ -1484,7 +1485,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           runId: args.run_id,
           approved: args.approved === true,
           customCallers: callers,
-          detailLevel: loadDeveloperMemory(councilHome).detailLevel || 'plain',
+          detailLevel: 'plain', // the same words for everyone; what a developer wants besides them is under Details
         });
         const totalSeats = (out.results?.length || 0) + (out.failures?.length || 0);
         const second = loadSavedRun(out.runId);
@@ -1664,8 +1665,8 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       if (preflight.blocked) throw new Error(preflight.reason);
       const seats = preflight.activeSeats || preflight.selectedModels.map((provider) => ({ provider }));
       const member = leadFor({ seats, providers, catalog: MODEL_CATALOG, pricing: { ...openRouterPrices(seats.map((s) => s.model)), ...currentPricing() } });
-      if (!member) throw new Error('Nobody at your table can answer right now.');
-      return { structuredContent: await askLead({ question: args.question, member, guided: args.guided !== false, callers }) };
+      if (!member) throw new Error('None of your members can answer right now.');
+      return { structuredContent: await askLead({ question: args.question, member, callers }) };
     }
 
     if (name === 'council_left') {
@@ -1772,7 +1773,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       if (preflight.blocked) throw new Error(preflight.reason);
       const seats = preflight.activeSeats || preflight.selectedModels.map((provider) => ({ provider }));
       const seat = leadSeat({ seats, providers, catalog: MODEL_CATALOG, pricing: { ...openRouterPrices(seats.map((s) => s.model)), ...currentPricing() } });
-      if (!seat) throw new Error('Nobody at your table can answer right now.');
+      if (!seat) throw new Error('None of your members can answer right now.');
       const images = validateImages(args.images || []);
       if (images.length && !checkImageCompatibility([seat], providers).allSupported) throw new Error(`${seat.name} cannot look at pictures. Take the picture out, or ask the whole Council.`);
       if (args.parent_run_id) {
@@ -1892,7 +1893,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           taskId: state.task?.taskId || '',
           workstreamId: args.workstream_id || state.task?.taskId || '',
           sessionId: args.session_id || '',
-          detailLevel: loadDeveloperMemory(councilHome).detailLevel || 'plain',
+          detailLevel: 'plain', // the same words for everyone; what a developer wants besides them is under Details
           customCallers: callers,
         });
         const reviewPayload = {
@@ -2090,8 +2091,8 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         description: 'One invocation. Multiple minds. One direction.',
         start_url: '/',
         display: 'standalone',
-        background_color: '#101216',
-        theme_color: '#101216',
+        background_color: '#101317',
+        theme_color: '#101317',
         icons: [
           { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' },
         ],
@@ -2108,22 +2109,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
     }
 
     if (req.method === 'GET' && urlPath === '/icon.svg') {
-      const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
-  <rect width="120" height="120" rx="26" fill="#003740"/>
-  <g transform="translate(20 22)" fill="none" stroke="#fe6700" stroke-width="2.6">
-    <ellipse cx="40" cy="23" rx="18" ry="21"/>
-    <ellipse cx="40" cy="23" rx="12.5" ry="15.5" opacity=".6"/>
-    <g transform="rotate(120 40 38)">
-      <ellipse cx="40" cy="23" rx="18" ry="21"/>
-      <ellipse cx="40" cy="23" rx="12.5" ry="15.5" opacity=".6"/>
-    </g>
-    <g transform="rotate(240 40 38)">
-      <ellipse cx="40" cy="23" rx="18" ry="21"/>
-      <ellipse cx="40" cy="23" rx="12.5" ry="15.5" opacity=".6"/>
-    </g>
-    <circle cx="40" cy="38" r="3.6" fill="#fe6700" stroke="none"/>
-  </g>
-</svg>`;
+      const iconSvg = appIcon();
       res.writeHead(200, { 'content-type': 'image/svg+xml; charset=utf-8', 'cache-control': 'public, max-age=3600' });
       res.end(iconSvg);
       return;

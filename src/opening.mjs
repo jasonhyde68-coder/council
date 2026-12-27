@@ -3,6 +3,7 @@
  * and on the sky they picked. The page needs a second or two, because Council first looks up where the project stands, and
  * everything drawn before that is covered. String.raw: no backticks or dollar-braces in the page's part.
  */
+import { STRANDS_CSS, strandsSvg } from './flow-page.mjs';
 import { skyOf } from './space-look.mjs';
 import { pageColors } from './styles.mjs';
 
@@ -23,23 +24,19 @@ export const PAGE_HEAD = `<!doctype html>
 
 const CSS = String.raw`
 html:has(#opening){overflow:hidden}
-/* Its own copy of the three colors: this is drawn before the page and its styles are there */
-#opening{--leaf-1:#d97757;--leaf-2:#10a37f;--leaf-3:#7b7ceb}
-#opening{position:fixed;inset:0;z-index:2147483000;display:grid;place-content:center;justify-items:center;box-sizing:border-box;padding:24px;background:var(--paper);color:var(--ink);font:400 16px/1.4 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:normal;text-align:center;transition:opacity .3s ease}
+${STRANDS_CSS}#opening{position:fixed;inset:0;z-index:2147483000;display:grid;place-content:center;justify-items:center;box-sizing:border-box;padding:24px;background:var(--paper);color:var(--ink);font:400 16px/1.4 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:normal;text-align:center;transition:opacity .3s ease}
 #opening.sky{background:radial-gradient(ellipse 64% 68% at 50% 47%,var(--haze),transparent),var(--sky) var(--sky-at)/cover no-repeat,var(--paper);text-shadow:0 0 2px var(--word-back),0 0 6px var(--word-back),0 0 14px var(--word-back)}
 #opening.gone{opacity:0;pointer-events:none}
-#opening svg{display:block;width:92px;height:85px;color:var(--logo);transform-origin:50% 51.35%;animation:opening-orbit 9s linear infinite}
-#opening b{display:block;margin:14px 0 0;font-size:30px;font-weight:700;line-height:1.2}
-#opening p{margin:6px 0 0;font-size:16px;font-weight:600;line-height:1.4}
-@media (max-width:420px){#opening{padding:12px}#opening p{font-size:clamp(11.5px,4.3vw,16px);white-space:nowrap}}
+#opening svg{display:block;width:84px;height:84px;color:var(--logo)}
+#opening .strand-light{animation-duration:3.2s}
+#opening b{display:block;margin:12px 0 0;font-size:30px;font-weight:700;line-height:1.2}
+#opening p{margin:7px 0 0;font:italic 400 15px/1.4 Georgia,"Times New Roman",serif;opacity:.8}
+@media (max-width:420px){#opening{padding:12px}#opening p{font-size:clamp(11.5px,4vw,15px);white-space:nowrap}}
 #opening button{justify-self:center;margin:18px 0 0;padding:9px 20px;border:0;border-radius:999px;background:var(--ink);color:var(--paper);font:inherit;font-weight:700;cursor:pointer}
-@keyframes opening-orbit{to{transform:rotate(120deg)}}
-@media (prefers-reduced-motion:reduce){#opening{transition:none}#opening svg{animation:none}}
+@media (prefers-reduced-motion:reduce){#opening{transition:none}}
 `;
 
-// One ring of the mark, drawn three times. The same drawing as #mark in the page, which is not there yet.
-const RING = '<ellipse cx="40" cy="23" rx="18" ry="21"/><ellipse cx="40" cy="23" rx="12.5" ry="15.5" opacity=".6"/>';
-const MARK = `<svg viewBox="0 0 80 74" aria-hidden="true"><g fill="none" stroke-width="2">${[0, 120, 240].map((turn, i) => `<g transform="rotate(${turn} 40 38)" style="stroke:var(--leaf-${i + 1},currentColor)">${RING}</g>`).join('')}</g><circle cx="40" cy="38" r="3.4" fill="currentColor"/></svg>`;
+const MARK = strandsSvg();
 
 const FIRST_JS = String.raw`(function () {
   var opening = document.getElementById('opening');
@@ -101,7 +98,7 @@ export function afterOpening(html) {
 /** When the page could not be made after its opening screen was sent. */
 export const OPENING_FAILED = String.raw`<script>(function () {
   var opening = document.getElementById('opening');
-  opening.querySelector('svg').style.animation = 'none';
+  opening.querySelectorAll('.strand-light').forEach(function (light) { light.remove(); });
   opening.querySelector('p').textContent = 'Council could not open this page.';
   var again = document.createElement('button');
   again.textContent = 'Try again';

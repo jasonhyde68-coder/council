@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runInNewContext } from 'node:vm';
 import { renderInteractiveFlightCard } from '../src/card-ui.mjs';
-import { STYLES, styleCss } from '../src/styles.mjs';
+import { STYLES, styleCss, classicCss } from '../src/styles.mjs';
 
 const page = renderInteractiveFlightCard();
 const script = page.split('<script>')[1].split('</script>')[0];
@@ -28,7 +28,7 @@ test('Settings shows the five space styles, Dark, Light and the six color sets, 
 test('text stands out in every color set, on plain and on tinted patches', () => {
   const weak = [];
   const rules = styleCss().split('\n');
-  assert.equal(rules.length, 22, 'a page and a menu for each set');
+  assert.equal(rules.length, STYLES.length * 2, 'a page and a menu for each set');
   for (const rule of rules) {
     assert.doesNotMatch(rule, /undefined/);
     const where = rule.slice(0, 60);
@@ -94,4 +94,28 @@ test('drop-down lists use the picked colors where the browser allows it, in the 
   assert.match(block, /::picker\(select\)\{[^}]*background:var\(--card\);color:var\(--ink\)/);
   for (const line of block.trim().split('\n')) assert.match(line, /^\.one-screen/);
   assert.doesNotMatch(block, /#[0-9a-f]{3,8}\b/i, 'no fixed colors');
+});
+
+test('both classic palettes keep the shared table, focus and provider reflections without sky artwork', () => {
+  for (const id of ['dark','light']) {
+    const theme=STYLES.find(s=>s.id===id);
+    assert.equal(theme.base,id);
+    assert.equal(theme.colors[0],theme.page.paper);
+    assert.equal(theme.colors[2],theme.page.blaze);
+    assert.ok(styleCss().includes('.one-screen[data-style="'+id+'"]{--paper:'+theme.page.paper));
+  }
+  const finish=classicCss();
+  assert.doesNotMatch(finish,/url\(|animation:|@@|undefined/);
+  assert.match(finish,/var\(--orb-shine-on,none\)/);
+  assert.match(finish,/:focus-visible/);
+  assert.ok(page.includes(finish));
+});
+
+test('glass keeps reflections behind the orb colors and centers the lead above the crown', () => {
+  const css = classicCss();
+  assert.match(css, /var\(--orb-shine-on,none\),\s+linear-gradient\(117deg/);
+  assert.match(page, /data-side="lead"\] \.orb-words\{[^}]*left:50%;transform:translateX\(-50%\)/);
+  assert.match(page, /data-side="lead"\] :is\(\.orb-who,\.orb-left\)\{[^}]*flex-direction:column;align-items:center/);
+  assert.ok(page.includes("view.style.setProperty('--lead-stack', labels.offsetHeight"));
+  assert.doesNotMatch(page, /data-side="lead"\] \.orb-words\{position:static;display:contents/);
 });

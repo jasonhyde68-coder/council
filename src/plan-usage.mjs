@@ -177,7 +177,11 @@ export function askCodex(exe, { args = ['app-server'], background = false } = {}
   return new Promise((resolve, reject) => {
     const { program, options } = starting(exe);
     const child = spawn(program, args, { ...options, stdio: ['pipe', 'pipe', 'ignore'] });
+    let modelWait, receivedModels = false, reading, settled = false;
     const finish = (how, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(modelWait);
       clearTimeout(timer);
       child.stdin.end();
       child.kill();
@@ -207,12 +211,18 @@ export function askCodex(exe, { args = ['app-server'], background = false } = {}
           say({ id: 3, method: 'model/list', params: {} });
           say({ id: 2, method: 'account/rateLimits/read' });
         } else if (message.id === 3) {
+          receivedModels = true;
           model = (message.result?.data || []).find((m) => m.isDefault)?.id;
+          if (reading) finish(resolve, { ...reading, model });
         } else if (message.id === 2) {
           if (message.error) finish(reject, new Error('Codex cannot say what is left'));
           else {
             const plan = readCodexUsage(message.result);
-            finish(resolve, plan && { ...plan, model });
+            // Responses may arrive out of order. Give the model list a
+            // bounded chance to arrive without losing a valid usage reading.
+            reading = plan;
+            if (!plan || receivedModels) finish(resolve, plan && { ...plan, model });
+            else modelWait = setTimeout(() => finish(resolve, plan), 500);
           }
         }
       }
@@ -238,7 +248,9 @@ export function refreshPlanUsage({ gemini, codex } = {}, { maxAgeMs = ASK_AGAIN_
     if (Date.now() - Math.max(askedAt[id] || 0, Date.parse(saved[id]?.at || '') || 0) < maxAgeMs) return null;
     askedAt[id] = Date.now();
     const job = ask(exe, { background })
-      .then((plan) => savePlanUsage(id, plan))
+      // Unrecognized CLI output is not a new reading. Keep the original
+      // observation time so describePlan can age and expire each window.
+      .then((plan) => { if (plan) savePlanUsage(id, plan); })
       .catch(() => {})
       .finally(() => asking.delete(id));
     asking.set(id, job);

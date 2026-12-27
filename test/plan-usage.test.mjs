@@ -87,11 +87,13 @@ test('Antigravity and Codex are asked directly, and an app that cannot answer ke
     readline.createInterface({ input: process.stdin }).on('line', (line) => {
       const m = JSON.parse(line);
       if (m.method === 'initialize') console.log(JSON.stringify({ id: m.id, result: {} }));
-      if (m.method === 'model/list') console.log(JSON.stringify({ id: m.id, result: { data: [{ id: 'gpt-6.2-sol', isDefault: false }, { id: 'gpt-6.3-astra', isDefault: true }] } }));
+      if (m.method === 'model/list') setTimeout(() => console.log(JSON.stringify({ id: m.id, result: { data: [{ id: 'gpt-6.2-sol', isDefault: false }, { id: 'gpt-6.3-astra', isDefault: true }] } })), process.argv[2] === 'late' ? 50 : 0);
       if (m.method === 'account/rateLimits/read') console.log('not json\\n' + JSON.stringify({ method: 'something/else' }) + '\\n' + JSON.stringify({ id: m.id, result: ${JSON.stringify(CODEX)} }));
     });`);
   const codex = await U.askCodex(process.execPath, { args: [codexApp] });
   assert.deepEqual([codex.week.left, codex.model], [0, 'gpt-6.3-astra'], 'and which model it uses when nobody picks one');
+  const late = await U.askCodex(process.execPath, { args: [codexApp,'late'] });
+  assert.equal(late.model,'gpt-6.3-astra');
   await assert.rejects(U.askCodex(process.execPath, { args: [codexApp, 'broken'] }));
   const said = await U.askAntigravity(process.execPath, { args: ['-e', `console.log(${JSON.stringify(ANTIGRAVITY)})`] });
   assert.equal(said.week.left, 56);
@@ -100,6 +102,13 @@ test('Antigravity and Codex are asked directly, and an app that cannot answer ke
   U.savePlanUsage('gemini', { session: { left: 40, resetAt: soon }, week: null, blocked: false });
   await U.refreshPlanUsage({ gemini: path.join(own, 'no-such-app') }, { maxAgeMs: 0 });
   assert.equal(U.getPlanUsage().gemini.fiveHourPct, 40);
+  const before = U.getPlanUsage().gemini.fetchedAt;
+  // An unrecognized response must not clear the prior reading or make it newer.
+  const emptyDir = fs.mkdtempSync(path.join(own, 'blank-'));
+  const exe = path.join(emptyDir,process.platform === 'win32' ? 'blank.cmd' : 'blank');
+  fs.writeFileSync(exe,process.platform === 'win32' ? '@echo unavailable' : '#!/bin/sh\necho unavailable\n',{mode:0o755});
+  await U.refreshPlanUsage({gemini:exe},{maxAgeMs:0});
+  assert.equal(U.getPlanUsage().gemini.fetchedAt,before);
   U.savePlanUsage('gemini', null);
   assert.equal(U.getPlanUsage().gemini, null, 'an app that reports no limits has none');
 });
@@ -232,7 +241,7 @@ test('each card names the model that answers there', () => {
   assert.equal(name({ provider: 'gemini', model: 'gemini-cli:gemini-4-carbon-high' }, false), '4 Carbon (High)');
   assert.equal(name(claude('claude-cli'), true, 'claude-opus-5-6[1m]'), 'Opus 5.6', 'nobody picked one: the one the app says it uses');
   assert.equal(name({ provider: 'codex', model: 'codex-cli' }, true, 'gpt-6.3-astra'), 'GPT-6.3 Astra');
-  assert.equal(name(claude('claude-cli'), true, null), 'Default model', 'and no guess when the app has not said');
+  assert.equal(name(claude('claude-cli'), true, null), 'Auto · model unconfirmed', 'and no guess when the app has not said');
 });
 
 test('a speech bubble covers nothing, or stays away', () => {
@@ -259,4 +268,48 @@ test('every icon in the header has a name', () => {
   assert.equal(icons.length, 7);
   const named = icons.filter(([tag, id]) => (/aria-label="[^"]+"/.test(tag) && /data-tip="[^"]+"/.test(tag)) || { modeBadge: 'nameIcon(badge,', healthTogglePill: 'nameIcon(pill,', calmModeToggleBtn: 'nameIcon(calmBtn,' }[id] && page.includes({ modeBadge: 'nameIcon(badge,', healthTogglePill: 'nameIcon(pill,', calmModeToggleBtn: 'nameIcon(calmBtn,' }[id]));
   assert.equal(named.length, icons.length);
+});
+
+test('preview seats keep versioned names and show a shared plan instead of fabricated seat quotas', async () => {
+  const {exampleTable} = await import('./helpers/orbit-preview.mjs');
+  const {preferredSeats,demoProviders} = exampleTable();
+  const js = page.slice(page.indexOf('function niceModel('),page.indexOf('function renderCouncilTable()'));
+  const format = new Function('state','onPlan','say','isGuided',js+';return formatChairLabels')(
+    {catalog:MODEL_CATALOG,providers:demoProviders},()=>true,s=>s,()=>true);
+  assert.deepEqual(preferredSeats.map(s=>format(s).modelLabel),[
+    'Opus 5.6','GPT-6.3 Astra','Gemini 4 Neon','Haiku 5.5','GPT-6.2 Sol'
+  ]);
+  assert.deepEqual(preferredSeats.map(s=>demoProviders[s.provider].planQuota.weeklyPct),[87,63,18,87,63]);
+  assert.equal(demoProviders.claude.planQuota.fiveHourPct,null);
+  assert.ok(page.includes('class="fuel-word"> left'));
+});
+
+test('standalone Health shows readiness, usage warnings, sign-in, missing status and a return path', () => {
+  const body = page.slice(page.indexOf('function syncPulseGridVisibility()'),page.indexOf('function replaceUnavailableSeat('));
+  const control = {classList:{toggle(){}},setAttribute(k,v){this[k]=v}};
+  const label = {};
+  const document = {getElementById:id=>id==='healthPillLabel'?label:control};
+  const info = {ready:true};
+  const state = {seats:[{provider:'codex'}],providers:{codex:info}};
+  const draw = new Function('document','state','standaloneCfg','nameIcon','onPlan','creditLeft','planLeft','say',
+    body+';return syncPulseGridVisibility')(document,state,{},()=>{},()=>true,()=>null,()=>info.planQuota,x=>x);
+  draw();
+  assert.equal(label.textContent,'Health · All ready');
+  info.planQuota={lowWarning:'18% left'};
+  draw();
+  assert.equal(label.textContent,'Health · 1 warning');
+  info.cliAvailable=true;
+  info.cliSignedIn=false;
+  draw();
+  assert.equal(label.textContent,'Health · Sign in needed');
+  state.healthExpanded=true;
+  draw();
+  assert.equal(label.textContent,'‹ Back to table');
+  assert.equal(control['aria-expanded'],'true');
+  state.healthExpanded=false;
+  state.providers={};
+  info.planQuota=null;
+  draw();
+  assert.equal(label.textContent,'Health · Unconfirmed');
+  assert.equal(control['aria-expanded'],'false');
 });

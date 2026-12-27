@@ -75,7 +75,7 @@ test('a member sits where someone pressed, nobody else moves, and only the next 
 
 test('the table shows where there is room for it, and the cards everywhere else', () => {
   assert.equal(table().orbsFit(), true);
-  assert.equal(table({ size: [375, 640] }).orbsFit(), false, 'a phone');
+  assert.equal(table({ size: [375, 640] }).orbsFit(), true, 'portrait glass table');
   assert.equal(table({ size: [1100, 400] }).orbsFit(), false, 'a low window');
   assert.equal(table({ chat: true }).orbsFit(), false, 'talking with the Lead');
   assert.equal(table({ body: [] }).orbsFit(), false, 'the card inside another app');
@@ -87,7 +87,7 @@ test('between two open sides the table gets narrower and stays a table', () => {
   assert.equal(both.orbsSnug(), true);
   assert.equal(table({ size: [744, 553] }).orbsFit(), true, 'both sides open in a window of 1280');
   assert.equal(table({ size: [1061, 608] }).orbsSnug(), false, 'one side open');
-  assert.equal(table({ size: [700, 608] }).orbsFit(), false, 'too narrow for words beside the seats');
+  assert.equal(table({ size: [700, 608] }).orbsFit(), true, 'compact labels beside chat');
   const view = (...on) => ({ classList: { contains: (name) => on.includes(name) } });
   assert.equal(both.orbsChanged(view('orbs')), true, 'a side opened, so it is drawn again');
   assert.equal(both.orbsChanged(view('orbs', 'snug')), false);
@@ -96,7 +96,8 @@ test('between two open sides the table gets narrower and stays a table', () => {
 test('what is left stands on two lines, the week under the 5-hour limit, yellow from half and red under 30%', () => {
   const tone = new Function(page.match(/function fuelTone\(left\) \{[\s\S]*?\n\}/)[0] + '; return fuelTone;')();
   assert.deepEqual([100, 51, 50, 30, 29, 0].map(tone), ['', '', 'warn', 'warn', 'low', 'low']);
-  assert.ok(page.indexOf("limitRow(say('5h', 'Now')") < page.indexOf("limitRow(say('Wk', 'Week')"));
+  assert.match(page, /limitRow\('5h', pq.fiveHourPct\)[\s\S]*limitRow\('Week', pq.weeklyPct\)/);
+  assert.ok(ORBS_TABLE_CSS.includes('0 0/10% 100% repeat-x'));
   const css = ORBS_TABLE_CSS;
   assert.match(css, /\.on-rim \.chair-fuel\{display:grid;grid-template-columns:auto auto 52px/, 'name, number and bar, then the next line');
   assert.match(css, /\.on-rim :is\(\.fuel-row,\.fuel-top\)\{display:contents/);
@@ -277,4 +278,59 @@ test('what someone needs is at the table: both numbers, the Lead, the cost and o
   assert.match(page, /id="ctxGoalBtn"/);
   assert.match(page, /getElementById\('ctxGoalBtn'\)\.onclick/);
   assert.doesNotMatch(page, /Edit layout|STADIUM_LAYOUTS/, 'nobody has to drag seats around');
+});
+
+test('switching between a chat sidebar and wide table reuses the seven seats', () => {
+  const classes = new Set(['orbs','snug']);
+  const view = { classList: { contains: c => classes.has(c) } };
+  const narrow = table({ size: [442, 710] });
+  assert.ok(narrow.orbsFit());
+  assert.ok(narrow.orbsChanged(view));
+  classes.add('sidebar-table');
+  assert.equal(narrow.orbsChanged(view), false);
+  assert.ok(table({ size: [800, 710] }).orbsChanged(view));
+  assert.equal(table({ size: [310, 640] }).orbsFit(), false);
+  assert.equal(table({ size: [442, 420] }).orbsFit(), false);
+  assert.equal(table({ size: [320, 600] }).orbsFit(), true);
+});
+
+test('wide view docks the existing switch, restores it on exit and labels both lower vacancies', () => {
+  const code = page.slice(page.indexOf('function dockViewSwitch()'),page.indexOf('const dockObserver'));
+  const home = {parentElement:{},after(el){el.parentElement=this.parentElement}};
+  const dock = {append(el){el.parentElement=this}};
+  const control = {parentElement:home.parentElement};
+  let wide=true;
+  const sync = new Function('tableView','document','modeRow','viewSwitch','viewHome',code+';return dockViewSwitch')(
+    {matches:()=>wide},{body:{matches:()=>false}},{closest:()=>dock},control,home);
+  sync();
+  assert.equal(control.parentElement,dock);
+  wide=false;
+  sync();
+  assert.equal(control.parentElement,home.parentElement);
+  assert.ok(ORBS_TABLE_CSS.includes('.on-rim:not(.next,[data-side="below"])'));
+});
+
+test('model labels use the switch line color and leave vacant seats clickable', () => {
+  assert.ok(ORBS_TABLE_CSS.includes('.occupied:not(.free-place) .orb-words::after'));
+  assert.ok(ORBS_TABLE_CSS.includes('background:var(--table-wire);pointer-events:none'));
+  assert.ok(ORBS_TABLE_CSS.includes('border-top:1px solid var(--table-wire)'));
+  for (const edge of ['left','right','below','lead']) {
+    assert.ok(ORBS_TABLE_CSS.includes('[data-side="'+edge+'"] .occupied .orb-words::after'));
+  }
+});
+
+test('a narrow window keeps its first screen readable, its + menu whole and what is left per plan in sight', () => {
+  assert.match(page, /\.no-table #viewStart\.orbs\.sidebar-table #leadRow \.work-start\{width:min\(330px,calc\(100% - 130px\)\)\}/);
+  assert.match(page, /\.sidebar-table #councilTableStage #composerCard #contextMenu\{left:0;right:auto;max-width:none\}/, 'the menu is not as narrow as its button');
+  assert.match(page, /\.sidebar-table:not\(\.orb-3\) #orbsBench:not\(:empty\)\{display:flex/, 'no words fit beside the orbs there, so the numbers stand above the table');
+});
+
+test('a lower window keeps the table for the answer: the Lead takes fewer lines and the answer scrolls sooner', () => {
+  assert.match(page, /:is\(\.orb-1,\.orb-2,\.orb-3\) #councilTableStage \[data-side="lead"\] \.orb-who\{flex-flow:row wrap/);
+  assert.match(page, /\.orb-2 \.playback-action\{max-height:7em\}/);
+  assert.match(page, /\.orb-3 \.playback-action\{max-height:5\.6em\}/);
+});
+
+test('Ideas has no button for how deep a review goes', () => {
+  assert.match(page, /#viewStart\.ideas-mode :is\(\.ctx-wrap,#depthSelect,\.depth-trigger,/);
 });

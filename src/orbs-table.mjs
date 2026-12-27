@@ -411,6 +411,7 @@ function placeOrbs() {
   if (!wide || !view.classList.contains('orbs')) return;
   const round = Math.min(high / 2, parseFloat(getComputedStyle(rim).borderTopLeftRadius) || 0);
   const inset = 7;
+  const shine = [];
   for (const slot of rim.querySelectorAll('.table-slot.on-rim')) {
     const at = slot.dataset.at;
     const side = at.includes('right') ? 1 : at.includes('left') ? -1 : 0;
@@ -425,8 +426,16 @@ function placeOrbs() {
     }
     slot.style.setProperty('--x', Math.round(x) + 'px');
     slot.style.setProperty('--y', Math.round(y) + 'px');
+    shine.push(orbShine(slot, Math.round(x), Math.round(y)));
   }
+  rim.style.setProperty('--orb-shine-on', shine.filter(Boolean).join(',') || 'none');
   lightRim();
+}
+/** The color an orb throws on the rim beside it. Only a metal rim shows it (see space-look.mjs). */
+function orbShine(slot, x, y) {
+  const face = !slot.classList.contains('resting') && slot.querySelector('.table-chair.occupied:not(.cooldown) .orb-air')?.className.split('face-')[1];
+  const color = face && (ORB_COLORS[face] || ORB_COLORS.claude);
+  return color && 'radial-gradient(circle calc(var(--orb)*1.5) at ' + x + 'px ' + y + 'px,' + color + 'a6 28%,' + color + '38 62%,transparent)';
 }
 /** After the members are drawn: who sits where, and what goes along with this way of showing the table. */
 function dressTable(orbs, numbers, places) {

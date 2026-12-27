@@ -2,7 +2,7 @@
  * What was done and when: the saved versions (commits) of a project, whoever or whatever made them, and the stretches of
  * work they belong to. It only reads Git and what Council already saved. No AI is asked anything.
  */
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { getCouncilHome, getWorkspaceStateDir, writeJsonAtomic } from './workspace.mjs';
@@ -78,19 +78,37 @@ export function saysItIsDone(point, commits) {
 
 const quoteKnown = new Map();
 /** The version that changed the line a warning was about. Null when that is not saved in a version yet, or can't be told. */
-export function changedIn({ repo, file, quote, createdAt }, commits) {
+export function changedIn({ repo, file, quote, createdAt }, commits, toLookUp) {
   const name = String(file || '').replaceAll('\\', '/');
   const later = commits.filter((c) => Date.parse(c.at) > Date.parse(createdAt || 0) && c.files.some((f) => f === name || f.endsWith(`/${name}`)));
   if (later.length < 2) return later[0] || null;
   const line = String(quote || '').split('\n').map((l) => l.trim()).sort((a, b) => b.length - a.length)[0];
   const key = [repo, name, line, later[0].id].join('\0');
   if (!quoteKnown.has(key)) {
+    const ask = ['log', '--branches', 'HEAD', '--no-merges', '-1', '--format=%H', `-S${line}`, `${later.at(-1).id}~1..`, '--', name];
+    if (toLookUp && line) {
+      toLookUp.push({ key, repo, ask });
+      return later[0];
+    }
     let found = '';
-    try { if (line) found = git(repo, 'log', '--branches', 'HEAD', '--no-merges', '-1', '--format=%H', `-S${line}`, `${later.at(-1).id}~1..`, '--', name).trim(); } catch { /* the first version of a project has nothing before it */ }
+    try { if (line) found = git(repo, ...ask).trim(); } catch { /* the first version of a project has nothing before it */ }
     if (quoteKnown.size > 500) quoteKnown.clear();
     quoteKnown.set(key, found);
   }
   return later.find((c) => c.id === quoteKnown.get(key)) || later[0];
+}
+
+/** Asks Git what changedIn put aside, a few questions at a time, so that it knows the answers. */
+export async function lookUpChanges(toLookUp) {
+  const left = [...new Map(toLookUp.map((q) => [q.key, q])).values()];
+  if (quoteKnown.size + left.length > 500) quoteKnown.clear();
+  const next = async () => {
+    for (let q = left.pop(); q; q = left.pop()) {
+      const { key, repo, ask } = q;
+      quoteKnown.set(key, await new Promise((done) => execFile('git', ask, { cwd: repo, encoding: 'utf8', windowsHide: true, maxBuffer: 20 * 1024 * 1024 }, (err, out) => done(err ? '' : out.trim()))));
+    }
+  };
+  await Promise.all(Array.from({ length: 6 }, next));
 }
 
 /**

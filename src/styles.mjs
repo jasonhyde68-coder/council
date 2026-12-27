@@ -158,6 +158,11 @@ function colorsOf(t) {
 }
 
 /** The rules for every set. The two plain styles are the page's own light and dark theme. */
+/** The page's main colors in every style, for the opening screen. Dark is what it starts from. */
+export function pageColors() {
+  return [{ id: 'light', paper: '#f3fafc', ink: '#002934', accent: '#a92e00' }, ...[...SPACE, ...SETS].map(({ id, page }) => ({ id, ...page }))];
+}
+
 export function styleCss() {
   return [...SPACE, ...SETS].map(({ id, page, menu }) => `.one-screen[data-style="${id}"]{${colorsOf(page)}}
 .one-screen[data-style="${id}"] :is(aside.rail,.footer,[aria-controls="rail"][aria-expanded="true"]){${colorsOf(menu)}}`).join('\n');

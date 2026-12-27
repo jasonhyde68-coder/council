@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { renderInteractiveFlightCard } from './card-ui.mjs';
 import { startStandaloneWebApp } from './web-app.mjs';
-import { startRemoteMcpGateway } from './remote-mcp.mjs';
 import { buildContextPacket, findWork, formatPreviewManifest } from './context.mjs';
 import { checkProviderStatus, describeAskCost, fanOutBlind } from './providers.mjs';
 import { runInit } from './setup.mjs';
@@ -111,6 +110,7 @@ if (cmd === 'remote') {
   const allowWrites = args.includes('--allow-writes');
   const token = getFlag(args, '--token', '');
   const wsFlag = getFlag(args, '--workspace', '');
+  const { startRemoteMcpGateway } = await import('./remote-mcp.mjs'); // a big piece that only this needs
   const gw = await startRemoteMcpGateway({
     port,
     allowWrites,

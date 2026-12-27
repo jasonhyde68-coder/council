@@ -163,8 +163,11 @@ export function sortWork({ runs = [], goals = [], chats = [], ideas = [], done =
   return { waiting, earlier, needed, away, checkIns, goals, bring, answeredIn, quiet, sessions: sessionsOf({ events, commits, now }) };
 }
 
-/** What waits for someone in one project ("__general__" for questions without one). `mine` says whether a question belongs to it. */
-export function leftToDo({ repo, mine, councilHome, runsDir }) {
+/**
+ * What waits for someone in one project ("__general__" for questions without one). `mine` says whether a question belongs to it.
+ * With `toLookUp`, nothing waits for Git about a single line: those questions are put in it for lookUpChanges.
+ */
+export function leftToDo({ repo, mine, councilHome, runsDir, toLookUp }) {
   const at = runsDir ? { runsDir } : {};
   const runs = listRecentRuns({ limit: Infinity, ...at }).filter((r) => mine(r.workspacePath)).slice(0, 60).map((r) => {
     try {
@@ -185,7 +188,7 @@ export function leftToDo({ repo, mine, councilHome, runsDir }) {
   return {
     ...sortWork({
       runs, goals, ideas, commits, chats: loadChats(repo, councilHome), done: loadJournalMeta(councilHome).done, notes: loadNotes(repo, councilHome),
-      fixIn: (p) => changedIn({ ...p, repo }, commits),
+      fixIn: (p) => changedIn({ ...p, repo }, commits, toLookUp),
     }),
     wants: loadWants(repo, councilHome),
     allowed: runs.map((r) => [r.runId, r.allowedProviders || []]),

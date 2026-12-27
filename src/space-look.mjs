@@ -115,6 +115,12 @@ const LIGHT = ['orbitday', 'saturn'];
 export const SPACE_STYLES = Object.keys(MATERIALS);
 /** The addresses of their pictures, which the app serves from src/pictures. */
 export const SPACE_PICTURES = SPACE_STYLES.map((id) => `/space-${id}.webp`);
+/** The sky alone, for the opening screen. Nothing for a style without one. */
+export function skyOf(id) {
+  if (!MATERIALS[id]) return {};
+  const { logo, haze, 'sky-at': at, 'word-back': back } = MATERIALS[id];
+  return { sky: `url(/space-${id}.webp)`, 'sky-at': at, haze, 'word-back': back, logo };
+}
 const styles = (ids) => `.one-screen:is(${ids.map((id) => `[data-style="${id}"]`).join(',')})`;
 
 /** The rules for the space styles, and a small picture of each on its button in Settings. */

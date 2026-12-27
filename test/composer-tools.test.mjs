@@ -24,3 +24,10 @@ test('the table moves original shortcuts into + and returns them in compact view
   }
   assert.match(html,/padding-inline:clamp\(0px,calc\(15% - 32px\),86px\)/);
 });
+
+test('the prompt caret is decorative only while empty and unfocused',()=>{
+  const html=renderInteractiveFlightCard();
+  assert.match(html,/#northStar:placeholder-shown:enabled:not\(:focus\):not\(\[readonly\]\)/);
+  assert.match(html,/@media \(prefers-reduced-motion:no-preference\)\{[^{}]+\{\s*animation:promptCaret/);
+  assert.match(html,/#northStar\{caret-color:var\(--accent\)/);
+});

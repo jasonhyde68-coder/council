@@ -42,7 +42,20 @@ export const ORBS_TABLE_CSS = String.raw`
 @@ #composerCard:focus-within{border-color:rgb(var(--glow) / .65)}
 @@ #composerCard::before{border-radius:inherit;opacity:.2}
 @@ #composerCard:has(#askLeadBtn.hidden){padding-top:22px}
-@@ #composerCard #northStar{grid-column:1;height:calc(72px + var(--more,0px));min-height:0;padding:4px 2px 2px;outline:none;resize:none}
+@@ #composerCard #northStar{grid-column:1;height:calc(72px + var(--more,0px));min-height:0;padding:4px 2px 2px 6px;outline:none;resize:none}
+/* The empty field suggests typing without taking keyboard focus. */
+.one-screen #composerCard #northStar{caret-color:var(--accent)}
+.one-screen:not(.calm-mode,.orbs-rest):not(:has(dialog[open])) #composerCard #northStar:placeholder-shown:enabled:not(:focus):not([readonly]){
+  background-image:linear-gradient(var(--accent),var(--accent));
+  background-repeat:no-repeat;background-origin:content-box;background-clip:padding-box;
+  background-position:-4px .25em;background-size:1.5px 1em;
+}
+@media (prefers-reduced-motion:no-preference){
+.one-screen:not(.calm-mode,.orbs-rest):not(:has(dialog[open])) #composerCard #northStar:placeholder-shown:enabled:not(:focus):not([readonly]){
+  animation:promptCaret 1.2s step-end infinite
+}
+}
+@keyframes promptCaret{0%,100%{background-size:1.5px 1em}55%{background-size:0 1em}}
 @@ #composerCard:has(#contextMenu:not(.hidden)){z-index:4}
 @@.ideas-mode #composerCard:not(.hidden){padding-bottom:58px}
 @@ #composerCard #clearDraftBtn{top:18px;right:58px}

@@ -17,6 +17,7 @@ import { ideaCast, soundsLikeReview } from './ideas.mjs';
 import { askTime, currentPricing, estimateAskCost, formatUsageOneLiner, planPays, whoPays } from './usage.mjs';
 import { openRouterPrices } from './plan-models.mjs';
 import { memberChoices } from './member-choices.mjs';
+import { spaceCss } from './space-look.mjs';
 import { styleButtons, styleCss } from './styles.mjs';
 import { aboutMyCode, checkInDue, CODE_WORDS, filesRead, workFor } from './your-work.mjs';
 
@@ -2011,9 +2012,12 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
 }
 /* The styles in Settings: each shows its own colors */
 .one-screen .appearance-row{display:none}
-@media (min-width:501px){.one-screen .prefs-menu{width:324px}}
+@media (min-width:501px){.one-screen .prefs-menu{width:372px}}
 .one-screen .style-row{display:grid;gap:7px;font-size:12.5px}
-.one-screen .style-list{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.one-screen .style-list{display:grid;grid-template-columns:repeat(20,minmax(0,1fr));gap:4px 0}
+.one-screen .style-pick{grid-column:span 5}
+.one-screen .style-pick:nth-child(-n+5){grid-column:span 4}
+.one-screen .style-pick:nth-child(-n+5) .style-colors i{display:none}
 .one-screen .style-pick{display:grid;gap:4px;padding:5px;border:1px solid transparent;border-radius:10px;background:none;color:var(--ink);font:inherit;font-size:11px;text-align:center;cursor:pointer}
 .one-screen .style-pick:hover{background:var(--side)}
 .one-screen .style-pick[aria-pressed="true"]{border-color:var(--accent);background:var(--side);font-weight:700}
@@ -2062,6 +2066,7 @@ ${CONNECT_CSS}
 .one-screen .to-connect #appPill{display:none}
 ${POLISH_SCALE_CSS}
 ${ORBS_TABLE_CSS}}
+${spaceCss()}
 
 </style>
 </head>

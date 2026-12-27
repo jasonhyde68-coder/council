@@ -16,8 +16,8 @@ function contrast(a, b) {
 }
 const over = (top, share, back) => top.map((v, i) => v * share + back[i] * (1 - share));
 
-test('Settings shows Dark, Light and the six color sets, each by its own colors', () => {
-  assert.deepEqual(STYLES.map((s) => s.name), ['Dark', 'Light', 'Apricot', 'Santorini', 'Twilight', 'Blackberry', 'Lacquer', 'Spa day']);
+test('Settings shows the five space styles, Dark, Light and the six color sets, each by its own colors', () => {
+  assert.deepEqual(STYLES.map((s) => s.name), ['Orbit night', 'Orbit day', 'Aurora', 'Saturn', 'Eclipse', 'Dark', 'Light', 'Apricot', 'Santorini', 'Twilight', 'Blackberry', 'Lacquer', 'Spa day']);
   const menu = page.slice(page.indexOf('id="prefsMenu"'), page.indexOf('id="toggleProseBtn"'));
   for (const { id, colors } of STYLES) {
     const button = menu.split(`data-style-id="${id}"`)[1].split('</button>')[0];
@@ -28,7 +28,7 @@ test('Settings shows Dark, Light and the six color sets, each by its own colors'
 test('text stands out in every color set, on plain and on tinted patches', () => {
   const weak = [];
   const rules = styleCss().split('\n');
-  assert.equal(rules.length, 12, 'a page and a menu for each set');
+  assert.equal(rules.length, 22, 'a page and a menu for each set');
   for (const rule of rules) {
     assert.doesNotMatch(rule, /undefined/);
     const where = rule.slice(0, 60);

@@ -32,6 +32,7 @@ import {
 } from './synthesizer.mjs';
 import { computeNextAction } from './orchestrator.mjs';
 import { appToOffer } from './desktop-app.mjs';
+import { SPACE_PICTURES } from './space-look.mjs';
 import { appsHere, connectApps } from './setup.mjs';
 import { askAgain, isGeneral as isGeneralRun, rememberAsk } from './ask-again.mjs';
 import { askForIdeas, ideaCast } from './ideas.mjs';
@@ -2085,6 +2086,12 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       };
       res.writeHead(200, { 'content-type': 'application/manifest+json; charset=utf-8', 'cache-control': 'no-store' });
       res.end(JSON.stringify(manifest, null, 2));
+      return;
+    }
+
+    if (req.method === 'GET' && SPACE_PICTURES.includes(urlPath)) {
+      res.writeHead(200, { 'content-type': 'image/webp', 'cache-control': 'public, max-age=86400' });
+      res.end(await fs.promises.readFile(new URL('./pictures' + urlPath, import.meta.url)));
       return;
     }
 

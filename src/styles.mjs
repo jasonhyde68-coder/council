@@ -7,6 +7,69 @@ const PLAIN = [
   { id: 'dark', name: 'Dark', base: 'dark', colors: ['#003740', '#fe6700'] },
   { id: 'light', name: 'Light', base: 'light', colors: ['#f3fafc', '#003740', '#fe6700'] },
 ];
+/** The five with a picture behind the table. What they are made of is in space-look.mjs. */
+const SPACE = [
+  {
+    id: 'orbit', name: 'Orbit night', base: 'dark', colors: ['#050a18', '#3b5bb5', '#f0c25a'],
+    page: {
+      paper: '#050a18', side: '#0b1428', card: '#0f1a33', line: '#3a4a6b', ink: '#f4f7ff', muted: '#b9c5dd',
+      blaze: '#f0c25a', 'blaze-hover': '#ffd98a', 'on-blaze': '#1d1403', accent: '#f5cf7a', glow: '240 194 90',
+      green: '#6fe39a', rose: '#ff9f9f', amber: '#ffd166', gemini: '#cdbfff',
+    },
+    menu: {
+      side: '#0b1428', card: '#13203c', line: '#3a4a6b', ink: '#f4f7ff', muted: '#b9c5dd',
+      blaze: '#f0c25a', 'blaze-hover': '#ffd98a', 'on-blaze': '#1d1403', accent: '#f5cf7a', glow: '240 194 90', green: '#6fe39a', rose: '#ff9f9f',
+    },
+  },
+  {
+    id: 'orbitday', name: 'Orbit day', base: 'light', colors: ['#7fa9e6', '#f4f8ff', '#e0b25c'],
+    page: {
+      paper: '#b4cff5', side: '#dbe7fa', card: '#f5f9ff', line: '#8fa9d4', ink: '#0b1546', muted: '#2a3766',
+      blaze: '#dfb159', 'blaze-hover': '#eec473', 'on-blaze': '#1d1403', accent: '#1f3285', glow: '223 177 89',
+      green: '#07502f', rose: '#8a0f2c', amber: '#5e3600', gemini: '#432892',
+    },
+    menu: {
+      side: '#dbe7fa', card: '#f5f9ff', line: '#8fa9d4', ink: '#0b1546', muted: '#2a3766',
+      blaze: '#dfb159', 'blaze-hover': '#eec473', 'on-blaze': '#1d1403', accent: '#1f3285', glow: '223 177 89', green: '#07502f', rose: '#8a0f2c',
+    },
+  },
+  {
+    id: 'aurora', name: 'Aurora', base: 'dark', colors: ['#03161b', '#1f8a68', '#7ff0a8'],
+    page: {
+      paper: '#03161b', side: '#07222a', card: '#0d2f36', line: '#336468', ink: '#f2fffb', muted: '#b3d0cd',
+      blaze: '#7ff0a8', 'blaze-hover': '#a5f7c2', 'on-blaze': '#03211a', accent: '#8cf5b8', glow: '127 240 168',
+      green: '#6ff0a0', rose: '#ffa3a3', amber: '#ffd76a', gemini: '#cfbfff',
+    },
+    menu: {
+      side: '#07222a', card: '#0d2f36', line: '#336468', ink: '#f2fffb', muted: '#b3d0cd',
+      blaze: '#7ff0a8', 'blaze-hover': '#a5f7c2', 'on-blaze': '#03211a', accent: '#8cf5b8', glow: '127 240 168', green: '#6ff0a0', rose: '#ffa3a3',
+    },
+  },
+  {
+    id: 'saturn', name: 'Saturn', base: 'light', colors: ['#d9c2ea', '#dba794', '#560f4b'],
+    page: {
+      paper: '#d9c2ea', side: '#eadbf3', card: '#fcf6fd', line: '#b795c4', ink: '#2b0833', muted: '#4c2a55',
+      blaze: '#560f4b', 'blaze-hover': '#701a62', 'on-blaze': '#fff1f8', accent: '#5a1250', glow: '150 60 130',
+      green: '#07482b', rose: '#820b2c', amber: '#5c3200', gemini: '#43208a',
+    },
+    menu: {
+      side: '#eadbf3', card: '#fcf6fd', line: '#b795c4', ink: '#2b0833', muted: '#4c2a55',
+      blaze: '#560f4b', 'blaze-hover': '#701a62', 'on-blaze': '#fff1f8', accent: '#5a1250', glow: '150 60 130', green: '#07482b', rose: '#820b2c',
+    },
+  },
+  {
+    id: 'eclipse', name: 'Eclipse', base: 'dark', colors: ['#0a0705', '#8a5b39', '#f5a83c'],
+    page: {
+      paper: '#0a0705', side: '#16100b', card: '#211914', line: '#5c4735', ink: '#fff8ef', muted: '#d3c1ae',
+      blaze: '#f5a83c', 'blaze-hover': '#ffc06b', 'on-blaze': '#1f0f00', accent: '#ffbf6e', glow: '245 168 60',
+      green: '#74e07e', rose: '#ff9d8c', amber: '#ffd45e', gemini: '#cdbcff',
+    },
+    menu: {
+      side: '#16100b', card: '#211914', line: '#5c4735', ink: '#fff8ef', muted: '#d3c1ae',
+      blaze: '#f5a83c', 'blaze-hover': '#ffc06b', 'on-blaze': '#1f0f00', accent: '#ffbf6e', glow: '245 168 60', green: '#74e07e', rose: '#ff9d8c',
+    },
+  },
+];
 const SETS = [
   {
     id: 'apricot', name: 'Apricot', base: 'light', colors: ['#ffbd78', '#0b4b4b'],
@@ -82,7 +145,7 @@ const SETS = [
   },
 ];
 
-export const STYLES = [...PLAIN, ...SETS];
+export const STYLES = [...SPACE, ...PLAIN, ...SETS];
 
 function colorsOf(t) {
   const all = {
@@ -96,7 +159,7 @@ function colorsOf(t) {
 
 /** The rules for every set. The two plain styles are the page's own light and dark theme. */
 export function styleCss() {
-  return SETS.map(({ id, page, menu }) => `.one-screen[data-style="${id}"]{${colorsOf(page)}}
+  return [...SPACE, ...SETS].map(({ id, page, menu }) => `.one-screen[data-style="${id}"]{${colorsOf(page)}}
 .one-screen[data-style="${id}"] :is(aside.rail,.footer,[aria-controls="rail"][aria-expanded="true"]){${colorsOf(menu)}}`).join('\n');
 }
 

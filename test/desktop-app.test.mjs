@@ -110,11 +110,17 @@ test('the pill has words and color, and is gone after the download', () => {
 
 test('Council opens filling the screen, from the shortcut and in the app', () => {
   const read = (name) => fs.readFileSync(new URL('../' + name, import.meta.url), 'utf8');
-  const shortcut = read('scripts/launch-council-app.vbs');
-  assert.match(shortcut, /--app=" & ADDRESS & "\?full --start-maximized"/, 'the page is asked for the whole screen, and a browser that was not running too');
-  const helper = shortcut.match(/BuildPath\(scripts, "([^"]+\.ps1)"\)/);
-  assert.ok(shortcut.indexOf('& browser &') < helper.index, 'the window does not wait for the helper');
-  const fill = read('scripts/' + helper[1]);
-  assert.match(fill, /!IsZoomed\(window\)[\s\S]*IsNew\(\$front, \$room\.Width, \$room\.Height\)\) \{ \[Council\.Win\]::Maximize\(\$front\); break \}/, 'only the new window');
+  const opener = read('scripts/open-council.mjs');
+  assert.match(opener, /\[`--app=\$\{address\}\?full`, '--start-maximized'\]/, 'the page is asked for the whole screen, and a browser that was not running too');
+  assert.match(opener, /!before\.has\(one\) && one === user\.GetForegroundWindow\(\)[\s\S]*user\.ShowWindow\(window, 3\)/, 'only the new window');
   assert.match(read('desktop/main.mjs'), /mainWindow\?\.maximize\(\);\s*mainWindow\?\.show\(\);/);
+});
+
+test('the shortcut does nothing that looks like a virus', () => {
+  // McAfee took one away that asked the network for something and started hidden PowerShell
+  const files = fs.readdirSync(new URL('../scripts/', import.meta.url));
+  assert.deepEqual(files.filter((name) => name.endsWith('.ps1')), []);
+  const script = fs.readFileSync(new URL('../scripts/launch-council-app.vbs', import.meta.url), 'utf8');
+  assert.doesNotMatch(script, /powershell|WinHttp|XMLHTTP|https?:\/\/|Bypass/i);
+  assert.ok(files.includes(script.match(/BuildPath\(scripts, "([^"]+)"\)/)[1]));
 });

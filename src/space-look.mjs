@@ -52,11 +52,7 @@ const RULES = String.raw`
 @@ #viewStart.orbs .on-rim .chair-model{color:var(--ink);font-weight:500}
 @L .fuel-row:not(.low,.warn) .chair-fuel-fill{background:#12874a}
 
-/* The Lead on one line: LEAD Claude */
-@@ #viewStart.orbs:not(.snug) [data-side="lead"] .orb-who{grid-template-columns:auto auto;gap:1px 7px;max-width:290px}
-@@ #viewStart.orbs:not(.snug) [data-side="lead"] .orb-who .chair-name{grid-area:1/2}
-@@ #viewStart.orbs:not(.snug) [data-side="lead"] .orb-who .chair-crown{grid-area:1/1;padding:0;border:0;background:none;color:var(--lead-word);font-size:16px;line-height:1.2}
-@@ #viewStart.orbs:not(.snug) [data-side="lead"] .orb-who .chair-status{grid-area:auto/1/auto/-1}
+@@ #viewStart.orbs [data-side="lead"] .chair-crown{color:var(--lead-word)}
 `;
 
 const DARK_DEPTH = '0 30px 60px -16px rgb(0 0 0 / .85),0 0 0 1px rgb(0 0 0 / .7),inset 0 1.5px 2px rgb(255 255 255 / .34),inset 0 -2px 4px rgb(0 0 0 / .5)';

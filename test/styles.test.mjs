@@ -114,6 +114,8 @@ test('both classic palettes keep the shared table, focus and provider reflection
 test('glass keeps reflections behind the orb colors and centers the lead above the crown', () => {
   const css = classicCss();
   assert.match(css, /var\(--orb-shine-on,none\),\s+linear-gradient\(117deg/);
-  assert.match(css, /data-side="lead"\] \.orb-words\{[^}]*left:50%;transform:translateX\(-50%\)/);
-  assert.match(css, /:has\(\[data-side="lead"\] \.fuel-row\)/);
+  assert.match(page, /data-side="lead"\] \.orb-words\{[^}]*left:50%;transform:translateX\(-50%\)/);
+  assert.match(page, /data-side="lead"\] :is\(\.orb-who,\.orb-left\)\{[^}]*flex-direction:column;align-items:center/);
+  assert.ok(page.includes("view.style.setProperty('--lead-stack', labels.offsetHeight"));
+  assert.doesNotMatch(page, /data-side="lead"\] \.orb-words\{position:static;display:contents/);
 });

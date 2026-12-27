@@ -17,9 +17,10 @@ import { ideaCast, soundsLikeReview } from './ideas.mjs';
 import { askTime, currentPricing, estimateAskCost, formatUsageOneLiner, planPays, whoPays } from './usage.mjs';
 import { openRouterPrices } from './plan-models.mjs';
 import { memberChoices } from './member-choices.mjs';
+import { orbitCss, orbitControls, orbitScript } from './living-orbit.mjs';
 import { PAGE_HEAD } from './opening.mjs';
 import { spaceCss } from './space-look.mjs';
-import { styleButtons, styleCss } from './styles.mjs';
+import { classicCss, styleButtons, styleCss } from './styles.mjs';
 import { aboutMyCode, checkInDue, CODE_WORDS, filesRead, workFor } from './your-work.mjs';
 
 function esc(str) {
@@ -647,6 +648,23 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .icon-btn:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
   .icon-btn.paused { background:var(--soft); color:var(--accent); }
   .icon-btn .activity-badge { position:absolute; top:-2px; right:-3px; margin:0; }
+  #configuredRoster{display:none}
+  @media(min-width:641px){
+    .one-screen #modeBadge:not(.paused) #modeBadgeText::before{content:'Models · '}
+    .one-screen .top-right :is(#modeBadge,#healthTogglePill){border-radius:999px;padding-inline:10px;white-space:nowrap;border-color:var(--line)}
+    .one-screen .top-right #healthTogglePill{margin-left:6px}
+    .one-screen #healthTogglePill:not(.warn,.alert,.open)::before{position:static;flex:none}
+    .one-screen #healthTogglePill:not(.warn,.alert,.open) .ico{display:none}
+    .one-screen #healthTogglePill:not(.warn,.alert,.open){color:var(--green)}
+  }
+  @media(min-width:1450px){
+    .one-screen:has(#viewStart.orbs:not(.snug,.hidden)) #modeBadge:not(.paused) #modeBadgeText{display:none}
+    .one-screen:has(#viewStart.orbs:not(.snug,.hidden)) #modeBadge #configuredRoster:not(:empty){display:block;max-width:23vw;text-overflow:ellipsis;overflow:hidden}
+  }
+  .one-screen .pulse-head{flex-wrap:wrap;overflow-wrap:anywhere}
+  .one-screen .pulse-seat-count{white-space:nowrap}
+  .one-screen #healthTogglePill.unknown:not(.warn,.alert,.open){color:var(--muted)}
+  .one-screen #healthTogglePill.unknown::before{background:var(--muted)}
   .health-btn #healthPillLabel:not(:empty) { font-size:12px; }
   .health-btn::before { content:''; position:absolute; top:5px; right:5px; width:7px; height:7px; border-radius:999px; background:var(--green); box-shadow:0 0 0 2px var(--paper); }
   .health-btn:is(.warn, .alert, .open)::before { display:none; }
@@ -1821,7 +1839,7 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
 .one-screen #viewStart .meta-row{margin-top:4px}
 .one-screen #reviewerMetaBtn{display:none}
 @media(min-width:900px){.one-screen #railUsage{display:none}}
-.one-screen #viewStart:is(.fit-1,.fit-2,.fit-3,.fit-4,.fit-5) :is(#vacantChairs .table-slot:not(:first-child),#vacantChairs .vacant b,#vacantChairs .vacant br){display:none}
+.one-screen #viewStart:is(.fit-1,.fit-2,.fit-3,.fit-4,.fit-5) :is(#vacantChairs .vacant b,#vacantChairs .vacant br){display:none}
 .one-screen #viewStart:is(.fit-1,.fit-2,.fit-3,.fit-4,.fit-5) #councilTableStage{margin:8px auto;gap:14px}
 .one-screen #viewStart:is(.fit-1,.fit-2,.fit-3,.fit-4,.fit-5) #vacantChairs:not([hidden]){margin:6px auto 0}
 .one-screen #viewStart:is(.fit-1,.fit-2,.fit-3,.fit-4,.fit-5) #vacantChairs .vacant{min-height:0;width:auto;padding:4px 14px;border-radius:999px;align-items:center}
@@ -1924,6 +1942,10 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
 .one-screen .tour-spot{position:absolute;border:2px solid var(--blaze);border-radius:16px;box-shadow:0 0 0 200vmax rgba(0,0,0,.62);pointer-events:none;transition:left .25s,top .25s,width .25s,height .25s}
 .one-screen .tour.no-spot .tour-spot{border:0}
 .one-screen .tour-card{position:absolute;box-sizing:border-box;width:min(400px,calc(100vw - 16px));padding:18px 20px;border:1px solid var(--line);border-radius:16px;background:var(--card);box-shadow:0 18px 50px rgba(0,0,0,.4)}
+.one-screen .tour-card{display:flex;flex-direction:column;max-height:calc(100dvh - 16px);overflow:auto}
+.one-screen .tour-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.one-screen .tour-card .tour-say{min-height:0;overflow:auto;overscroll-behavior:contain}
+.one-screen .tour-card .tour-exit{padding:6px 10px;font-size:13px;color:var(--ink);border:1px solid var(--line)}
 .one-screen .tour-card h2{margin:2px 0 8px;font-size:19px}
 .one-screen .tour-card small{color:var(--muted);font-size:12px}
 .one-screen .tour-card p{margin:7px 0;line-height:1.45}
@@ -1935,7 +1957,7 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
 .one-screen .ask-modes{display:flex;justify-content:center;gap:4px;width:max-content;margin:2px auto 6px;padding:3px;border:1px solid var(--line);border-radius:999px;background:var(--card)}
 .one-screen .ask-modes .btn{padding:4px 18px;border-color:transparent;border-radius:999px;background:transparent;color:var(--muted);font-weight:600}
 .one-screen .ask-modes .btn[aria-pressed="true"]{background:var(--blaze);color:var(--on-blaze)}
-.one-screen #viewStart.ideas-mode :is(.ctx-wrap,#depthSelect,#craftPromptBtn,#trackSessionBtn,#diffManifestChip,#contextChipsBar,#imageCompatNotice,#resumeInline),
+.one-screen #viewStart.ideas-mode :is(.ctx-wrap,#depthSelect,.depth-trigger,#craftPromptBtn,#trackSessionBtn,#diffManifestChip,#contextChipsBar,#imageCompatNotice,#resumeInline),
 .one-screen #viewStart.ideas-mode>:is(#followUpPill,#priorContext,#workStart,#firstRunBanner,#expectBox,#availNote){display:none!important}
 .one-screen .idea-cast:not(.hidden){display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 10px;margin:6px auto 0;padding:0 16px;font-size:13px;text-align:center}
 .one-screen .idea-cast.problem{color:var(--rose)}
@@ -2050,6 +2072,8 @@ ${CONNECT_CSS}
 ${POLISH_SCALE_CSS}
 ${ORBS_TABLE_CSS}}
 ${spaceCss()}
+${classicCss()}
+${orbitCss}
 
 </style>
 </head>
@@ -2164,7 +2188,7 @@ ${spaceCss()}
         </div>
         <button id="modeBadge" type="button" class="icon-btn${paused ? ' paused' : ''}">
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/></svg>
-          <span id="modeBadgeText"></span>
+          <span id="modeBadgeText"></span><span id="configuredRoster"></span>
         </button>
         <button id="healthTogglePill" type="button" class="icon-btn health-btn" aria-expanded="false">
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
@@ -2199,6 +2223,7 @@ ${spaceCss()}
             <div class="style-row">
               <span id="styleLabel">Colors</span>
               <div class="style-list" role="group" aria-labelledby="styleLabel">${styleButtons()}</div>
+              ${orbitControls}
             </div>
             <div class="prefs-row appearance-row">
               <span>Appearance</span>
@@ -2390,6 +2415,7 @@ ${spaceCss()}
           <div id="tableChairSlot5" class="table-slot table-slot-5"></div>
           <div id="tableChairSlot6" class="table-slot table-slot-6"></div>
           <div class="table-center-surface">
+            <span class="track-haze" aria-hidden="true"><i></i></span>
             <div id="tablePlaybackCard" class="table-playback-card hidden">
               <div class="playback-head">
                 <span id="playbackCertPill" class="certainty-pill high">Consensus</span>
@@ -3474,7 +3500,8 @@ function pickStyle(id, keep) {
   document.body.dataset.style = id;
   document.querySelectorAll('.style-pick').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
   document.querySelector('meta[name="theme-color"]').content = getComputedStyle(document.body).getPropertyValue('--paper').trim();
-  if (keep) try { localStorage.setItem('council_style', id); } catch {}
+  // What is on screen now can differ from the pick, by the time of day. The opening screen follows what was on screen last.
+  try { localStorage.setItem('council_shown', id); if (keep) localStorage.setItem('council_style', id); } catch {}
 }
 
 function providerForModel(model) {
@@ -5338,6 +5365,7 @@ function renderAll() {
   badge.classList.toggle('paused', Boolean(state.paused));
   const seatNames = [...new Set(state.seats.map((s) => (s.provider || 'seat')[0].toUpperCase() + (s.provider || 'seat').slice(1)))];
   document.getElementById('modeBadgeText').textContent = state.paused ? say('Paused') : String(state.seats.length);
+  document.getElementById('configuredRoster').textContent = state.paused ? '' : 'Models · ' + formatActiveRosterSummary();
   nameIcon(badge, state.paused ? say('Paused') : say('Configured: ', 'At the table: ') + (formatActiveRosterSummary() || seatNames.join(' · ')) + say('. Click to configure.', '. Choose who answers'));
   document.getElementById('togglePause').textContent = state.paused ? say('Turn On') : say('Pause');
 
@@ -5396,6 +5424,8 @@ function renderAll() {
   const ensemble = computeEnsembleDepth();
   renderDepthTimes();
   document.getElementById('depthSelect').value = ensemble.tier;
+  const depthControl = document.getElementById('depthSelect');
+  depthControl.title = 'Review depth · ' + (depthControl.selectedOptions?.[0]?.textContent || ensemble.tier);
   renderAskCost();
   const limits = Object.entries(state.providers || {})
     .filter(([, info]) => info && info.limitNote)
@@ -5725,7 +5755,7 @@ function renderAll() {
         let changed = 0;
         state.seats.forEach((s) => {
           const p = String(s.provider || '').toLowerCase();
-          if (cliMap[p] && (state.providers || {})[p]?.cliAvailable && s.model !== cliMap[p]) {
+          if (cliMap[p] && (state.providers || {})[p]?.cliAvailable && s.model !== cliMap[p] && !(onPlan(s) && s.model?.startsWith(cliMap[p] + ':'))) {
             s.model = cliMap[p];
             changed += 1;
           }
@@ -6709,7 +6739,16 @@ function syncPulseGridVisibility() {
     const open = typeof standaloneCfg !== 'undefined' && standaloneCfg && state.healthExpanded;
     pill.classList.toggle('open', Boolean(open));
     pillLbl.textContent = open ? '‹ Back to table' : issueN > 0 ? String(issueN) : '';
-    nameIcon(pill, open
+    const unknown = !issueN && (!state.seats.length || state.seats.some(s => typeof provs[String(s.provider).toLowerCase()]?.ready !== 'boolean'));
+    pill.classList.toggle('unknown', unknown);
+    if (standaloneCfg && !open) {
+      const status = signInNeededCount === issueN && issueN ? 'Sign in needed'
+        : alertCount ? issueN + (issueN === 1 ? ' needs attention' : ' need attention')
+        : warnCount ? issueN + (issueN === 1 ? ' warning' : ' warnings')
+        : unknown ? 'Unconfirmed' : 'All ready';
+      pillLbl.textContent = 'Health · ' + status;
+    }
+    nameIcon(pill, !open && unknown ? 'Health · Unconfirmed' : open
       ? '‹ Back to table'
       : signInNeededCount > 0
       ? say('Health · ' + signInNeededCount + ' need sign-in', signInNeededCount + (signInNeededCount === 1 ? ' needs' : ' need') + ' you to sign in')
@@ -7349,11 +7388,15 @@ function formatChairLabels(seat) {
   } else {
     modelLabel = say('Default');
   }
-  if (isGuided()) modelLabel = /[(]Default[)]$|^Default$/.test(modelLabel) ? 'Default model' : modelLabel.replace(/ [(][^)]*[)]$/, '');
+  const automatic = !picked || picked === id + '-cli' || picked === 'cursor:auto';
+  if (automatic && !usual) modelLabel = 'Auto · model unconfirmed';
+  else if (isGuided()) modelLabel = modelLabel.replace(/ [(][^)]*[)]$/, '');
   else if (/^Gemini .*[(]/.test(modelLabel) && !/Default/.test(modelLabel)) modelLabel = modelLabel.slice(7); // with its thinking level it is too long for a card, and the card says Gemini above it
   return {
     providerLabel,
-    modelLabel: modelLabel || say('Default'),
+    modelSource: usual ? (state.providers?.[id]?.usualModelSource || 'Plan selection') : '',
+    modelId: told?.id || usual || picked,
+    modelLabel: modelLabel || 'Model unconfirmed',
     fullLabel: providerLabel + ' · ' + (modelLabel || say('Default')),
   };
 }
@@ -7652,9 +7695,9 @@ function renderCouncilTable() {
 
       const modelEl = document.createElement('span');
       modelEl.className = 'chair-model';
-      modelEl.textContent = chairLabels.modelLabel;
+      modelEl.textContent = (chairLabels.modelSource ? chairLabels.modelSource + ' · ' : '') + chairLabels.modelLabel;
       if (chairLabels.modelLabel.length > 16) modelEl.className += ' long';
-      modelEl.title = say(seat.model || chairLabels.modelLabel, chairLabels.modelLabel);
+      modelEl.title = [modelEl.textContent,chairLabels.modelId].filter(Boolean).join(' · ');
 
       const stEl = document.createElement('span');
       stEl.className = 'chair-status';
@@ -7701,10 +7744,13 @@ function renderCouncilTable() {
       fuelWrap.className = 'chair-fuel';
       fuelWrap.title = pq ? planLeftWords(pq, true) : '';
       const limitRow = (name, left) => {
+        if (!Number.isFinite(left) || left < 0 || left > 100) return;
         const row = document.createElement('span');
         row.className = 'fuel-row ' + fuelTone(left);
         row.innerHTML = '<span class="fuel-top"><span></span><b><span></span><span class="fuel-word"> left</span></b></span><span class="chair-fuel-bar"><span class="chair-fuel-fill"></span></span>';
         row.querySelector('.fuel-top > span').textContent = name;
+        row.setAttribute('aria-label', name + ' · ' + left + '% left');
+        row.setAttribute('role','img');
         row.querySelector('b > span').textContent = left + '%';
         row.querySelector('.chair-fuel-fill').style.width = left ? 'max(3px,' + left + '%)' : '0';
         fuelWrap.appendChild(row);
@@ -7722,17 +7768,17 @@ function renderCouncilTable() {
         const back = info.cooldownUntil || pq?.backLabel;
         fuelNote(back ? say('Reset ' + back, 'Back ' + atTime(back)) : say('At limit'), 'low');
       } else if (pq) {
-        if (pq.fiveHourPct !== null) limitRow(say('5h', 'Now'), pq.fiveHourPct);
-        if (pq.weeklyPct !== null) limitRow(say('Wk', 'Week'), pq.weeklyPct);
+        if (pq.fiveHourPct !== null) limitRow('5h', pq.fiveHourPct);
+        if (pq.weeklyPct !== null) limitRow('Week', pq.weeklyPct);
         if (pq.seenLabel) fuelNote('as of ' + pq.seenLabel);
       } else if (sw) {
         fuelNote(say(sw.resetLabel ? '⚠ Limit · ' + sw.resetLabel : '⚠ Session warning', '⚠ Near its limit'), 'warn');
       } else if (isPlanSeat && !needsSignIn) {
         fuelNote(id === 'claude'
-          ? say('Usage after first run', 'Shows what is left after it answers')
+          ? say('Usage after first run', 'Usage after next reply')
           : (uToday.calls || 0) > 0
             ? say('Session: ' + uToday.calls + (uToday.calls === 1 ? ' run' : ' runs'), 'Used ' + uToday.calls + '× today')
-            : say('Session: Ready'));
+            : say('Quota unavailable', 'Usage unavailable'));
       } else if (!needsSignIn) {
         if (rl) limitRow(say('Quota', 'Now'), rl.pctRemaining);
         const spent = 'Today: $' + Number(uToday.costUsd || 0).toFixed(2);
@@ -7767,7 +7813,8 @@ function renderCouncilTable() {
       if (orbs && !i) btn.classList.add('orchestrator-chair');
     } else {
       btn.className = 'table-chair vacant';
-      btn.title = say('Add a member to Chair ' + number, 'Add a member here');
+      btn.title = 'Add a member to Chair ' + number;
+      btn.setAttribute('aria-label', btn.title);
       btn.onclick = () => chooseChair(i);
       if (orbs) btn.innerHTML = '<span class="add">＋</span><span class="orb-words">' + say('Add member', 'Add a member') + '</span>';
       else btn.innerHTML = '<span class="add">＋</span><span><b>' + say('Chair ' + number + ' · Vacant', 'Empty place') + '</b><br>' + say('Add member', 'Add a member') + '</span>';
@@ -8182,11 +8229,8 @@ function renderMemberPulseGrid() {
     const id = String(seat.provider || 'seat').toLowerCase();
     const info = provs[id] || {};
     const u = byProv[id] || { calls: 0, totalTokens: 0, costUsd: 0, billing: id === 'codex' ? 'subscription' : 'api', rateLimit: null };
-    const catalogMatch = (state.catalog || []).find((c) => c.value === seat.model);
-    const rawName = catalogMatch
-      ? catalogMatch.label.replace(/\s*\([^)]*\)\s*$/, '').trim()
-      : String(seat.label || '').trim();
-    const displayName = say(rawName || (id[0].toUpperCase() + id.slice(1)), memberName({ seat: id }));
+    const chair = formatChairLabels(seat);
+    const displayName = chair.providerLabel + ' · ' + (chair.modelSource ? chair.modelSource + ' · ' : '') + chair.modelLabel;
     const pq = planLeft(seat);
     const inCooldown = Boolean(info.cooldownUntil || pq?.backAtIso);
     const isUnavailable = inCooldown || info.ready === false;
@@ -8197,11 +8241,14 @@ function renderMemberPulseGrid() {
     const spendPct = isApi && softCapUsd > 0 ? Math.min(100, Math.round(((u.costUsd || 0) / softCapUsd) * 100)) : null;
 
     let cardClass = 'pulse-card';
-    let stateLabel = info.ready !== false ? 'Ready' : say('Not configured', info.cliAvailable && info.cliSignedIn === false ? 'Needs you to sign in' : 'Not set up');
+    let stateLabel = typeof info.ready !== 'boolean' ? 'Unconfirmed' : info.ready ? 'Ready' : say('Not configured', info.cliAvailable && info.cliSignedIn === false ? 'Needs you to sign in' : 'Not set up');
     const sw = info.sessionWarning || null;
     if (inCooldown) {
       cardClass += ' cooldown';
       stateLabel = 'At its limit';
+    } else if (isPlanSeat && info.cliAvailable && info.cliSignedIn === false) {
+      cardClass += ' cooldown';
+      stateLabel = 'Sign in needed';
     } else if (sw) {
       cardClass += ' warn';
       stateLabel = say('Usage warning');
@@ -8242,9 +8289,10 @@ function renderMemberPulseGrid() {
     head.className = 'pulse-head';
     const left = document.createElement('span');
     left.textContent = displayName;
+    left.title = chair.modelId || displayName;
     const seatTag = document.createElement('span');
     seatTag.className = 'pulse-seat-count';
-    seatTag.textContent = say('Seat ' + (idx + 1), idx === 0 ? '★ Lead' : '');
+    seatTag.textContent = idx === 0 ? '★ Lead' : 'Seat ' + chairNumbers(activeSeats)[idx];
     if (seatTag.textContent) left.appendChild(seatTag);
     const sEl = document.createElement('span');
     sEl.className = 'pulse-state';
@@ -9167,8 +9215,14 @@ function startTour() {
   const dialog = document.createElement('dialog');
   dialog.className = 'tour';
   dialog.setAttribute('aria-labelledby', 'tourTitle');
-  dialog.innerHTML = '<div class="tour-spot"></div><div class="tour-card"><small></small><h2 id="tourTitle"></h2><div class="tour-say" aria-live="polite"></div><footer></footer></div>';
+  dialog.innerHTML = '<div class="tour-spot"></div><div class="tour-card"><div class="tour-head"><small></small><button type="button" class="btn ghost tour-exit">Exit tour ×</button></div><h2 id="tourTitle"></h2><div class="tour-say" aria-live="polite"></div><footer></footer></div>';
   const [spot, card] = dialog.children;
+  const exitTour = () => dialog.close();
+  card.querySelector('.tour-exit').onclick = exitTour;
+  dialog.addEventListener('click', e => { if (e.target === dialog) exitTour(); });
+  dialog.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); exitTour(); }
+  });
   let at = 0;
   let keep = false;
   const place = () => {
@@ -9197,6 +9251,7 @@ function startTour() {
     card.querySelector('h2').textContent = step.title;
     const words = card.querySelector('.tour-say');
     words.replaceChildren();
+    words.scrollTop = 0;
     if (step.example) exampleAnswer(words);
     step.say.forEach((text) => addWords(words, 'p', typeof text === 'function' ? text() : text));
     const footer = card.querySelector('footer');
@@ -9208,9 +9263,8 @@ function startTour() {
     footer.replaceChildren();
     const last = n === steps.length - 1;
     if (last) button('Keep the example', '', () => { keep = true; dialog.close(); });
-    else button('Skip', 'ghost', () => dialog.close());
-    if (n && !last) button('Back', '', () => show(n - 1));
-    button(last ? 'Write my own' : 'Next', 'primary', () => (last ? dialog.close() : show(n + 1))).focus();
+    if (n) button('Back', '', () => show(n - 1));
+    button(last ? (before.objective ? 'Return to draft' : 'Write my own') : 'Next', 'primary', () => (last ? dialog.close() : show(n + 1))).focus();
     place();
   };
   window.addEventListener('resize', place);
@@ -10340,6 +10394,13 @@ function renderWorkStart() {
   const now = on && !table && startLine(w, typed);
   line.classList.toggle('quiet', !now);
   if (now) showLine(line, ...now, w?.edited.length);
+  // Keep file-sharing choices visible when they affect a pending question.
+  if (line.closest?.('#viewStart.orbs')) {
+    const menu = document.getElementById('contextMenu');
+    const disclosure = (typed || state.parentRunId) && now && now[2].length;
+    if (disclosure && line.parentElement === menu) document.getElementById('northStar').after(line);
+    else if (!disclosure && line.parentElement !== menu) menu.prepend(line);
+  }
 }
 /**
  * The one line in the question box: words, more words for whoever points at them, and buttons. Only about now, never about earlier
@@ -10414,7 +10475,7 @@ function showLine(line, words, more, buttons, edited) {
 /** Whole words and whole buttons: what does not fit on the line steps back, the last one first. */
 function fitLine() {
   const line = document.getElementById('startLine');
-  if (!line?.offsetWidth) return;
+  if (!line?.offsetWidth || line.parentElement?.id === 'contextMenu') return;
   const words = line.querySelector('span');
   const buttons = [...line.querySelectorAll('button')];
   buttons.forEach((b) => { b.style.display = ''; });
@@ -11430,6 +11491,80 @@ if (standaloneCfg) {
   pickStyle('dark');
   pickStyle(/^[a-z]+$/.test(savedStyle) ? savedStyle : 'dark');
   document.querySelectorAll('.style-pick').forEach((b) => { b.onclick = () => pickStyle(b.dataset.styleId, true); });
+  // Move the actual controls, so shortcuts, live labels and handlers stay in sync.
+  const toolsMenu = document.getElementById('contextMenu');
+  const plus = document.getElementById('attachDiffBtn');
+  const reviewDepth = document.getElementById('depthSelect');
+  const depthTrigger = document.createElement('div');
+  depthTrigger.className = 'depth-trigger';
+  const shortcuts = ['startLine','craftPromptBtn','clearDraftBtn'].map(id => {
+    const control = document.getElementById(id);
+    const anchor = document.createComment(id);
+    control.before(anchor);
+    return {control,anchor};
+  });
+  const tableView = document.getElementById('viewStart');
+  let compactTools;
+  function placeComposerTools() {
+    const onTable = tableView.classList.contains('orbs');
+    if (compactTools === onTable) return;
+    compactTools = onTable;
+    toolsMenu.classList.add('hidden');
+    if (onTable) {
+      shortcuts[0].control.querySelectorAll('button').forEach(b => b.style.display = '');
+      toolsMenu.prepend(shortcuts[0].control,shortcuts[1].control);
+      toolsMenu.append(shortcuts[2].control);
+      renderWorkStart();
+      reviewDepth.before(depthTrigger);
+      depthTrigger.append(reviewDepth);
+    } else if (depthTrigger.parentNode) {
+      for (const {control,anchor} of shortcuts) anchor.after(control);
+      depthTrigger.replaceWith(reviewDepth);
+    }
+  }
+  new MutationObserver(placeComposerTools).observe(tableView,{attributes:true,attributeFilter:['class']});
+  placeComposerTools();
+  // The same view switch returns to the header outside the wide table.
+  const viewSwitch = document.getElementById('tonePlainBtn').parentElement;
+  const viewHome = document.createComment('View mode');
+  viewSwitch.before(viewHome);
+  function dockViewSwitch() {
+    const dock = tableView.matches('.orbs:not(.snug,.hidden,.chatting)') &&
+      !document.body.matches('.no-table,.picking') && modeRow.closest('.table-center-surface');
+    if (dock && viewSwitch.parentElement !== dock) dock.append(viewSwitch);
+    if (!dock && viewSwitch.parentElement !== viewHome.parentElement) viewHome.after(viewSwitch);
+  }
+  const dockObserver = new MutationObserver(dockViewSwitch);
+  for (const target of [tableView,document.body]) dockObserver.observe(target,{attributes:true,attributeFilter:['class']});
+  dockViewSwitch();
+  plus.title = 'Add files, prompt help and more';
+  plus.setAttribute('aria-label',plus.title);
+  plus.setAttribute('aria-controls','contextMenu');
+  const showExpanded = () => plus.setAttribute('aria-expanded',String(!toolsMenu.classList.contains('hidden')));
+  new MutationObserver(showExpanded).observe(toolsMenu,{attributes:true,attributeFilter:['class']});
+  showExpanded();
+  toolsMenu.addEventListener('click',e => {
+    if (e.target.closest('button')) toolsMenu.classList.add('hidden');
+  });
+  plus.parentElement.addEventListener('keydown',e => {
+    if (toolsMenu.classList.contains('hidden')) return;
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      toolsMenu.classList.add('hidden');
+      plus.focus();
+    }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const choices = [...toolsMenu.querySelectorAll('button:enabled')].filter(b => b.offsetWidth);
+      if (!choices.length) return;
+      e.preventDefault();
+      const i = choices.indexOf(document.activeElement);
+      choices[(i + (e.key === 'ArrowDown' ? 1 : i === -1 ? 0 : -1) + choices.length) % choices.length].focus();
+    }
+  });
+  plus.parentElement.addEventListener('focusout',e => {
+    if (e.relatedTarget && !plus.parentElement.contains(e.relatedTarget)) toolsMenu.classList.add('hidden');
+  });
+  ${orbitScript()}
   document.getElementById('railThemeLabel').textContent = 'Colors';
   document.querySelector('#railThemeBtn svg').innerHTML = '<path d="M12 3a9 9 0 1 0 0 18c1.6 0 2.1-1.2 1.4-2.3-.8-1.3 0-2.7 1.5-2.7H17a4 4 0 0 0 4-4c0-5-4-9-9-9z"/><path d="M7.5 12h.01M9.5 8h.01M14.5 8h.01"/>';
   document.getElementById('railThemeBtn').onclick = (e) => {

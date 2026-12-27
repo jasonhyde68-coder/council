@@ -3,9 +3,24 @@
  * the page, the left menu beside it, and one strong color for buttons and highlights.
  * `base` says which of the two drawn themes (dark or light) the rest of the page follows.
  */
+// Keep the original IDs so saved preferences and automatic pairing still work.
 const PLAIN = [
-  { id: 'dark', name: 'Dark', base: 'dark', colors: ['#003740', '#fe6700'] },
-  { id: 'light', name: 'Light', base: 'light', colors: ['#f3fafc', '#003740', '#fe6700'] },
+  {
+    id: 'dark', name: 'Dark', base: 'dark', colors: ['#101216','#303641','#a9bdff'],
+    page: {
+      paper:'#101216', side:'#15181e', card:'#1d2129', line:'#454d5c', ink:'#f5f7fc', muted:'#bbc3d2',
+      blaze:'#a9bdff', 'blaze-hover':'#c3d1ff', 'on-blaze':'#101d42', accent:'#b7c9ff', glow:'145 173 255',
+      green:'#75dfb6', rose:'#ff9fa9', amber:'#ffd18c', gemini:'#cfbaff',
+    },
+  },
+  {
+    id: 'light', name: 'Light', base: 'light', colors: ['#eef1f6','#ffffff','#284dcc'],
+    page: {
+      paper:'#eef1f6', side:'#f7f9fc', card:'#ffffff', line:'#bac3d2', ink:'#151d2c', muted:'#455167',
+      blaze:'#284dcc', 'blaze-hover':'#1b3eb2', 'on-blaze':'#ffffff', accent:'#2143ae', glow:'51 90 204',
+      green:'#006344', rose:'#a21d40', amber:'#794000', gemini:'#6138ad',
+    },
+  },
 ];
 /** The five with a picture behind the table. What they are made of is in space-look.mjs. */
 const SPACE = [
@@ -157,14 +172,14 @@ function colorsOf(t) {
   return Object.entries(all).map(([k, v]) => `--${k}:${v}`).join(';');
 }
 
-/** The rules for every set. The two plain styles are the page's own light and dark theme. */
-/** The page's main colors in every style, for the opening screen. Dark is what it starts from. */
+/** The page's main colors in every style, for the opening screen. Dark comes first: it is what new people see. */
 export function pageColors() {
-  return [{ id: 'light', paper: '#f3fafc', ink: '#002934', accent: '#a92e00' }, ...[...SPACE, ...SETS].map(({ id, page }) => ({ id, ...page }))];
+  return [...PLAIN, ...SPACE, ...SETS].map(({ id, page }) => ({ id, ...page }));
 }
 
+/** The rules for every set. Plain styles reuse their page colors in the menu. */
 export function styleCss() {
-  return [...SPACE, ...SETS].map(({ id, page, menu }) => `.one-screen[data-style="${id}"]{${colorsOf(page)}}
+  return STYLES.map(({ id, page, menu = page }) => `.one-screen[data-style="${id}"]{${colorsOf(page)}}
 .one-screen[data-style="${id}"] :is(aside.rail,.footer,[aria-controls="rail"][aria-expanded="true"]){${colorsOf(menu)}}`).join('\n');
 }
 
@@ -172,4 +187,67 @@ export function styleCss() {
 export function styleButtons() {
   return STYLES.map(({ id, name, base, colors }) => `<button type="button" class="style-pick" aria-pressed="${id === 'dark'}" data-style-id="${id}" data-base="${base}">`
     + `<span class="style-colors" aria-hidden="true">${colors.map((c) => `<i style="background:${c}"></i>`).join('')}</span><span>${name}</span></button>`).join('');
+}
+
+// A polished glass rim around the same seven seats. The work area stays opaque.
+// Only the standalone table gets these materials, never a host chat card.
+export function classicCss() {
+  const both = '.one-screen:is([data-style="light"],[data-style="dark"])';
+  return `
+.one-screen[data-style="dark"]{
+  color-scheme:dark;
+  --desk-light:#273143;--desk-edge:#0b0e14;--rim-top:#d8ecff52;--rim-mid:#6383aa1a;--rim-foot:#a9cffd47;
+  --rim-key:#d6ecff99;--rim-cut:#060d1cca;--rim-glint:#e3f4ff50;--shade:0 0 0;--lift:.54;
+  --edge-flash:#eaf6ffc4;--glass-tint:#a2ccff12;--frost:#1d2532ed;--pane:#cedfff12;
+}
+.one-screen[data-style="light"]{
+  color-scheme:light;
+  --desk-light:#fff;--desk-edge:#e0e8f3;--rim-top:#ffffffef;--rim-mid:#c5d6ed55;--rim-foot:#92aec56e;
+  --rim-key:#91abc8;--rim-cut:#7b94b5ab;--rim-glint:#ffffffcf;--shade:38 54 86;--lift:.23;
+  --edge-flash:#fff;--glass-tint:#ffffff70;--frost:#ffffffed;--pane:#fff9;
+}
+@@{background:var(--paper)}
+@@:has(#viewStart.orbs:not(.hidden)){
+  background:radial-gradient(ellipse 34% 50% at 73% 62%,rgb(var(--glow) / .07),transparent),
+    radial-gradient(ellipse 70% 72% at 38% 29%,var(--desk-light),var(--paper) 76%,var(--desk-edge));
+}
+@@ header.topbar,@@ .footer{background:var(--side);color:var(--muted);border-color:var(--line)}
+@@ header.topbar .rail-brand svg{color:var(--accent)}
+@@ :is(.segmented,.ask-modes){background:var(--paper);border-color:var(--line)}
+@@ .segmented .active,@@ #councilTableStage .ask-modes .btn[aria-pressed="true"]{
+  color:var(--ink);background:var(--card);box-shadow:0 1px 4px rgb(var(--shade) / .14),0 0 0 1px var(--line)
+}
+@@ #viewStart.orbs .table-center-surface{
+  border-color:var(--rim-key);
+  background:
+    radial-gradient(ellipse 38% 12% at 31% 0%,var(--edge-flash),transparent),
+    radial-gradient(ellipse 32% 9% at 74% 100%,var(--rim-glint),transparent),
+    var(--orb-shine-on,none),
+    linear-gradient(117deg,transparent 4%,var(--pane) 11%,var(--rim-glint) 16%,var(--pane) 21%,transparent 30% 61%,var(--pane) 71%,var(--rim-glint) 78%,var(--pane) 85%,transparent 97%),
+    linear-gradient(176deg,var(--rim-top),var(--rim-mid) 25%,var(--glass-tint) 62%,var(--rim-foot));
+  box-shadow:0 24px 45px -16px rgb(var(--shade) / var(--lift)),0 8px 16px -7px rgb(var(--shade) / var(--lift)),
+    inset 0 2px 1px var(--edge-flash),inset 0 -3px 2px var(--rim-glint),inset 0 -6px 9px var(--rim-cut),inset 0 0 15px var(--rim-glint)
+}
+@@ #viewStart.orbs #councilTableStage[data-count] .table-center-surface::before{
+  content:'';position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+  box-shadow:inset 0 0 0 5px var(--pane),inset 0 0 0 6px var(--rim-cut),inset 0 0 0 7px var(--rim-glint)
+}
+@@ #viewStart.orbs #composerCard:not(.hidden){
+  background:linear-gradient(150deg,var(--pane),transparent 48%),var(--frost);
+  border-color:var(--rim-key);
+  box-shadow:0 0 0 1px var(--rim-cut),0 2px 1px var(--rim-glint),0 4px 12px rgb(var(--shade) / .14),inset 0 1px 1px var(--rim-glint)
+}
+@@ #viewStart.orbs #composerCard::before{content:none}
+@@ #viewStart.orbs #composerCard:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--soft)}
+@@ #northStar::placeholder{color:var(--muted);opacity:1}
+@@ #viewStart.orbs .on-rim .table-chair.vacant{
+  background:linear-gradient(145deg,var(--rim-glint),transparent 60%),var(--frost);border-color:var(--muted);color:var(--ink);box-shadow:inset 0 1px 1px var(--edge-flash),0 3px 8px rgb(var(--shade) / .12)
+}
+@@ #viewStart.orbs .on-rim .table-chair.vacant:is(:hover,:focus-visible){
+  color:var(--accent);border-color:currentColor;box-shadow:0 0 0 5px var(--soft)
+}
+@@ .ask-pair #copyPrompt:not(:disabled){background:var(--blaze);color:var(--on-blaze);border-color:transparent}
+@@ .ask-pair #copyPrompt:not(:disabled):hover{background:var(--blaze-hover)}
+@@ :is(button,select):focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+`.replaceAll('@@',both);
 }

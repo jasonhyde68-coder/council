@@ -114,6 +114,10 @@ test('the table shows only who works on a question, and everyone is one press aw
 
 test('the tour sends nothing, gives back what was typed, and is offered once', () => {
   const tour = page.slice(page.indexOf('function startTour() {'), page.indexOf('/** A made-up answer, marked as one'));
+  assert.ok(tour.includes('class="btn ghost tour-exit">Exit tour'));
+  assert.ok(tour.includes("card.querySelector('.tour-exit').onclick = exitTour"));
+  assert.ok(tour.includes("e.key === 'Escape'"));
+  assert.ok(tour.includes('e.target === dialog'));
   assert.doesNotMatch(tour, /callMcpTool|doJob|copyPrompt'\)\.click/);
   assert.match(tour, /write\(keep \? \{ objective: example \} : before\)/);
   for (const [, id] of tour.matchAll(/at: '#([\w-]+)'/g)) assert.ok(page.includes(`id="${id}"`), id);

@@ -6,13 +6,15 @@
 import { skyOf } from './space-look.mjs';
 import { pageColors } from './styles.mjs';
 
+const START = pageColors()[0];
+
 /** The top of the page. Sent first, with the opening screen, while the rest is still being made. */
 export const PAGE_HEAD = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<meta name="theme-color" content="#003740" />
+<meta name="theme-color" content="${START.paper}" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-title" content="Council" />
 <link rel="manifest" href="/manifest.webmanifest" />
@@ -21,7 +23,7 @@ export const PAGE_HEAD = `<!doctype html>
 
 const CSS = String.raw`
 html:has(#opening){overflow:hidden}
-#opening{--paper:#003740;--ink:#f1f9fb;--logo:#ff9c5a;position:fixed;inset:0;z-index:2147483000;display:grid;place-content:center;justify-items:center;box-sizing:border-box;padding:24px;background:var(--paper);color:var(--ink);font:400 16px/1.4 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:normal;text-align:center;transition:opacity .3s ease}
+#opening{position:fixed;inset:0;z-index:2147483000;display:grid;place-content:center;justify-items:center;box-sizing:border-box;padding:24px;background:var(--paper);color:var(--ink);font:400 16px/1.4 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:normal;text-align:center;transition:opacity .3s ease}
 #opening.sky{background:radial-gradient(ellipse 64% 68% at 50% 47%,var(--haze),transparent),var(--sky) var(--sky-at)/cover no-repeat,var(--paper);text-shadow:0 0 2px var(--word-back),0 0 6px var(--word-back),0 0 14px var(--word-back)}
 #opening.gone{opacity:0;pointer-events:none}
 #opening svg{display:block;width:92px;height:85px;color:var(--logo);transform-origin:50% 51.35%;animation:opening-orbit 9s linear infinite}
@@ -39,7 +41,7 @@ const MARK = `<svg viewBox="0 0 80 74" aria-hidden="true"><g fill="none" stroke=
 const FIRST_JS = String.raw`(function () {
   var opening = document.getElementById('opening');
   var style = '';
-  try { style = localStorage.getItem('council_style') || ''; } catch (e) {}
+  try { style = localStorage.getItem('council_shown') || localStorage.getItem('council_style') || ''; } catch (e) {}
   if (/^[a-z]+$/.test(style)) opening.dataset.style = style;
   var look = getComputedStyle(opening);
   opening.classList.toggle('sky', Boolean(look.getPropertyValue('--sky')));
@@ -59,7 +61,7 @@ export function openingHtml() {
     return `#opening[data-style="${id}"]{${Object.entries(own).map(([name, value]) => `--${name}:${value}`).join(';')}}`;
   });
   return `${PAGE_HEAD}
-<style>${CSS}${looks.join('\n')}</style>
+<style>#opening{--paper:${START.paper};--ink:${START.ink};--logo:${START.accent}}${CSS}${looks.join('\n')}</style>
 </head>
 <body class="dark" data-surface="standalone">
 <div id="opening" role="status">${MARK}<b>Council</b><p>One invocation. Multiple minds. One direction.</p></div>

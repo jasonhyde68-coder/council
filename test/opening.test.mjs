@@ -19,6 +19,8 @@ test('the first thing on screen is Council itself, in every style', () => {
   assert.match(opening, /<div id="opening" role="status"><svg[\s\S]*<b>Council<\/b><p>One invocation\. Multiple minds\. One direction\.<\/p>/);
   assert.match(opening, /#opening\{[^}]*position:fixed;inset:0;z-index:2147483000/, 'it covers whatever is drawn behind it');
   assert.ok(pageColors().length > 5);
+  assert.equal(pageColors()[0].id, 'dark', 'what new people see');
+  assert.ok(opening.includes('#opening{--paper:' + pageColors()[0].paper) && opening.includes('content="' + pageColors()[0].paper + '"'), 'and the opening screen starts in it');
   for (const { id, paper, ink } of pageColors()) {
     const own = opening.match(new RegExp('#opening\\[data-style="' + id + '"\\]\\{([^}]*)\\}'))?.[1] || '';
     assert.ok(own.includes('--paper:' + paper) && own.includes('--ink:' + ink), id);

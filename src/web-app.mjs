@@ -2089,8 +2089,8 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         description: 'One invocation. Multiple minds. One direction.',
         start_url: '/',
         display: 'standalone',
-        background_color: '#003740',
-        theme_color: '#003740',
+        background_color: '#101216',
+        theme_color: '#101216',
         icons: [
           { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' },
         ],

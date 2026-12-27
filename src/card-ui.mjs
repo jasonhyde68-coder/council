@@ -19,7 +19,7 @@ import { openRouterPrices } from './plan-models.mjs';
 import { memberChoices } from './member-choices.mjs';
 import { orbitCss, orbitControls, orbitScript } from './living-orbit.mjs';
 import { spaceCss } from './space-look.mjs';
-import { styleButtons, styleCss } from './styles.mjs';
+import { classicCss, styleButtons, styleCss } from './styles.mjs';
 import { aboutMyCode, checkInDue, CODE_WORDS, filesRead, workFor } from './your-work.mjs';
 
 function esc(str) {
@@ -2068,6 +2068,7 @@ ${CONNECT_CSS}
 ${POLISH_SCALE_CSS}
 ${ORBS_TABLE_CSS}}
 ${spaceCss()}
+${classicCss()}
 ${orbitCss}
 
 </style>

@@ -3,9 +3,24 @@
  * the page, the left menu beside it, and one strong color for buttons and highlights.
  * `base` says which of the two drawn themes (dark or light) the rest of the page follows.
  */
+// Keep the original IDs so saved preferences and automatic pairing still work.
 const PLAIN = [
-  { id: 'dark', name: 'Dark', base: 'dark', colors: ['#003740', '#fe6700'] },
-  { id: 'light', name: 'Light', base: 'light', colors: ['#f3fafc', '#003740', '#fe6700'] },
+  {
+    id: 'dark', name: 'Dark', base: 'dark', colors: ['#101216','#303641','#a9bdff'],
+    page: {
+      paper:'#101216', side:'#15181e', card:'#1d2129', line:'#454d5c', ink:'#f5f7fc', muted:'#bbc3d2',
+      blaze:'#a9bdff', 'blaze-hover':'#c3d1ff', 'on-blaze':'#101d42', accent:'#b7c9ff', glow:'145 173 255',
+      green:'#75dfb6', rose:'#ff9fa9', amber:'#ffd18c', gemini:'#cfbaff',
+    },
+  },
+  {
+    id: 'light', name: 'Light', base: 'light', colors: ['#eef1f6','#ffffff','#284dcc'],
+    page: {
+      paper:'#eef1f6', side:'#f7f9fc', card:'#ffffff', line:'#bac3d2', ink:'#151d2c', muted:'#455167',
+      blaze:'#284dcc', 'blaze-hover':'#1b3eb2', 'on-blaze':'#ffffff', accent:'#2143ae', glow:'51 90 204',
+      green:'#006344', rose:'#a21d40', amber:'#794000', gemini:'#6138ad',
+    },
+  },
 ];
 /** The five with a picture behind the table. What they are made of is in space-look.mjs. */
 const SPACE = [
@@ -157,9 +172,9 @@ function colorsOf(t) {
   return Object.entries(all).map(([k, v]) => `--${k}:${v}`).join(';');
 }
 
-/** The rules for every set. The two plain styles are the page's own light and dark theme. */
+/** The rules for every set. Plain styles reuse their page colors in the menu. */
 export function styleCss() {
-  return [...SPACE, ...SETS].map(({ id, page, menu }) => `.one-screen[data-style="${id}"]{${colorsOf(page)}}
+  return STYLES.map(({ id, page, menu = page }) => `.one-screen[data-style="${id}"]{${colorsOf(page)}}
 .one-screen[data-style="${id}"] :is(aside.rail,.footer,[aria-controls="rail"][aria-expanded="true"]){${colorsOf(menu)}}`).join('\n');
 }
 
@@ -167,4 +182,52 @@ export function styleCss() {
 export function styleButtons() {
   return STYLES.map(({ id, name, base, colors }) => `<button type="button" class="style-pick" aria-pressed="${id === 'dark'}" data-style-id="${id}" data-base="${base}">`
     + `<span class="style-colors" aria-hidden="true">${colors.map((c) => `<i style="background:${c}"></i>`).join('')}</span><span>${name}</span></button>`).join('');
+}
+
+// A satin finish around the same seven seats. The work area stays opaque.
+// Only the standalone table gets these materials, never a host chat card.
+export function classicCss() {
+  const both = '.one-screen:is([data-style="light"],[data-style="dark"])';
+  return `
+.one-screen[data-style="dark"]{
+  color-scheme:dark;
+  --desk-light:#1e2330;--desk-edge:#0e1014;--rim-top:#4d5666;--rim-mid:#303641;--rim-foot:#232931;
+  --rim-key:#667081;--rim-cut:#161b23;--rim-glint:#ffffff20;--shade:0 0 0;--lift:.52;
+}
+.one-screen[data-style="light"]{
+  color-scheme:light;
+  --desk-light:#fff;--desk-edge:#e8ecf3;--rim-top:#fff;--rim-mid:#edf1f7;--rim-foot:#cdd5e1;
+  --rim-key:#a8b3c4;--rim-cut:#b2bdce;--rim-glint:#ffffffcf;--shade:38 54 86;--lift:.19;
+}
+@@{background:var(--paper)}
+@@:has(#viewStart.orbs:not(.hidden)){
+  background:radial-gradient(ellipse 72% 68% at 50% 33%,var(--desk-light),var(--paper) 76%,var(--desk-edge));
+}
+@@ header.topbar,@@ .footer{background:var(--side);color:var(--muted);border-color:var(--line)}
+@@ header.topbar .rail-brand svg{color:var(--accent)}
+@@ :is(.segmented,.ask-modes){background:var(--paper);border-color:var(--line)}
+@@ .segmented .active,@@ #councilTableStage .ask-modes .btn[aria-pressed="true"]{
+  color:var(--ink);background:var(--card);box-shadow:0 1px 4px rgb(var(--shade) / .14),0 0 0 1px var(--line)
+}
+@@ #viewStart.orbs .table-center-surface{
+  border-color:var(--rim-key);
+  background:var(--orb-shine-on,none),linear-gradient(114deg,transparent 10%,var(--rim-glint) 19%,transparent 29% 65%,var(--rim-glint) 81%,transparent 90%),linear-gradient(var(--rim-top),var(--rim-mid) 46%,var(--rim-foot));
+  box-shadow:0 26px 44px -15px rgb(var(--shade) / var(--lift)),0 6px 12px -5px rgb(var(--shade) / var(--lift)),inset 0 2px 1px var(--rim-glint),inset 0 -2px 2px rgb(var(--shade) / .16),inset 0 0 0 9px var(--rim-mid),inset 0 0 0 10px var(--rim-cut),inset 0 0 0 11px var(--rim-glint)
+}
+@@ #viewStart.orbs #composerCard:not(.hidden){
+  background:var(--card);border-color:var(--rim-cut);box-shadow:0 1px 0 var(--rim-glint),inset 0 3px 8px rgb(var(--shade) / .08)
+}
+@@ #viewStart.orbs #composerCard::before{content:none}
+@@ #viewStart.orbs #composerCard:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--soft)}
+@@ #northStar::placeholder{color:var(--muted);opacity:1}
+@@ #viewStart.orbs .on-rim .table-chair.vacant{
+  background:var(--side);border-color:var(--muted);color:var(--ink);box-shadow:inset 0 2px 4px rgb(var(--shade) / .12)
+}
+@@ #viewStart.orbs .on-rim .table-chair.vacant:is(:hover,:focus-visible){
+  color:var(--accent);border-color:currentColor;box-shadow:0 0 0 5px var(--soft)
+}
+@@ .ask-pair #copyPrompt:not(:disabled){background:var(--blaze);color:var(--on-blaze);border-color:transparent}
+@@ .ask-pair #copyPrompt:not(:disabled):hover{background:var(--blaze-hover)}
+@@ :is(button,select):focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+`.replaceAll('@@',both);
 }

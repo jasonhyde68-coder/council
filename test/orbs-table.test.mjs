@@ -308,3 +308,12 @@ test('wide view docks the existing switch, restores it on exit and labels both l
   assert.equal(control.parentElement,home.parentElement);
   assert.ok(ORBS_TABLE_CSS.includes('.on-rim:not(.next,[data-side="below"])'));
 });
+
+test('model labels use the switch line color and leave vacant seats clickable', () => {
+  assert.ok(ORBS_TABLE_CSS.includes('.occupied:not(.free-place) .orb-words::after'));
+  assert.ok(ORBS_TABLE_CSS.includes('background:var(--table-wire);pointer-events:none'));
+  assert.ok(ORBS_TABLE_CSS.includes('border-top:1px solid var(--table-wire)'));
+  for (const edge of ['left','right','below','lead']) {
+    assert.ok(ORBS_TABLE_CSS.includes('[data-side="'+edge+'"] .occupied .orb-words::after'));
+  }
+});

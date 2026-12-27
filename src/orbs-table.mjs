@@ -301,6 +301,46 @@ export const ORBS_TABLE_CSS = String.raw`
 @@.snug.sidebar-table #councilTableStage #composerCard .ask-pair #copyPrompt{bottom:15px}
 @@.snug.sidebar-table #councilTableStage #composerCard #contextMenu{left:0;right:auto;max-width:100%}
 
+/* Anchor the hairlines to the labels so they follow each seat during reflow. */
+@@{--table-wire:color-mix(in srgb,var(--muted) 48%,transparent);--label-gap:18px}
+@@.snug{--label-gap:9px}
+@@ .on-rim .occupied:not(.free-place) .orb-words::after{
+  content:'';position:absolute;background:var(--table-wire);pointer-events:none
+}
+@@:not(.sidebar-table) [data-side="left"] .occupied .orb-words{right:calc(100% + var(--label-gap))}
+@@:not(.sidebar-table) [data-side="right"] .occupied .orb-words{left:calc(100% + var(--label-gap))}
+@@:not(.sidebar-table) :is([data-side="left"],[data-side="right"]) .occupied .orb-words{
+  max-width:var(--label-limit,158px);overflow-wrap:anywhere
+}
+@@.snug{--label-limit:124px}
+@media(min-width:1600px){@@:not(.snug){--label-limit:190px}}
+@@:not(.sidebar-table) :is([data-side="left"],[data-side="right"]) .occupied .orb-words::after{
+  top:50%;height:1px;width:calc(var(--label-gap) + var(--orb)*.1667 - 5px)
+}
+@@ [data-side="left"] .occupied .orb-words::after{left:calc(100% + 5px)}
+@@ [data-side="right"] .occupied .orb-words::after{right:calc(100% + 5px)}
+@@:not(.sidebar-table) [data-side="below"] .occupied .orb-words::after{
+  left:50%;bottom:calc(100% + 3px);width:1px;height:calc(var(--orb)*.1667)
+}
+.one-screen:is([data-style="light"],[data-style="dark"]) #viewStart.orbs [data-side="lead"] .occupied .orb-words::after{
+  left:50%;top:calc(100% + 2px);width:1px;height:calc(var(--orb)*.1333 - 2px)
+}
+@@.sidebar-table #councilTableStage [data-side="lead"] .occupied .orb-words::after{
+  left:50%;top:calc(100% + 1px);width:1px;height:4px
+}
+@@.sidebar-table :where([data-side]:not([data-side="lead"])) .occupied .orb-words::after{
+  top:100%;width:1px;height:calc(var(--orb)*.1667);left:50%
+}
+@@.sidebar-table [data-side="left"] .occupied .orb-words::after{left:calc(var(--orb)/2 - 5px)}
+@@.sidebar-table [data-side="right"] .occupied .orb-words::after{left:auto;right:calc(var(--orb)/2 - 5px)}
+
+/* Space skins place the two halves of the Lead label beside the crown. */
+.one-screen:not([data-style="light"],[data-style="dark"]) #viewStart.orbs:not(.sidebar-table) [data-side="lead"] .occupied :is(.orb-who,.orb-left)::after{
+  content:'';position:absolute;bottom:1px;width:calc(var(--orb)*.23);height:1px;background:var(--table-wire);pointer-events:none
+}
+@@ [data-side="lead"] .orb-who::after{left:calc(100% + 5px)}
+@@ [data-side="lead"] .orb-left::after{right:calc(100% + 5px)}
+
 /* Matching switches at the two shoulders of the full table. */
 @@:not(.snug) #councilTableStage .table-center-surface > :is(.mode-row,.segmented){
   position:absolute;top:-50px;z-index:2;width:174px;height:36px;margin:0;
@@ -314,8 +354,8 @@ export const ORBS_TABLE_CSS = String.raw`
 }
 @@:not(.snug) .table-center-surface > :is(.mode-row:has(.ask-modes:not(.hidden)),.segmented)::after{
   content:'';position:absolute;pointer-events:none;top:50%;width:72px;height:32px;
-  border-top:1px solid color-mix(in srgb,var(--muted) 48%,transparent);
-  border-right:1px solid color-mix(in srgb,var(--muted) 48%,transparent);border-top-right-radius:28px
+  border-top:1px solid var(--table-wire);
+  border-right:1px solid var(--table-wire);border-top-right-radius:28px
 }
 @@:not(.snug) .table-center-surface > .mode-row::after{left:100%}
 @@:not(.snug) .table-center-surface > .segmented::after{right:100%;transform:scaleX(-1)}

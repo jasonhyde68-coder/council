@@ -184,24 +184,27 @@ export function styleButtons() {
     + `<span class="style-colors" aria-hidden="true">${colors.map((c) => `<i style="background:${c}"></i>`).join('')}</span><span>${name}</span></button>`).join('');
 }
 
-// A satin finish around the same seven seats. The work area stays opaque.
+// A polished glass rim around the same seven seats. The work area stays opaque.
 // Only the standalone table gets these materials, never a host chat card.
 export function classicCss() {
   const both = '.one-screen:is([data-style="light"],[data-style="dark"])';
   return `
 .one-screen[data-style="dark"]{
   color-scheme:dark;
-  --desk-light:#1e2330;--desk-edge:#0e1014;--rim-top:#4d5666;--rim-mid:#303641;--rim-foot:#232931;
-  --rim-key:#667081;--rim-cut:#161b23;--rim-glint:#ffffff20;--shade:0 0 0;--lift:.52;
+  --desk-light:#273143;--desk-edge:#0b0e14;--rim-top:#d8ecff52;--rim-mid:#6383aa1a;--rim-foot:#a9cffd47;
+  --rim-key:#d6ecff99;--rim-cut:#060d1cca;--rim-glint:#e3f4ff50;--shade:0 0 0;--lift:.54;
+  --edge-flash:#eaf6ffc4;--glass-tint:#a2ccff12;--frost:#1d2532ed;--pane:#cedfff12;
 }
 .one-screen[data-style="light"]{
   color-scheme:light;
-  --desk-light:#fff;--desk-edge:#e8ecf3;--rim-top:#fff;--rim-mid:#edf1f7;--rim-foot:#cdd5e1;
-  --rim-key:#a8b3c4;--rim-cut:#b2bdce;--rim-glint:#ffffffcf;--shade:38 54 86;--lift:.19;
+  --desk-light:#fff;--desk-edge:#e0e8f3;--rim-top:#ffffffef;--rim-mid:#c5d6ed55;--rim-foot:#92aec56e;
+  --rim-key:#91abc8;--rim-cut:#7b94b5ab;--rim-glint:#ffffffcf;--shade:38 54 86;--lift:.23;
+  --edge-flash:#fff;--glass-tint:#ffffff70;--frost:#ffffffed;--pane:#fff9;
 }
 @@{background:var(--paper)}
 @@:has(#viewStart.orbs:not(.hidden)){
-  background:radial-gradient(ellipse 72% 68% at 50% 33%,var(--desk-light),var(--paper) 76%,var(--desk-edge));
+  background:radial-gradient(ellipse 34% 50% at 73% 62%,rgb(var(--glow) / .07),transparent),
+    radial-gradient(ellipse 70% 72% at 38% 29%,var(--desk-light),var(--paper) 76%,var(--desk-edge));
 }
 @@ header.topbar,@@ .footer{background:var(--side);color:var(--muted);border-color:var(--line)}
 @@ header.topbar .rail-brand svg{color:var(--accent)}
@@ -211,17 +214,29 @@ export function classicCss() {
 }
 @@ #viewStart.orbs .table-center-surface{
   border-color:var(--rim-key);
-  background:var(--orb-shine-on,none),linear-gradient(114deg,transparent 10%,var(--rim-glint) 19%,transparent 29% 65%,var(--rim-glint) 81%,transparent 90%),linear-gradient(var(--rim-top),var(--rim-mid) 46%,var(--rim-foot));
-  box-shadow:0 26px 44px -15px rgb(var(--shade) / var(--lift)),0 6px 12px -5px rgb(var(--shade) / var(--lift)),inset 0 2px 1px var(--rim-glint),inset 0 -2px 2px rgb(var(--shade) / .16),inset 0 0 0 9px var(--rim-mid),inset 0 0 0 10px var(--rim-cut),inset 0 0 0 11px var(--rim-glint)
+  background:
+    linear-gradient(117deg,transparent 6%,var(--rim-glint) 15%,transparent 15.6% 18%,var(--pane) 19%,transparent 25% 64%,var(--pane) 76%,var(--rim-glint) 78%,transparent 78.6% 84%,var(--pane) 90%,transparent 97%),
+    radial-gradient(ellipse 38% 12% at 31% 0%,var(--edge-flash),transparent),
+    radial-gradient(ellipse 32% 9% at 74% 100%,var(--rim-glint),transparent),
+    var(--orb-shine-on,none),
+    linear-gradient(176deg,var(--rim-top),var(--rim-mid) 25%,var(--glass-tint) 62%,var(--rim-foot));
+  box-shadow:0 24px 45px -16px rgb(var(--shade) / var(--lift)),0 8px 16px -7px rgb(var(--shade) / var(--lift)),
+    inset 0 2px 1px var(--edge-flash),inset 0 -3px 2px var(--rim-glint),inset 0 -6px 9px var(--rim-cut),inset 0 0 15px var(--rim-glint)
+}
+@@ #viewStart.orbs #councilTableStage[data-count] .table-center-surface::before{
+  content:'';position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+  box-shadow:inset 0 0 0 5px var(--pane),inset 0 0 0 6px var(--rim-cut),inset 0 0 0 7px var(--rim-glint)
 }
 @@ #viewStart.orbs #composerCard:not(.hidden){
-  background:var(--card);border-color:var(--rim-cut);box-shadow:0 1px 0 var(--rim-glint),inset 0 3px 8px rgb(var(--shade) / .08)
+  background:linear-gradient(150deg,var(--pane),transparent 48%),var(--frost);
+  border-color:var(--rim-key);
+  box-shadow:0 0 0 1px var(--rim-cut),0 2px 1px var(--rim-glint),0 4px 12px rgb(var(--shade) / .14),inset 0 1px 1px var(--rim-glint)
 }
 @@ #viewStart.orbs #composerCard::before{content:none}
 @@ #viewStart.orbs #composerCard:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--soft)}
 @@ #northStar::placeholder{color:var(--muted);opacity:1}
 @@ #viewStart.orbs .on-rim .table-chair.vacant{
-  background:var(--side);border-color:var(--muted);color:var(--ink);box-shadow:inset 0 2px 4px rgb(var(--shade) / .12)
+  background:linear-gradient(145deg,var(--rim-glint),transparent 60%),var(--frost);border-color:var(--muted);color:var(--ink);box-shadow:inset 0 1px 1px var(--edge-flash),0 3px 8px rgb(var(--shade) / .12)
 }
 @@ #viewStart.orbs .on-rim .table-chair.vacant:is(:hover,:focus-visible){
   color:var(--accent);border-color:currentColor;box-shadow:0 0 0 5px var(--soft)

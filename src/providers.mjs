@@ -4,6 +4,7 @@ import path from 'node:path';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { z } from 'zod';
 import { describePlan, formatResetTime, getPlanUsage, getUsualModels, planIsOpenSince, readClaudeUsage, refreshPlanUsage, savePlanUsage } from './plan-usage.mjs';
+import { asksIn, designGuideFor, withGuide } from './design-taste.mjs';
 import { getPlanModels, openRouterPrices, refreshPlanModels } from './plan-models.mjs';
 import { currentPricing, estimateAskCost, normalizeUsage, planPays, recordProviderUsage, whoPays } from './usage.mjs';
 
@@ -1634,6 +1635,7 @@ export async function fanOutBlind(
   const startedAt = Date.now();
   const results = [];
   const failures = [];
+  const guide = designGuideFor(...asksIn(packetText));
 
   const activeSeatProgress = seats
     .filter((seat) => typeof baseCallers[seat.providerKey] === 'function')
@@ -1689,7 +1691,7 @@ export async function fanOutBlind(
       const ctrl = new AbortController();
       const hardTimer = setTimeout(() => ctrl.abort(), REVIEW_TIME_MS);
       const t0 = Date.now();
-      const systemPrompt = promptFor ? promptFor(seat) : buildSeatSystemPrompt(REVIEWER_SYSTEM_PROMPT, seat.roleLens);
+      const systemPrompt = withGuide(promptFor ? promptFor(seat) : buildSeatSystemPrompt(REVIEWER_SYSTEM_PROMPT, seat.roleLens), guide);
       try {
         const res = await baseCallers[seat.providerKey](packetText, {
           signal: ctrl.signal,

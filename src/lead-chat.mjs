@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildContextPacket, scanSecrets } from './context.mjs';
+import { designGuideFor, withGuide } from './design-taste.mjs';
 import { fanOutBlind } from './providers.mjs';
 import { samePoint } from './still-needed.mjs';
 import { getCouncilHome, getWorkspaceStateDir, readJsonSafe, writeJsonAtomic } from './workspace.mjs';
@@ -203,7 +204,9 @@ export async function talkToLead({ question, seat, turns = [], open = [], wants 
   if (packet.blocked) throw new Error(`This seems to contain a secret (${packet.secretFindings.map((s) => s.type).join(', ')}). Take it out and try again.`);
   check?.(packet);
   const member = { ...seat, seatId: 'lead', label: seat.name };
-  const fan = await fanOutBlind(packet.text, [seat.provider], 'quick', callers, [member], 1, onProgress, images, () => `${LEAD_PROMPT}\n\n${VOICE[guided ? 'guided' : 'developer']}`);
+  // "Yes, make it blue" is about a design too, when that is what the chat was about
+  const guide = designGuideFor(question, ...turns.slice(-8).map((t) => t.ask));
+  const fan = await fanOutBlind(packet.text, [seat.provider], 'quick', callers, [member], 1, onProgress, images, () => withGuide(`${LEAD_PROMPT}\n\n${VOICE[guided ? 'guided' : 'developer']}`, guide));
   const given = fan.results[0]?.parsed;
   const answer = prose(given?.answer, 12_000);
   if (!answer) {

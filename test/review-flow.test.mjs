@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {runInNewContext} from 'node:vm';
 import { pageWords } from './helpers/page-words.mjs';
 import {renderInteractiveFlightCard} from '../src/card-ui.mjs';
+import { DESIGN_GUIDE } from '../src/design-taste.mjs';
 
 const page = renderInteractiveFlightCard();
 const slice = (a,b) => page.slice(page.indexOf(a),page.indexOf(b,page.indexOf(a)));
@@ -19,7 +20,7 @@ function fixture(){
     slice('function previousRecommendation()', "document.getElementById('reviewCodeBtn').onclick"),
     slice('function toAnswer(', 'let checkingContext'),
     slice('function openLate(', "document.getElementById('dismissLateReviewBtn')"),
-    slice('async function copyReviewText(', "document.getElementById('copyReviewBtn').onclick"),
+    slice('const DESIGN_GUIDE = ', "document.getElementById('copyReviewBtn').onclick"),
     '({beginFollowUp, previousRecommendation, presentAnswer, copyReviewText})'
   ].join('\n'),{document,state,...pageWords(state),navigator,standaloneCfg:true,renderAll(){},setToast(words,news){if(news)alerts.push([words,news]);},
     folderKey:p=>p,currentFolder:()=>state.repoPath,selectFolder:(...a)=>opened.push(a),
@@ -73,6 +74,9 @@ test('clipboard success requires confirmation and failure presents a manual copy
   assert.ok(!f.els.clipboardFeedback.textContent);
   resolve();await copy;
   assert.match(f.els.clipboardFeedback.textContent,/Copied/);
+  f.navigator.clipboard.writeText=async()=>{};
+  await f.copyReviewText('Make the page\n\n'+DESIGN_GUIDE);
+  assert.match(f.els.clipboardFeedback.textContent,/Copied with the design guide/);
   f.navigator.clipboard.writeText=async()=>{throw Error('denied');};
   await f.copyReviewText('prompt');
   assert.equal(f.els.dialog.open,true);

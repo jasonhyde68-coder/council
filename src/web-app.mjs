@@ -1365,7 +1365,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
     }
 
     if (name === 'council_direct') {
-      const repo = resolveRepo(args.repo_path);
+      const repo = args.scope === 'general' ? '__general__' : resolveRepo(args.repo_path);
       const state = resumeWorkspaceTask({
         repoPath: repo,
         scope: repo === '__general__' ? 'general' : 'repo',
@@ -1387,6 +1387,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         constraints: mergedConstraints,
         targetExecutor: args.target_executor || '',
         allowRedact: Boolean(args.allow_redact),
+        customCallers: callers,
       });
       if (state.task?.taskId) {
         const disposition = out.directive.authorization_withheld ? 'withheld' : 'awaiting_approval';
@@ -1445,6 +1446,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         constraints: state.effectiveConstraints,
         results: fan.results,
         allowedProviders: selectedModels,
+        customCallers: callers,
       });
       saveTaskVerification(repo, state.task.taskId, { runId: `verify-${Date.now()}`, ...evaluated.report }, councilHome, preSnapshot);
       try {

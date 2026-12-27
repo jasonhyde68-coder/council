@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
 import { scanSecrets } from './context.mjs';
+import { designGuideFor, withGuide } from './design-taste.mjs';
 import { attachCodeChecks, CHECK_LEGEND } from './code-check.mjs';
 import { callClaude, callCodex, callGemini, getActiveCooldown, parseJsonLoose } from './providers.mjs';
 import { actualRunCost, normalizeUsage, recordProviderUsage } from './usage.mjs';
@@ -1995,6 +1996,7 @@ export async function generateDirective({
       : extractTraceableHighFindings(run.results || []);
 
   const authPolicy = deriveAuthorizationPolicy(safeConstraints);
+  const designGuide = designGuideFor(run.question, run.synthesis?.do_first);
 
   const payload = JSON.stringify(
     {
@@ -2020,7 +2022,7 @@ export async function generateDirective({
     try {
       const res = await callAuthorizedSynthesizer(
         payload,
-        DIRECTIVE_SYSTEM_PROMPT,
+        withGuide(DIRECTIVE_SYSTEM_PROMPT, designGuide),
         allowedProviders,
         ctrl.signal,
         customCallers
@@ -2072,6 +2074,7 @@ export async function generateDirective({
   });
   directive.scope_expansion_detected = scopeAudit.scopeExpansionDetected;
   directive.untraced_scope_items = scopeAudit.untracedScopeItems;
+  if (designGuide) directive.design_guide = designGuide; // whoever does the work reads it as well
   directive.execution_recommendation = recommendExecutionModel(directive, {
     synthesis: run.synthesis,
     protectedPaths,
@@ -2117,6 +2120,7 @@ export async function generateDirective({
     ...(directive.preserved_constraints.length
       ? directive.preserved_constraints.map((c) => `- ${c}`)
       : ['- No additional developer constraints supplied.']),
+    ...(designGuide ? ['', designGuide] : []),
     '```'
   );
 

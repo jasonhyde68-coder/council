@@ -67,7 +67,7 @@ function ideasPage({ want, detailLevel = 'plain' }) {
   const went = [];
   const state = { objective: want, detailLevel, ideaProblem: '', providers: {} };
   runInNewContext(`${between('function renderIdeaCast(', '\n}')}\n}; renderIdeaCast({ style: {} })`, {
-    state, soundsLikeReview, document: { getElementById: () => line }, isGuided: () => state.detailLevel !== 'technical', say: (x) => x,
+    state, soundsLikeReview, guideGoesAlong: () => false, document: { getElementById: () => line }, isGuided: () => state.detailLevel !== 'technical', say: (x) => x,
     castForIdeas: () => ({ cast: [{ provider: 'claude', angles: [1, 2, 3], model: 'claude-cli:sonnet' }], why: 'Council will ask just one: Claude Sonnet.' }),
     setAskMode: (mode) => went.push(mode), openModelsConfigurator: () => went.push('members'), estimateAskCost: () => ({}), pricing: {}, memberName: () => 'Claude',
   });

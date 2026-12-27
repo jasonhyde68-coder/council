@@ -143,7 +143,7 @@ const memberAt = (a, i) => { const seat = i >= 0 ? state.seats[i] : null; if (!s
 const readsOf = (r) => (state.saidBy?.run === r?.runId ? state.saidBy.name : '');
 function readSeat(name) {
   state.saidBy = { run: state.review.runId, name };
-  document.getElementById('saidPane').parentElement.classList.toggle('aside', Boolean(name));
+  document.getElementById('saidPane')?.parentElement.classList.toggle('aside', Boolean(name));
   const from = document.activeElement?.closest?.('.table-chair')?.dataset.seat;
   renderAll();
   if (from) document.querySelector('.table-chair[data-seat="' + from + '"]')?.focus({ preventScroll: true }); // the seats are drawn anew

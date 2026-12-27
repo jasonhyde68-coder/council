@@ -3,20 +3,11 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const outDir = path.join(__dirname, 'assets');
-const outFile = path.join(outDir, 'icon.png');
-fs.mkdirSync(outDir, { recursive: true });
+const outDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'assets');
 
-// Generate a crisp 256x256 RGBA PNG of Council's sign on a dark rounded square: three strands that run into one point.
-// The same drawing as appIcon() in src/flow-page.mjs.
-const W = 256;
-const H = 256;
-const raw = Buffer.alloc((W * 4 + 1) * H);
-
-const cx = 128;
-const cy = 128;
-const at = (x, y) => [51 + x * 4.3, 51 + y * 4.3]; // the drawing is 36 by 36
+// Council's sign on a dark rounded square: three strands that run into one point. The same drawing as appIcon() in src/flow-page.mjs.
+// Made twice: icon.png for the desktop app, icon.ico for a Windows shortcut, with every size Windows asks for.
+const at = (x, y) => [51 + x * 4.3, 51 + y * 4.3]; // the drawing is 36 by 36, on a square of 256
 const curve = (p) => Array.from({ length: 161 }, (_, i) => { const t = i / 160, u = 1 - t; return [0, 1].map((k) => u * u * u * p[0][k] + 3 * u * u * t * p[1][k] + 3 * u * t * t * p[2][k] + t * t * t * p[3][k]); });
 const strands = [
   { points: curve([at(2, 6), at(18, 6), at(12, 18), at(30, 18)]), col: [233, 138, 99] }, // Orange
@@ -24,45 +15,27 @@ const strands = [
   { points: curve([at(2, 30), at(18, 30), at(12, 18), at(30, 18)]), col: [143, 140, 245] }, // Violet-blue
 ];
 const end = at(30, 18);
+const blend = (under, over, a) => under.map((c, i) => Math.round(c * (1 - a) + over[i] * a));
+const share = (a) => Math.min(1, Math.max(0, a));
 
-function blend(dst, src, a) {
-  return Math.round(dst * (1 - a) + src * a);
-}
-
-for (let y = 0; y < H; y++) {
-  const rowStart = y * (W * 4 + 1);
-  raw[rowStart] = 0; // PNG filter type 0
-  for (let x = 0; x < W; x++) {
-    // Rounded square mask (radius 48)
-    const dx = Math.max(0, Math.abs(x - cx) - (116 - 44));
-    const dy = Math.max(0, Math.abs(y - cy) - (116 - 44));
-    const cornerDist = Math.hypot(dx, dy);
-    let alpha = cornerDist <= 44 ? 1 : cornerDist < 46 ? (46 - cornerDist) / 2 : 0;
-
-    let r = 16;
-    let g = 19;
-    let b = 23;
-
-    if (alpha > 0) {
-      for (const strand of strands) {
-        const d = Math.min(...strand.points.map((p) => Math.hypot(x - p[0], y - p[1])));
-        const a = Math.min(1, Math.max(0, 7 - d));
-        r = blend(r, strand.col[0], a);
-        g = blend(g, strand.col[1], a);
-        b = blend(b, strand.col[2], a);
-      }
-      const a = Math.min(1, Math.max(0, 20.5 - Math.hypot(x - end[0], y - end[1])));
-      r = blend(r, 245, a);
-      g = blend(g, 242, a);
-      b = blend(b, 234, a);
+/** The picture in one size, as rows of red, green, blue and see-through. Small ones get thicker strands, or they fade away. */
+function draw(size) {
+  const px = 256 / size; // how much of the drawing one dot covers
+  const strand = Math.max(6.5, px * 0.8), point = Math.max(20, px * 1.7);
+  const out = Buffer.alloc(size * size * 4);
+  for (let row = 0; row < size; row++) {
+    for (let col = 0; col < size; col++) {
+      const x = size === 256 ? col : (col + 0.5) * px, y = size === 256 ? row : (row + 0.5) * px;
+      const corner = Math.hypot(Math.max(0, Math.abs(x - 128) - 72), Math.max(0, Math.abs(y - 128) - 72));
+      const soft = Math.max(2, px);
+      const alpha = corner <= 44 ? 1 : share((44 + soft - corner) / soft);
+      let c = [16, 19, 23];
+      for (const s of strands) c = blend(c, s.col, share((strand - Math.min(...s.points.map((p) => Math.hypot(x - p[0], y - p[1])))) / px + 0.5));
+      c = blend(c, [245, 242, 234], share((point - Math.hypot(x - end[0], y - end[1])) / px + 0.5));
+      out.set([...c, Math.round(alpha * 255)], (row * size + col) * 4);
     }
-
-    const idx = rowStart + 1 + x * 4;
-    raw[idx] = r;
-    raw[idx + 1] = g;
-    raw[idx + 2] = b;
-    raw[idx + 3] = Math.round(alpha * 255);
   }
+  return out;
 }
 
 function crc32(buf) {
@@ -83,21 +56,54 @@ function chunk(type, data) {
   return Buffer.concat([len, typeBuf, data, crcBuf]);
 }
 
-const ihdr = Buffer.alloc(13);
-ihdr.writeUInt32BE(W, 0);
-ihdr.writeUInt32BE(H, 4);
-ihdr[8] = 8; // bit depth
-ihdr[9] = 6; // RGBA
-ihdr[10] = 0;
-ihdr[11] = 0;
-ihdr[12] = 0;
+function png(size) {
+  const dots = draw(size), rows = Buffer.alloc((size * 4 + 1) * size);
+  for (let y = 0; y < size; y++) dots.copy(rows, y * (size * 4 + 1) + 1, y * size * 4, (y + 1) * size * 4);
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(size, 0);
+  head.writeUInt32BE(size, 4);
+  head.set([8, 6], 8); // 8 bits each for red, green, blue and see-through
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(rows, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
+}
 
-const png = Buffer.concat([
-  Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-  chunk('IHDR', ihdr),
-  chunk('IDAT', zlib.deflateSync(raw, { level: 9 })),
-  chunk('IEND', Buffer.alloc(0)),
-]);
+/** A small size the way every Windows program can read it: from the bottom up, blue first, and a second layer that stays empty. */
+function bitmap(size) {
+  const dots = draw(size), head = Buffer.alloc(40), body = Buffer.alloc(size * size * 4), mask = Buffer.alloc(Math.ceil(size / 32) * 4 * size);
+  head.writeUInt32LE(40, 0);
+  head.writeInt32LE(size, 4);
+  head.writeInt32LE(size * 2, 8);
+  head.writeUInt16LE(1, 12);
+  head.writeUInt16LE(32, 14);
+  head.writeUInt32LE(body.length + mask.length, 20);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const from = (y * size + x) * 4;
+      body.set([dots[from + 2], dots[from + 1], dots[from], dots[from + 3]], ((size - 1 - y) * size + x) * 4);
+    }
+  }
+  return Buffer.concat([head, body, mask]);
+}
 
-fs.writeFileSync(outFile, png);
-console.log(`Generated ${outFile} (${png.length} bytes)`);
+function ico(sizes) {
+  const pictures = sizes.map((size) => (size === 256 ? png(size) : bitmap(size)));
+  const head = Buffer.alloc(6 + 16 * sizes.length);
+  head.writeUInt16LE(1, 2);
+  head.writeUInt16LE(sizes.length, 4);
+  let from = head.length;
+  sizes.forEach((size, i) => {
+    const line = 6 + 16 * i;
+    head.set([size % 256, size % 256], line); // 256 is written as 0
+    head.writeUInt16LE(1, line + 4);
+    head.writeUInt16LE(32, line + 6);
+    head.writeUInt32LE(pictures[i].length, line + 8);
+    head.writeUInt32LE(from, line + 12);
+    from += pictures[i].length;
+  });
+  return Buffer.concat([head, ...pictures]);
+}
+
+fs.mkdirSync(outDir, { recursive: true });
+for (const [name, file] of [['icon.png', png(256)], ['icon.ico', ico([16, 20, 24, 32, 40, 48, 64, 256])]]) {
+  fs.writeFileSync(path.join(outDir, name), file);
+  console.log(`Generated ${name} (${file.length} bytes)`);
+}

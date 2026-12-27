@@ -60,6 +60,7 @@ test('Activity feed deduplicates notifications, keeps persistent warnings on cle
           return on;
         },
         add(c) { classes.add(c); },
+        remove(c) { classes.delete(c); },
         contains(c) { return classes.has(c); },
       },
       setAttribute(k, v) { this.attrs[k] = v; },
@@ -72,12 +73,14 @@ test('Activity feed deduplicates notifications, keeps persistent warnings on cle
 
   const state = { activityLog: [], activityUnread: 0 };
   const announced = [];
+  const body = makeEl(); // what went wrong is also said on a narrow page, where nothing else is
   const api = runInNewContext(code + '\n({ recordActivity, renderActivityFeed, setToast })', {
     state,
     ...pageWords(state),
     document: {
       getElementById: (id) => (els[id] ??= makeEl()),
       createElement: () => makeEl(),
+      body,
     },
     clearTimeout() {},
     setTimeout: (fn, wait) => {
@@ -90,7 +93,12 @@ test('Activity feed deduplicates notifications, keeps persistent warnings on cle
   // What people just did themselves is said once and leaves nothing to check
   for (const words of ['Developer view', 'Guided view', 'Copied Markdown.', 'Opened council', 'Saved. At the table: Claude, Gemini.', 'Nothing here is limited or an error.']) api.setToast(words);
   assert.deepEqual([state.activityLog.length, state.activityUnread], [0, 0]);
+  assert.equal(body.classList.contains('went-wrong'), false);
   assert.equal(els.toast.textContent, 'Nothing here is limited or an error.', 'it still shows for a moment');
+  api.setToast('That did not work. Your review has not changed.');
+  assert.equal(body.classList.contains('went-wrong'), true);
+  state.activityLog.length = 0;
+  state.activityUnread = 0;
   assert.ok(announced.includes('Developer view'), 'and is still read out');
 
   // Deduplication: the same news twice creates 1 entry with count 2

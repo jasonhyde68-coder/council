@@ -148,6 +148,7 @@ test('Details show more of the same answer: nothing is asked again, and the draf
     state,
     ...pageWords(state),
     standaloneCfg: true,
+    appLook: true,
     mcpHostReady: false,
     hostCapabilities: null,
     seatToneClass: (x) => String(x || '').toLowerCase(),

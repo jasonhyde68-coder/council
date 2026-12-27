@@ -28,7 +28,7 @@ import { LONG_TABLE_CSS, LONG_TABLE_JS } from './long-table.mjs';
 import { PLAN_ROW_CSS, PLAN_ROW_JS } from './plan-row.mjs';
 import { CARRY_ORBS_CSS, CARRY_ORBS_JS } from './carry-orbs.mjs';
 import { SEAT_VERDICTS_CSS, SEAT_VERDICTS_JS } from './seat-verdicts.mjs';
-import { FLOW_CSS, FLOW_HTML, FLOW_JS, strandsSvg } from './flow-page.mjs';
+import { FLOW_CSS, FLOW_HTML, FLOW_JS, OFF_CSS, PANEL_CSS, strandsSvg } from './flow-page.mjs';
 import { aboutMyCode, checkInDue, CODE_WORDS, filesRead, workFor } from './your-work.mjs';
 
 function esc(str) {
@@ -1481,7 +1481,6 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .pulse-card.low .pulse-state { color:var(--spent,var(--rose)); }
   .pulse-metric { font-size:11.5px; color:var(--fg); display:flex; justify-content:space-between; gap:6px; }
   .pulse-sub { font-size:11px; color:var(--muted); line-height:1.35; }
-  body[data-surface="companion"] #memberPulseGrid { display:none !important; }
   @media (max-width: 720px) { .member-pulse-grid { grid-template-columns:1fr; } }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration:0.001ms !important; animation-iteration-count:1 !important; transition-duration:0.001ms !important; }
@@ -1717,8 +1716,6 @@ body.dev-inspector-open main.workspace{margin-right:390px}
   aside.dev-inspector{width:min(390px,92vw);box-shadow:-12px 0 40px rgba(0,0,0,.45);z-index:35}
   body.dev-inspector-open main.workspace{margin-right:0}
 }
-body[data-surface="companion"] aside.dev-inspector{display:none !important}
-body[data-surface="companion"].dev-inspector-open main.workspace{margin-right:0}
 .dev-insp-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);background:var(--panel)}
 .dev-insp-tabs{display:flex;gap:2px;padding:6px 8px 0;border-bottom:1px solid var(--line);background:var(--panel);overflow-x:auto}
 .dev-insp-tab{padding:6px 10px;border:1px solid transparent;border-bottom:0;border-radius:7px 7px 0 0;background:transparent;color:var(--muted);font-size:12px;font-weight:500;cursor:pointer;white-space:nowrap}
@@ -1833,7 +1830,7 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
 .one-screen #viewStart.fit-5>*{zoom:.82}
 /* Models opens as its own screen, Health as a small panel under its button */
 .one-screen #viewStart:has(#advancedPanel[open])>:not(#advancedPanel){display:none!important}
-.one-screen #memberPulseGrid{position:fixed;z-index:30;top:50px;grid-template-columns:minmax(0,1fr);width:min(370px,calc(100vw - 20px));max-height:calc(100dvh - 110px);margin:0;padding:10px;overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:16px;background:var(--card);box-shadow:var(--shadow)}
+.one-screen #memberPulseGrid{position:fixed;z-index:30;top:50px;grid-template-columns:minmax(0,1fr);width:min(370px,calc(100vw - 44px));max-height:calc(100dvh - 110px);margin:0;padding:10px;overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:16px;background:var(--card);box-shadow:var(--shadow)}
 .one-screen #memberPulseGrid :is(.pulse-state,.pulse-metric,.pulse-sub){font-size:12px}
 .one-screen :is(#closeModelsBtn,#seatApplyStatus){display:none}
 @media (min-width:1100px){.one-screen #advancedPanel #modelsPages{scrollbar-gutter:stable both-edges;padding-inline:0}}
@@ -2060,6 +2057,8 @@ ${FLOATING_DESK_CSS}
 ${SMOOTH_CSS}
 ${LONG_TABLE_CSS}
 ${FLOW_CSS}
+${PANEL_CSS}
+${OFF_CSS}
 
 </style>
 </head>
@@ -2096,7 +2095,7 @@ ${FLOW_CSS}
   <!-- PERSISTENT LEFT RAIL (desktop >= 900px) / SLIDE-OVER DRAWER (narrow sidebar < 900px) -->
   <aside id="rail" class="rail" aria-label="Council navigation">
     <div class="rail-brand">
-      ${surface === 'standalone' ? strandsSvg() : '<svg aria-hidden="true"><use href="#markSmall"/></svg>'}
+      ${strandsSvg()}
       <span>Council</span>
     </div>
 
@@ -2287,7 +2286,7 @@ ${FLOW_CSS}
 
     <!-- PAUSED / SOLO MODE VIEW -->
     <div id="pausedView" class="stage hidden" style="text-align:center;padding-top:64px;">
-      <svg class="mark-hero" style="width:52px;height:44px;color:var(--muted);opacity:.6;" aria-hidden="true"><use href="#mark"/></svg>
+      <div class="off-sign">${strandsSvg(false)}</div>
       <h2 style="margin:12px 0 6px;font-weight:600;">Council is Off</h2>
       <p class="sub" style="max-width:340px;margin:0 auto 18px;">Your normal AI workflow runs solo with zero interruptions. Turn Council back on anytime you want a second opinion.</p>
       <button id="wakeCouncilBtn" class="btn primary">Turn Council On</button>
@@ -2302,7 +2301,7 @@ ${FLOW_CSS}
       <pre id="proseBody" style="margin:0;padding:14px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-size:12.5px;white-space:pre-wrap;word-break:break-word;max-height:60vh;overflow:auto;"></pre>
     </div>
 
-${surface === 'standalone' ? FLOW_HTML : ''}    <!-- VIEW 1: CALM OPENING COMPOSER -->
+${FLOW_HTML}    <!-- VIEW 1: CALM OPENING COMPOSER -->
     <div id="viewStart" class="stage">
       <button id="scrollMoreCue" type="button" class="scroll-more-cue hidden" aria-label="Scroll down for more">↓ More below</button>
       <div id="driftSection" style="display:${driftAlerts.length > 0 ? 'block' : 'none'};">
@@ -3111,6 +3110,10 @@ try {
 
 // --- MCP Apps JSON-RPC 2.0 Host Bridge + Standalone Local Web App Bridge ---
 const standaloneCfg = window.__COUNCIL_STANDALONE__ || null;
+// The app window and the panel in a code editor are the same page. What only the app can do asks for standaloneCfg
+const inEditor = document.body.dataset.surface === 'companion';
+const appLook = Boolean(standaloneCfg) || inEditor;
+let tellEditor = () => {}; // the height the panel needs, to the editor it is in
 let mcpHostReady = Boolean(standaloneCfg);
 let hostCapabilities = {};
 let rpcId = 1;
@@ -3187,9 +3190,12 @@ function sendHostMessage(text) {
 }
 
 if (window.parent && window.parent !== window) {
-  const sendInlineSize = () => {
+  let asked = 0;
+  const sendInlineSize = (again) => {
     try {
-      const h = Math.max(260, Math.min(2400, Math.ceil(document.documentElement.scrollHeight || document.body.scrollHeight || 480)));
+      const h = inEditor ? panelHeight() : Math.max(260, Math.min(2400, Math.ceil(document.documentElement.scrollHeight || document.body.scrollHeight || 480)));
+      if (again === false && h === asked) return;
+      asked = h;
       postToHost({ jsonrpc: '2.0', method: 'ui/notifications/size-changed', params: { height: h } });
     } catch {}
   };
@@ -3197,6 +3203,7 @@ if (window.parent && window.parent !== window) {
     new ResizeObserver(() => sendInlineSize()).observe(document.body);
   }
   setTimeout(sendInlineSize, 120);
+  if (inEditor) tellEditor = () => sendInlineSize(false);
   const initId = rpcId++;
   pendingRpc.set(initId, (res) => {
     mcpHostReady = true;
@@ -3348,9 +3355,11 @@ function setToast(words, news = false) {
   const el = document.getElementById('toast');
   if (el) el.textContent = msg;
   clearTimeout(toastTimer);
+  document.body.classList.remove('went-wrong');
   if (!msg) return;
-  toastTimer = setTimeout(() => { if (el) el.textContent = document.getElementById('railUsage')?.textContent || ''; }, 8000);
+  toastTimer = setTimeout(() => { document.body.classList.remove('went-wrong'); if (el) el.textContent = document.getElementById('railUsage')?.textContent || ''; }, 8000);
   const wrong = /\\b(?:fail|failed|unavailable|cooldown|cannot|conflict|could not|couldn't|did not work|didn't work|didn't finish)\\b|without branch/i.test(words + ' ' + msg);
+  document.body.classList.toggle('went-wrong', wrong); // a narrow page has no room for messages, except for this one
   if (news || wrong) recordActivity({ kind: wrong ? 'warning' : 'notice', title: String(msg), persistent: wrong, step: Array.isArray(news) ? news : null });
   else announceAccessible(msg);
 }
@@ -3915,6 +3924,7 @@ async function openHistoricalRun(runId, searchMatch = null) {
   const res = await callMcpTool('council_open_run', { run_id: runId });
   if (res.ok && res.result?.structuredContent) {
     applyStructuredPayload(res.result.structuredContent, { autoSwitchView: true });
+    if (inEditor && state.review) answerOnLines();
     setToast(say('Loaded review ' + runId, 'Opened.'));
   }
 }
@@ -4720,7 +4730,7 @@ function renderReviewView() {
   }
 
   renderParticipantBreakdown(r, isDev);
-  renderDeveloperMeta(r, isDev || standaloneCfg); // in the app it has a page of its own
+  renderDeveloperMeta(r, isDev || appLook); // it has a page of its own
   if (typeof renderReviewMatchCallout === 'function') renderReviewMatchCallout(r);
   const starBtn = document.getElementById('starReviewBtn');
   if (starBtn) {
@@ -6412,7 +6422,7 @@ function syncPulseGridVisibility() {
     pillLbl.textContent = issueN > 0 ? String(issueN) : '';
     const unknown = !issueN && (!state.seats.length || state.seats.some(s => typeof provs[String(s.provider).toLowerCase()]?.ready !== 'boolean'));
     pill.classList.toggle('unknown', unknown);
-    if (standaloneCfg) {
+    if (appLook) {
       const status = signInNeededCount === issueN && issueN ? 'Sign in needed'
         : alertCount ? issueN + (issueN === 1 ? ' needs attention' : ' need attention')
         : warnCount ? issueN + (issueN === 1 ? ' warning' : ' warnings')
@@ -6426,9 +6436,9 @@ function syncPulseGridVisibility() {
         ? say('Health · ' + issueN + ' needs attention', issueN + (issueN === 1 ? ' needs' : ' need') + ' a look')
         : (state.healthExpanded ? say('Health · Hide') : say('Health · All ready')));
   }
-  const shouldShow = (standaloneCfg || !(panel && panel.open)) && Boolean(state.healthExpanded);
+  const shouldShow = (appLook || !(panel && panel.open)) && Boolean(state.healthExpanded);
   grid.classList.toggle('hidden', !shouldShow);
-  const under = shouldShow && standaloneCfg && pill?.getBoundingClientRect?.();
+  const under = shouldShow && appLook && pill?.getBoundingClientRect?.();
   if (under) grid.style.right = Math.max(10, under.width ? Math.round(innerWidth - under.right) : 0) + 'px';
   if (pill) pill.setAttribute('aria-expanded', shouldShow ? 'true' : 'false');
 }
@@ -6537,7 +6547,7 @@ function chooseChair(index, openAt, whenReady) {
       face.className = 'pick-face';
       face.innerHTML = memberFace(key, current?.reasoningEffort, 'neutral', index);
     }
-    line('small',whenReady ? say('COUNCIL   /   PROVIDERS', 'YOUR TABLE') : say('COUNCIL   /   CHAIR ' + number, index === 0 ? 'THE LEAD' : 'PLACE ' + number + ' AT THE TABLE'));
+    line('small',whenReady ? say('COUNCIL   /   PROVIDERS', 'YOUR MEMBERS') : say('COUNCIL   /   CHAIR ' + number, index === 0 ? 'THE LEAD' : 'MEMBER ' + number));
     line('h2',title).id = 'memberTitle';
   }
   function put(seats) {
@@ -7574,7 +7584,7 @@ if (typeof window !== 'undefined' && !window.__COUNCIL_BANTER_STARTED__) {
   function startTablePlayback() {
     stopTablePlaybackTimer();
     const raw = Array.isArray(state.review?.rawSeats) ? state.review.rawSeats : [];
-    if (!state.tablePlayback || raw.length === 0 || standaloneCfg) return; // in the app every seat shows it at once (seat-verdicts.mjs)
+    if (!state.tablePlayback || raw.length === 0 || appLook) return; // every seat shows it at once (seat-verdicts.mjs)
     setTimeout(showPlaybackBubble, 90);
     if (raw.length > 1 && !state.calmMode) {
       let ticks = 0;
@@ -9408,7 +9418,8 @@ window.addEventListener('message', (event) => {
   if (msg.id && pendingRpc.has(msg.id)) {
     const cb = pendingRpc.get(msg.id);
     pendingRpc.delete(msg.id);
-    cb({ ok: !msg.error, result: msg.result, error: msg.error });
+    // What went wrong between the editor and Council is technical. Whoever asked has its own words for it
+    cb({ ok: !msg.error, result: msg.result, cause: msg.error });
     return;
   }
   if (msg.method === 'ui/notifications/tool-input') {
@@ -9417,6 +9428,7 @@ window.addEventListener('message', (event) => {
     if (args.question || args.diff_mode || args.run_id) {
       state.activity = 'reviewing';
       state.activityMessage = say('Council is reviewing…');
+      state.liveProgress = { phase: 'reviewing', seats: [], question: args.question || '' };
       renderAll();
     }
     return;
@@ -9425,12 +9437,7 @@ window.addEventListener('message', (event) => {
     mcpHostReady = true;
     const payload = msg.params?.structuredContent || msg.params;
     applyStructuredPayload(payload, { autoSwitchView: true });
-    if (state.surface === 'companion' && state.review && !state.calmMode) {
-      state.tablePlayback = true;
-      state.playbackStep = 0;
-      state.view = 'start';
-      renderAll();
-    }
+    if (inEditor && state.review) answerOnLines();
     return;
   }
   const payload = msg.structuredContent;
@@ -9445,13 +9452,15 @@ async function pollLiveLoop() {
     pollInFlight = true;
     try {
       const res = await callMcpTool('council_live_state', {
-        since_rev: state.liveRev,
+        since_rev: inEditor && setsUp && nobodyYet() ? -1 : state.liveRev,
         ...(standaloneCfg ? {progress_only:true,session_id:sessionForFolder()} : {}),
         repo_path: state.scope === 'general' ? undefined : state.repoPath || undefined,
       });
       if (res.ok && res.result?.structuredContent && !res.result.structuredContent.unchanged) {
         const next = res.result.structuredContent;
+        const ran = !isIdle(), shown = state.review?.runId;
         if (!standaloneCfg) applyStructuredPayload(next);
+        if (inEditor && ran && isIdle() && !waiting.size && state.review && state.review.runId !== shown) answeredInChat();
         else if (revision === folderRevision && ['reviewing','synthesizing'].includes(state.activity)
           && ['reviewing','synthesizing'].includes(next.activity)) applyStructuredPayload(next);
       }
@@ -9489,6 +9498,7 @@ function openLate(late) {
     state.unreadReview = false;
     state.chamberReady = false;
     state.proseMode = false;
+    if (inEditor) return answerOnLines();
     state.view = 'review';
     renderAll();
   } else if (late.runId) {
@@ -10765,7 +10775,7 @@ function openReviewPage(id) {
 function renderReviewPages(r) {
   const view = document.getElementById('viewReview');
   const bar = document.getElementById('reviewPages');
-  if (!standaloneCfg || !view || !bar) return;
+  if (!appLook || !view || !bar) return;
   if (reviewPageRun !== r.runId) {
     reviewPageRun = r.runId;
     reviewPage = 'decision';
@@ -10823,7 +10833,7 @@ function renderReviewPages(r) {
  */
 const scrollAreas = [];
 function scrollArea(el, resetKey = () => '', startAt = () => null) {
-  if (!standaloneCfg || !el) return;
+  if (!appLook || !el) return;
   el.classList.add('scrolls');
   const area = { el, key: null, top: 0, resetKey, startAt };
   el.addEventListener('scroll', () => { area.top = el.scrollTop; showMore(area); }, { passive: true });
@@ -10942,8 +10952,9 @@ function layoutScreen() {
   setGlides();
   wideFollow();
   stretchTable();
+  tellEditor();
 }
-if (standaloneCfg) {
+if (appLook) {
   document.body.classList.add('one-screen');
   const headerBrand = Object.assign(document.createElement('div'), { className: 'header-brand' });
   headerBrand.append(document.querySelector('.rail-brand'), document.querySelector('.motto'));
@@ -10957,6 +10968,7 @@ if (standaloneCfg) {
   pageBar.append(pageDoes, document.getElementById('planRow'));
   setUpLead();
   setUpFlow();
+  if (inEditor) setUpPanel();
   let savedStyle = '';
   try { savedStyle = localStorage.getItem('council_style') || ''; } catch {}
   pickStyle('dark');
@@ -11095,7 +11107,7 @@ if (standaloneCfg) {
 }
 
 document.getElementById('inspectReasoningBtn')?.addEventListener('click', () => {
-  if (standaloneCfg) return openReviewPage('views');
+  if (appLook) return openReviewPage('views');
   const sec = document.getElementById('guidedSecondaryDetails');
   const full = document.getElementById('reviewFullDetails');
   if (sec) sec.open = true;
@@ -11126,7 +11138,7 @@ function renderDevInspector() {
   const pane = document.getElementById('devInspectorPane');
   const toggleBtn = document.getElementById('devInspectorToggleBtn');
   if (!pane) return;
-  const shouldOpen = inspecting && state.surface !== 'companion';
+  const shouldOpen = inspecting;
   if (toggleBtn) toggleBtn.classList.toggle('hidden', !shouldOpen);
   pane.classList.toggle('hidden', !shouldOpen);
   document.body?.classList.toggle('dev-inspector-open', shouldOpen);

@@ -25,6 +25,7 @@ import {
 } from './orchestrator.mjs';
 import {
   appendTaskDecision,
+  buildAutoRoster,
   captureRepoSnapshot,
   detectHostIde,
   enforceProviderCeiling,
@@ -288,8 +289,8 @@ server.registerResource(
   'council-flight-card',
   COUNCIL_APP_URI,
   {
-    title: 'Council Live Table & Companion',
-    description: 'Interactive 7-chair Council Table rendered inline in chat (or full-view from the sidebar) with details on request, Saved Teams, and Live Playback.',
+    title: 'Council',
+    description: 'Council in the chat or beside it: up to 7 members, a line from each into one next step, and who agrees with it.',
     mimeType: 'text/html;profile=mcp-app',
     _meta: {
       ui: { prefersBorder: false },
@@ -361,6 +362,12 @@ server.registerResource(
   }
 );
 
+/** Who sits down when nothing else was said: the members someone chose, or else the ones who can answer. */
+function chosenSeats({ preferredSeats } = {}, providers) {
+  const seats = Array.isArray(preferredSeats) && preferredSeats.length >= 2 ? preferredSeats : buildAutoRoster(providers, 'balanced', { hostProvider: mcpHostIde?.provider || null }).seats;
+  return seats.map((s, i) => ({ id: `seat-${i + 1}`, roleLens: 'neutral', reasoningEffort: 'medium', ...s }));
+}
+
 /* 0a. App-only live state polling tool (invisible to model, 0ms, zero LLM cost) */
 server.registerTool(
   'council_live_state',
@@ -400,9 +407,11 @@ server.registerTool(
       };
     }
     const structured = buildAppStructuredContent(state, providers);
+    // A panel where nobody could answer yet asks again and again (since -1): these are the members who can now
+    const seats = since_rev === -1 ? chosenSeats(loadDeveloperMemory(), providers) : null;
     return {
       content: [{ type: 'text', text: 'synced' }],
-      structuredContent: { unchanged: false, ...structured },
+      structuredContent: { unchanged: false, ...structured, ...(seats ? { seats } : {}) },
     };
   }
 );
@@ -867,7 +876,7 @@ if (!remoteDefaultGeneral) {
     'council_open_table',
     {
       description:
-        'Open the Council table in its own window on this computer. Call it when the user types /council with nothing after it, or asks to open Council. On a first visit the table has one thing to do: "Establish my table", which finds the plans and keys the user has and seats the AIs that can answer. Asks no model and costs nothing.',
+        'Open Council in its own window on this computer. Call it when the user types /council with nothing after it, or asks to open Council. On a first visit there is one thing to do: "Set up my Council", which finds the plans and keys the user has and seats the AIs that can answer. Asks no model and costs nothing.',
       inputSchema: {},
     },
     async () => {
@@ -875,8 +884,8 @@ if (!remoteDefaultGeneral) {
       const isNew = !loadDeveloperMemory().preferredSeats && !listRecentRuns({ limit: 1 }).length;
       return {
         content: [{ type: 'text', text: isNew
-          ? `The table is open at ${url}. It is their first visit: "Establish my table" is the one thing to do there. Tell them that in one short sentence.`
-          : `The table is open at ${url}. Tell them in one short sentence.` }],
+          ? `Council is open at ${url}. It is their first visit: "Set up my Council" is the one thing to do there. Tell them that in one short sentence.`
+          : `Council is open at ${url}. Tell them in one short sentence.` }],
         structuredContent: { url, firstVisit: isNew },
       };
     }
@@ -1071,6 +1080,7 @@ server.registerTool(
     publishLiveUi({
       activity: 'reviewing',
       activityMessage: `Consulting ${totalSeats} blind seats...`,
+      liveProgress: { phase: 'reviewing', seats: [], question: packet.safeQuestion },
     });
 
     const quorum = args.quorum ?? state.task?.quorum ?? null;
@@ -1081,7 +1091,7 @@ server.registerTool(
       null,
       activeSeats,
       quorum,
-      (prog) => publishLiveUi({ activity: 'reviewing', liveProgress: prog })
+      (prog) => publishLiveUi({ activity: 'reviewing', liveProgress: { ...prog, question: packet.safeQuestion } })
     );
     if (fan.results.length === 0) {
       publishLiveUi({ activity: 'idle', activityMessage: '', liveProgress: null });

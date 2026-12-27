@@ -194,8 +194,8 @@ function wideTab() {
   const tab = document.getElementById('wideTab');
   const layer = wideLayer();
   if (tab.classList.contains('on') !== Boolean(layer)) tab.classList.toggle('on', Boolean(layer));
-  tab.title = wideBox.on ? 'Back to the table (Esc)' : 'Open in the whole window (Alt+Enter)';
-  tab.setAttribute('aria-label', wideBox.on ? 'Back to the table' : 'Open in the whole window');
+  tab.title = wideBox.on ? 'Back to the members (Esc)' : 'Open in the whole window (Alt+Enter)';
+  tab.setAttribute('aria-label', wideBox.on ? 'Back to the members' : 'Open in the whole window');
   tab.setAttribute('aria-expanded', String(wideBox.on));
   return layer;
 }
@@ -371,7 +371,7 @@ function wideFollow() {
 /* ---- The chosen half of a switch ---- */
 const glides = new Map();
 function setGlides() {
-  if (!standaloneCfg) return;
+  if (!appLook) return;
   for (const row of document.querySelectorAll('.segmented,.ask-modes,.nav-tabs')) {
     const chosen = row.querySelector(':scope>:is([aria-pressed="true"],.active)');
     let g = glides.get(row);

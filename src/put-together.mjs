@@ -14,7 +14,7 @@ function shared(text, stems) {
   const own = [...wordStems(text)];
   return own.length ? own.filter((w) => stems.has(w)).length / own.length : 0;
 }
-const allWords = (parsed = {}) => [parsed.verdict, parsed.recommended_action, parsed.case_against, ...(parsed.key_points || []), ...(parsed.bugs_or_risks || []).flatMap((b) => [b?.location, b?.issue, b?.check])].filter(Boolean).join(' ');
+const allWords = (parsed = {}) => [parsed.verdict, parsed.recommended_action, parsed.my_case, parsed.case_against, ...(parsed.key_points || []), ...(parsed.bugs_or_risks || []).flatMap((b) => [b?.location, b?.issue, b?.check])].filter(Boolean).join(' ');
 
 /**
  * The parts of the next step, each with the members it came from. A part counts only when it stands in the step word for word, and a
@@ -65,8 +65,9 @@ export function notUsed({ synthesis = {}, results = [], refs = {} }) {
 export const touchesOf = (results = []) => results
   .map((r) => ({ reviewer: nameOf(r), point: String(r.parsed?.fine_touch || '').trim() }))
   .filter((t) => t.point && !/^(?:none|n\/?a|null|nothing|empty)\.?$/i.test(t.point));
-export function withoutTouch(parsed) {
+/** What the one who compares gets of an answer: no small ideas, and no member's own plea, because the best writer is not always right. */
+export function forComparing(parsed) {
   if (!parsed || typeof parsed !== 'object') return parsed;
-  const { fine_touch, ...rest } = parsed;
+  const { fine_touch, my_case, ...rest } = parsed;
   return rest;
 }

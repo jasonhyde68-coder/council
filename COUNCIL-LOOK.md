@@ -25,7 +25,7 @@ Members stand apart, because nobody hears the others. A line runs from each of t
 | First visit | What Council does, and one button | Dashed lines to places nobody has yet |
 | Start | The question box | Each line rests in the color of its AI |
 | Members working | The question, and how many have answered | Light runs along the line of who is still working |
-| Answer | The one next step, with its buttons | Green agrees, amber mostly agrees, red disagrees and does not reach the step |
+| Answer | The one next step, what could be wrong with it, and its buttons | Green agrees, amber mostly agrees, red disagrees and does not reach the step |
 | What is behind it | How the step came together, or one member's own answer | The line of the open member stands out |
 | Chat with the Lead | The chat | Only the Lead's line is lit |
 
@@ -44,7 +44,7 @@ The lines end at the next step, never at the Lead. A new screen gets its place i
 - What is left is also one row at the top, a number per plan, always in the same order. It is the session, because that is what people work against. The week is a quiet line in the bubble and only takes over at 5% or less.
 - Pointing at a member opens a small glass bubble: what is left, when it starts fresh, and whether it is on the plan or costs extra. It never covers the question. Moving off folds it away.
 - Colors say something about an answer only when there is something to compare. A small +1 says that member saw something the others did not. The colors settle once, member by member, and then stand still.
-- Pressing a member shows that member's own answer beside the lines. Without a press, "What is behind it" shows how the step came together: which member each part is from, what only one saw, what was left out, and the small touches, which nobody votes on. A part no member said is marked as that. Anything that is not in the step can be kept with one press.
+- Pressing a member shows that member's own answer beside the lines. Without a press, "What is behind it" shows how the step came together: which member each part is from, the case each member made with the other side at its best, what nobody checked, what only one saw, what was left out, and the small touches, which nobody votes on. A part no member said is marked as that. Anything that is not in the step can be kept with one press.
 - A member can be picked up and put on another place, and its line comes along. Nothing depends on it: the window of a member has buttons for the same.
 - One strong button at a time.
 - Everything that is not needed at every moment is in the one menu at the top right, each thing under its own name. While an answer or a chat is open, "New question" stands in the header.

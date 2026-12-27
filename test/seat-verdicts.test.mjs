@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { notUsed, stepParts, touchesOf, withoutTouch } from '../src/put-together.mjs';
+import { notUsed, stepParts, touchesOf, forComparing } from '../src/put-together.mjs';
 import { SEAT_VERDICTS_CSS, SEAT_VERDICTS_JS } from '../src/seat-verdicts.mjs';
 import { renderInteractiveFlightCard, renderMcpAppHtml } from '../src/card-ui.mjs';
 import { appWith } from './helpers/stand-ins.mjs';
@@ -39,7 +39,7 @@ test('what the outcome left out is listed, and what it kept is not', () => {
 
 test('small touches never reach the one who compares, and "none" is not a touch', () => {
   assert.deepEqual(touchesOf(results), [{ reviewer: 'Claude #1', point: 'Line the prices up on the comma.' }]);
-  assert.equal('fine_touch' in withoutTouch(euro.parsed), false);
+  assert.equal('fine_touch' in forComparing(euro.parsed), false);
   assert.equal(euro.parsed.fine_touch, 'Line the prices up on the comma.', 'the answer itself keeps it');
 });
 

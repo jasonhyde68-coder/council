@@ -17,6 +17,7 @@ import { ideaCast, soundsLikeReview } from './ideas.mjs';
 import { askTime, currentPricing, estimateAskCost, formatUsageOneLiner, planPays, whoPays } from './usage.mjs';
 import { openRouterPrices } from './plan-models.mjs';
 import { memberChoices } from './member-choices.mjs';
+import { orbitCss, orbitControls, orbitScript } from './living-orbit.mjs';
 import { spaceCss } from './space-look.mjs';
 import { styleButtons, styleCss } from './styles.mjs';
 import { aboutMyCode, checkInDue, CODE_WORDS, filesRead, workFor } from './your-work.mjs';
@@ -1836,7 +1837,7 @@ body.one-screen{height:100dvh;min-height:0;overflow:hidden}
 .one-screen #viewStart .meta-row{margin-top:4px}
 .one-screen #reviewerMetaBtn{display:none}
 @media(min-width:900px){.one-screen #railUsage{display:none}}
-.one-screen #viewStart:is(.fit-1,.fit-2,.fit-3,.fit-4,.fit-5) :is(#vacantChairs .table-slot:not(:first-child),#vacantChairs .vacant b,#vacantChairs .vacant br){display:none}
+.one-screen #viewStart:is(.fit-1,.fit-2,.fit-3,.fit-4,.fit-5) :is(#vacantChairs .vacant b,#vacantChairs .vacant br){display:none}
 .one-screen #viewStart:is(.fit-1,.fit-2,.fit-3,.fit-4,.fit-5) #councilTableStage{margin:8px auto;gap:14px}
 .one-screen #viewStart:is(.fit-1,.fit-2,.fit-3,.fit-4,.fit-5) #vacantChairs:not([hidden]){margin:6px auto 0}
 .one-screen #viewStart:is(.fit-1,.fit-2,.fit-3,.fit-4,.fit-5) #vacantChairs .vacant{min-height:0;width:auto;padding:4px 14px;border-radius:999px;align-items:center}
@@ -2067,6 +2068,7 @@ ${CONNECT_CSS}
 ${POLISH_SCALE_CSS}
 ${ORBS_TABLE_CSS}}
 ${spaceCss()}
+${orbitCss}
 
 </style>
 </head>
@@ -2216,6 +2218,7 @@ ${spaceCss()}
             <div class="style-row">
               <span id="styleLabel">Colors</span>
               <div class="style-list" role="group" aria-labelledby="styleLabel">${styleButtons()}</div>
+              ${orbitControls}
             </div>
             <div class="prefs-row appearance-row">
               <span>Appearance</span>
@@ -7784,7 +7787,8 @@ function renderCouncilTable() {
       if (orbs && !i) btn.classList.add('orchestrator-chair');
     } else {
       btn.className = 'table-chair vacant';
-      btn.title = say('Add a member to Chair ' + number, 'Add a member here');
+      btn.title = 'Add a member to Chair ' + number;
+      btn.setAttribute('aria-label', btn.title);
       btn.onclick = () => chooseChair(i);
       if (orbs) btn.innerHTML = '<span class="add">＋</span><span class="orb-words">' + say('Add member', 'Add a member') + '</span>';
       else btn.innerHTML = '<span class="add">＋</span><span><b>' + say('Chair ' + number + ' · Vacant', 'Empty place') + '</b><br>' + say('Add member', 'Add a member') + '</span>';
@@ -11484,6 +11488,7 @@ if (standaloneCfg) {
   pickStyle('dark');
   pickStyle(/^[a-z]+$/.test(savedStyle) ? savedStyle : 'dark');
   document.querySelectorAll('.style-pick').forEach((b) => { b.onclick = () => pickStyle(b.dataset.styleId, true); });
+  ${orbitScript()}
   document.getElementById('railThemeLabel').textContent = 'Colors';
   document.querySelector('#railThemeBtn svg').innerHTML = '<path d="M12 3a9 9 0 1 0 0 18c1.6 0 2.1-1.2 1.4-2.3-.8-1.3 0-2.7 1.5-2.7H17a4 4 0 0 0 4-4c0-5-4-9-9-9z"/><path d="M7.5 12h.01M9.5 8h.01M14.5 8h.01"/>';
   document.getElementById('railThemeBtn').onclick = (e) => {

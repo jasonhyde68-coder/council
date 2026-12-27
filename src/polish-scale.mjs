@@ -88,9 +88,11 @@ export const POLISH_SCALE_CSS = String.raw`
 .one-screen .chair-billing:not(.signin){display:none}
 .one-screen .chair-billing.signin{font-size:var(--t-xs);padding:2px var(--s-2)}
 
-/* 5. Single compact "+ Add a member" pill on the front page instead of 4 wide dashed empty boxes */
+/* 5. Keep every vacancy reachable. Only the first needs the full label. */
 .one-screen #vacantChairs:not([hidden]){display:flex;justify-content:center;margin:var(--s-2) auto 0}
-.one-screen #vacantChairs .table-slot:not(:first-child),
+.one-screen #vacantChairs .table-slot{flex:0 0 auto}
+.one-screen #vacantChairs .table-slot:not(:first-child) .vacant{padding:0;min-width:36px;min-height:36px;justify-content:center;color:var(--ink)}
+.one-screen #vacantChairs .table-slot:not(:first-child) .vacant span:not(.add),
 .one-screen #vacantChairs .vacant b,
 .one-screen #vacantChairs .vacant br{display:none}
 .one-screen #vacantChairs .vacant{width:auto;min-height:36px;padding:0 var(--s-4);gap:var(--s-2);align-items:center;border-radius:var(--r-pill);border:1px dashed var(--line);background:transparent;color:var(--muted);font-size:var(--t-xs);font-weight:600}

@@ -179,7 +179,8 @@ function fitPageBar() {
 }
 
 const bubble = { el: null, at: null, find: '', timer: 0, closed: 0 };
-const HAS_BUBBLE = '.table-chair.occupied[data-seat],.seat-card[data-seat],.plan-chip[data-plan]';
+// Not at a seat that shows what it made of the answer: a press there has all of it
+const HAS_BUBBLE = '.table-chair.occupied[data-seat]:not([data-verdict]),.seat-card[data-seat],.plan-chip[data-plan]';
 /** Beside an orb on the rim, on the side of the table; anywhere else below what it belongs to. */
 function seatBubble() {
   const { el, at } = bubble;

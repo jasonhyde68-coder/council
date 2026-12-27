@@ -10,6 +10,7 @@ import { callClaude, callCodex, callGemini, getActiveCooldown, parseJsonLoose } 
 import { actualRunCost, normalizeUsage, recordProviderUsage } from './usage.mjs';
 import { detectTaskTopic, pickTopicModels, TIER_MODELS_BY_PROVIDER } from './model-intel.mjs';
 import { getPlanModels } from './plan-models.mjs';
+import { notUsed, stepParts, touchesOf, withoutTouch } from './put-together.mjs';
 
 const DEFAULT_RUNS_DIR = path.join(os.homedir(), '.council', 'runs');
 
@@ -23,6 +24,7 @@ const SynthesisSchema = z.object({
   do_first: z.string().default(''),
   step_by: z.enum(['member', 'person']).optional().catch(undefined),
   against_step: z.array(z.string()).optional().catch(undefined),
+  step_from: z.array(z.object({ part: z.string(), reviewers: z.array(z.string()).catch([]).default([]) })).optional().catch(undefined),
   deliverable: z.string().catch('').default(''),
   case_against: z
     .object({ reviewer: z.string().default(''), point: z.string().default('') })
@@ -149,12 +151,14 @@ A conflict needs at least two reviewers whose positions cannot both be right. Gi
 Whoever does "do_first" can open every file in the project and look things up. When the user asked for a change, "do_first" is that whole change, done completely. Never only the looking-up that comes before it, and never asking the user to send, open or run something that can be read in the project.
 "step_by" is "person" only when no AI could do "do_first": trying something on a real device, talking to someone, paying, or a choice only they can make. Otherwise it is "member".
 "against_step" lists every reviewer whose own next step cannot go together with "do_first", and is [] when there is none. A different view on a detail is a conflict and does not belong here.
+"step_from" shows how "do_first" was put together. Copy each part of it word for word, in order, and name every reviewer who proposed that part. Use [] for a part that no reviewer proposed. Together the parts are all of "do_first".
 
 Return ONLY valid JSON matching:
 {
   "do_first": "the one concrete next step, as a whole job (or if a deliverable was requested, 1 sentence on how to use the deliverable)",
   "step_by": "member|person",
   "against_step": ["Reviewer B"],
+  "step_from": [{ "part": "words copied from do_first", "reviewers": ["Reviewer A"] }],
   "deliverable": "if the user asked for a ready-to-use prompt, script, draft, spec, or copyable artifact, write the SINGLE BEST merged, ready-to-copy deliverable here combining the strongest parts from every reviewer; otherwise \"\"",
   "case_against": { "reviewer": "Reviewer B", "point": "strongest reason the advice could be wrong (max 30 words)" },
   "agree": [{ "point": "crisp consensus claim", "reviewers": ["Reviewer A", "Reviewer B"], "refs": ["A1", "B2"] }],
@@ -1084,6 +1088,11 @@ export function renderDecisionBrief(run, audience = 'founder') {
     adviceFrom: soleAdviser(run),
     disagreements,
     againstStep: againstStep(run),
+    // How the step was put together, to check the one who did it
+    putTogetherBy: comparison === 'compared' ? run.judgeModel : null,
+    stepParts: comparison === 'compared' ? stepParts(run) : null,
+    notUsed: run?.notUsed || [],
+    touches: touchesOf(run?.results),
     leftOut: leftOutWords(run?.manifest),
     answers: answersOf(run?.results),
     caseAgainst: pickCaseAgainst(syn, run?.results || []),
@@ -1454,7 +1463,7 @@ export async function synthesizeAndSave({
     const shuffled = shuffleWithLabels(results, secondRound?.labelOf);
     const { labeled, labelToProvider } = shuffled;
     refs = shuffled.refs;
-    const payload = `# ORIGINAL QUESTION\n${safeQuestion}\n\n${secondRound ? `# BEFORE THIS ROUND\n${secondRound.before}\n\n` : ''}# ANONYMOUS REVIEWS\n${JSON.stringify(labeled, null, 2)}`;
+    const payload = `# ORIGINAL QUESTION\n${safeQuestion}\n\n${secondRound ? `# BEFORE THIS ROUND\n${secondRound.before}\n\n` : ''}# ANONYMOUS REVIEWS\n${JSON.stringify(labeled.map(({ label, review }) => ({ label, review: withoutTouch(review) })), null, 2)}`;
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), COMPARE_TIME_MS);
     const synthPrompt = SYNTHESIZER_SYSTEM_PROMPT
@@ -1542,6 +1551,7 @@ export async function synthesizeAndSave({
     cost,
     totalDurationMs,
     synthesis,
+    notUsed: judgeModel === 'deterministic' ? undefined : notUsed({ synthesis, results, refs }),
     results,
     failures,
   };

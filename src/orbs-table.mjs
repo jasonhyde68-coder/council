@@ -346,7 +346,7 @@ export const ORBS_TABLE_CSS = String.raw`
 
 /* Playing an answer at the table: the box in the middle holds the words, so the rim gives it square corners */
 @@ .table-center-surface:has(#tablePlaybackCard:not(.hidden)){border-radius:44px;padding:30px}
-@@ #tablePlaybackCard{position:relative;z-index:1}
+@@ #tablePlaybackCard{position:relative;z-index:1;padding:14px 22px}
 
 /* A badge stands still. While its member works the bars move like a voice; at a limit the voice is quiet and grey */
 .one-screen .speaking .voice-bar{animation:voiceWave 1.7s ease-in-out infinite;animation-delay:calc(var(--at,0s) - var(--n)*.22s - var(--seat,0)*.37s)}
@@ -607,6 +607,8 @@ function placeOrbs() {
 }
 /** The color an orb throws on the rim beside it. Only a metal rim shows it (see space-look.mjs). */
 function socketColor(slot) {
+  const verdict = slot.querySelector('[data-verdict]')?.dataset.verdict;
+  if (verdict) return VERDICT_LIGHT[verdict]; // an answer lies on the table: the rim shows who is behind it
   const face = !slot.classList.contains('resting') && slot.querySelector('.table-chair.occupied:not(.cooldown) .orb')?.getAttribute('class').match(/ orb-([a-z]+)/)?.[1];
   return face && (ORB_COLORS[face] || ORB_COLORS.claude);
 }

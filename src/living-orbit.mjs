@@ -53,7 +53,7 @@ body.one-screen:has(>#livingSky){isolation:isolate}
 /* A soft pool of light inside the glass. Mask out the writing surface. */
 .one-screen .track-haze{display:none;pointer-events:none}
 @media (prefers-reduced-motion:no-preference){
-@supports (offset-path:inset(1px round 1px)) and (mask-composite:exclude){
+@supports (mask-composite:exclude){
 .one-screen.has-glass-track:not(.no-sky-rim,.calm-mode,.picking,.no-table,.orbs-rest)
  #viewStart.orbs:not(.hidden) #councilTableStage:not(.live) .table-center-surface:not(:has(#tablePlaybackCard:not(.hidden)))>.track-haze{
   position:absolute;display:block;inset:0;border-radius:inherit;overflow:hidden;z-index:0;
@@ -63,10 +63,11 @@ body.one-screen:has(>#livingSky){isolation:isolate}
 }
 .one-screen .track-haze i{
   position:absolute;display:block;left:0;top:0;width:clamp(210px,26%,320px);height:calc(var(--orb)*1.5);
-  offset-path:inset(var(--track-y) var(--track-x) round var(--track-radius));
-  offset-rotate:auto;offset-anchor:center;
+  will-change:transform;opacity:.48;
+}
+.one-screen .track-haze i>span{
+  position:absolute;inset:0;
   background:radial-gradient(ellipse closest-side,currentColor 0%,transparent 100%);
-  opacity:.48;
 }
 .one-screen:not(.dark) .track-haze i{opacity:.39}
 }

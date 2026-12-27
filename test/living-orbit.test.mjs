@@ -102,7 +102,8 @@ test('the haze follows the middle of the tray and leaves the seats operable', as
   assert.match(html, /class="table-center-surface">\s*<span class="track-haze" aria-hidden="true"/);
   assert.match(orbitCss,/track-haze\{display:none;pointer-events:none/);
   assert.match(orbitCss,/prefers-reduced-motion:no-preference/);
-  assert.match(orbitCss,/offset-path:inset\(var\(--track-y\) var\(--track-x\)/);
+  assert.doesNotMatch(orbitCss,/offset-path/);
+  assert.match(orbitCss,/will-change:transform/);
   assert.match(orbitCss,/mask-composite:exclude/);
   assert.match(html,/duration:40000/);
 });
@@ -116,4 +117,46 @@ test('the haze takes its color from each socket and blends across the lap bounda
   assert.equal(stops[0].color,stops.at(-1).color);
   assert.ok(stops.every((s,i)=>s.offset>=0 && s.offset<=1 && (!i || s.offset>=stops[i-1].offset)));
   assert.ok(colors(1000,400,125,[],'white').every(s=>s.color==='white'));
+});
+
+test('haze follows the tray at constant speed across corners and closes the lap',async()=>{
+  const {ORBS_TABLE_JS}=await import('../src/orbs-table.mjs');
+  const path=Function(ORBS_TABLE_JS+';return trackPath')();
+  for(const [w,h,r] of [[1000,400,125],[780,212,106],[650,310,105]]){
+    const frames=path(w,h,r,21,18);
+    const xy=f=>f.transform.slice(12).split(',').slice(0,2).map(parseFloat);
+    const dist=(a,b)=>Math.hypot(...xy(a).map((v,i)=>v-xy(b)[i]));
+    assert.ok(dist(frames.at(-1),frames[0])<.0001);
+    const length=2*(w+h-4*r)+2*Math.PI*r;
+    for(let i=1;i<frames.length;i++){
+      const change=frames[i].offset-frames[i-1].offset;
+      const travel=dist(frames[i],frames[i-1]);
+      if (change<1e-8) assert.ok(travel<.0001);
+      else assert.ok(Math.abs(travel/change/length-1)<.0002);
+    }
+  }
+});
+
+test('only transform and opacity animate, without restarting on seat edits',async()=>{
+  const {ORBS_TABLE_JS}=await import('../src/orbs-table.mjs');
+  const calls=[];
+  const animate=frames=>{
+    const anim={frames,currentTime:13200,cancel(){},effect:{setKeyframes(next){anim.frames=next}}};
+    calls.push(anim);
+    return anim;
+  };
+  const track={firstElementChild:{animate,appendChild(){}}};
+  const doc={body:{classList:{contains:()=>true}},createElement:()=>({style:{},animate,remove(){}})};
+  const shade=Function('document','getComputedStyle',ORBS_TABLE_JS+';return shadeTrack')(doc,()=>({paddingLeft:'40px',paddingTop:'40px'}));
+  const draw=lights=>shade({querySelector:()=>track},1042,442,146,lights);
+  const red={color:'red',x:500,y:0}, green={color:'green',x:1000,y:200};
+  draw([red,green, {...red,y:400}]);
+  draw([red,green, {...red,y:400}]);
+  assert.equal(calls.length,4);
+  const original=track.travel;
+  draw([green]);
+  assert.equal(track.travel,original);
+  assert.equal(track.layers.size,2);
+  for(const call of calls) for(const frame of call.frames)
+    assert.ok(Object.keys(frame).every(k=>['offset','transform','opacity'].includes(k)));
 });

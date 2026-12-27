@@ -460,23 +460,79 @@ function trackColors(w,h,r,lights,neutral) {
   const seam='color-mix(in srgb, '+first.color+' '+(share*100)+'%, '+last.color+')';
   return [{offset:0,color:seam},...frames,{offset:1,color:seam}];
 }
+// Constant distance per second, with continuous rotation through the lap seam.
+// Only the small, pre-painted patches move. No per-frame gradient changes.
+function trackPath(w,h,r,dx,dy) {
+  const edge=w-2*r, side=h-2*r, bend=Math.PI*r/2;
+  const length=2*(edge+side)+4*bend;
+  const frames=[];
+  let travel=0;
+  function point(x,y,angle) {
+    const transform='translate3d('+(x+dx)+'px,'+(y+dy)+'px,0) translate(-50%,-50%) rotate('+angle+'deg)';
+    frames.push({offset:Math.min(1,travel/length),transform});
+  }
+  point(r,0,0);
+  for (let corner=0;corner<4;corner++) {
+    const cx=corner<2?w-r:r, cy=(corner===0||corner===3)?r:h-r;
+    travel+=corner%2?side:edge;
+    const start=travel;
+    for(let i=0;i<=32;i++) {
+      const angle=90*(corner+i/32);
+      travel=start+bend*i/32;
+      point(cx+r*Math.sin(angle*Math.PI/180),cy-r*Math.cos(angle*Math.PI/180),angle);
+    }
+  }
+  frames.at(-1).offset=1;
+  return frames;
+}
+
 function shadeTrack(rim,wide,high,round,lights) {
   const track=rim.querySelector('.track-haze'), pool=track?.firstElementChild;
-  if (!pool || !pool.animate) return;
+  if (!pool?.animate) return;
   const css=getComputedStyle(rim);
   const dx=parseFloat(css.paddingLeft)/2, dy=parseFloat(css.paddingTop)/2;
-  const r=Math.max(0,round-(dx+dy)/2);
-  const geometry=JSON.stringify([wide,high,r,dx,dy,lights,document.body.classList.contains('dark')]);
+  const w=wide-2*dx-2, h=high-2*dy-2;
+  if (!(w>0 && h>0)) return;
+  const r=Math.max(0,Math.min(w/2,h/2,round-1-(dx+dy)/2));
+  const dark=document.body.classList.contains('dark');
+  const geometry=JSON.stringify([w,h,r,dx,dy,lights,dark]);
   if (track.geometry===geometry) return;
   track.geometry=geometry;
-  track.style.setProperty('--track-x',dx+'px');
-  track.style.setProperty('--track-y',dy+'px');
-  track.style.setProperty('--track-radius',r+'px');
-  const stops=trackColors(wide-2*dx,high-2*dy,r,lights.map(p=>({...p,x:p.x-dx,y:p.y-dy})),
-    document.body.classList.contains('dark')?'#c4eaff':'#86b6ec');
-  for (const stop of stops) stop.offsetDistance = (100*stop.offset)+'%';
-  if (track.tint) track.tint.effect.setKeyframes(stops);
-  else track.tint=pool.animate(stops,{duration:40000,delay:-4000,iterations:Infinity});
+  const timing={duration:40000,delay:-4000,iterations:Infinity,easing:'linear'};
+  const path=trackPath(w,h,r,dx,dy);
+  if (track.travel) track.travel.effect.setKeyframes(path);
+  else track.travel=pool.animate(path,timing);
+
+  const neutral=dark?'#c4eaff':'#86b6ec';
+  const stops=trackColors(w,h,r,lights.map(p=>({...p,x:p.x-dx-1,y:p.y-dy-1})),neutral);
+  // Reuse the same texture for repeated providers. Blend the end of one
+  // lap into the next even when an occupied seat is near the start.
+  const colors=new Set([neutral,...lights.map(p=>p.color)]);
+  const layers=track.layers ||= new Map();
+  for (const [color,layer] of layers) {
+    if (colors.has(color)) continue;
+    layer.fade.cancel();
+    layer.remove();
+    layers.delete(color);
+  }
+  for (const color of colors) {
+    const frames=stops.map(s=>({offset:s.offset,opacity:Number(s.color===color)}));
+    if (frames.length>2) {
+      const a=frames.at(-2), b=frames[1], gap=1-a.offset+b.offset;
+      const seam=gap ? a.opacity+(b.opacity-a.opacity)*(1-a.offset)/gap : b.opacity;
+      frames[0].opacity=frames.at(-1).opacity=seam;
+    }
+    const layer=layers.get(color);
+    if (layer) layer.fade.effect.setKeyframes(frames);
+    else {
+      const patch=document.createElement('span');
+      patch.style.color=color;
+      pool.appendChild(patch);
+      patch.fade=patch.animate(frames,timing);
+      if (track.travel.currentTime!=null) patch.fade.currentTime=track.travel.currentTime;
+      layers.set(color,patch);
+    }
+  }
 }
 function placeOrbs() {
   const view = document.getElementById('viewStart');

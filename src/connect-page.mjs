@@ -12,6 +12,14 @@ export const CONNECT_HTML = String.raw`<dialog id="connectDialog" class="guide-d
     <div id="connectApps" class="connect-apps"></div>
     <div class="connect-do"><p id="connectSays" class="sub" aria-live="polite"></p><button id="connectAllBtn" type="button" class="btn"></button></div>
   </section>
+  <section id="connectGpt" class="hidden" aria-labelledby="connectGptTitle">
+    <h3 id="connectGptTitle">ChatGPT in the browser</h3>
+    <div class="connect-do">
+      <p id="gptSays" class="sub" aria-live="polite"></p>
+      <output id="gptCode" class="hidden" aria-label="Code"></output>
+      <span class="connect-next"><button id="gptBtn" type="button" class="btn"></button><button id="gptAlsoBtn" type="button" class="btn ghost hidden"></button></span>
+    </div>
+  </section>
   <section aria-labelledby="connectChatTitle">
     <h3 id="connectChatTitle">Muse, ChatGPT, Gemini and other chats</h3>
     <div class="connect-do"><p id="connectChatSays" class="sub" aria-live="polite"></p><button id="connectCopyBtn" type="button" class="btn"></button></div>
@@ -32,10 +40,13 @@ export const CONNECT_CSS = String.raw`
 .one-screen .connect-do{display:flex;align-items:center;gap:16px;justify-content:space-between}
 .one-screen .connect-do p{margin:0;font-size:13px;line-height:1.5}
 .one-screen .connect-do .btn{flex:none}
+.one-screen .connect-next{display:flex;gap:6px;flex:none}
+.one-screen .connect-dialog #gptCode{flex:none;padding:6px 12px;border:1px solid var(--line);border-radius:10px;background:var(--paper);font:700 19px/1.2 ui-monospace,Consolas,monospace;letter-spacing:.08em;user-select:all}
+.one-screen .connect-dialog #gptCode.hidden{display:none}
 .one-screen #connectPill{background:var(--green);color:#ffffff;border:1px solid transparent;border-radius:999px;font:inherit;font-size:var(--t-xs);font-weight:650;padding:5px 12px;cursor:pointer}
 .one-screen.dark #connectPill{color:var(--paper)}
 .one-screen #connectPill:hover{filter:brightness(1.06)}
-@media (max-width:640px){.one-screen .connect-do{flex-direction:column;align-items:stretch}.one-screen .connect-apps{grid-template-columns:1fr 1fr}.one-screen .top-right>#connectPill{flex:1 1 100%;margin:0;text-align:center}}
+@media (max-width:640px){.one-screen .connect-do{flex-direction:column;align-items:stretch}.one-screen .connect-dialog #gptCode{text-align:center}.one-screen .connect-next{flex-direction:column}.one-screen .connect-apps{grid-template-columns:1fr 1fr}.one-screen .top-right>#connectPill{flex:1 1 100%;margin:0;text-align:center}}
 `;
 
 export const CONNECT_JS = String.raw`
@@ -84,7 +95,8 @@ function renderConnect() {
   if (todo.length) all.textContent = connectLabel();
   const copy = document.getElementById('connectCopyBtn');
   copy.textContent = 'Copy the message';
-  copy.classList.toggle('primary', !todo.length);
+  copy.classList.toggle('primary', !todo.length && !gptDoor);
+  renderGpt();
   if (!copy.dataset.used) document.getElementById('connectChatSays').textContent = say(
     'Cloud chats cannot reach this machine, so /council there gets role-play. This prompt forces a disclosed solo answer you can paste back for review.',
     'They can\'t reach this computer, so an AI there can only pretend to be Council. Paste this message there, and it says so and gives its own answer. Bring that here, and the others check it.');
@@ -99,6 +111,99 @@ function renderConnectOffer() {
   document.querySelectorAll('[data-open-connect]').forEach((b) => b.classList.toggle('hidden', !myApps));
   document.querySelector('.top-right')?.classList.toggle('to-connect', Boolean(todo.length));
 }
+// ChatGPT in the browser. There is one button, and it is always the next step. What it needs is copied and opened by itself.
+let gptDoor = standaloneCfg?.door || null;
+let gptBusy = false;
+let gptAt = 'code'; // while a code waits: 'page' until ChatGPT is open with the address copied, then 'code'
+let gptNote = '';
+let gptClock = 0;
+function gptStep() {
+  const s = gptDoor.state;
+  if (gptBusy || s === 'starting') return { says: 'One moment…', next: gptBusy || 'Connect ChatGPT', wait: true };
+  if (gptDoor.problem) return { says: 'Council can\'t be reached from the internet right now.', next: 'Try again', go: connectGpt };
+  if (s === 'waiting' && gptAt === 'page') return { says: gptNote, next: 'Open ChatGPT', go: openGptPage };
+  if (s === 'waiting') return { says: gptNote || 'Paste the address under "Add custom MCP server". Then ChatGPT asks for this code.', code: gptDoor.code, next: 'Copy the code', go: copyGptCode, also: 'Open ChatGPT again', alsoGo: openGptPage };
+  if (s === 'connected') return { says: 'Connected. Pick Council with @ in a chat there.', next: 'Open ChatGPT', go: () => openTab('https://chatgpt.com/'), also: 'Disconnect', alsoGo: closeGpt };
+  if (s === 'lost') return { says: 'Council can\'t be reached from the internet right now. It keeps trying.', next: 'Disconnect', go: closeGpt };
+  return { says: gptNote || say('Read-only: questions go in, answers come out. Plan members only, 40 a day.', 'Ask Council from a chat there.'), next: 'Connect ChatGPT', go: connectGpt };
+}
+function renderGpt() {
+  document.getElementById('connectGpt').classList.toggle('hidden', !gptDoor);
+  if (!gptDoor) return;
+  document.getElementById('connectChatTitle').textContent = 'Muse, Gemini and other chats';
+  const step = gptStep();
+  document.getElementById('gptSays').textContent = step.says;
+  const code = document.getElementById('gptCode');
+  code.textContent = step.code || '';
+  code.classList.toggle('hidden', !step.code);
+  const next = document.getElementById('gptBtn');
+  next.textContent = step.next;
+  next.disabled = Boolean(step.wait);
+  next.onclick = step.go;
+  // One orange button on the screen: what was started comes before what could be started
+  const mine = gptBusy || gptDoor.state === 'waiting' || !toConnect().length;
+  next.classList.toggle('primary', Boolean(mine));
+  document.getElementById('connectAllBtn').classList.toggle('primary', !mine);
+  const also = document.getElementById('gptAlsoBtn');
+  also.classList.toggle('hidden', !step.also);
+  also.textContent = step.also || '';
+  also.onclick = step.alsoGo || null;
+}
+async function askDoor(what) {
+  const res = await callMcpTool('council_door', { do: what }).catch(() => null);
+  return (res?.ok && res.result?.structuredContent) || null;
+}
+/** While a code is on the screen, it changes to "Connected" by itself once ChatGPT has signed in. */
+function watchGpt() {
+  clearTimeout(gptClock);
+  if (!document.getElementById('connectDialog').open || !['starting', 'waiting', 'lost'].includes(gptDoor?.state)) return;
+  gptClock = setTimeout(async () => {
+    const was = gptDoor.code;
+    const got = await askDoor('look');
+    if (got && !gptBusy) {
+      if (got.code !== was) gptNote = '';
+      gptDoor = got;
+      renderGpt();
+    }
+    watchGpt();
+  }, 2000);
+}
+async function connectGpt() {
+  gptBusy = 'Connect ChatGPT';
+  gptNote = '';
+  renderGpt();
+  const got = await askDoor('open');
+  gptBusy = false;
+  gptDoor = got || { ...gptDoor, problem: true };
+  if (gptDoor.state === 'waiting' && !gptDoor.problem) await openGptPage();
+  renderGpt();
+  watchGpt();
+}
+function openTab(url) {
+  const tab = window.open(url, '_blank');
+  if (tab) tab.opener = null;
+  return Boolean(tab);
+}
+/** ChatGPT opens where a connection is added, with the address ready to paste. */
+async function openGptPage() {
+  const copied = await navigator.clipboard.writeText(gptDoor.address).then(() => true, () => false);
+  gptAt = copied && openTab('https://chatgpt.com/plugins') ? 'code' : 'page';
+  gptNote = gptAt === 'code' ? '' : 'Your browser stopped that. Once more opens it.';
+  renderGpt();
+}
+async function copyGptCode() {
+  gptNote = await navigator.clipboard.writeText(gptDoor.code).then(() => 'Copied. Paste it where ChatGPT asks for it.', () => 'Your browser stopped that. The code can be typed too.');
+  renderGpt();
+}
+async function closeGpt() {
+  gptBusy = 'Disconnect';
+  renderGpt();
+  const got = await askDoor('close');
+  gptBusy = false;
+  if (got) gptDoor = got;
+  gptNote = got ? 'Disconnected. ChatGPT can\'t ask Council any more.' : 'That did not work. Try again.';
+  renderGpt();
+}
 function openConnect() {
   if (!myApps) return setToast('Open Council on the computer it runs on to connect your apps.');
   closeGuideDialog();
@@ -107,8 +212,11 @@ function openConnect() {
   renderConnect();
   const dialog = document.getElementById('connectDialog');
   if (!dialog.open) dialog.showModal();
+  gptNote = '';
+  renderGpt();
   dialog.querySelector('.btn.primary')?.focus();
   tryMyApps();
+  if (gptDoor) askDoor('look').then((got) => { if (got && !gptBusy) { gptDoor = got; renderGpt(); watchGpt(); } });
 }
 /** Nothing is called connected before Council has answered. */
 async function tryMyApps() {

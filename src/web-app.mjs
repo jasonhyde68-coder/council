@@ -37,6 +37,7 @@ import { SPACE_PICTURES } from './space-look.mjs';
 import { afterOpening, OPENING_FAILED, openingHtml } from './opening.mjs';
 import { lookUpChanges } from './sessions.mjs';
 import { appsHere, connectAndTry, tryApps } from './setup.mjs';
+import { outsideDoor } from './outside.mjs';
 import { askAgain, isGeneral as isGeneralRun, rememberAsk } from './ask-again.mjs';
 import { askForIdeas, ideaCast } from './ideas.mjs';
 import { attachWork, canCopy, checkPoints, commitChanges, discardWork, keepWork, showWork, startApprovedWork, readWork, workChanges, workerFor, workerReady } from './do-work.mjs';
@@ -135,9 +136,11 @@ export function startStandaloneWebApp({
   offerApp = appToOffer,
   appsHome, // where the other AI apps keep their settings; this person's own folder unless a test says otherwise
   chooseFolder = canPickFolder() ? pickFolder : null, // tests stand in for the person here
+  outside = {}, // where the door for chats such as ChatGPT stands, and who answers there; tests bring their own
   standIns = null, // tests put made-up members and a made-up worker here: { callers, providers, doWork }. No request can reach it.
 } = {}) {
   const callers = standIns?.callers || null;
+  const door = outsideDoor({ councilHome, ...outside });
   const checkProviderStatus = () => standIns?.providers || readProviderStatus();
   const canWork = standIns?.doWork ? { ready: () => true } : {};
   const atThisComputer = (req) => /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(req.headers.host || '');
@@ -1065,6 +1068,9 @@ document.getElementById('pairForm').onsubmit = async (e) => {
     }
 
     if (name === 'council_try_apps') return { structuredContent: { apps: await tryApps({ home: appsHome }) } };
+
+    // Lets a chat outside ask questions, so this too only happens after a press in Council's own window
+    if (name === 'council_door') return { structuredContent: await ({ open: door.open, close: door.close }[args.do] || door.look)() };
 
     if (name === 'council_models') {
       return { structuredContent: { models: getOpenRouterModels() } };
@@ -2258,7 +2264,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           providers,
           listProjects()
         );
-        const bootstrap = `<script>window.__COUNCIL_STANDALONE__ = { token: ${JSON.stringify(sessionToken)}, browse: ${canBrowse(req)}, apps: ${JSON.stringify(atThisComputer(req) ? appsHere({ home: appsHome }) : null)}, app: ${JSON.stringify(offer(req)?.link || '')} };</script>`;
+        const bootstrap = `<script>window.__COUNCIL_STANDALONE__ = { token: ${JSON.stringify(sessionToken)}, browse: ${canBrowse(req)}, apps: ${JSON.stringify(atThisComputer(req) ? appsHere({ home: appsHome }) : null)}, app: ${JSON.stringify(offer(req)?.link || '')}, door: ${JSON.stringify(door.offered && atThisComputer(req) ? door.view() : null)} };</script>`;
         const html = rawHtml.replace('<script>', `${bootstrap}\n<style>${ORB_PICTURES_CSS}</style>\n<script>`);
         res.end(afterOpening(html));
       } catch (err) {
@@ -2308,7 +2314,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       try {
         const call = JSON.parse(body || '{}');
         if (call.name === 'council_browse_folder' && !canBrowse(req)) throw new Error('The folder window only opens on the computer Council runs on.');
-        if (['council_connect_apps', 'council_try_apps'].includes(call.name) && !atThisComputer(req)) throw new Error('Apps can only be connected from the computer Council runs on.');
+        if (['council_connect_apps', 'council_try_apps', 'council_door'].includes(call.name) && !atThisComputer(req)) throw new Error('Apps can only be connected from the computer Council runs on.');
         const answer = await answerCall(call);
         res.writeHead(answer.ok ? 200 : 400, { 'content-type': 'application/json' });
         res.end(JSON.stringify(answer));
@@ -2323,12 +2329,14 @@ document.getElementById('pairForm').onsubmit = async (e) => {
     res.end('Not found');
   });
 
+  server.on('close', () => door.stop());
   return new Promise((resolve, reject) => {
     server.on('error', reject);
     server.listen(port, '127.0.0.1', () => {
       const addr = server.address();
       const actualPort = typeof addr === 'object' && addr ? addr.port : port;
       const url = `http://127.0.0.1:${actualPort}`;
+      door.resume();
       lookForCodexApp().then(() => askPlansWhatIsLeft({ background: true })).catch(() => {});
       if (openBrowser) openBrowserUrl(url);
       resolve({ server, url, port: actualPort, sessionToken, pairingCode: initialPairingCode });

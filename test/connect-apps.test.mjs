@@ -172,6 +172,50 @@ test('the screen says Checking before it says Connected, and what is wrong comes
   assert.match(shown()[1], /open before the last update needs a restart first/);
 });
 
+test('ChatGPT is connected by following one button, which is always the next step', async () => {
+  const parts = {};
+  const node = () => ({ classList: { set: new Set(), toggle(name, on) { this.set[on ? 'add' : 'delete'](name); } }, dataset: {}, append() {}, replaceChildren() {}, showModal() { this.open = true; }, addEventListener() {}, focus() {}, querySelector: () => null });
+  const did = [];
+  const ticks = [];
+  let door = { state: 'off' };
+  let allowed = true;
+  const page = vm.createContext({
+    standaloneCfg: { apps: [{ id: 'codex', name: 'Codex', state: 'off' }], door },
+    document: { getElementById: (id) => (parts[id] ??= node()), createElement: node, querySelectorAll: () => [], querySelector: () => null },
+    window: { open: (url) => (did.push(url), allowed ? {} : null) }, navigator: { clipboard: { writeText: async (text) => { did.push(text); } } },
+    setTimeout: (go) => ticks.push(go), clearTimeout() {},
+    say: (dev, plain) => plain, closeGuideDialog() {}, setToast() {},
+    callMcpTool: async (name, { do: what }) => {
+      if (what === 'open') door = { state: 'waiting', address: 'https://council.example/mcp', code: 'ABCD-2345' };
+      if (what === 'close') door = { state: 'off' };
+      return door && { ok: true, result: { structuredContent: door } };
+    },
+  });
+  vm.runInContext(CONNECT_JS, page);
+  const settle = () => new Promise(setImmediate);
+  const orange = () => ['connectAllBtn', 'gptBtn', 'connectCopyBtn'].filter((id) => parts[id].classList.set.has('primary')).map((id) => parts[id].textContent);
+  const press = async () => { did.length = 0; parts.gptBtn.onclick(); await settle(); return did; };
+
+  parts.connectBtn.onclick();
+  await settle();
+  assert.deepEqual([parts.gptBtn.textContent, orange()], ['Connect ChatGPT', ['Connect Codex']]);
+  allowed = false;
+  assert.deepEqual(await press(), ['https://council.example/mcp', 'https://chatgpt.com/plugins'], 'the address is copied and the right page opens');
+  assert.deepEqual(orange(), ['Open ChatGPT'], 'when the browser stops that, one more press does it');
+  allowed = true;
+  await press();
+  assert.deepEqual([parts.gptCode.textContent, orange()], ['ABCD-2345', ['Copy the code']]);
+  assert.deepEqual(await press(), ['ABCD-2345']);
+  door = { state: 'connected' };
+  ticks.pop()();
+  await settle();
+  assert.match(parts.gptSays.textContent, /^Connected/);
+  assert.deepEqual([parts.gptBtn.textContent, parts.gptCode.textContent, orange()], ['Open ChatGPT', '', ['Connect Codex']], 'it changes by itself');
+  parts.gptAlsoBtn.onclick();
+  await settle();
+  assert.deepEqual([parts.gptBtn.textContent, /^Disconnected/.test(parts.gptSays.textContent)], ['Connect ChatGPT', true]);
+});
+
 test('only a press in the window on this computer can change other apps', async (t) => {
   const home = computer(t, { '.cursor/mcp.json': '{}' });
   const app = await startStandaloneWebApp({ port: 0, councilHome: path.join(home, 'council'), standIns: standIns({}).options, appsHome: home });

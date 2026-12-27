@@ -144,7 +144,7 @@ test('extractRateLimitInfo captures real provider rate-limit headers and never i
   assert.equal(extractRateLimitInfo({}), null);
   assert.equal(extractRateLimitInfo({ 'x-ratelimit-remaining': '10' }), null);
 
-  // Member Pulse grid renders cleanly in HTML with honest labels
+  // The Health panel is there, with honest labels
   const html = renderInteractiveFlightCard();
   assert.match(html, /id="memberPulseGrid"/);
   assert.match(html, /Provider does not report % quota/);

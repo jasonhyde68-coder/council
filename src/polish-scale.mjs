@@ -27,7 +27,7 @@ export const POLISH_SCALE_CSS = String.raw`
 .one-screen .btn:disabled{opacity:.46;cursor:not-allowed;box-shadow:none}
 .one-screen .ico{stroke-width:1.75}
 /* Normalize every sub-12px label up to the 12px floor and clamp radii/shadows to the scale */
-.one-screen :is(.sub,.rail-section,.chair-crown,.chair-name,.chair-model,.chair-pay,.chair-status,.chair-fuel,.chair-fuel-lbl,.fuel-row,.fuel-top,.fuel-word,.chair-bubble,.seg-btn,.rail-run-meta,#depthSelect,.team-pill,.team-save-btn,.ws-avatar,.rail-chronicle-bar,.work-item small,.needed-row small,.needed-group h3 small,.talk-by,.talk-next small,.talk-council small,.telemetry-strip,.telemetry-pill,.exec-rec-badge,.exec-rec-reason,.exec-rec-supervision,.rail-chronicle-count,#railToggleBtn b,.kbd,kbd,.footer){font-size:var(--t-xs)}
+.one-screen :is(.sub,.rail-section,.chair-crown,.chair-name,.chair-model,.chair-pay,.chair-status,.chair-bubble,.seg-btn,.rail-run-meta,#depthSelect,.team-pill,.team-save-btn,.ws-avatar,.rail-chronicle-bar,.work-item small,.needed-row small,.needed-group h3 small,.talk-by,.talk-next small,.talk-council small,.telemetry-strip,.telemetry-pill,.exec-rec-badge,.exec-rec-reason,.exec-rec-supervision,.rail-chronicle-count,#railToggleBtn b,.kbd,kbd,.footer){font-size:var(--t-xs)}
 .one-screen :is(.chair-name,.work-item span,.rail-btn,#railToggleBtn,.btn){font-size:var(--t-sm)}
 .one-screen :is(#northStar,#leadTalk,.talk-turn,.needed-row>span){font-size:var(--t-base)}
 .one-screen :is(.rail-brand,.lead-note h2){font-size:var(--t-md)}
@@ -134,7 +134,6 @@ export const POLISH_SCALE_CSS = String.raw`
 /* 8. Clean one-screen fit at 1396x663, 1280x608 and compact single-row mobile header at 375x740 */
 .one-screen #viewStart:not(.chatting) #councilTableStage{gap:var(--s-3)}
 .one-screen #viewStart:not(.chatting) .table-chair.occupied{min-height:112px;padding:var(--s-2) var(--s-3);gap:3px}
-.one-screen #viewStart:not(.chatting) .chair-fuel{margin-top:2px;gap:2px}
 .one-screen .check-who{list-style:none;margin:0;padding:0;display:grid;gap:var(--s-1)}
 .one-screen .check-who li{display:flex;flex-wrap:wrap;gap:2px var(--s-3);justify-content:space-between;align-items:baseline;padding:var(--s-2) var(--s-3);border:1px solid var(--line);border-radius:var(--r-sm);font-size:var(--t-sm)}
 .one-screen .check-who span{color:var(--muted)}
@@ -189,15 +188,6 @@ export const POLISH_SCALE_CSS = String.raw`
 }
 
 /* ---- MEMBERS & SEATS, WAITING, ERROR, TOUR, AND OTHER SCREENS (Step 4: Findings 11 & 14) ---- */
-/* Finding 11: occupied seats 1..N in clean order before vacant slots, with wide unclipped model selects */
-.one-screen #seatList{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))!important;gap:var(--s-3)!important;align-items:stretch}
-.one-screen .scrolls #seatList{display:block!important}
-.one-screen .scrolls #seatList :is(.seat-map-center,.seat-card){width:100%!important;margin-bottom:var(--s-2)}
-.one-screen #seatList .seat-map-center{grid-column:1 / -1!important;grid-area:auto!important;padding:var(--s-2) var(--s-3);border-radius:var(--r-md)}
-.one-screen #seatList .seat-card{grid-area:auto!important;width:auto!important;min-width:0}
-.one-screen #seatList .seat-card select{width:100%;font-size:var(--t-xs)}
-.one-screen #seatList .seat-card-sub{grid-template-columns:1fr;gap:var(--s-1)}
-
 /* Finding 14: Waiting chamber, late-review/error notice, and tour 12px floor & single strong CTA */
 .one-screen :is(.chamber-row,.chamber-status,.chamber-elapsed,.chamber-live-note,.tour-example>span,.prefs-row,.prefs-row .btn){font-size:var(--t-xs)!important}
 .one-screen #viewStart:has(#chamberCard:not(.hidden)) #workStart .btn.primary,
@@ -214,7 +204,7 @@ export const POLISH_SCALE_CSS = String.raw`
 .one-screen #viewStart:not(.chatting) #leadRow .table-chair.occupied .chair-name{grid-column:2;grid-row:1;justify-content:flex-start;max-width:none}
 .one-screen #viewStart:not(.chatting) #leadRow .table-chair.occupied .chair-model{grid-column:2;grid-row:2;text-align:left}
 .one-screen #viewStart:not(.chatting) #leadRow .table-chair.occupied .chair-status{grid-column:3;grid-row:1;margin:0;text-align:right}
-.one-screen #viewStart:not(.chatting) #leadRow .table-chair.occupied :is(.chair-fuel,.chair-billing){grid-column:3;grid-row:2;margin:0;text-align:right}
+.one-screen #viewStart:not(.chatting) #leadRow .table-chair.occupied .chair-billing{grid-column:3;grid-row:2;margin:0;text-align:right}
 .one-screen #viewStart:not(.chatting) #leadRow .work-start{width:100%;flex:none;padding:var(--s-2) var(--s-4)}
 .one-screen #viewStart:not(.chatting) #leadRow .work-start::before{left:50%;top:-6px;border-width:1px 0 0 1px;transform:translateX(-50%) rotate(45deg)}
 .one-screen #viewStart:not(.chatting) #councilTableStage{gap:10px}

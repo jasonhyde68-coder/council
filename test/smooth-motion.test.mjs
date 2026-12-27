@@ -60,7 +60,7 @@ test('there is no tab where it has nothing to open', () => {
 
 test('the table under the chat is left alone, and one part carries the rest to the front', () => {
   const page = renderInteractiveFlightCard();
-  assert.match(page, /classList\.contains\('hidden'\) \|\| wideBox\.layer\) return;/);
+  assert.match(page, /if \(wideBox\.layer\) \{ if \(longFits\(\) !== view\.classList\.contains\('long'\)\) renderCouncilTable\(\); return; \}/, 'only the members find their places again, when the window gets another size');
   assert.equal(SMOOTH_JS.match(/layer\.showPopover\(\)/g).length, 1);
   assert.match(page, /<span>Chat in the whole window<\/span><kbd[^>]*>Alt \+ Enter<\/kbd>/);
   assert.match(SMOOTH_JS, /e\.key === 'Escape' && wideBox\.on/);

@@ -145,7 +145,9 @@ test('no screen of the picker ends without a button', () => {
   const ways = js.split('nextStep(').slice(1);
   assert.ok(ways.length >= 8);
   for (const way of ways) assert.match(way.slice(0, 900), /\[/, way.slice(0, 80));
-  assert.equal(js.split('foot(').length - 1, js.split('return done()').length, 'and every one can go back');
+  const ends = js.split(/\n\s+(?:return )?done\(\);/).slice(0, -1);
+  assert.ok(ends.length >= 9);
+  for (const end of ends) assert.match(end.split('\n').slice(-1)[0], /(leave|foot)\(/, 'and every one can go back');
 });
 
 test('an old "limit reached" ends when the app says there is room again', () => {

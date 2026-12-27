@@ -20,5 +20,7 @@ test('every member says next to its name whether a plan, its paid credits or a k
   assert.deepEqual(tag('claude', false, true), ['Claude', 'Credits', 'credits'], 'a model the plan leaves out');
   assert.deepEqual(tag('openrouter', false).slice(1), ['API', 'api']);
   assert.deepEqual(tag('cursor', false).slice(1), ['Plan', 'plan'], 'Cursor is paid by its own plan');
-  assert.deepEqual(css.split('}').filter((rule) => /display:\s*none/.test(rule) && /\.chair-pay/.test(rule)), []);
+  const hidden = css.split('}').filter((rule) => /display:\s*none/.test(rule) && /\.chair-pay/.test(rule));
+  assert.deepEqual(hidden.filter((rule) => !rule.includes('.chatting:not(.long) .lead-side')), []);
+  assert.match(script, /inRow \? \[leftTag\(seat\)\]/, 'in the one row without it, what is left stands there: a part of a plan, an amount of money, or who pays');
 });

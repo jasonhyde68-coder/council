@@ -60,12 +60,16 @@ test('what is left is read from all three apps, for now and for the week', () =>
 test('a number is dropped after its reset, says how old it is, and warns when low', () => {
   const plan = U.readClaudeUsage({ status: 'allowed', unifiedWindows: { five_hour: { utilization: 0.85, resetsAt: at('2026-12-25T22:00:00Z') }, seven_day: { utilization: 0.4, resetsAt: at('2026-12-30T22:00:00Z') } } });
   const fresh = U.describePlan(saved(plan), NOW);
-  assert.deepEqual([fresh.fiveHourPct, fresh.weeklyPct, fresh.minPct, fresh.seenLabel], [15, 60, 15, null]);
+  assert.deepEqual([fresh.fiveHourPct, fresh.weeklyPct, fresh.lowLimit, fresh.sessionOverLabel, fresh.seenLabel], [15, 60, 'session', null, null]);
   assert.match(fresh.lowWarning, /^5-hour limit low \(15% left · resets /);
 
   const later = new Date('2026-12-25T22:30:00Z');
   const old = U.describePlan(saved(plan), later);
   assert.deepEqual([old.fiveHourPct, old.weeklyPct, old.lowWarning], [null, 60, null], 'the 5-hour limit started fresh since');
+  assert.ok(old.sessionOverLabel, 'and says since when');
+  const low = (session, week) => U.describePlan(saved({ session: session === null ? null : { left: session, resetAt: null }, week: { left: week, resetAt: null } }), NOW).lowLimit;
+  assert.deepEqual([low(80, 18), low(80, 5), low(10, 5), low(20, 60), low(21, 6)], [null, 'week', 'week', 'session', null], 'the week only warns when it is nearly gone');
+  assert.deepEqual([low(null, 18), low(null, 21)], ['week', null], 'or when it is the only limit an app reports');
   assert.ok(old.seenLabel, 'an old number says when it was seen');
   assert.equal(U.describePlan(saved(plan), new Date('2027-01-02T00:00:00Z')), null, 'nothing true is left to say');
   assert.equal(U.describePlan(undefined, NOW), null);
@@ -217,7 +221,7 @@ test('a card always shows its face, its model and what is left, whatever the siz
 
   const js = page.slice(page.indexOf('/** What the app itself says is left of the plan that pays'), page.indexOf('/** Each choice says how long it takes'));
   const build = () => new Function('state', 'onPlan', 'say', 'creditLeft', `${js}; return { planLeftWords, runningLow, planLeft };`);
-  const pq = (now, week) => ({ fiveHourPct: now, weeklyPct: week, fiveHourResetLabel: '8:50 PM', weeklyResetLabel: 'Thu, Dec 31, 10:13 AM', minPct: Math.min(now, week), lowWarning: null, seenLabel: null });
+  const pq = (now, week) => ({ fiveHourPct: now, weeklyPct: week, fiveHourResetLabel: '8:50 PM', weeklyResetLabel: 'Thu, Dec 31, 10:13 AM', lowLimit: week <= 5 ? 'week' : now <= 20 ? 'session' : null, lowWarning: null, seenLabel: null });
   const state = {
     providers: { claude: { planQuota: pq(95, 98) }, gemini: { planQuota: pq(88, 4) }, codex: { planQuota: pq(3, 90) } },
     seats: [{ provider: 'claude' }, { provider: 'gemini' }, { provider: 'gemini' }, { provider: 'codex', paid: true }],
@@ -284,7 +288,7 @@ test('preview seats keep versioned names and show a shared plan instead of fabri
   assert.ok(page.includes('class="fuel-word"> left'));
 });
 
-test('standalone Health shows readiness, usage warnings, sign-in, missing status and a return path', () => {
+test('standalone Health shows readiness, warnings, sign-in and missing status, and keeps its name while it is open', () => {
   const body = page.slice(page.indexOf('function syncPulseGridVisibility()'),page.indexOf('function replaceUnavailableSeat('));
   const control = {classList:{toggle(){}},setAttribute(k,v){this[k]=v}};
   const label = {};
@@ -297,6 +301,9 @@ test('standalone Health shows readiness, usage warnings, sign-in, missing status
   assert.equal(label.textContent,'Health · All ready');
   info.planQuota={lowWarning:'18% left'};
   draw();
+  assert.equal(label.textContent,'Health · All ready','a plan that runs low says so at its seat, and can still answer');
+  info.sessionWarning={message:'Close to the limit'};
+  draw();
   assert.equal(label.textContent,'Health · 1 warning');
   info.cliAvailable=true;
   info.cliSignedIn=false;
@@ -304,7 +311,7 @@ test('standalone Health shows readiness, usage warnings, sign-in, missing status
   assert.equal(label.textContent,'Health · Sign in needed');
   state.healthExpanded=true;
   draw();
-  assert.equal(label.textContent,'‹ Back to table');
+  assert.equal(label.textContent,'Health · Sign in needed');
   assert.equal(control['aria-expanded'],'true');
   state.healthExpanded=false;
   state.providers={};

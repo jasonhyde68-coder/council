@@ -33,9 +33,15 @@ A new screen gets its place in this table first. If it has none, ask whether Cou
 - A table with depth: seven seats around a rim, free seats included, the Lead at the top in gold with a crown.
 - Crisp blue-gray glass in Dark and Light. The rim catches the color of each member.
 - The orbs are alive inside. They move faster while a member works, and go dark and still at a limit. This is the one thing that moves at rest. No halo behind them, and nothing that flickers in step around the table.
-- Every seat shows the exact model and what is left of its plan as a small gauge: yellow from 50%, red under 30%.
+- A member is an orb that stands on its own, with its name and exact model beside it. No box, no card, no bar around or under it.
+- What is left is said once: one row under the header, an orb and a number per plan, always in the same order. It is the limit of the session, because that is what people work against. The week is a quiet line in the bubble (Developer has it in the row too) and only takes over at 5% or less, when it is what stops you. Yellow from 50%, red under 30%.
+- Pointing at an orb opens a small glass bubble with the rest, gauges included. Moving off folds it away. Health has the same.
+- An orb can be picked up and put on another place, at the table, in a chat and on Models. The orb itself comes along. Nothing depends on it: the window of a seat has buttons for the same.
+- One strong button at a time. In Guided that is the Lead's, in Developer the Council's.
+- Models is the table seen from above. Press a seat to change who sits there, their job and their thinking; each choice counts at once.
 - The left side starts closed. The table opens clean, without earlier work on it.
-- The chat opens to the whole window from the tab on its edge, and the same tab brings it back.
+- A chat is the same table, grown long. It takes that size by itself when the chat starts, and goes back when the Council is asked or something new begins. Nobody leaves the room: the members keep their places along its sides, the Lead at the head. Without room at the sides they stand in one row above it. Nobody has to learn a control for this.
+- The tab on the edge of the chat opens it to the whole window, and the same tab brings it back.
 - New people start in Dark. After that Council opens in the style they chose.
 - Alerts only for what matters. One member at most explains something, and only who works shows it.
 - The Lead organizes the room and reports. It never decides who was right, and no screen may suggest that it does.

@@ -75,7 +75,7 @@ test('a member sits where someone pressed, nobody else moves, and only the next 
 
 test('the table shows where there is room for it, and the cards everywhere else', () => {
   assert.equal(table().orbsFit(), true);
-  assert.equal(table({ size: [375, 640] }).orbsFit(), false, 'a phone');
+  assert.equal(table({ size: [375, 640] }).orbsFit(), true, 'portrait glass table');
   assert.equal(table({ size: [1100, 400] }).orbsFit(), false, 'a low window');
   assert.equal(table({ chat: true }).orbsFit(), false, 'talking with the Lead');
   assert.equal(table({ body: [] }).orbsFit(), false, 'the card inside another app');
@@ -87,7 +87,7 @@ test('between two open sides the table gets narrower and stays a table', () => {
   assert.equal(both.orbsSnug(), true);
   assert.equal(table({ size: [744, 553] }).orbsFit(), true, 'both sides open in a window of 1280');
   assert.equal(table({ size: [1061, 608] }).orbsSnug(), false, 'one side open');
-  assert.equal(table({ size: [700, 608] }).orbsFit(), false, 'too narrow for words beside the seats');
+  assert.equal(table({ size: [700, 608] }).orbsFit(), true, 'compact labels beside chat');
   const view = (...on) => ({ classList: { contains: (name) => on.includes(name) } });
   assert.equal(both.orbsChanged(view('orbs')), true, 'a side opened, so it is drawn again');
   assert.equal(both.orbsChanged(view('orbs', 'snug')), false);
@@ -277,4 +277,18 @@ test('what someone needs is at the table: both numbers, the Lead, the cost and o
   assert.match(page, /id="ctxGoalBtn"/);
   assert.match(page, /getElementById\('ctxGoalBtn'\)\.onclick/);
   assert.doesNotMatch(page, /Edit layout|STADIUM_LAYOUTS/, 'nobody has to drag seats around');
+});
+
+test('switching between a chat sidebar and wide table reuses the seven seats', () => {
+  const classes = new Set(['orbs','snug']);
+  const view = { classList: { contains: c => classes.has(c) } };
+  const narrow = table({ size: [442, 710] });
+  assert.ok(narrow.orbsFit());
+  assert.ok(narrow.orbsChanged(view));
+  classes.add('sidebar-table');
+  assert.equal(narrow.orbsChanged(view), false);
+  assert.ok(table({ size: [800, 710] }).orbsChanged(view));
+  assert.equal(table({ size: [310, 640] }).orbsFit(), false);
+  assert.equal(table({ size: [442, 420] }).orbsFit(), false);
+  assert.equal(table({ size: [320, 600] }).orbsFit(), true);
 });

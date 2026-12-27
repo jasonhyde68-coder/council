@@ -257,6 +257,50 @@ export const ORBS_TABLE_CSS = String.raw`
 @@.snug .composer-bar{justify-content:center}
 @@.snug .composer-bar .spacer{display:none}
 
+/* A portrait glass table in a narrow host pane. Keep the real seats and menu. */
+@@.snug.sidebar-table{--orb:44px;padding-inline:6px}
+@@.snug.sidebar-table #councilTableStage[data-count]{flex-wrap:nowrap;gap:0}
+@@.snug.sidebar-table #councilTableStage[data-count] .table-slot.on-rim{transform:translate(-50%,-50%)}
+@@.snug.sidebar-table #councilTableStage .on-rim .table-chair.occupied{width:var(--orb);height:var(--orb);min-height:0}
+@@.snug.sidebar-table #councilTableStage .on-rim .table-chair.orchestrator-chair{width:calc(var(--orb)*1.4);height:calc(var(--orb)*1.4)}
+@@.snug.sidebar-table #councilTableStage .mode-row{position:static;align-self:center;height:auto;margin:0 0 6px}
+@@.snug.sidebar-table #councilTableStage[data-count] .table-center-surface{
+  order:3;width:min(490px,calc(100% - 36px));padding:24px 19px;border-radius:66px;
+  margin:90px 0 48px;box-sizing:border-box
+}
+@@.snug.sidebar-table #councilTableStage[data-count] .table-center-surface:has([data-side="lead"] .fuel-row){margin-top:124px}
+@@.snug.sidebar-table #councilTableStage[data-count] [data-side="lead"] .orb-words{
+  position:absolute;display:flex;bottom:calc(50% + 25px);left:50%;transform:translateX(-50%);
+  width:max-content;max-width:265px;align-items:center;gap:2px;text-align:center
+}
+@@.snug.sidebar-table #councilTableStage[data-count] [data-side="lead"] :is(.orb-who,.orb-left){
+  position:static;display:flex;flex-flow:row wrap;justify-content:center;align-items:center;gap:3px 6px;
+  max-width:100%;width:auto;text-align:center
+}
+@@.snug.sidebar-table #councilTableStage[data-count] [data-side="lead"] :is(.chair-model,.chair-fuel){font-size:12px}
+@@.snug.sidebar-table #councilTableStage[data-count] [data-side="lead"] .chair-name{font-size:14px}
+@@.snug.sidebar-table #councilTableStage .on-rim:not([data-side="lead"]) .occupied .orb-words,
+@@.snug.sidebar-table #councilTableStage .on-rim:is([data-side="left"],[data-side="right"]) .vacant .orb-words{
+  inset:auto auto 100% 50%;transform:translateX(-50%);opacity:0;pointer-events:none;
+  background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px;
+  max-width:126px;align-items:center;text-align:center;overflow-wrap:anywhere
+}
+@@.snug.sidebar-table #councilTableStage .on-rim[data-side="left"] .table-chair .orb-words{left:4px;transform:none}
+@@.snug.sidebar-table #councilTableStage .on-rim[data-side="right"] .table-chair .orb-words{left:auto;right:4px;transform:none}
+@@.snug.sidebar-table #councilTableStage .on-rim:is(:hover,:focus-within){z-index:5}
+@@.snug.sidebar-table #councilTableStage .on-rim:not([data-side="lead"]) .table-chair:is(:hover,:focus-visible) .orb-words{opacity:1}
+@@.snug.sidebar-table #councilTableStage .on-rim[data-side="below"] .vacant .orb-words{font-size:11px;max-width:102px}
+@@.snug.sidebar-table #councilTableStage #composerCard:not(.hidden){border-radius:44px;padding:54px 10px 14px;box-sizing:border-box}
+@@.snug.sidebar-table #councilTableStage #composerCard #northStar{height:calc(106px + var(--more,0px));padding:8px 6px;font-size:15px}
+@@.snug.sidebar-table.orb-2 #councilTableStage #composerCard #northStar{height:76px}
+@@.snug.sidebar-table #councilTableStage #composerCard .composer-bar{padding:0;justify-content:space-between;min-height:38px}
+@@.snug.sidebar-table #councilTableStage #composerCard .ask-pair{display:contents}
+@@.snug.sidebar-table #councilTableStage #composerCard .ask-pair :is(#copyPrompt,#askLeadBtn){
+  flex:none;width:max-content;min-width:0;max-width:65%;font-size:12px;padding:6px 10px;height:36px
+}
+@@.snug.sidebar-table #councilTableStage #composerCard .ask-pair #copyPrompt{bottom:15px}
+@@.snug.sidebar-table #councilTableStage #composerCard #contextMenu{left:0;right:auto;max-width:100%}
+
 /* The button for the right side, the mirror of the one on the left */
 .one-screen #devInspectorToggleBtn.side-btn{width:auto;min-width:34px;height:32px;margin-left:6px;padding:0 9px 0 11px;gap:7px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink);font-size:13px;font-weight:600}
 .one-screen #devInspectorToggleBtn.side-btn:hover{border-color:var(--accent)}
@@ -351,14 +395,14 @@ const onPage = () => [...pageSize(), state.activity, state.askMode, Boolean(stat
 function orbsFit() {
   if (!document.body.classList.contains('one-screen') || inChat()) return false;
   const [wide, high] = pageSize();
-  return wide >= 740 && high >= 440 && orbsNoRoom !== onPage();
+  return wide >= 320 && high >= (wide < 740 ? 500 : 440) && orbsNoRoom !== onPage();
 }
 /** Between two open sides, or in a smaller window. */
 const orbsSnug = () => pageSize()[0] < (isGuided() ? 1000 : 1040);
 /** The table changes shape when a side opens or closes. */
 function orbsChanged(view) {
   const fits = orbsFit();
-  return fits !== view.classList.contains('orbs') || (fits && orbsSnug() !== view.classList.contains('snug'));
+  return fits !== view.classList.contains('orbs') || (fits && (orbsSnug() !== view.classList.contains('snug') || (pageSize()[0] < 740) !== view.classList.contains('sidebar-table')));
 }
 
 /** The light each AI gives off. Its face is a picture (see orb-pictures.mjs). */
@@ -594,6 +638,7 @@ function dressTable(orbs, numbers, places) {
   const modes = document.querySelector('.mode-row');
   const snug = orbs && orbsSnug();
   document.getElementById('viewStart').classList.toggle('snug', snug);
+  document.getElementById('viewStart').classList.toggle('sidebar-table', orbs && pageSize()[0] < 740);
   if (!orbs) {
     document.getElementById('viewStart').classList.remove(...ORB_STEPS);
     lightRim(); // no rim, so no light on it

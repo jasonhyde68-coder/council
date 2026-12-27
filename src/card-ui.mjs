@@ -11542,6 +11542,19 @@ if (standaloneCfg) {
   }
   new MutationObserver(placeComposerTools).observe(tableView,{attributes:true,attributeFilter:['class']});
   placeComposerTools();
+  // The same view switch returns to the header outside the wide table.
+  const viewSwitch = document.getElementById('tonePlainBtn').parentElement;
+  const viewHome = document.createComment('View mode');
+  viewSwitch.before(viewHome);
+  function dockViewSwitch() {
+    const dock = tableView.matches('.orbs:not(.snug,.hidden,.chatting)') &&
+      !document.body.matches('.no-table,.picking') && modeRow.closest('.table-center-surface');
+    if (dock && viewSwitch.parentElement !== dock) dock.append(viewSwitch);
+    if (!dock && viewSwitch.parentElement !== viewHome.parentElement) viewHome.after(viewSwitch);
+  }
+  const dockObserver = new MutationObserver(dockViewSwitch);
+  for (const target of [tableView,document.body]) dockObserver.observe(target,{attributes:true,attributeFilter:['class']});
+  dockViewSwitch();
   plus.title = 'Add files, prompt help and more';
   plus.setAttribute('aria-label',plus.title);
   plus.setAttribute('aria-controls','contextMenu');

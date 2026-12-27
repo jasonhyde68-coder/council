@@ -237,14 +237,14 @@ export function classicCss() {
 @@ #northStar::placeholder{color:var(--muted);opacity:1}
 /* Center the lead identity and usage above the crown. Allow extra room for live limits. */
 @@ #viewStart.orbs #councilTableStage .table-center-surface{
-  margin-top:calc(var(--orb)*.55 + 62px)
+  margin-top:calc(var(--orb)*.60 + 72px)
 }
 @@ #viewStart.orbs #councilTableStage .table-center-surface:has([data-side="lead"] .fuel-row){
-  margin-top:calc(var(--orb)*.55 + 110px)
+  margin-top:calc(var(--orb)*.60 + 118px)
 }
 @@ #viewStart.orbs #councilTableStage [data-side="lead"] .orb-words{
-  position:absolute;display:flex;bottom:calc(50% + var(--orb)*.55);left:50%;transform:translateX(-50%);
-  align-items:center;text-align:center;gap:4px;max-width:min(42vw,460px);overflow-wrap:anywhere
+  position:absolute;display:flex;bottom:calc(50% + var(--orb)*.60);left:50%;transform:translateX(-50%);
+  align-items:center;text-align:center;gap:4px;width:max-content;max-width:min(38vw,390px);overflow-wrap:anywhere
 }
 @@ #viewStart.orbs #councilTableStage [data-side="lead"] :is(.orb-who,.orb-left){
   position:static;display:flex;flex-flow:row wrap;align-items:center;justify-content:center;gap:3px 9px;

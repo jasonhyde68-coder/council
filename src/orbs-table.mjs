@@ -151,7 +151,7 @@ export const ORBS_TABLE_CSS = String.raw`
 @@ .on-rim .table-chair.vacant{width:calc(var(--orb)*.74);height:calc(var(--orb)*.74);border:1.5px dashed color-mix(in srgb,var(--muted) 80%,transparent);background:var(--side);color:var(--ink);box-shadow:inset 0 3px 7px rgb(0 16 20 / .24)}
 @@ .on-rim .table-chair.vacant:is(:hover,:focus-visible){border-color:var(--accent);color:var(--accent)}
 @@ #councilTableStage.live .on-rim .vacant{opacity:.4}
-@@ .on-rim:not(.next) .vacant:not(:hover,:focus-visible) .orb-words{opacity:0}
+@@ .on-rim:not(.next,[data-side="below"]) .vacant:not(:hover,:focus-visible) .orb-words{opacity:0}
 @@ .on-rim .vacant .orb-words{pointer-events:none;transition:opacity var(--dur-fast) var(--ease)}
 @@ .on-rim .vacant .add{display:grid;place-items:center;width:100%;height:100%;border:0;font-size:19px;line-height:1}
 @@ .on-rim .vacant .orb-words{color:var(--muted);font-size:12.5px;font-weight:550;white-space:nowrap}
@@ -301,6 +301,24 @@ export const ORBS_TABLE_CSS = String.raw`
 @@.snug.sidebar-table #councilTableStage #composerCard .ask-pair #copyPrompt{bottom:15px}
 @@.snug.sidebar-table #councilTableStage #composerCard #contextMenu{left:0;right:auto;max-width:100%}
 
+/* Matching switches at the two shoulders of the full table. */
+@@:not(.snug) #councilTableStage .table-center-surface > :is(.mode-row,.segmented){
+  position:absolute;top:-50px;z-index:2;width:174px;height:36px;margin:0;
+  display:flex;align-items:stretch;box-sizing:border-box;justify-content:center;border-radius:999px
+}
+@@:not(.snug) .table-center-surface > .mode-row{left:-64px}
+@@:not(.snug) .table-center-surface > .segmented{right:-64px;padding:2px}
+@@:not(.snug) .table-center-surface > .mode-row .ask-modes{width:100%;box-sizing:border-box}
+@@:not(.snug) #councilTableStage :is(.mode-row .ask-modes .btn,.table-center-surface > .segmented .seg-btn){
+  flex:1 1 0;min-width:0;padding:0 4px;font-size:13px;font-weight:600;border-radius:999px
+}
+@@:not(.snug) .table-center-surface > :is(.mode-row:has(.ask-modes:not(.hidden)),.segmented)::after{
+  content:'';position:absolute;pointer-events:none;top:50%;width:72px;height:32px;
+  border-top:1px solid color-mix(in srgb,var(--muted) 48%,transparent);
+  border-right:1px solid color-mix(in srgb,var(--muted) 48%,transparent);border-top-right-radius:28px
+}
+@@:not(.snug) .table-center-surface > .mode-row::after{left:100%}
+@@:not(.snug) .table-center-surface > .segmented::after{right:100%;transform:scaleX(-1)}
 /* The button for the right side, the mirror of the one on the left */
 .one-screen #devInspectorToggleBtn.side-btn{width:auto;min-width:34px;height:32px;margin-left:6px;padding:0 9px 0 11px;gap:7px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink);font-size:13px;font-weight:600}
 .one-screen #devInspectorToggleBtn.side-btn:hover{border-color:var(--accent)}

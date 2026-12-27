@@ -292,3 +292,19 @@ test('switching between a chat sidebar and wide table reuses the seven seats', (
   assert.equal(table({ size: [442, 420] }).orbsFit(), false);
   assert.equal(table({ size: [320, 600] }).orbsFit(), true);
 });
+
+test('wide view docks the existing switch, restores it on exit and labels both lower vacancies', () => {
+  const code = page.slice(page.indexOf('function dockViewSwitch()'),page.indexOf('const dockObserver'));
+  const home = {parentElement:{},after(el){el.parentElement=this.parentElement}};
+  const dock = {append(el){el.parentElement=this}};
+  const control = {parentElement:home.parentElement};
+  let wide=true;
+  const sync = new Function('tableView','document','modeRow','viewSwitch','viewHome',code+';return dockViewSwitch')(
+    {matches:()=>wide},{body:{matches:()=>false}},{closest:()=>dock},control,home);
+  sync();
+  assert.equal(control.parentElement,dock);
+  wide=false;
+  sync();
+  assert.equal(control.parentElement,home.parentElement);
+  assert.ok(ORBS_TABLE_CSS.includes('.on-rim:not(.next,[data-side="below"])'));
+});

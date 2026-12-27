@@ -215,10 +215,10 @@ export function classicCss() {
 @@ #viewStart.orbs .table-center-surface{
   border-color:var(--rim-key);
   background:
-    linear-gradient(117deg,transparent 6%,var(--rim-glint) 15%,transparent 15.6% 18%,var(--pane) 19%,transparent 25% 64%,var(--pane) 76%,var(--rim-glint) 78%,transparent 78.6% 84%,var(--pane) 90%,transparent 97%),
     radial-gradient(ellipse 38% 12% at 31% 0%,var(--edge-flash),transparent),
     radial-gradient(ellipse 32% 9% at 74% 100%,var(--rim-glint),transparent),
     var(--orb-shine-on,none),
+    linear-gradient(117deg,transparent 4%,var(--pane) 11%,var(--rim-glint) 16%,var(--pane) 21%,transparent 30% 61%,var(--pane) 71%,var(--rim-glint) 78%,var(--pane) 85%,transparent 97%),
     linear-gradient(176deg,var(--rim-top),var(--rim-mid) 25%,var(--glass-tint) 62%,var(--rim-foot));
   box-shadow:0 24px 45px -16px rgb(var(--shade) / var(--lift)),0 8px 16px -7px rgb(var(--shade) / var(--lift)),
     inset 0 2px 1px var(--edge-flash),inset 0 -3px 2px var(--rim-glint),inset 0 -6px 9px var(--rim-cut),inset 0 0 15px var(--rim-glint)
@@ -235,6 +235,23 @@ export function classicCss() {
 @@ #viewStart.orbs #composerCard::before{content:none}
 @@ #viewStart.orbs #composerCard:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--soft)}
 @@ #northStar::placeholder{color:var(--muted);opacity:1}
+/* Center the lead identity and usage above the crown. Allow extra room for live limits. */
+@@ #viewStart.orbs #councilTableStage .table-center-surface{
+  margin-top:calc(var(--orb)*.55 + 62px)
+}
+@@ #viewStart.orbs #councilTableStage .table-center-surface:has([data-side="lead"] .fuel-row){
+  margin-top:calc(var(--orb)*.55 + 110px)
+}
+@@ #viewStart.orbs #councilTableStage [data-side="lead"] .orb-words{
+  position:absolute;display:flex;bottom:calc(50% + var(--orb)*.55);left:50%;transform:translateX(-50%);
+  align-items:center;text-align:center;gap:4px;max-width:min(42vw,460px);overflow-wrap:anywhere
+}
+@@ #viewStart.orbs #councilTableStage [data-side="lead"] :is(.orb-who,.orb-left){
+  position:static;display:flex;flex-flow:row wrap;align-items:center;justify-content:center;gap:3px 9px;
+  width:auto;max-width:100%;text-align:center
+}
+@@ #viewStart.orbs #councilTableStage [data-side="lead"] .chair-fuel{margin:0;font-size:13px}
+@@ #viewStart.orbs #councilTableStage [data-side="lead"] .chair-fuel-lbl{text-align:center}
 @@ #viewStart.orbs .on-rim .table-chair.vacant{
   background:linear-gradient(145deg,var(--rim-glint),transparent 60%),var(--frost);border-color:var(--muted);color:var(--ink);box-shadow:inset 0 1px 1px var(--edge-flash),0 3px 8px rgb(var(--shade) / .12)
 }

@@ -584,7 +584,7 @@ function socketColor(slot) {
   return face && (ORB_COLORS[face] || ORB_COLORS.claude);
 }
 function orbShine(color,x,y) {
-  return color && 'radial-gradient(circle calc(var(--orb)*1.5) at ' + x + 'px ' + y + 'px,' + color + 'a6 28%,' + color + '38 62%,transparent)';
+  return color && 'radial-gradient(circle calc(var(--orb)*1.5) at ' + x + 'px ' + y + 'px,' + color + 'ac 0%,' + color + '86 23%,' + color + '48 44%,' + color + '18 67%,' + color + '05 84%,transparent)';
 }
 /** After the members are drawn: who sits where, and what goes along with this way of showing the table. */
 function dressTable(orbs, numbers, places) {

@@ -110,3 +110,10 @@ test('both classic palettes keep the shared table, focus and provider reflection
   assert.match(finish,/:focus-visible/);
   assert.ok(page.includes(finish));
 });
+
+test('glass keeps reflections behind the orb colors and centers the lead above the crown', () => {
+  const css = classicCss();
+  assert.match(css, /var\(--orb-shine-on,none\),\s+linear-gradient\(117deg/);
+  assert.match(css, /data-side="lead"\] \.orb-words\{[^}]*left:50%;transform:translateX\(-50%\)/);
+  assert.match(css, /:has\(\[data-side="lead"\] \.fuel-row\)/);
+});

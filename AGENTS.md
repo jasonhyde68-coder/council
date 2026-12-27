@@ -1,6 +1,6 @@
 # For every agent that works on Council
 
-Claude, Codex, Gemini, or whoever comes next: read this first.
+Claude, Codex, Gemini, or whoever comes next: read [COUNCIL.md](COUNCIL.md) first. It says what Council is. This page says how to work on it.
 
 ## Work in your own copy
 

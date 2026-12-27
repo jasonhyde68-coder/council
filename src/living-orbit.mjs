@@ -65,7 +65,7 @@ function painter(ctx, style, seed, width, height, aspect) {
   const random = () => ((state = (Math.imul(1664525,state)+1013904223) >>> 0) / 4294967296);
   const stars = Array.from({length: day ? 50 : 310}, () => {
     const z = random() ** 3;
-    return { x:random(), y:random(), speed:(.00035+.0023*z), radius:.36+z*1.05, pulse:random()*6 };
+    return { x:random(), y:random(), speed:(.00032+.00148*z), radius:.54+z*.88, pulse:random()*6 };
   });
   function bloom(x,y,rx,ry,color,alpha) {
     ctx.save();
@@ -88,10 +88,12 @@ function painter(ctx, style, seed, width, height, aspect) {
     for (const s of stars) {
       const x = (s.x + t*s.speed + .08*sin(orbit)) % 1;
       const y = rings ? .20 + .45*x + (s.y-.5)*.046 : s.y + .025*cos(orbit+s.pulse) - .08*x;
-      if (eclipse ? y > .76+.44*x || ((x-.835)*w)**2+((y-.39)*h)**2 < (.265*h)**2
-        : ((x-.934)*w)**2+((y-.21)*h)**2 < (.05*h)**2 ||
-          y > (aurora ? .91 : .79+.4*x) || (rings && x < .21 && y < .29)) continue;
-      ctx.globalAlpha = strength*(.53+.31*sin(t*.77+s.pulse)) * Math.min(1,x*30,(1-x)*30);
+      const distance = eclipse ? Math.hypot((x-.835)*w/h,y-.39)-.265
+        : Math.hypot((x-.934)*w/h,y-.21)-.05;
+      const horizon = eclipse ? .76+.44*x : aurora ? .91 : .79+.4*x;
+      const fade = Math.min(1,distance*50,(horizon-y)*45,rings ? Math.max(x-.21,y-.29)*35 : 1);
+      if (fade <= 0) continue;
+      ctx.globalAlpha = fade*strength*(.53+.31*sin(t*.77+s.pulse)) * Math.min(1,x*30,(1-x)*30);
       ctx.beginPath();
       ctx.arc(x*w,y*h,s.radius,0,Math.PI*2);
       ctx.fill();
@@ -121,7 +123,15 @@ function painter(ctx, style, seed, width, height, aspect) {
   };
 }
 
-function mount(pick, styles, preferences, sceneAt, painter) {
+// Limit a late frame's travel. Recover phase gradually instead of teleporting.
+export function glide(previous, target, elapsed) {
+  if (previous == null) return target;
+  const dt = Math.min(64, Math.max(0, elapsed));
+  const error = target - previous - dt;
+  return previous + dt + Math.max(-dt*.25, Math.min(dt*.25, error*.08));
+}
+
+function mount(pick, styles, preferences, sceneAt, painter, glide) {
   const body = document.body, view = document.getElementById('viewStart');
   const el = id => document.getElementById(id);
   const motion = matchMedia('(prefers-reduced-motion: reduce)'), dark = matchMedia('(prefers-color-scheme: dark)');
@@ -130,18 +140,27 @@ function mount(pick, styles, preferences, sceneAt, painter) {
   const p = preferences(raw,styles,Math.random());
   function save() { try { localStorage.setItem('council_sky',JSON.stringify(p)); } catch {} }
   save();
-  let canvas, frame, tick, stopped = false, frozen, previous, fade;
-  const now = () => frozen ?? Date.now();
+  let repaint, canvas, frame, tick, stopped = false, frozen, previous, fade;
+  let previewOffset = 0, flight;
+  function now() {
+    if (frozen !== undefined) return frozen;
+    if (flight) {
+      const u = Math.min(1,(performance.now()-flight.start)/12000);
+      previewOffset = flight.from + 10800000*u*u*(3-2*u);
+      if (u === 1) flight = null;
+    }
+    return Date.now()+previewOffset;
+  }
   function sample() {
     const ms = now();
     return sceneAt(ms,new Date(ms).getTimezoneOffset(),p,manual,dark.matches);
   }
   function release() {
-    clearTimeout(frame);
+    cancelAnimationFrame(frame);
     if (!canvas) return;
     canvas.width = canvas.height = 0;
     canvas.remove();
-    canvas = null;
+    canvas = repaint = null;
     body.style.removeProperty('--sky-reflection');
   }
   function start(style) {
@@ -159,10 +178,14 @@ function mount(pick, styles, preferences, sceneAt, painter) {
       layer.oncontextlost = () => { if (layer === canvas) release(); };
       body.prepend(layer);
       const draw = painter(ctx,style,p.seed,layer.width,layer.height,art.naturalWidth/art.naturalHeight);
-      let interval = 46, lastRim = -Infinity;
+      let lastRim = -Infinity, position, lastFrame;
       function paint() {
         if (layer !== canvas) return;
-        const before = performance.now(), scene = sample();
+        const before = performance.now(), ms = now();
+        const scene = sceneAt(ms,new Date(ms).getTimezoneOffset(),p,manual,dark.matches);
+        position = frozen === undefined ? glide(position,ms-previewOffset,before-lastFrame) : ms;
+        lastFrame = before;
+        scene.seconds = position / 1000;
         if (scene.style !== style) return sync();
         draw(scene);
         if (p.rim && before-lastRim > 900) {
@@ -171,10 +194,9 @@ function mount(pick, styles, preferences, sceneAt, painter) {
           const tint = style === 'eclipse' ? '#ff943d55' : style === 'aurora' ? '#75ffca40' : '#fff9dc35';
           body.style.setProperty('--sky-reflection','radial-gradient(ellipse 24% 42% at '+x+'% 0%,'+tint+',transparent)');
         }
-        const cost = performance.now()-before;
-        interval = Math.max(46,Math.min(120,interval+(cost>16 ? 9 : -1)));
-        if (frozen === undefined) frame = setTimeout(paint,Math.max(1,interval-cost));
+        if (frozen === undefined) frame = requestAnimationFrame(paint);
       }
+      repaint = () => { cancelAnimationFrame(frame); position = undefined; paint(); };
       paint();
     };
     art.onerror = () => { if (layer === canvas) release(); };
@@ -203,7 +225,7 @@ function mount(pick, styles, preferences, sceneAt, painter) {
     }
     body.classList.toggle('no-sky-orbs',active && (still || !p.orbs));
     body.classList.toggle('no-sky-rim',active && (still || !p.rim));
-    const key = [style,moving,p.motion,p.rim,innerWidth,innerHeight,frozen].join('/');
+    const key = [style,moving,p.motion,p.rim,innerWidth,innerHeight].join('/');
     if (previous !== key) {
       release();
       previous = key;
@@ -247,7 +269,17 @@ function mount(pick, styles, preferences, sceneAt, painter) {
   };
   // Opt-in local preview clock. It only affects this renderer.
   if (new URLSearchParams(location.search).has('orbitPreview')) {
-    window.previewOrbit = ms => { frozen = Number.isFinite(ms) ? ms : undefined; sync(); };
+    window.previewOrbit = ms => {
+      flight = null;
+      previewOffset = 0;
+      frozen = Number.isFinite(ms) ? ms : undefined;
+      sync();
+      repaint?.();
+    };
+    window.advanceOrbit = () => {
+      if (!repaint || flight || frozen !== undefined) return;
+      flight = { start:performance.now(), from:previewOffset };
+    };
   }
   const observer = new MutationObserver(sync);
   const observe = () => [body,view].forEach(node=>observer.observe(node,{attributes:true,attributeFilter:['class']}));
@@ -261,5 +293,5 @@ function mount(pick, styles, preferences, sceneAt, painter) {
 }
 
 export function orbitScript() {
-  return 'if (!inChat()) ('+mount+')(pickStyle,'+JSON.stringify(SPACE_STYLES)+','+preferences+','+sceneAt+','+painter+');';
+  return 'if (!inChat()) ('+mount+')(pickStyle,'+JSON.stringify(SPACE_STYLES)+','+preferences+','+sceneAt+','+painter+','+glide+');';
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { preferences, sceneAt, orbitScript, orbitControls } from '../src/living-orbit.mjs';
+import { glide, preferences, sceneAt, orbitScript, orbitControls } from '../src/living-orbit.mjs';
 import { SPACE_STYLES } from '../src/space-look.mjs';
 
 const prefs = input => preferences(input, SPACE_STYLES, .25);
@@ -34,6 +34,63 @@ test('Journey only visits chosen styles and keeps one selected',()=>{
 
 test('embedded chat skips renderer, no model or network client in motion code',()=>{
   const script=orbitScript();
+  assert.match(script,/requestAnimationFrame\(paint\)/);
+  assert.match(script,/cancelAnimationFrame\(frame\)/);
   Function('inChat',script)(()=>true);
-  assert.doesNotMatch(script,/fetch\(|callTool\(|postMessage\(|requestAnimationFrame/);
+  assert.doesNotMatch(script,/fetch\(|callTool\(|postMessage\(/);
+});
+
+test('drift stays in time at 60Hz and glides through delayed frames',()=>{
+  let pos = glide(undefined,1000,0);
+  for (let i=1;i<=60;i++) pos = glide(pos,1000+i*1000/60,1000/60);
+  assert.ok(Math.abs(pos-2000)<.001);
+  pos = glide(pos,3000,1000);
+  assert.ok(pos>2000 && pos<=2080.001);
+  assert.ok(glide(pos,0,16)>pos);
+  for(let i=1;i<=600;i++) pos=glide(pos,3000+i*16,16);
+  assert.ok(Math.abs(pos-12600)<.001);
+});
+
+test('three-hour flight keeps one sky and smoothly advances a tracked star', async () => {
+  const { runInNewContext } = await import('node:vm');
+  const noop = () => {};
+  let time = 0, layers = 0, next, dots = [];
+  const ctx = new Proxy({
+    clearRect(){ dots = []; },
+    arc(x,y){ dots.push([x,y]); },
+    createRadialGradient:()=>({addColorStop:noop}),
+  },{get:(o,k)=>o[k] || noop});
+  const body = {
+    dataset:{style:'orbit'}, classList:{contains:()=>false,toggle:noop},
+    style:{setProperty:noop,removeProperty:noop}, prepend(){ layers++; }
+  };
+  const document = {
+    body, addEventListener:noop, querySelectorAll:()=>[],
+    getElementById:()=>({matches:()=>true,querySelectorAll:()=>[]}),
+    createElement:()=>({getContext:()=>ctx,setAttribute:noop,remove:noop})
+  };
+  const window = {addEventListener:noop};
+  runInNewContext(orbitScript(),{
+    inChat:()=>false, pickStyle:noop, window, document, URLSearchParams,
+    location:{search:'?orbitPreview'}, innerWidth:1366, innerHeight:768,
+    localStorage:{getItem:()=>'{"seed":0.34}',setItem:noop},
+    Image:class { naturalWidth=1920; naturalHeight=1000; set src(url){this.onload();} },
+    requestAnimationFrame(fn){next=fn;},cancelAnimationFrame:noop,clearTimeout:noop,
+    MutationObserver:class {observe(){}}, matchMedia:()=>({addEventListener:noop}),
+    Date:class extends Date {static now(){return 1700000000000+time;}},
+    performance:{now:()=>time},
+  });
+  window.advanceOrbit();
+  let last=dots[0], total=0;
+  for(time=16;time<=12032;time+=16){
+    next();
+    const nearest=dots.reduce((a,b)=>Math.abs(b[0]-last[0])+Math.abs(b[1]-last[1]) <
+      Math.abs(a[0]-last[0])+Math.abs(a[1]-last[1]) ? b:a);
+    const delta=Math.hypot(last[0]-nearest[0],last[1]-nearest[1]);
+    assert.ok(delta<1,'star jumped '+delta+' pixels');
+    total+=delta;
+    last=nearest;
+  }
+  assert.ok(total>10);
+  assert.equal(layers,1);
 });

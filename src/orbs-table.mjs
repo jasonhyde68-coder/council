@@ -361,7 +361,7 @@ export const ORBS_TABLE_CSS = String.raw`
 @@ #orbsBench .plan-readout + .plan-readout{margin-left:7px;padding-left:7px;border-left:1px solid var(--line)}
 /* Matching switches at the two shoulders of the full table. */
 @@:not(.snug) #councilTableStage .table-center-surface > :is(.mode-row,.segmented){
-  position:absolute;top:-50px;z-index:2;width:174px;height:36px;margin:0;
+  --switch-rise:64px;position:absolute;top:calc(-18px - var(--switch-rise));z-index:2;width:174px;height:36px;margin:0;
   display:flex;align-items:stretch;box-sizing:border-box;justify-content:center;border-radius:999px
 }
 @@:not(.snug) .table-center-surface > .mode-row{left:-64px}
@@ -371,7 +371,7 @@ export const ORBS_TABLE_CSS = String.raw`
   flex:1 1 0;min-width:0;padding:0 4px;font-size:13px;font-weight:600;border-radius:999px
 }
 @@:not(.snug) .table-center-surface > :is(.mode-row:has(.ask-modes:not(.hidden)),.segmented)::after{
-  content:'';position:absolute;pointer-events:none;top:50%;width:72px;height:32px;
+  content:'';position:absolute;pointer-events:none;top:50%;width:72px;height:var(--switch-rise);
   border-top:1px solid var(--table-wire);
   border-right:1px solid var(--table-wire);border-top-right-radius:28px
 }

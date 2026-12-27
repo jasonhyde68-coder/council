@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile, execFileSync } from 'node:child_process';
+import { asksIn, designGuideFor } from './design-taste.mjs';
 
 const EXCLUDED_BASENAMES = new Set([
   'package-lock.json',
@@ -780,6 +781,7 @@ export function buildContextPacket({
   const secretScan = scanSecrets(rawPacket, allowRedact);
   const redactedQuestion = scanSecrets(question.trim(), allowRedact).text;
   const blocked = secretScan.findings.length > 0 && !allowRedact;
+  const guide = designGuideFor(...asksIn(secretScan.text)); // each member reads it first, so it counts
 
   return {
     text: secretScan.text,
@@ -798,7 +800,8 @@ export function buildContextPacket({
       excludedFiles,
       droppedFiles,
       truncated,
-      estimatedTokens: estimateTokens(secretScan.text),
+      estimatedTokens: estimateTokens(secretScan.text) + estimateTokens(guide),
+      ...(guide ? { designGuide: true } : {}),
       maxTokens,
       secretFindings: secretScan.findings,
       redacted: allowRedact && secretScan.findings.length > 0,
@@ -811,6 +814,7 @@ export function formatPreviewManifest(manifest, providers, costLine = '') {
     `### Council Context Preview (Dry Run — Nothing Sent)`,
     `- **Providers:** ${providers.join(', ')}`,
     `- **Estimated Input:** ~${manifest.estimatedTokens.toLocaleString()} tokens / provider (cap: ${manifest.maxTokens.toLocaleString()})`,
+    ...(manifest.designGuide ? ['- **Design guide:** each provider reads it before the question'] : []),
     `- **Git Diff:** ${manifest.diffBase ? `everything since ${manifest.diffBase}` : manifest.diffMode} (${manifest.diffHunks} hunk${manifest.diffHunks === 1 ? '' : 's'})`,
     `- **Files Included (${manifest.includedFiles.length}):** ${manifest.includedFiles.length ? manifest.includedFiles.join(', ') : 'none'}`,
   ];

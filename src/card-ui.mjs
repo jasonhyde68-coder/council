@@ -13,6 +13,7 @@ import { CONNECT_CSS, CONNECT_HTML, CONNECT_JS } from './connect-page.mjs';
 import { CHAT_MESSAGE } from './setup.mjs';
 import { POLISH_SCALE_CSS } from './polish-scale.mjs';
 import { ORBS_TABLE_CSS, ORBS_TABLE_JS } from './orbs-table.mjs';
+import { DESIGN_GUIDE, soundsLikeDesign, toldTheLead } from './design-taste.mjs';
 import { ideaCast, soundsLikeReview } from './ideas.mjs';
 import { askTime, currentPricing, estimateAskCost, formatUsageOneLiner, planPays, whoPays } from './usage.mjs';
 import { openRouterPrices } from './plan-models.mjs';
@@ -21,6 +22,8 @@ import { orbitCss, orbitControls, orbitScript } from './living-orbit.mjs';
 import { PAGE_HEAD } from './opening.mjs';
 import { spaceCss } from './space-look.mjs';
 import { classicCss, styleButtons, styleCss } from './styles.mjs';
+import { FLOATING_DESK_CSS } from './floating-desk.mjs';
+import { SMOOTH_CSS, SMOOTH_JS } from './smooth-motion.mjs';
 import { aboutMyCode, checkInDue, CODE_WORDS, filesRead, workFor } from './your-work.mjs';
 
 function esc(str) {
@@ -2074,6 +2077,8 @@ ${ORBS_TABLE_CSS}}
 ${spaceCss()}
 ${classicCss()}
 ${orbitCss}
+${FLOATING_DESK_CSS}
+${SMOOTH_CSS}
 
 </style>
 </head>
@@ -2870,6 +2875,7 @@ ${orbitCss}
       <div style="display:flex;justify-content:space-between;align-items:center;"><span>Pause / Resume Council (Off / On)</span><kbd style="font-family:ui-monospace,monospace;font-size:11.5px;border:1px solid var(--line);border-radius:5px;padding:2px 7px;background:var(--side);">Alt + P</kbd></div>
       <div style="display:flex;justify-content:space-between;align-items:center;"><span>Restart &amp; re-sync Council</span><kbd style="font-family:ui-monospace,monospace;font-size:11.5px;border:1px solid var(--line);border-radius:5px;padding:2px 7px;background:var(--side);">Alt + R</kbd></div>
       <div style="display:flex;justify-content:space-between;align-items:center;"><span>New review</span><kbd style="font-family:ui-monospace,monospace;font-size:11.5px;border:1px solid var(--line);border-radius:5px;padding:2px 7px;background:var(--side);">Alt + N</kbd></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;"><span>Chat in the whole window</span><kbd style="font-family:ui-monospace,monospace;font-size:11.5px;border:1px solid var(--line);border-radius:5px;padding:2px 7px;background:var(--side);">Alt + Enter</kbd></div>
       <div style="display:flex;justify-content:space-between;align-items:center;"><span>Close menus / modals</span><kbd style="font-family:ui-monospace,monospace;font-size:11.5px;border:1px solid var(--line);border-radius:5px;padding:2px 7px;background:var(--side);">Esc</kbd></div>
       <div style="display:flex;justify-content:space-between;align-items:center;"><span>Show / hide this cheatsheet</span><kbd style="font-family:ui-monospace,monospace;font-size:11.5px;border:1px solid var(--line);border-radius:5px;padding:2px 7px;background:var(--side);">?</kbd></div>
     </div>
@@ -3631,6 +3637,8 @@ ${memberChoices.toString()}
 ${askTime.toString()}
 ${ideaCast.toString()}
 ${soundsLikeReview.toString()}
+${soundsLikeDesign.toString()}
+${toldTheLead.toString()}
 const HOW_TO = ${JSON.stringify(HOW_TO).replaceAll('<', '\\u003c')};
 ${findHowTo.toString()}
 ${aboutCouncil.toString()}
@@ -3648,7 +3656,7 @@ function askCostLabel(packetTokens, seats = askedSeats()) {
   const typed = String(state.objective || '').length + (typeof askContext === 'function' ? askContext() : previousRecommendation()).length;
   return sayCost(estimateAskCost({
     seats,
-    packetTokens: packetTokens ?? Math.ceil(typed / 4) + codeTokens(),
+    packetTokens: packetTokens ?? Math.ceil(typed / 4) + codeTokens() + (guideGoesAlong() ? ${Math.ceil(DESIGN_GUIDE.length / 4)} : 0),
     pricing: state.pricing,
     compareModels: state.compareModels,
     blocked: Object.keys(state.providers || {}).filter((p) => state.providers[p]?.limitNote),
@@ -3673,9 +3681,14 @@ function sayCost(ask) {
     : price || 'nothing extra, your plans cover it');
 }
 
+/** Work on a design starts with Council's design guide, and it says so. */
+const guideGoesAlong = () => [state.objective || '', ...toldTheLead(typeof chatNotes === 'function' ? chatNotes() : '')].some((ask) => soundsLikeDesign(ask));
+
 function renderAskCost() {
   const el = document.getElementById('estMeta');
   if (!el) return;
+  el.title = guideGoesAlong() ? 'Everyone who answers reads a short design guide first: layout, text, color, movement and what to avoid' : '';
+  const withNote = (words) => words + (guideGoesAlong() ? ' · Design guide included' : '');
   if (typeof onlyThese === 'function' && JSON.stringify(onlyThese()) !== tableWho) renderCouncilTable();
   const how = typeof howToFor === 'function' && howToFor();
   if (how) {
@@ -3687,17 +3700,17 @@ function renderAskCost() {
   if (state.askMode === 'ideas' && typeof renderIdeaCast === 'function') return renderIdeaCast(el);
   const both = (words) => (typeof costOfBoth === 'function' ? costOfBoth(words) : words);
   if ((state.seats || []).some(s=>['custom','cursor'].includes(s.provider) || (s.provider === 'openrouter' && !state.pricing?.[s.model]))) {
-    el.textContent = both(say('Usage or API charges may apply · Read-only'));
+    el.textContent = withNote(both(say('Usage or API charges may apply · Read-only')));
     el.style.color = 'var(--muted)';
     return;
   }
   if ((state.seats || []).every(onPlan)) {
-    el.textContent = say('All seats in your plan · Read-only');
+    el.textContent = withNote(say('All seats in your plan · Read-only'));
     el.style.color = 'var(--muted)';
     return;
   }
   const ensemble = computeEnsembleDepth();
-  el.textContent = both(say('API credits: ' + ensemble.costLabel + ' · Read-only', 'Cost: ' + ensemble.costLabel));
+  el.textContent = withNote(both(say('API credits: ' + ensemble.costLabel + ' · Read-only', 'Cost: ' + ensemble.costLabel)));
   el.style.color = 'var(--amber, #fbbf24)';
 }
 
@@ -4402,6 +4415,7 @@ function renderDirectView() {
   if (Array.isArray(d.preserved_constraints) && d.preserved_constraints.length) {
     promptParts.push('', say('Constraints (must preserve):'), ...d.preserved_constraints.map((c) => '- ' + c));
   }
+  if (d.design_guide) promptParts.push('', d.design_guide);
   document.getElementById('directBody').value = promptParts.join('\\n').trim();
   const chips = document.getElementById('directConstraints');
   chips.innerHTML = '';
@@ -4508,6 +4522,7 @@ function renderDeveloperMeta(r, isDev) {
   addRow([
     ['Files inspected', filesList],
     ['Diff', diffInfo],
+    ...(manifest.designGuide ? [['Design guide', 'Read by every member before the question']] : []),
     ['Verification', verStatus],
     ['Cost', r.decisionBrief?.cost?.label || ((r.rawSeats || []).every((s) => /-cli/.test(s.model || '')) ? 'Covered by your plans' : 'Not reported')],
     ['Authority', 'Read-only presentation (permissions unchanged)'],
@@ -8636,11 +8651,15 @@ function flashCopiedBtn(btn, label) {
     if (btn.dataset.origLabel) btn.textContent = btn.dataset.origLabel;
   }, 2200);
 }
+const DESIGN_GUIDE = ${JSON.stringify(DESIGN_GUIDE)};
+/** Whoever makes a design somewhere else starts with the guide as well, in the same text. */
+const guideWith = (text, r) => ([r?.question, r?.doFirst].some((ask) => soundsLikeDesign(ask)) ? text + '\\n\\n' + DESIGN_GUIDE : text);
+
 async function copyReviewText(text) {
   const feedback = document.getElementById('clipboardFeedback');
   try {
     await navigator.clipboard.writeText(text);
-    feedback.textContent = say('Copied to clipboard. Paste into your coding chat.');
+    feedback.textContent = text.includes(DESIGN_GUIDE) ? 'Copied with the design guide. Paste it into your coding chat.' : say('Copied to clipboard. Paste into your coding chat.');
   } catch {
     feedback.textContent = say('Clipboard unavailable. Copy the selected text manually.');
     const dialog = document.createElement('dialog');
@@ -8662,7 +8681,7 @@ async function copyReviewText(text) {
     box.select();
   }
 }
-document.getElementById('copyReviewBtn').onclick = () => copyReviewText(state.review?.doFirst || '');
+document.getElementById('copyReviewBtn').onclick = () => copyReviewText(guideWith(state.review?.doFirst || '', state.review));
 const sendNextActionBtn = document.getElementById('sendNextActionBtn');
 if (sendNextActionBtn) {
   sendNextActionBtn.onclick = async () => {
@@ -8676,7 +8695,7 @@ if (sendNextActionBtn) {
       : 'Execute this recommended Council next action: ';
     const msg = prefix + actionText;
     if (!standaloneCfg && mcpHostReady) {
-      const pushed = await sendHostMessage(msg);
+      const pushed = await sendHostMessage(guideWith(msg, r));
       if (pushed.ok) {
         setToast('Sent recommended next step to chat.');
         return;
@@ -8697,7 +8716,7 @@ if (sendNextActionBtn) {
       setToast('Loaded next step into the Table — hit Send or edit first.');
       return;
     }
-    await copyReviewText(msg);
+    await copyReviewText(guideWith(msg, r));
   };
 }
 document.getElementById('sendSelectedBtn').onclick = async () => {
@@ -8713,7 +8732,7 @@ document.getElementById('sendSelectedBtn').onclick = async () => {
       ? selected.map((c) => '- ' + (c.reviewer ? '[' + c.reviewer + '] ' : '') + (c.point || ''))
       : ['- Do first: ' + (r.doFirst || 'Review the latest Council findings.')]),
   ];
-  const msg = lines.join('\\n');
+  const msg = guideWith(lines.join('\\n'), r);
   if (!standaloneCfg && mcpHostReady && hostCapabilities && hostCapabilities.message) {
     const pushed = await sendHostMessage(msg);
     if (pushed.ok) {
@@ -8732,6 +8751,7 @@ document.getElementById('fixSelectedBtn').onclick = async () => {
     renderViewSwitch();
     const res = await callMcpTool('council_direct', {
       run_id: state.review.runId,
+      ...(standaloneCfg ? { scope: state.scope } : {}),
       repo_path: state.scope === 'general' ? undefined : state.repoPath || undefined,
       constraints: state.boundaries,
     });
@@ -9290,6 +9310,7 @@ function exampleAnswer(box) {
 
 ${LEAD_JS}
 ${ORBS_TABLE_JS}
+${SMOOTH_JS}
 const CHAT_MESSAGE = ${JSON.stringify(CHAT_MESSAGE)};
 ${CONNECT_JS}
 // ---- Ideas: say what you want ideas for, see a few side by side, save the one you like ----
@@ -9316,7 +9337,7 @@ function renderIdeaCast(costEl) {
   costEl.style.color = 'var(--muted)';
   const cost = cast.some((m) => ['custom', 'cursor', 'openrouter'].includes(m.provider)) ? say('usage or API charges may apply')
     : estimateAskCost({ seats: cast, packetTokens: Math.ceil(want.length / 4), pricing: state.pricing }).label;
-  costEl.textContent = 'Only what you type is sent' + (cast.length ? ' · ' + cost : '');
+  costEl.textContent = 'Only what you type is sent' + (guideGoesAlong() ? ', with the design guide' : '') + (cast.length ? ' · ' + cost : '');
 }
 
 function setAskMode(mode) {
@@ -10954,7 +10975,7 @@ function renderWork(r) {
     add(row, 'span', text);
   };
   if (w.status === 'working') {
-    line(w.worker + ' is doing the work', 'This can take several minutes. You can keep using Council.');
+    line(w.worker + ' is doing the work', (w.designGuide ? 'It started with the design guide. ' : '') + 'This can take several minutes. You can keep using Council.');
     watchWork(r.runId);
     return;
   }
@@ -11080,8 +11101,9 @@ function workMessage(r, action) {
 
 async function approveWork(r, action) {
   if (!standaloneCfg) {
-    const sent = hostCapabilities && hostCapabilities.message ? await sendHostMessage(workMessage(r, action)) : { ok: false };
-    if (!sent.ok) await copyReviewText(workMessage(r, action));
+    const message = guideWith(workMessage(r, action), r);
+    const sent = hostCapabilities && hostCapabilities.message ? await sendHostMessage(message) : { ok: false };
+    if (!sent.ok) await copyReviewText(message);
     setToast(sent.ok ? 'Approved. The work is now in your chat.' : 'Approved. Copied, so you can paste it into your chat.');
     return;
   }
@@ -11393,7 +11415,7 @@ function fitScroll(area) {
 /** Trims the Ask screen one step at a time until it fits: tagline and empty chairs first, chair details next. */
 function fitStart() {
   const view = document.getElementById('viewStart');
-  if (!view || view.classList.contains('hidden')) return;
+  if (!view || view.classList.contains('hidden') || wideBox.layer) return;
   const steps = ['fit-1', 'fit-2', 'fit-3', 'fit-4', 'fit-5', 'fit-6'];
   view.classList.remove(...steps);
   if (typeof orbsChanged === 'function' && orbsChanged(view)) renderCouncilTable();
@@ -11476,6 +11498,8 @@ function layoutScreen() {
   scrollAreas.splice(0, Infinity, ...scrollAreas.filter((a) => a.el.isConnected));
   scrollAreas.forEach(fitScroll);
   fitDialogs();
+  setGlides();
+  wideFollow();
 }
 if (standaloneCfg) {
   document.body.classList.add('one-screen');
@@ -11605,7 +11629,7 @@ if (standaloneCfg) {
     });
   };
   const changes = new MutationObserver(later);
-  changes.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'hidden', 'open'] });
+  changes.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'hidden', 'open', 'data-style'] });
   window.addEventListener('resize', later);
   document.fonts?.ready?.then(later);
   document.addEventListener('keydown', (e) => {

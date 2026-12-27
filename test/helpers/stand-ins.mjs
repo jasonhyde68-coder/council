@@ -9,13 +9,14 @@ const ready = (id) => ({ ready: true, cliAvailable: true, cliSignedIn: true, bil
 export function standIns(say = {}) {
   const sent = [];
   const member = (id) => async (text, opts) => {
-    const job = /"council":/.test(opts.systemPrompt) ? 'lead' : /"do_first":/.test(opts.systemPrompt) ? 'compare' : 'review';
+    const job = /"council":/.test(opts.systemPrompt) ? 'lead' : /"directive_body":/.test(opts.systemPrompt) ? 'instructions' : /"do_first":/.test(opts.systemPrompt) ? 'compare' : 'review';
     sent.push({ id, job, text, prompt: opts.systemPrompt, model: opts.modelOverride });
     const said = say[job] instanceof Function ? say[job](id, text, opts) : say[job];
     if (said instanceof Error) throw said;
     const usual = {
       lead: { answer: 'Start with the price.', next: 'Show the price in euros' },
       review: { verdict: 'Works, with one gap.', recommended_action: 'Show the price in euros', confidence: 'high' },
+      instructions: { directive_type: 'implementation', recommended_executor: 'Any coding agent', rationale: 'Small and clear.', directive_body: 'Show the price in euros in price.txt.', verified_findings: [], unresolved_concerns: [], acceptance_criteria: ['The price is in euros'], preserved_constraints: [] },
       compare: { do_first: 'Show the price in euros in price.txt.', agree: [], only_one: [], conflicts: [], missing_context: [] },
     }[job];
     return { provider: id[0].toUpperCase() + id.slice(1), model: opts.modelOverride || `${id}-cli`, billing: 'subscription', usage: null, parsed: { ...usual, ...said } };

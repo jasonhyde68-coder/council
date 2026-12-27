@@ -3,6 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { scanSecrets } from './context.mjs';
+import { designGuideFor } from './design-taste.mjs';
 import { eachJson, findLocalClaudeExe, findLocalCodexExe, getActiveCooldown, noteClaudeUsage, parseJsonLoose } from './providers.mjs';
 import { deriveAuthorizationPolicy, getDefaultRunsDir, recommendWorker } from './synthesizer.mjs';
 import { splitPoint } from './still-needed.mjs';
@@ -86,6 +87,7 @@ async function runWorker(worker, { cwd, prompt, readOnly = false }) {
  */
 export function buildWorkPrompt(run, constraints = [], { step = run.synthesis?.do_first, earlier = null, wants = [], history = '' } = {}) {
   const syn = run.synthesis || {};
+  const guide = designGuideFor(run.question, step);
   const list = (items) => items.filter(Boolean).map((x) => `- ${x}`).join('\n') || '- (none)';
   return scanSecrets([
     'You are doing one approved step in the project in the current folder, which is a separate copy made for you.',
@@ -108,6 +110,7 @@ export function buildWorkPrompt(run, constraints = [], { step = run.synthesis?.d
     '',
     ...(wants.length ? [`WHAT THE OWNER WANTS THIS PROJECT TO BE, in their own words (if the step goes against one of these, say so in "decide"):\n${list(wants)}`, ''] : []),
     ...(history ? [`WHAT HAPPENED IN THIS PROJECT LATELY (dates and notes of saved versions, background only):\n${history}`, ''] : []),
+    ...(guide ? [guide, ''] : []),
     'HOW TO WORK:',
     ...(run.fixes?.length ? [`- First look whether ${run.fixes.length > 1 ? 'each of these is' : 'this is'} still true in the project as it is now. Fix what still is, all of it. Leave alone what was already solved, and name it in "already".`] : []),
     ...(earlier ? [] : ['- Do the whole job: the step, through to what the question asked for. When the question asked for a change, make that change, also when the step only describes the looking-up before it. Add nothing they did not ask for.']),
@@ -268,7 +271,7 @@ export function startApprovedWork({
     ? { step: earlier.step || firstStep, note: [earlier.note, earlier.details?.testOutput?.slice(-1500)].filter(Boolean).join('\n') }
     : earlier?.check || null;
 
-  const work = { version: 1, runId: run.runId, status: 'working', worker: worker.name, step, check, copies: earlier?.copies || [], startedAt: new Date().toISOString() };
+  const work = { version: 1, runId: run.runId, status: 'working', worker: worker.name, step, check, copies: earlier?.copies || [], ...(designGuideFor(run.question, step) ? { designGuide: true } : {}), startedAt: new Date().toISOString() };
   const save = (patch) => { Object.assign(work, patch); writeJsonAtomic(file, work); return work; };
   active.add(file);
   save({});

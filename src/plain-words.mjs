@@ -325,7 +325,7 @@ export const PLAIN_WORDS = {
   'Decision Required Before Editing': 'You need to decide something first',
   'Council turned the review into one prompt for your coding agent. Review or edit below, click': 'Council turned the answer into clear instructions, and you can change them.',
   'Copy Prompt for Coding Agent': 'Copy instructions',
-  ', and paste it into Antigravity, Claude Code, or Codex.': 'takes them to the AI app you use.',
+  ', and paste it into Antigravity, Claude Code, or Codex.': ' takes them to the AI app you use.',
   'Editable directive prompt...': 'Your instructions show up here…',
   'Authorization withheld: model prose conflicted with preserved boundaries.': 'Council stopped here, because these instructions go against one of your rules.',
   '· Or run on your Plan CLI ($0)': '· Your plan covers this, no extra charge',

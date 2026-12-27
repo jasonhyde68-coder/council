@@ -6,6 +6,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { RootsListChangedNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { buildContextPacket, formatPreviewManifest } from './context.mjs';
+import { DESIGN_GUIDE } from './design-taste.mjs';
 import { buildVarianceSeats, checkProviderStatus, describeAskCost, fanOutBlind, ROLE_LENS_PROMPTS } from './providers.mjs';
 import { rememberAsk } from './ask-again.mjs';
 import { openTable } from './open-table.mjs';
@@ -1160,7 +1161,8 @@ server.registerTool(
 
     const providers = checkProviderStatus();
     return {
-      content: [{ type: 'text', text: withTeam(team, saved.card, fan) }],
+      // The AI that asked is often the one that builds it, so it starts with the design guide as well
+      content: [{ type: 'text', text: withTeam(team, saved.card, fan) + (packet.manifest.designGuide ? `\n\n${DESIGN_GUIDE}` : '') }],
       structuredContent: buildAppStructuredContent(state, providers, {
         view: 'review',
         review: reviewPayload,

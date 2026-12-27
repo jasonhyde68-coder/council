@@ -12,6 +12,7 @@ process.env.COUNCIL_HOME = home;
 
 const { askTime, currentPricing, estimateAskCost, getUsageSummary, planPays, recordProviderUsage } = await import('../src/usage.mjs');
 const { askCost, defaultModels } = await import('../src/providers.mjs');
+const { soundsLikeDesign } = await import('../src/design-taste.mjs');
 const { renderInteractiveFlightCard } = await import('../src/card-ui.mjs');
 const { synthesizeAndSave } = await import('../src/synthesizer.mjs');
 const { prepareReconvenePreview } = await import('../src/reconvene.mjs');
@@ -82,13 +83,19 @@ function page({ providers, detailLevel, ...more }) {
   const el = (id) => (els[id] ||= { style: {}, textContent: '' });
   const ctx = createContext({
     document: { getElementById: el, querySelector: (q) => el(q.match(/value="(\w+)"/)[1]) },
-    previousRecommendation: () => '',
+    previousRecommendation: () => '', soundsLikeDesign,
     state: { scope: 'repo', objective: '', seats: table, catalog: [], providers, detailLevel, pricing: currentPricing(), compareModels: defaultModels(providers), ...more },
   });
   runInContext([part('const PLAIN_WORDS =', '// The words that are part of the page itself'), part('function computeEnsembleDepth(', 'function pickModelsForConnectedProviders(')].join('\n'), ctx);
   runInContext('renderDepthTimes(); renderAskCost();', ctx);
   return { times: ['light', 'balanced', 'heavy'].map((t) => els[t].textContent), cost: els.estMeta.textContent };
 }
+
+test('a question about a design says that the guide goes along, and that is in the price', () => {
+  const objective = 'Redesign the menu of my cafe';
+  assert.equal(page({ providers: planOnly, detailLevel: 'plain', objective }).cost, 'Covered by your plans, no extra charge · Design guide included');
+  assert.doesNotMatch(page({ providers: planOnly, detailLevel: 'plain', objective: 'Is this safe?' }).cost, /guide/);
+});
 
 test('both views show the same facts in their own words', () => {
   assert.deepEqual(page({ providers: planOnly, detailLevel: 'technical' }), {

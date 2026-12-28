@@ -387,7 +387,7 @@ function flowSeat(seat, i, mode, only, at) {
   if (mode === 'chat') return i ? { state: 'off' } : { state: state.chatAsk ? 'working' : 'rest' };
   const cast = only ? only.findIndex((m) => m.chair === i) : i;
   if (cast < 0) return { state: 'off' };
-  if (mode !== 'work') return left.needs ? { state: 'needs', words, low: true } : { state: 'rest' };
+  if (mode !== 'work') return left.needs ? { state: 'needs', words, low: left.parts[0][2] === 'low' } : { state: 'rest' };
   const live = (state.liveProgress?.seats || [])[cast]?.status;
   if (live === 'complete') return { state: 'done', words: 'Answered' };
   if (live === 'failed' || live === 'cooldown') return { state: 'silent', words: live === 'failed' ? 'Did not answer' : 'At its limit', low: true };
@@ -476,9 +476,9 @@ function drawFlowSeats(mode) {
       b.onclick = () => readSeat(readsOf(state.review) === at[i].name ? '' : at[i].name);
     } else {
       b.removeAttribute('aria-pressed');
-      b.onclick = () => chooseChair(i);
+      b.onclick = () => (leftNow(seat).signIn ? pressSignIn(seat.provider) : chooseChair(i));
     }
-    b.setAttribute('aria-label', (i ? '' : say('Orchestrator: ', 'Your Lead: ')) + providerLabel + ', ' + modelLabel + (is.words ? '. ' + is.words : '') + (at?.[i] ? '. Read its answer' : '. Choose who sits here'));
+    b.setAttribute('aria-label', (i ? '' : say('Orchestrator: ', 'Your Lead: ')) + providerLabel + ', ' + modelLabel + (is.words ? '. ' + is.words : '') + (at?.[i] ? '. Read its answer' : leftNow(seat).signIn ? '' : '. Choose who sits here'));
     now.push({ el: b, state: is.state, tone: is.tone });
   });
   for (let i = 0; i < free; i++) now.push({ el: box.children[seats.length + i], state: 'free' });

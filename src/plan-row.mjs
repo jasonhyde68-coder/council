@@ -8,9 +8,9 @@
 
 export const PLAN_ROW_CSS = String.raw`
 .plan-row{display:flex;flex:none;align-items:center;justify-content:center;gap:2px 10px;min-width:0;padding:2px 10px 0;font-size:13px}
-.plan-row:empty,main.workspace:has(>#viewStart.hidden) .plan-row,body.no-table .plan-row{display:none}
+.plan-row:empty,main.workspace:has(>#viewStart.hidden) .plan-row{display:none}
 .plan-chip{display:flex;align-items:center;gap:7px;min-width:0;padding:3px 11px 3px 5px;border:0;border-radius:999px;background:none;color:var(--ink);font:inherit;font-weight:600;line-height:1.3;white-space:nowrap;cursor:pointer}
-.plan-chip:is(:hover,:focus-visible,[aria-describedby]){background:rgb(var(--glow) / .11)}
+.plan-chip:is(:hover,:focus-visible,[aria-describedby],[aria-expanded]){background:rgb(var(--glow) / .11)}
 .plan-chip svg{flex:none;width:32px;height:32px;margin:-4px}
 .plan-chip .left{display:flex;gap:8px;color:var(--muted);font-weight:500;font-variant-numeric:tabular-nums}
 .plan-chip .left b{color:var(--ink);font-weight:650}
@@ -104,7 +104,9 @@ export const PLAN_ROW_JS = String.raw`
 function leftNow(seat) {
   const info = state.providers?.[String(seat.provider || '').toLowerCase()] || {};
   const pq = planLeft(seat), money = creditLeft(seat), pays = paidBy(seat);
-  if ((pays === 'plan' || pays === 'credits') && info.cliAvailable && info.cliSignedIn === false) return { needs: true, parts: [['', 'Sign in', 'low']] };
+  const under = signWord(seat.provider);
+  if (under) return { needs: true, signIn: true, parts: [under] };
+  if ((pays === 'plan' || pays === 'credits') && info.cliAvailable && info.cliSignedIn === false) return { needs: true, signIn: true, parts: [['', 'Sign in', 'low']] };
   if (info.cooldownUntil || pq?.backAtIso) return { needs: true, parts: [['', backWords(info.cooldownUntil || pq.backLabel), 'low']] };
   const limit = pq && workLimit(pq);
   if (limit || pq?.sessionOverLabel) {
@@ -128,11 +130,12 @@ const backWords = (back) => back ? say('Reset ' + back, 'Back ' + atTime(back)) 
 const samePlan = (a, b) => a.provider === b.provider && paidBy(a) === paidBy(b);
 
 const AI_ORDER = ['claude', 'codex', 'gemini', 'openrouter', 'cursor', 'custom'];
-/** One orb per plan with its number, always in the same order, so each number stays where it was. After them the AIs this computer has that do not sit at the table yet. */
+/** One orb per plan with its number, always in the same order, so each number stays where it was. After them the AIs this computer has that do not sit at the table yet.
+    Before there is a table, only who is signing in stands here. */
 function drawPlanRow(show) {
   const row = document.getElementById('planRow');
   if (!row) return;
-  const seats = show ? state.seats : [];
+  const seats = show ? state.seats : [...signing.keys()].map((provider) => ({ provider }));
   const chips = seats.map((seat, at) => ({ seat, at })).filter(({ seat, at }) => seats.findIndex((s) => samePlan(s, seat)) === at);
   chips.sort((a, b) => AI_ORDER.indexOf(a.seat.provider) - AI_ORDER.indexOf(b.seat.provider));
   if (show && seats.length < 7) for (const provider of AI_ORDER) {
@@ -140,12 +143,14 @@ function drawPlanRow(show) {
     if ((has.cliAvailable || has.apiAvailable || has.ready) && !seats.some((s) => s.provider === provider)) chips.push({ seat: { provider }, at: -1 });
   }
   row.dataset.count = String(chips.length);
+  const had = row.contains(document.activeElement) && document.activeElement.dataset.ai;
   row.replaceChildren(...chips.map(({ seat, at }) => {
     const name = formatChairLabels(seat).providerLabel;
-    const { needs, parts } = leftNow(seat);
+    const { needs, signIn, parts } = leftNow(seat);
     const chip = document.createElement('button');
     chip.type = 'button';
     chip.className = 'plan-chip' + (at < 0 ? ' extra' : '');
+    chip.dataset.ai = seat.provider;
     chip.innerHTML = memberFace(seat.provider, '', '', 1) + '<span class="name"></span><span class="left"></span>';
     chip.querySelector('.name').textContent = (at < 0 ? '+ ' : '') + name;
     for (const [before, number, tone, after, more] of parts) {
@@ -165,12 +170,23 @@ function drawPlanRow(show) {
     }
     const pq = planLeft(seat);
     chip.setAttribute('aria-label', (at < 0 ? 'Add ' + name + ' as a member. ' : name + ': ') + (needs || !pq ? chip.lastChild.textContent : planLeftWords(pq, true)));
-    if (at >= 0) chip.dataset.plan = String(at);
-    // Someone at the table: the bubble has the details. Someone who cannot answer, or is not there yet: their seat has the next step
-    chip.onclick = () => (at < 0 ? chooseChair(state.seats.length, seat.provider) : needs ? chooseChair(at) : openBubble(chip));
+    if (show && at >= 0) chip.dataset.plan = String(at);
+    // Signing in, and with another account, is all done here. Someone else who cannot answer, or is not there yet: their seat has the next step
+    const account = standaloneCfg && ['plan', 'credits'].includes(paidBy(seat)) && ['claude', 'codex', 'gemini'].includes(seat.provider) && state.providers?.[seat.provider]?.cliSignedIn;
+    chip.onclick = () => {
+      if (at < 0) return chooseChair(state.seats.length, seat.provider);
+      if (signIn) return pressSignIn(seat.provider);
+      if (needs) return chooseChair(at);
+      if (!account) return openBubble(chip);
+      shutBubble(true);
+      pressSignIn(seat.provider, memberHealth(seat).details);
+    };
     return chip;
   }));
+  if (had) signChip(had)?.focus({ preventScroll: true });
   followBubble();
+  placeSignIn();
+  firstSignIn();
 }
 /** The numbers stay exactly in the middle between the two switches. Without the room for that they lose their words first, then they get a row of their own. */
 function fitPageBar() {
@@ -241,7 +257,7 @@ function fillBubble() {
 }
 function openBubble(at) {
   clearTimeout(bubble.timer);
-  if (bubble.at === at || (typeof carry === 'object' && carry.on)) return;
+  if (bubble.at === at || (typeof carry === 'object' && carry.on) || at.getAttribute?.('aria-expanded')) return; // its card is open
   shutBubble(true);
   if (!bubble.el) {
     bubble.el = document.createElement('div');

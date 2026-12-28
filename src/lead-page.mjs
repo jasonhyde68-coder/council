@@ -1347,7 +1347,12 @@ function whoSits({ by, how, seats }) {
     : by.length === 2 ? names + ' can answer now, both on plans you already have.'
     : names + (kinds > 1 ? ' answers with ' + (kinds === 2 ? 'two' : 'three') + ' different models, all on the plan you already have.' : ' gives three separate answers, all on the plan you already have.'));
 }
-const signInFor = (id) => () => chooseChair(0, id, () => setMyTable(id === 'key'));
+const signInFor = (id) => async () => {
+  if (!state.providers?.[id]?.cliAvailable || state.providers[id].cliSignedIn) return chooseChair(0, id, () => setMyTable(id === 'key'));
+  const how = await signInTo(id);
+  if (how === 'done') setMyTable();
+  if (how === 'missing') copySetUp(id);
+};
 /** What the box above the table says while the table is the thing to do: words, more words, buttons. */
 function tableSays() {
   if (!standaloneCfg) return null;

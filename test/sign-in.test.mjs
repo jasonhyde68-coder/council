@@ -210,10 +210,12 @@ function line(answers) {
   const said = [];
   const asked = [];
   const opened = [];
-  const state = { providers: {} };
+  const state = { providers: {}, seats: [], view: 'start' };
+  page.document.querySelector = (what) => (what.includes('.plan-chip') ? null : page.document.body.querySelector(what));
   const context = {
     document: page.document, state, standaloneCfg: {}, navigator: { platform: 'Win32' }, renderAll() {},
-    window: { open: (url) => opened.push(url) },
+    window: { open: (url) => opened.push(url), addEventListener() {} }, innerWidth: 1280, ORB_COLORS: {}, orbKind: (id) => id, isIdle: () => true,
+    leftNow: (seat) => ({ signIn: state.providers[seat.provider]?.cliSignedIn === false }),
     setToast: (words) => said.push(words), copyReviewText: async (words) => said.push(words), say: (dev, plain) => plain || dev,
     memberName: ({ seat }) => ({ claude: 'Claude', codex: 'Codex', gemini: 'Antigravity' })[seat],
     callMcpTool: async (name, args) => {
@@ -223,7 +225,7 @@ function line(answers) {
     },
   };
   // The small page knows no "contains", and every element counts as connected
-  const use = runInNewContext(SIGN_IN_JS + '\n({ signInTo, signing, copySetUp })', context);
+  const use = runInNewContext(SIGN_IN_JS + '\n({ signInTo, signing, copySetUp, firstSignIn, pressSignIn, signWord, foldSign })', context);
   return { ...use, page, state, said, asked, opened, box: () => page.document.body.querySelector('.sign-box') };
 }
 const soon = () => new Promise((r) => setTimeout(r, 5));
@@ -235,8 +237,8 @@ test('one line while waiting, gone when it is done, and nothing to press in betw
     : { state: 'waiting', rev: 2, page: 'https://auth.openai.com/x', code: false }));
   const over = it.signInTo('codex');
   await soon();
-  assert.match(it.box().textContent, /Sign in to Codex on the page that opened\. Council goes on by itself\./);
-  assert.deepEqual(it.box().querySelectorAll('button').map((b) => b.textContent), ['Open the sign-in page', 'Cancel']);
+  assert.match(it.box().textContent, /Waiting for your Codex sign-in…/);
+  assert.deepEqual(it.box().querySelectorAll('button').map((b) => b.textContent), ['Open page', 'Cancel']);
   finish();
   assert.equal(await over, 'done');
   assert.equal(it.box(), null);
@@ -265,7 +267,7 @@ test('a code field only for who needs it, and a wrong code says so', async () =>
   it.signInTo('claude');
   await soon();
   assert.equal(it.box().querySelector('input'), null);
-  it.box().press('Open the sign-in page');
+  it.box().press('Open page');
   assert.deepEqual(it.opened, ['https://claude.ai/x']);
   it.box().querySelector('input').value = 'half';
   it.box().querySelector('form').onsubmit({ preventDefault() {} });
@@ -281,7 +283,7 @@ test('a code that did not get through can be sent again', async () => {
   const it = line((args) => (args.step === 'look' ? new Promise(() => {}) : args.step === 'code' ? null : { state: 'waiting', rev: 1, page: 'https://claude.ai/x', code: true }));
   it.signInTo('claude');
   await soon();
-  it.box().press('The page shows a code');
+  it.box().press('Enter a code');
   it.box().querySelector('input').value = 'half';
   await it.box().querySelector('form').onsubmit({ preventDefault() {} });
   assert.match(it.box().textContent, /The code did not get through/);
@@ -332,9 +334,53 @@ test('cancel takes the line away at once and tells who is signed out now', async
   assert.deepEqual(it.said, ['Cancelled. Antigravity is signed out now.']);
 });
 
-test('all three places use the same line, and nothing asks to refresh or to copy a sign-in command', () => {
+test('whoever sits here and still has to sign in comes first, one after the other, until someone says not now', async () => {
+  const it = line((args) => (args.step === 'look' ? { state: 'done', rev: 2, providers: { ...it.state.providers, claude: { ready: true, cliAvailable: true, cliSignedIn: true } } } : { state: 'waiting', rev: 1, page: 'https://claude.ai/x' }));
+  const out = { cliAvailable: true, cliSignedIn: false };
+  Object.assign(it.state, { providers: { claude: out, codex: out, gemini: out }, seats: [{ provider: 'codex' }, { provider: 'claude' }] });
+  it.firstSignIn();
+  assert.match(it.box().textContent, /^Sign in, and Claude can answer\.Sign inNot now$/);
+  assert.equal(it.asked.length, 0, 'nothing opens before a press');
+  it.box().press('Sign in');
+  await soon();
+  assert.equal(it.box(), null);
+  it.firstSignIn();
+  assert.match(it.box().textContent, /Codex can answer/);
+  it.box().press('Not now');
+  it.firstSignIn();
+  assert.equal(it.box(), null, 'not asked again, and never for who does not sit here');
+});
+
+test('out of the way it goes on, its name says so, and it comes back when it needs someone', async () => {
+  let news;
+  const it = line((args) => (args.step === 'look' ? new Promise((r) => { news = r; }) : { state: 'waiting', rev: 1, page: 'https://claude.ai/x', code: true }));
+  it.pressSignIn('claude');
+  await soon();
+  const job = it.signing.get('claude');
+  assert.deepEqual([job.open, it.signWord('claude')[1]], [true, 'Signing in…']);
+  it.foldSign(job);
+  assert.deepEqual([job.open, it.signing.size], [false, 1]);
+  news({ state: 'failed', rev: 2 });
+  await soon();
+  assert.deepEqual([job.open, it.signWord('claude')[1]], [true, 'Try again']);
+});
+
+test('signed in: what is left of the plan, and another account only after the warning', () => {
+  const it = line(() => new Promise(() => {}));
+  it.state.providers.codex = { cliAvailable: true, cliSignedIn: true };
+  const left = Object.assign(it.page.document.createElement('span'), { textContent: '24% left' });
+  it.pressSignIn('codex', [left]);
+  assert.match(it.box().textContent, /^You are signed in to Codex\..*24% left/);
+  it.box().press('Use another account');
+  assert.match(it.box().textContent, /^Change the account for Codex\?/);
+  assert.equal(it.asked.length, 0);
+  it.box().press('Cancel');
+  assert.equal(it.signing.size, 0);
+});
+
+test('every place uses the same card, and nothing asks to refresh or to copy a sign-in command', () => {
   const page = renderInteractiveFlightCard();
-  assert.equal(page.split('signInTo(').length - 1, 4, 'the plan buttons, the window of a member, a missing answer, and where it is made');
+  assert.equal(page.split('signInTo(').length - 1, 6, 'by itself, a name in the header, the first visit, the window of a member, a missing answer, and where it is made');
   assert.doesNotMatch(page, /Refresh status|check_only|in the window that opened\. This screen/);
   assert.doesNotMatch(page, /gemini-cli'\s*:\s*'npm|@google\/gemini-cli/, 'the older app cannot sign in this way');
 });

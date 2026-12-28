@@ -73,14 +73,58 @@ test('cancel ends the app, and says so when someone is signed out by then', asyn
   assert.ok(it.alive('codex'));
   assert.equal((await it.desk.cancel('codex')).state, 'cancelled');
   assert.equal(it.alive('codex'), false, 'nothing is left running');
-  assert.equal(it.account('codex'), 'first@example.com');
-  assert.equal(it.heard.at(-1)[1], true);
+  assert.equal(it.heard.at(-1)[1], false, 'Codex had signed out before its page opened');
 
   it.signedIn('gemini', 'first@example.com');
   await it.desk.start('gemini', { another: true });
   await it.page('gemini');
   await it.desk.cancel('gemini');
   assert.equal(it.heard.at(-1)[1], false, 'Antigravity had to sign out first');
+});
+
+test('nobody is signed out without having been asked', async (t) => {
+  for (const id of ['codex', 'gemini']) {
+    const it = apps(t);
+    it.signedIn(id, 'first@example.com');
+    await it.desk.start(id); // from a page that did not know
+    await it.until(id, (n) => n.state === 'done');
+    assert.deepEqual([it.began(id), it.account(id)], [0, 'first@example.com']);
+  }
+});
+
+test('cancelled before anything happened, and nothing is said about the account', async (t) => {
+  const it = apps(t);
+  it.signedIn('codex', 'first@example.com');
+  it.noStatus('codex');
+  await it.desk.start('codex', { another: true });
+  const from = Date.now();
+  await it.desk.cancel('codex');
+  assert.ok(Date.now() - from < 5000, 'no waiting for an app that does not answer');
+  assert.deepEqual([it.began('codex'), it.account('codex'), it.heard], [0, 'first@example.com', []]);
+});
+
+test('an app that does not say who is signed in is asked again, and never taken for signed in', async (t) => {
+  const it = apps(t, { answerMs: 1500 });
+  await it.desk.start('codex');
+  await it.page('codex');
+  it.noStatus('codex');
+  it.onPage('codex', 'ok first@example.com');
+  await it.until('codex', (n) => n.state === 'unsure');
+  assert.deepEqual(it.heard, []);
+  it.noStatus('codex', false);
+  await it.desk.start('codex', { check: true });
+  await it.until('codex', (n) => n.state === 'done');
+  assert.equal(it.began('codex'), 1, 'its page did not open again');
+});
+
+test('a page only reaches the sign-in it began itself', async (t) => {
+  const it = apps(t);
+  await it.desk.start('claude', { attempt: 'old' });
+  await it.desk.start('claude', { attempt: 'new' });
+  assert.equal((await it.desk.look('claude', -1, 'old')).state, 'cancelled');
+  assert.equal(it.desk.code('claude', 'first#second', 'old').state, 'cancelled');
+  await it.desk.cancel('claude', 'old');
+  assert.equal((await it.desk.look('claude', -1, 'new')).state, 'waiting');
 });
 
 test('a page that was closed too early opens again with a second press', async (t) => {
@@ -118,6 +162,9 @@ test('a code from the page goes to the app, and a wrong one can be tried again',
   const first = await it.until('claude', (n) => n.wrongCode);
   const second = it.desk.code('claude', 'two#\nlines');
   assert.deepEqual([second.rev, second.wrongCode], [first.rev + 1, true], 'only one line can go to the app, so this one never got there');
+  it.desk.code('claude', 'slow-one');
+  await new Promise((r) => setTimeout(r, 1000));
+  assert.equal((await it.desk.look('claude', -1)).wrongCode, false, 'checking a code is not a wrong code');
   it.desk.code('claude', ' first#second ');
   await it.until('claude', (n) => n.state === 'done');
   assert.equal(it.account('claude'), 'by-code@example.com');
@@ -205,7 +252,11 @@ test('changing accounts says first what it does, and starts only on a press', as
   assert.equal(it.box().querySelector('.main').textContent, 'Use another account', 'the one filled button');
   it.box().press('Use another account');
   await soon();
-  assert.deepEqual({ ...it.asked[0] }, { provider: 'gemini', another: true });
+  const { attempt, ...first } = it.asked[0];
+  assert.deepEqual({ ...first }, { provider: 'gemini', another: true });
+  assert.ok(attempt);
+  it.signInTo('codex', { another: true });
+  assert.match(it.page.document.body.textContent, /Codex signs you out first\./);
 });
 
 test('a code field only for who needs it, and a wrong code says so', async () => {
@@ -219,11 +270,53 @@ test('a code field only for who needs it, and a wrong code says so', async () =>
   it.box().querySelector('input').value = 'half';
   it.box().querySelector('form').onsubmit({ preventDefault() {} });
   assert.match(it.box().textContent, /Checking the code/);
-  assert.deepEqual({ ...it.asked.at(-1) }, { provider: 'claude', step: 'code', code: 'half' });
+  assert.deepEqual([it.asked.at(-1).step, it.asked.at(-1).code, it.asked.at(-1).attempt], ['code', 'half', it.asked[0].attempt]);
   news.shift()({ state: 'waiting', rev: 2, page: 'https://claude.ai/x', code: true, wrongCode: true });
   await soon();
   assert.match(it.box().textContent, /That code did not work/);
   assert.equal(it.box().querySelector('input').disabled, false);
+});
+
+test('a code that did not get through can be sent again', async () => {
+  const it = line((args) => (args.step === 'look' ? new Promise(() => {}) : args.step === 'code' ? null : { state: 'waiting', rev: 1, page: 'https://claude.ai/x', code: true }));
+  it.signInTo('claude');
+  await soon();
+  it.box().press('The page shows a code');
+  it.box().querySelector('input').value = 'half';
+  await it.box().querySelector('form').onsubmit({ preventDefault() {} });
+  assert.match(it.box().textContent, /The code did not get through/);
+  assert.deepEqual([it.box().querySelector('input').disabled, it.box().querySelector('input').value], [false, 'half']);
+});
+
+test('not knowing is not signed in: it says so, and asks the app again without opening the page', async () => {
+  const it = line((args) => (args.step === 'check' ? { state: 'done', rev: 2, providers: { codex: { ready: true, cliSignedIn: true } } } : { state: 'unsure', rev: 2 }));
+  const over = it.signInTo('codex');
+  await soon();
+  assert.match(it.box().textContent, /Codex did not say whether you are signed in\./);
+  assert.deepEqual(it.said, []);
+  it.box().press('Check again');
+  assert.equal(await over, 'done');
+  await soon();
+  assert.deepEqual(it.said, ['You are signed in. Codex is ready.']);
+});
+
+test('a sign-in that was refused starts at once, unless its app signs out first', async () => {
+  const it = line((args) => (args.step ? new Promise(() => {}) : { state: 'waiting', rev: 1, page: '' }));
+  it.signInTo('codex', { another: true, again: true });
+  assert.match(it.box().textContent, /^Sign in to Codex again\? .*Codex signs you out first\./);
+  assert.equal(it.asked.length, 0);
+  it.box().press('Cancel');
+  it.signInTo('claude', { another: true, again: true });
+  await soon();
+  assert.equal(it.asked[0].another, true);
+});
+
+test('whoever was signed out for nothing hears it', async () => {
+  const it = line((args) => ({ state: args.step === 'cancel' ? 'cancelled' : 'late', rev: 2, ...(args.step === 'cancel' && { providers: { codex: { cliSignedIn: false } } }) }));
+  it.signInTo('codex', { another: true });
+  it.box().press('Use another account');
+  await soon();
+  assert.match(it.box().textContent, /Council stopped waiting\. You are signed out of Codex now\./);
 });
 
 test('cancel takes the line away at once and tells who is signed out now', async () => {

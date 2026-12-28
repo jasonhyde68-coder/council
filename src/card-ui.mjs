@@ -10640,7 +10640,7 @@ async function fixMiss(r, m, other) {
     return askNext();
   }
   if (m.fix === 'signin') {
-    const how = ['claude', 'codex', 'gemini'].includes(m.provider) ? await signInTo(m.provider) : 'missing';
+    const how = ['claude', 'codex', 'gemini'].includes(m.provider) ? await signInTo(m.provider, state.providers?.[m.provider]?.cliSignedIn ? { another: true, again: true } : {}) : 'missing';
     if (how === 'done') askNext();
     if (how !== 'missing') return;
     openModelsConfigurator(m.provider, { forceOpen: true });

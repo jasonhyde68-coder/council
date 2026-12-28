@@ -18,6 +18,7 @@ export function pretendApps(dir, { without = [] } = {}) {
     find: (id) => (without.includes(id) ? null : { exe: process.execPath, before: [me, dir, id] }),
     account: (id) => read(id, 'account'),
     began: (id) => read(id, 'began').length, // how often the page opened
+    noStatus: (id, yes = true) => (yes ? fs.writeFileSync(file(id, 'silent'), '') : fs.rmSync(file(id, 'silent'), { force: true })), // the app gives no answer
     signedIn: (id, who) => fs.writeFileSync(file(id, 'account'), who),
     onPage: (id, does) => fs.writeFileSync(file(id, 'does'), does),
     alive: (id) => { try { process.kill(Number(read(id, 'pid')), 0); return true; } catch { return false; } },
@@ -31,6 +32,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === me) {
   const command = args.join(' ');
   const enter = (who) => { fs.writeFileSync(file('account'), who); console.log('Login successful.'); process.exit(0); };
   if (/status/.test(command)) {
+    if (fs.existsSync(file('silent'))) await new Promise((r) => setTimeout(r, 60_000));
     const who = account();
     if (id === 'claude') console.log(JSON.stringify({ loggedIn: Boolean(who), email: who || undefined }));
     else console.log(!who ? 'Not logged in' : id === 'codex' ? 'Logged in using ChatGPT' : `Signed in as ${who} (Google OAuth).`);
@@ -38,11 +40,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === me) {
   }
   if (command === 'logout') { fs.rmSync(file('account'), { force: true }); process.exit(0); }
   if (id === 'gemini' && account()) { console.log(`Signed in as ${account()} (Google OAuth).`); process.exit(0); }
+  if (id === 'codex') fs.rmSync(file('account'), { force: true }); // Codex signs out before its page opens
   fs.rmSync(file('does'), { force: true });
   fs.writeFileSync(file('pid'), String(process.pid));
   fs.appendFileSync(file('began'), '.');
   process.stdout.write(`Opening browser to sign in…\nIf the browser didn't open, visit:\n${PAGES[id]}\n${id === 'claude' ? 'Paste code here if prompted > ' : ''}`);
-  process.stdin.setEncoding('utf8').on('data', (code) => (/#/.test(code) ? enter('by-code@example.com') : console.error("That doesn't look like the full code.")));
+  process.stdin.setEncoding('utf8').on('data', (code) => (/#/.test(code) ? enter('by-code@example.com') : /slow/.test(code) ? console.log('Checking code…') : console.error("That doesn't look like the full code.")));
   setInterval(() => {
     const does = fs.existsSync(file('does')) ? fs.readFileSync(file('does'), 'utf8') : '';
     if (does.startsWith('ok ')) enter(does.slice(3));

@@ -681,10 +681,10 @@ document.getElementById('pairForm').onsubmit = async (e) => {
 
     if (name === 'council_cli_login') {
       const id = String(args.provider || '').toLowerCase();
-      const now = args.step === 'look' ? await signIns.look(id, args.rev)
-        : args.step === 'code' ? signIns.code(id, args.code)
-        : args.step === 'cancel' ? await signIns.cancel(id)
-        : await signIns.start(id, { another: args.another === true });
+      const now = args.step === 'look' ? await signIns.look(id, args.rev, args.attempt)
+        : args.step === 'code' ? signIns.code(id, args.code, args.attempt)
+        : args.step === 'cancel' ? await signIns.cancel(id, args.attempt)
+        : await signIns.start(id, { another: args.another === true, check: args.step === 'check', attempt: args.attempt });
       return { structuredContent: { ...now, ...(now.state === 'waiting' ? {} : { providers: checkProviderStatus() }) } };
     }
 

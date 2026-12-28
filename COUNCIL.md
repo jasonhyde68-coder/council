@@ -69,7 +69,7 @@ Never write or show these as if they work today:
 
 - Eight members. It is seven.
 - Lenses: ready-made ways of looking at a question. An idea in progress. They will be a choice, never forced.
-- The next question worth asking, and its glimmer on a thread. In COUNCIL-DIRECTION.md.
+- The next question worth asking, and the fork in the line of stages that shows it. In COUNCIL-DIRECTION.md.
 - Installers to download.
 
 ## Before an agent starts

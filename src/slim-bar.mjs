@@ -6,7 +6,6 @@
 export const SLIM_BAR_CSS = String.raw`
 .flow-tabs{display:none}
 #flow.slim #flowStage{justify-content:flex-start!important;padding-bottom:6px}
-#flow.slim[data-mode="ask"] #flowSeats,#flow.slim[data-mode="ideas"] #flowSeats{margin-top:clamp(0px,calc((100dvh - 640px)*.32),96px)}
 #flow.slim #flowSay{flex:1 1 0;gap:9px}
 #flow.slim:not([data-mode="chat"]) #flowBox{margin-top:auto}
 #flow.slim #composerCard:not(.hidden){grid-template-columns:auto minmax(0,1fr) auto;gap:0 4px;align-items:end;padding:4px 5px;border-radius:24px}
@@ -106,6 +105,8 @@ function drawSlimBar() {
   const waits = state.left?.waiting?.length || 0, count = flowEl('tabWork').querySelector('b');
   count.textContent = waits;
   count.classList.toggle('hidden', !waits);
+  count.classList.toggle('needs', workNeeds() > 0);
+  flowEl('tabWork').setAttribute('aria-label', 'Work' + (waits ? ' (' + waits + ' waiting' + needsWords(workNeeds()) + ')' : ''));
 }
 function setUpSlimBar() {
   const tabs = el('div', 'flow-tabs');

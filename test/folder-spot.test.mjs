@@ -85,7 +85,7 @@ test('one dot for each file that was written, none for a look that finds nothing
   const page = renderInteractiveFlightCard();
   const js = page.slice(page.indexOf('/** The latest about one piece of work.'), page.indexOf('/** After a yes the main screen comes back'));
   const copies = new Map(), dots = [];
-  const { copySeen, copyGone } = runInNewContext(js + '; ({ copySeen, copyGone })', { copies, Map, bringPiece: (c) => dots.push(c.last), drawFlow() {}, drawCopy() {} });
+  const { copySeen, copyGone } = runInNewContext(js + '; ({ copySeen, copyGone })', { copies, Map, bringPiece: (c) => dots.push(c.last), drawFlow() {}, drawCopy() {}, drawPulse() {} });
   const see = (now, work = { status: 'working', worker: 'Sonnet', by: 'claude' }) => { dots.length = 0; copySeen('r1', { work, folder: '/shop', now }); return [copies.get('r1')?.at, copies.get('r1')?.count, dots.length]; };
   assert.deepEqual(see(null), ['making', 0, 0]);
   assert.deepEqual(see({ files: [] }), ['open', 0, 0]);

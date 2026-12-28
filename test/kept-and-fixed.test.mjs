@@ -95,9 +95,9 @@ test('"Fix it" does that one thing on a copy, looks first whether it is still th
   const { left } = await call('council_left');
   const point = left.needed[0].points.find((p) => p.key === '202612250901-00f1#agreed0');
   const opus = point.worker.name; // with its version, on a computer where the Claude app says which one it is
-  assert.match(opus, /^Opus( [\d.]+)?$/, 'who does it is known before pressing, and money is a reason for the stronger one');
+  assert.match(opus, /^Claude Opus( [\d.]+)?$/, 'who does it is known before pressing, and money is a reason for the stronger one');
   assert.equal(left.bring.key, '202612250901-00f1#agreed0', 'the most serious one is the one to bring up');
-  assert.match((await call('council_left', { op: 'fix', points: ['202612250901-00f1#agreed0'], worker_id: 'sonnet' })).blocker, /^Opus is the one/);
+  assert.match((await call('council_left', { op: 'fix', points: ['202612250901-00f1#agreed0'], worker_id: 'sonnet' })).blocker, /^Claude Opus is the one/);
   assert.match((await ask('council_left', { op: 'fix', points: ['202612250901-00f1#agreed7'], worker_id: 'sonnet' })).error, /not in this answer/);
   assert.match((await ask('council_left', { op: 'fix', points: ['../x#agreed0'], worker_id: 'sonnet' })).error, /another project/);
 
@@ -130,7 +130,7 @@ test('a fix that was not needed any more changes nothing and says so, and a disc
   const go = await call('council_left', { op: 'fix', points: ['202612250901-00a1#agreed0'], worker_id: 'opus' });
   const left = await settled(async () => (await call('council_left')).left, (l) => l.away.some((p) => p.key === '202612250901-00a1#agreed0'));
   const gone = left.away.find((p) => p.key === '202612250901-00a1#agreed0');
-  assert.deepEqual([gone.why, gone.by.replace(/ [\d.]+$/, ''), gone.note, left.waiting.length], ['checked', 'Opus', 'The cart is already kept.', 0 + left.waiting.filter((w) => w.runId !== go.runId).length]);
+  assert.deepEqual([gone.why, gone.by.replace(/ [\d.]+$/, ''), gone.note, left.waiting.length], ['checked', 'Claude Opus', 'The cart is already kept.', 0 + left.waiting.filter((w) => w.runId !== go.runId).length]);
   const { work } = await call('council_work_status', { run_id: go.runId });
   assert.deepEqual([work.summary.changed, work.next], ['Nothing had to change: this was already solved.', '']);
 
@@ -166,7 +166,7 @@ test('one member looks through everything still open: what is solved is put away
   const say = { work: (cwd, prompt) => { saw = { prompt, pay: fs.readFileSync(path.join(cwd, 'pay.mjs'), 'utf8') }; return { points: [{ n: 1, now: 'open', why: 'The cart is still emptied.' }, { n: 2, now: 'solved', why: 'A limit sits in front of it.' }, { n: 3, now: 'solved', why: 'It is in there.' }] }; } };
   const { call } = await appWith(t, { repo, home: path.join(own, 'check-home'), say });
   const started = (await call('council_left', { op: 'check' })).left;
-  assert.equal(started.checking.by, 'Sonnet');
+  assert.equal(started.checking.by, 'Claude Sonnet');
   const left = await settled(async () => (await call('council_left')).left, (l) => !l.checking.busy);
   assert.deepEqual([left.checking.n, left.checking.solved, left.checking.open], [3, 2, 1]);
   assert.equal(why(left)['202612250901-00c1'], 'checked', 'a next step that waits in the queue is looked up too');

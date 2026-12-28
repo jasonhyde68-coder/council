@@ -49,6 +49,7 @@ import {
 } from './workspace.mjs';
 import { formatUsageOneLiner, getUsageSummary } from './usage.mjs';
 import { leftToDo } from './left-to-do.mjs';
+import { whatWent } from './journey.mjs';
 import { markDone } from './journal.mjs';
 import { putAway, putBack } from './sessions.mjs';
 import { weight } from './still-needed.mjs';
@@ -1128,7 +1129,7 @@ server.registerTool(
       null,
       activeSeats,
       quorum,
-      (prog) => publishLiveUi({ activity: 'reviewing', liveProgress: { ...prog, question: packet.safeQuestion } })
+      (prog) => publishLiveUi({ activity: 'reviewing', liveProgress: { ...prog, question: packet.safeQuestion, sent: whatWent(packet.manifest) } })
     );
     if (fan.results.length === 0) {
       publishLiveUi({ activity: 'idle', activityMessage: '', liveProgress: null });
@@ -1143,6 +1144,7 @@ server.registerTool(
     });
 
     const saved = await synthesizeAndSave({
+      onCompare: (compare) => publishLiveUi({ activity: 'synthesizing', liveProgress: { ...liveUiState.liveProgress, phase: 'synthesizing', compare } }),
       sentCode: packet.sentCode,
       safeQuestion: packet.safeQuestion,
       manifest: packet.manifest,

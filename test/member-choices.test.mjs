@@ -71,7 +71,7 @@ test('when the Claude app only says "Opus", people still see which one', (t) => 
   const label = (model) => new Function('state', 'onPlan', 'say', 'isGuided', js + '; return formatChairLabels;')({ catalog: MODEL_CATALOG, providers: { claude: { planModels } } }, () => true, (words) => words, () => true)({ provider: 'claude', model }).modelLabel;
   assert.deepEqual(['claude-cli:opus', 'claude-cli:claude-opus-5-6', 'claude-cli:haiku', 'claude-cli:fable'].map(label), ['Opus 5.6', 'Opus 5.6', 'Haiku 5.5', 'Fable · version unconfirmed']);
   const job = (do_first) => recommendWorker({ allowedProviders: ['claude'], synthesis: { do_first } }).name;
-  assert.deepEqual([job('Fix how refunds reach the payment provider.'), job('Fix the label on the button.')], ['Opus 5.6', 'Sonnet 6'], 'who does the work is just as exact');
+  assert.deepEqual([job('Fix how refunds reach the payment provider.'), job('Fix the label on the button.')], ['Claude Opus 5.6', 'Claude Sonnet 6'], 'who does the work is just as exact');
 });
 
 test('OpenRouter: only models that write, at their real price, with the newest all-round one of each maker first', () => {

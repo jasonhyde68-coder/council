@@ -15,7 +15,7 @@ function bar({ stored = '', mode = 'ask', everyone = false, tall = true } = {}) 
   const page = { state: { objective: '', askMode: 'review', chat: null, left: { waiting: [{}, {}] } }, flow: { mode }, standaloneCfg: {}, everyone };
   Object.assign(page, { localStorage: { getItem: (k) => kept[k], setItem: (k, v) => { kept[k] = v; } }, document: { querySelector: () => null }, flowEl: node, isBroughtIn: () => false, leadNow: () => ({ name: 'Claude' }), forTheCouncil: () => page.everyone, inChat: () => page.flow.mode === 'chat', whoIsAsked: () => [1, 2, 3], boxHint: () => 'wide', setAskMode: (m) => { page.state.askMode = m; } });
   page.drawFlow = () => page.drawSlimBar();
-  runInNewContext(SLIM_BAR_JS + ';Object.assign(globalThis,{drawSlimBar,pickAskTo,askTo})', page);
+  runInNewContext(part(LEAD_JS, 'const workNeeds =', '\n') + part(LEAD_JS, 'const needsWords =', '\n') + SLIM_BAR_JS + ';Object.assign(globalThis,{drawSlimBar,pickAskTo,askTo})', page);
   page.drawSlimBar();
   return { page, node, kept, hint: () => node('northStar').placeholder };
 }

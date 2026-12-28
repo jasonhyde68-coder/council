@@ -35,20 +35,26 @@ function signWord(id) {
   const job = signing.get(id);
   return !job || !signBegan(job) ? null : signTrouble(job) ? ['', 'Try again', 'low'] : ['', 'Signing in…', 'warn'];
 }
-const signChip = (id) => document.querySelector('.plan-chip[data-ai="' + id + '"]');
+/** Where an AI stands on the page: at its member, or in the row of plans where no members can be seen. */
+function signChip(id) {
+  const chip = document.querySelector('.plan-chip[data-ai="' + id + '"]');
+  const seat = chip?.getClientRects().length ? null : document.querySelector('.flow-seat[data-seat="' + state.seats.findIndex((s) => s.provider === id) + '"]');
+  return seat?.getClientRects().length ? seat : chip;
+}
 const openSign = () => [...signing.values()].find((job) => job.open);
 /** One card at a time, under the name it is about. Without that name on the screen it hangs from the right of the header. */
 function placeSignIn() {
   const open = openSign();
   for (const job of signing.values()) job.box.classList.toggle('open', job === open);
-  document.querySelectorAll('.plan-chip').forEach((chip) => (open && chip === signChip(open.id) ? chip.setAttribute('aria-expanded', 'true') : chip.removeAttribute('aria-expanded')));
+  document.querySelectorAll('.plan-chip,.flow-seat[data-seat]').forEach((chip) => (open && chip === signChip(open.id) ? chip.setAttribute('aria-expanded', 'true') : chip.removeAttribute('aria-expanded')));
   if (!open) return;
   const zoom = signHolder.currentCSSZoom || 1, edge = 8;
   const at = [signChip(open.id), document.querySelector('header.topbar')].find((el) => el?.getClientRects().length);
   const from = at ? boxOf(at) : { x: 0, y: 0, w: innerWidth, h: 0 };
-  const w = signHolder.offsetWidth * zoom, x = at?.matches('.plan-chip') ? from.x : innerWidth - w - 16;
+  const member = at?.matches('.flow-seat'), beside = member && !at.closest('.tall'); // beside a member it lies over its thread, so nobody else is behind it
+  const w = signHolder.offsetWidth * zoom, x = beside ? from.x + from.w + 9 : member ? from.x + from.w / 2 - 40 : at?.matches('.plan-chip') ? from.x : innerWidth - w - 16;
   signHolder.style.left = Math.max(edge, Math.min(x, innerWidth - w - edge)) / zoom + 'px';
-  signHolder.style.top = (from.y + from.h + edge) / zoom + 'px';
+  signHolder.style.top = (beside ? Math.max(edge, from.y + from.h / 2 - 26) : from.y + from.h + edge) / zoom + 'px';
 }
 function showSign(job, on) {
   if (on) for (const other of [...signing.values()]) if (other !== job && other.open) foldSign(other);
@@ -79,10 +85,11 @@ async function pressSignIn(id, details) {
 }
 document.addEventListener('pointerdown', (e) => {
   const open = openSign();
-  if (open && !signHolder.contains(e.target) && e.target.closest?.('.plan-chip') !== signChip(open.id)) foldSign(open);
+  if (open && !signHolder.contains(e.target) && e.target.closest?.('.plan-chip,.flow-seat') !== signChip(open.id)) foldSign(open);
 }, true);
 document.addEventListener('keydown', (e) => { const open = e.key === 'Escape' && openSign(); if (open) foldSign(open); });
 window.addEventListener('resize', () => requestAnimationFrame(placeSignIn));
+if (window.ResizeObserver) new ResizeObserver(() => placeSignIn()).observe(signHolder); // it is as wide as its words, and those change
 /** Copies what puts the app of an AI on this computer. */
 async function copySetUp(id) {
   const windows = /win/i.test(navigator.platform || '');

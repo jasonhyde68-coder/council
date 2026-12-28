@@ -16,12 +16,41 @@ about working with them stays.
 | Movement | Somebody is at it this moment | Decoration |
 | Light | This waits for you | |
 | Amber with ! | This deserves a look, and it goes on | An error |
+| Yellow number | So many things need the person: members at the menu button, work at "Your work" | How many things are new |
 | Red with ✕ | This went wrong, right here | Somebody disagreeing with the step gets ✕ at the name as well, but never on a stage |
-| Glimmer on a thread (not built yet) | That member saw something worth exploring. It stands still and waits for nobody | That something is wrong |
+| Fork in the line, in the color of a member (not built yet) | That member found another way, at this stage. It stands still and waits for nobody | That something is wrong |
 | Checkmark on a stage | There is evidence: the project's own tests passed | "Agrees", "Answered", "Kept" |
 | Brief | What is still there at the end, and who can settle it | |
 
+**Light travels when information travels, and settles when a decision settles.** When an answer comes in, its light runs down that
+member's thread once, and the stage takes it up. Nothing shines or circles to look nice, and nobody waits for a light to arrive.
+
 A color never says it alone. There is always a sign or a word with it.
+
+## Three levels, everywhere
+
+| Level | What someone does | What they get |
+| --- | --- | --- |
+| Glance | Looks | Where things stand: place, shape, light, one word or number |
+| Explore | Points at it | One plain sentence |
+| Inspect | Presses it | The full reasoning, the evidence, and what can be done |
+
+A phone cannot point. There the word beside the sign has to be enough, or the first tap explains and what opens has the rest.
+What can be seen can also be read aloud: every sign has its words for a screen reader.
+
+**Stillness has a meaning too.** Nothing moves when nobody is at work. When something moves, that is where to look.
+
+## Before reading a paragraph
+
+On every screen someone can tell the ones that apply:
+
+1. Who is working
+2. What they are working on
+3. Where they agree
+4. Who found something unusual
+5. What needs attention
+6. What happens next
+7. Whether it is really finished
 
 ## Three questions for anything new
 

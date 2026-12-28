@@ -90,3 +90,10 @@ test('chair picker renders all 7 chairs, vacant bench, and all 6 provider connec
   for (const name of ["claude: 'Claude'", "codex: 'Codex'", "gemini: 'Gemini'", "cursor: 'Cursor'", "openrouter: 'OpenRouter'", "custom: say('Custom or local model')"]) assert.ok(html.includes(name), `missing ${name}`);
   assert.ok(html.includes('Use custom model ID'));
 });
+
+test('squeezed into a small window, the names stay beside the icons and the columns under each other', async () => {
+  const css = (await import('node:fs')).readFileSync(new URL('../src/card-ui.mjs', import.meta.url), 'utf8');
+  const tight = css.slice(css.indexOf('.one-screen .member-picker:is(.tight-1,.tight-2,.tight-3) section button{'));
+  assert.match(tight, /^[^\n]*\n[^\n]*:has\(>\.pick-orb\)\{[^}]*padding-left:5\dpx/, 'the room for the icon comes back after the squeeze');
+  assert.match(css, /@media \(min-width:560px\)\{\.one-screen \.member-picker:is\(\.tight-2,\.tight-3\) \.picks\{grid-template-columns:1fr 1fr/);
+});

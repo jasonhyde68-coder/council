@@ -26,7 +26,22 @@ export const JOURNEY_CSS = String.raw`
 #flow.has-path #flowEnd{opacity:0}
 ${tones}
 .flow-stage{position:relative;display:flex;align-items:center;gap:11px;box-sizing:border-box;flex:1 1 0;min-width:0;min-height:40px;max-height:66px;padding:0;border:0;border-radius:12px;background:none;color:var(--muted);font:inherit;font-size:13.5px;line-height:18px;text-align:left}
-.flow-stage:disabled{cursor:default}
+.flow-stage[aria-expanded="true"] .stage-word{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:5px}
+.flow-tip .flow-facts{margin-top:7px;padding-top:7px;border-top:1px solid var(--line)}
+.flow-stage .flow-facts,#flowPane .flow-facts{display:grid;gap:4px}
+#flowPane .flow-facts{margin-top:10px}
+.flow-facts .flow-fact{display:grid;grid-template-columns:14px 1fr;gap:6px;overflow-wrap:anywhere}
+.flow-facts .flow-fact:not(:has(b:not(:empty))){grid-template-columns:1fr}
+.flow-facts .flow-fact:not(:has(b:not(:empty))) b{display:none}
+.flow-facts b{font-weight:600;color:var(--muted)}
+.flow-facts b.warns{color:var(--amber)}
+.flow-facts small{font-size:inherit;color:var(--muted)}
+#flowPane #pulse{margin-top:12px;color:var(--muted);font-size:13.5px;line-height:20px}
+#flowPane #pulse::before{content:'';display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;background:var(--accent)}
+#flowPane #pulse[data-tone="waits"]::before{background:none;box-shadow:inset 0 0 0 1.5px var(--muted)}
+#flowPane #pulse[data-tone="quiet"]{color:var(--ink)}
+#flowPane #pulse[data-tone="quiet"]::before{background:var(--amber)}
+#flowPane .live-says{max-width:66ch;text-wrap:pretty;color:var(--ink)}
 .flow-stage:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .flow-stage[aria-current]{color:var(--ink);font-weight:650}
 .flow-stage:not([data-state="later"]){color:var(--ink)}
@@ -53,7 +68,7 @@ ${tones}
 #flowPath.points .flow-stage:not(.lit){opacity:.42}
 .flow-stage{transition:opacity .24s}
 /* What it says when somebody points at it. It never takes the place of anything */
-.flow-tip{position:absolute;z-index:6;top:50%;left:calc(100% + 2px);width:max-content;max-width:250px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-size:13px;font-weight:400;line-height:18px;white-space:normal;opacity:0;visibility:hidden;transform:translate(-4px,-50%);transition:opacity .16s,transform .16s,visibility 0s .16s;pointer-events:none}
+.flow-tip{position:absolute;z-index:6;top:50%;left:calc(100% + 2px);width:max-content;max-width:290px;padding:9px 13px;text-align:left;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-size:13px;font-weight:400;line-height:18px;white-space:normal;opacity:0;visibility:hidden;transform:translate(-4px,-50%);transition:opacity .16s,transform .16s,visibility 0s .16s;pointer-events:none}
 .flow-stage:focus-visible .flow-tip{opacity:1;visibility:visible;transform:translate(0,-50%);transition-delay:0s}
 #flowPath.picked .flow-tip{opacity:0!important;visibility:hidden!important} /* it is open now: the sentence would only lie over it */
 @media (hover:hover){.flow-stage:hover{color:var(--ink)}.flow-stage:hover .flow-tip{opacity:1;visibility:visible;transform:translate(0,-50%);transition-delay:.12s,.12s,.12s}.flow-stage:not(:disabled):hover .flow-dot{border-color:var(--ink)}}
@@ -84,7 +99,7 @@ ${tones}
 #flowPane details summary{width:max-content;cursor:pointer}
 #flowPane details pre{max-height:220px;margin:8px 0 0;padding:10px;border:1px solid var(--line);border-radius:10px;overflow:auto;font-size:12px;line-height:17px;white-space:pre-wrap}
 /* The same line, small, at a question in "Your work" */
-.flow-mini{display:flex;width:max-content;align-items:center;gap:0;margin-top:4px;padding:3px 0;line-height:0}
+.flow-mini.flow-mini.flow-mini{display:flex;width:max-content;align-items:center;gap:0;margin-top:4px;padding:3px 0;line-height:0}
 .flow-mini i{position:relative;box-sizing:border-box;width:8px;height:8px;border:1.4px solid var(--at);border-radius:50%;background:var(--at)}
 .flow-mini i+i{margin-left:9px}
 .flow-mini i+i::before{content:'';position:absolute;top:50%;right:calc(100% + 2.4px);width:6px;border-top:1px solid var(--muted);opacity:.6}
@@ -146,7 +161,7 @@ function openStage(id, r = state.review) {
 }
 /** The seat of whoever does the work. Not everybody who can do it sits at this question. */
 function seatOfWorker(r, by = r.work?.by || nextOf(r).worker?.provider || '', name = r.work?.worker || nextOf(r).worker?.name || '') {
-  const all = seatsOf(r).map((s, i) => [s, i]).filter(([s]) => s.provider === by), first = String(name).split(' ')[0].toLowerCase();
+  const all = seatsOf(r).map((s, i) => [s, i]).filter(([s]) => s.provider === by), first = String(name).replace(/^Claude /, '').split(' ')[0].toLowerCase();
   return (all.find(([s]) => first && String(s.model || '').toLowerCase().includes(first)) || all[0] || [])[1] ?? -1;
 }
 /** Who took part in a stage, by seat. */
@@ -172,9 +187,87 @@ function dockOf(i, journey) {
 }
 const failedTries = (w) => (w?.tries || []).filter((t) => t.tests === 'failed' || t.brokeRule);
 const PROVED = 'Your project\u2019s own tests pass';
+// ---- What Council really knows about a stage. A stage it knows nothing about says so, and nothing here is made up to fill it ----
+const AI_NAMES = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', openrouter: 'OpenRouter' };
+const aiName = (id) => AI_NAMES[id] || 'One of them';
+const tookTime = (ms) => { const s = Math.max(1, Math.round(ms / 1000)); return s < 90 ? s + ' s' : Math.round(s / 60) + ' min'; };
+/** While members answer: what goes on in a stage, or what it waits for. */
+function liveStage(id, at) {
+  const p = state.liveProgress || {}, sent = p.sent, asked = state.asking || [];
+  const seats = (p.seats || []).map((s, i) => ({ ...s, name: asked[i]?.name || ownName(s.label || aiName(s.provider)) }));
+  if (id === 'ask') {
+    if (state.holding) return { says: state.holding.looking ? 'Council looks on this computer for files that fit. Nobody has your question yet.' : 'Nobody has your question yet.', rows: [] };
+    return { says: 'The same question went to all of them at the same moment' + (sent ? (sent.count ? ', with ' + fileCount(sent.count) : ', without files') : '') + '.',
+      rows: sent ? [...sent.files.map((f) => ['', f]), ...(sent.count > sent.files.length ? [['', 'and ' + (sent.count - sent.files.length) + ' more']] : []), ...(sent.changes ? [['', 'Your latest changes']] : []), ...(sent.hidden ? [['', 'What looked like a password or key was taken out']] : [])] : [] };
+  }
+  if (id === 'answers') return { says: at === 'later' ? 'Starts when your question is sent. Each member then works on its own.' : 'Each member works on its own. None of them sees what another says.',
+    rows: at === 'later' ? [] : seats.map((s) => s.status === 'complete' ? ['\u25CF', s.name, 'answered after ' + tookTime(s.durationMs)] : s.status === 'cooldown' ? ['\u2013', s.name, 'is at its limit'] : s.status === 'failed' ? ['\u2013', s.name, 'did not answer'] : ['\u25CB', s.name, 'is still at it']) };
+  const c = p.compare;
+  if (at !== 'now') return { says: 'Starts when everyone is done. The answers are then compared without their names, and one step comes out.', rows: [] };
+  return { says: c ? aiName(c.by) + ' compares the ' + c.answers + ' answers. It is not told whose they are.' : 'The answers are being put together.',
+    rows: c ? [c.warned ? ['!', c.warned + (c.warned === 1 ? ' serious warning' : ' serious warnings') + ' among the answers', 'Council puts back any that get lost'] : ['', 'No serious warning among the answers'], ...(sent?.count || sent?.changes ? [['', 'After this, Council looks up the code they point at']] : [])] : [] };
+}
+const fileCount = (n) => n + (n === 1 ? ' file' : ' files');
+/** Which tests run now, in words. */
+const testingNow = (w) => ({ setup: ['Council gets the copy ready for the tests', 'It installs what your project needs, only in the copy.'], tests: ['Your project\u2019s own tests are running', 'They run on the copy, with this change in it.'],
+  without: ['The tests failed. Now they run without this change', 'That shows whether the change broke them, or whether they failed before.'] })[w?.testing] || ['Council looks at what changed', 'After that your project\u2019s own tests run on the copy.'];
+const ago = (ms) => (ms < 60000 ? '' : Math.floor(ms / 60000) + ' min');
+/**
+ * The one line somebody can look away from: how long it has been, the last real sign of life, and whether they are needed.
+ * Council knows that the program runs and when a file in the copy last changed. More than that it does not claim.
+ */
+function pulseOf(w, c, now = Date.now()) {
+  const age = now - Date.parse(w.startedAt || ''), last = Math.max(0, ...(c ? [...c.files.values()] : [])), still = now - (last || Date.parse(w.startedAt || ''));
+  const long = age >= 60000 ? ago(age) + ' so far' : 'Just started';
+  if (w.trying) return { tone: 'waits', text: long + ' \u00b7 Waiting for the tests to finish \u00b7 Nothing needed from you' };
+  if (still >= 180000) return { tone: 'quiet', text: long + ' \u00b7 No file has changed for ' + ago(still) + '. It is still running' + (c?.limit ? ', and Council stops it after ' + c.limit + ' min' : '') + '.' };
+  return { tone: 'live', text: [long, last && (still < 60000 ? 'A file changed just now' : 'Last file changed ' + ago(still) + ' ago'), 'Nothing needed from you'].filter(Boolean).join(' \u00b7 ') };
+}
+function drawPulse() {
+  const line = document.getElementById('pulse'), r = state.review, w = r?.work;
+  if (!line || w?.status !== 'working') return;
+  const { tone, text } = pulseOf(w, copies.get(r.runId));
+  if (line.textContent !== text) line.textContent = text;
+  line.dataset.tone = tone;
+}
+/** The line in which the tests say what failed, in their own words. Nothing when no line says so. */
+const faultIn = (output) => { const all = String(output || '').split('\n').map((l) => l.trim()).filter((l) => l && !/^(npm|node:|at |> )/.test(l)), hit = all.find((l) => /^([x\u2716\u2715\u2717\u00D7]|not ok|fail)\b|^[\u2716\u2715\u2717\u00D7]|Error:/i.test(l)); return hit ? hit.replace(/^([x\u2716\u2715\u2717\u00D7]|not ok( \d+)?( -)?|fail(ed)?:?)\s+/i, '').slice(0, 140) : ''; };
+/** What is kept about a stage once there is an answer, in a few lines. All of it opens with a press. */
+function stageRows(id, at, r) {
+  const w = r.work, d = w?.details || {}, cut = (t, n = 90) => (t.length > n ? t.slice(0, n).replace(/\s+\S*$/, '') + '\u2026' : t);
+  if (id === 'ask') {
+    const files = (r.sentCode || []).map((c) => c?.file || c?.path || c?.name).filter(Boolean), went = [...new Set([...files, ...(r.manifest?.includedFiles || [])])];
+    return [['', cut(r.question || '')], ['', inWords(everyoneAsked(r).map((a) => ownName(a.name))) + ' got it'], ['', went.length ? went.slice(0, 2).join(', ') + (went.length > 2 ? ' and ' + (went.length - 2) + ' more' : '') + ' went along' : 'No files went along']].filter((x) => x[1]);
+  }
+  if (id === 'answers') return everyoneAsked(r).slice(0, 7).map((a) => { const v = verdictOf(a, r); return [{ agrees: '\u25CF', partly: '\u25D0', against: '\u2260', silent: '\u2013' }[v?.tone] || '\u25CB', ownName(a.name), (v?.words || 'answered').replace(/^\S+ (?=[A-Z])/, '').toLowerCase()]; });
+  if (id === 'next') {
+    const alone = (r.onlyOne || []).find((o) => !o.putBack), n = (r.rawSeats || []).length;
+    return [n > 1 && r.comparedBy && ['', aiName(r.comparedBy) + ' compared the ' + n + ' answers', 'without being told whose they were'], (r.conflicts || []).length && ['\u2260', (r.conflicts.length === 1 ? 'One point' : r.conflicts.length + ' points') + ' they see differently'], alone && ['!', 'Only ' + memberName({ seat: alone.reviewer }) + ' saw: ' + cut(cleanPoint(alone.point))]].filter(Boolean);
+  }
+  if (id === 'work' && w) return [...(d.changedFiles || []).slice(0, 3).map((f) => ['', f]), (d.changedFiles || []).length > 3 && ['', 'and ' + (d.changedFiles.length - 3) + ' more'], w.status === 'working' && w.copy?.folder && ['', 'The copy is in ' + w.copy.folder.split(/[\\/]/).slice(-2).join('/')]].filter(Boolean);
+  if (id === 'check' && at === 'now') return [['', testingNow(w)[1]]];
+  if (id === 'check' && at === 'bad' && w.status !== 'working' && d.tests === 'failed' && faultIn(d.testOutput)) return [['\u2715', faultIn(d.testOutput)], ['', 'Work by ' + w.worker]];
+  if (id === 'check' && w) return failedTries(w).slice(-2).map((t) => ['\u2715', t.brokeRule ? 'Changed something you asked to protect' : 'The tests failed', t.worker]);
+  if (id === 'done' && w && at !== 'later') return closingBrief(r, pointGone).flatMap((g) => g.items).slice(0, 3).map((i) => [i.needed ? '!' : '', cut(i.text), i.needed ? 'still needed' : '']);
+  return [];
+}
+const rowWords = ([, text, small]) => text + (small ? ' ' + small : '');
+function factRows(rows) {
+  const list = el('span', 'flow-facts');
+  list.append(...rows.map(([sign, text, small]) => { const row = el('span', 'flow-fact'), words = el('span', '', text); if (small) words.append(' ', el('small', '', small)); row.append(el('b', sign === '!' ? 'warns' : '', sign), words); return row; }));
+  return list;
+}
+/** While members answer, what goes on now stands under the question. A press on a stage opens what is known about it. */
+function livePane() {
+  const pane = flowEl('flowPane'), journey = flow.journey, id = journey && (flow.live || journey.at), at = journey?.stages.find((s) => s.id === id)?.state;
+  const fact = !journey || (state.holding && !flow.live) ? null : liveStage(id, at), key = JSON.stringify(['live', fact, flow.live]);
+  if (key === flow.shown) return;
+  flow.shown = key;
+  pane.replaceChildren(...(fact ? [flow.live && el('p', 'find-by', STAGE_WORDS[id]), el('p', 'live-says', fact.says), flow.live && fact.rows.length && factRows(fact.rows)].filter(Boolean) : []));
+}
 /** One sentence for each stage, for who points at it. */
 function stageSays(id, at, r) {
-  if (flow.mode === 'work') return { ask: at === 'you' ? 'Nobody has it yet' : 'Sent', answers: at === 'later' ? 'Each member answers on its own' : at === 'now' ? 'They do not see each other\u2019s answers' : 'Everyone has answered', next: at === 'now' ? 'Being made from all the answers' : 'One step comes out of it' }[id];
+  if (flow.mode === 'work') return liveStage(id, at).says;
   const w = r.work, d = w?.details || {}, who = w?.worker || nextOf(r).worker?.name || 'A member', n = (d.changedFiles || []).length, failed = failedTries(w).length;
   if (id === 'ask') return (sinceWhen(r.createdAt).replace(/ \u00b7 $/, '') || 'Asked earlier today');
   if (id === 'answers') {
@@ -183,8 +276,8 @@ function stageSays(id, at, r) {
     return [no ? no + (no === 1 ? ' would do something else' : ' would do something else') : count(['agrees', 'partly']) ? count(['agrees', 'partly']) + ' behind the step' : count(['said']) + ' answered', quiet && quiet + ' did not answer'].filter(Boolean).join(', ');
   }
   if (id === 'next') return w ? 'You said yes to it' : 'Waits for your yes';
-  if (id === 'work') return at === 'later' ? who + ' does it on a separate copy' : at === 'now' ? who + ' is doing it now' : at === 'bad' ? 'Stopped before it was finished' : at === 'you' ? (w.next ? 'Found one thing to fix' : 'Needs another try') : who + (n ? ' changed ' + fileWord(n) : ' did it');
-  if (id === 'check') return at === 'later' ? 'Your project\u2019s own tests, run on the copy' : at === 'now' ? 'Being tried out now' : at === 'bad' ? (w.check ? w.check.worker + ' found it' : 'Your project\u2019s own tests found it') : at === 'proved' ? PROVED + (failed ? '. They failed before' : '') : at === 'done' ? 'There was nothing to check' : 'Not proven';
+  if (id === 'work') return at === 'later' ? 'Starts with your yes. ' + who + ' then does it on a separate copy' : at === 'now' ? who + ' is doing it now' : at === 'bad' ? 'Stopped before it was finished' : at === 'you' ? (w.next ? 'Found one thing to fix' : 'Needs another try') : who + (n ? ' changed ' + fileWord(n) : ' did it');
+  if (id === 'check') return at === 'later' ? 'Starts when the work is done. Your project\u2019s own tests then run on the copy' : at === 'now' ? testingNow(w)[0] : at === 'bad' ? (w.check ? w.check.worker + ' found it' : 'Your project\u2019s own tests found it') : at === 'proved' ? PROVED + (failed ? '. They failed before' : '') : at === 'done' ? 'There was nothing to check' : 'Not proven';
   return at === 'later' ? 'What is still open is collected here' : at === 'you' ? 'Keep it or not' : at === 'proved' ? 'In your project, and proven' : w?.kept ? 'In your project, not proven' : 'Nothing had to change';
 }
 function drawPath(mode) {
@@ -192,7 +285,9 @@ function drawPath(mode) {
   flow.journey = journey;
   flowEl('flow').classList.toggle('has-path', Boolean(journey));
   if (!journey) { flow.path = ''; return nav.replaceChildren(); }
-  const says = journey.stages.map((s) => stageSays(s.id, s.state, r)), key = JSON.stringify([mode === 'work', r?.runId, journey, says]);
+  if (mode !== 'work') flow.live = '';
+  const says = journey.stages.map((s) => stageSays(s.id, s.state, r)), rows = journey.stages.map((s) => (mode === 'work' ? liveStage(s.id, s.state).rows.slice(0, 7) : stageRows(s.id, s.state, r)));
+  const key = JSON.stringify([mode === 'work', flow.live, r?.runId, journey, says, rows]);
   if (key !== flow.path) {
     const had = nav.children.length, same = had === journey.stages.length;
     flow.path = key;
@@ -202,14 +297,14 @@ function drawPath(mode) {
       b.type = 'button';
       b.dataset.stage = s.id;
       b.append(el('span', 'flow-dot'), el('span', 'stage-word', STAGE_WORDS[s.id]), el('span', 'flow-tip'));
-      b.onclick = () => { nav.classList.add('picked'); openStage(s.id); flowEl('flowPane').scrollTop = 0; };
+      b.onclick = () => { nav.classList.add('picked'); if (flow.mode === 'work') { flow.live = flow.live === s.id ? '' : s.id; return renderAll(); } openStage(s.id); flowEl('flowPane').scrollTop = 0; };
       return b;
     }));
     [...nav.children].forEach((b, i) => {
       b.dataset.state = journey.stages[i].state; // the same dot changes, so its color can go over
-      b.lastChild.textContent = says[i];
-      b.setAttribute('aria-label', STAGE_WORDS[journey.stages[i].id] + ': ' + says[i]);
-      b.disabled = mode === 'work';
+      b.lastChild.replaceChildren(says[i], ...(rows[i].length ? [factRows(rows[i])] : []));
+      b.setAttribute('aria-label', STAGE_WORDS[journey.stages[i].id] + ': ' + [says[i], ...rows[i].map(rowWords)].map((t) => t.replace(/\.$/, '')).join('. '));
+      if (mode === 'work') b.setAttribute('aria-expanded', String(flow.live === journey.stages[i].id)); else b.removeAttribute('aria-expanded');
     });
   }
   for (const b of nav.children) if (b.dataset.stage === open) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
@@ -228,14 +323,15 @@ function setUpPath() {
   ['pointerover', 'pointerleave', 'focusin', 'focusout'].forEach((when) => nav.addEventListener(when, near));
   // Beside the words is out of them: what is open folds up. A button somewhere else does its own work right away
   document.addEventListener('click', (e) => {
-    if (!flow.on || flow.mode !== 'behind' || !document.contains(e.target) || e.target.closest?.('button,a,input,textarea,select,summary,dialog,[role],#flowSay,header')) return;
+    if (!flow.on || !(flow.mode === 'behind' || flow.live) || !document.contains(e.target) || e.target.closest?.('button,a,input,textarea,select,summary,dialog,[role],#flowSay,header')) return;
     if (String(getSelection?.() || '')) return;
     foldStage();
   });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && flow.on && flow.mode === 'behind' && !document.querySelector('dialog[open]')) foldStage(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && flow.on && (flow.mode === 'behind' || flow.live) && !document.querySelector('dialog[open]')) foldStage(); });
 }
 /** Back to where the question stands. */
 function foldStage() {
+  if (flow.live) { flow.live = ''; return renderAll(); }
   const r = state.review, home = r.work ? journeyOf({ work: r.work }).at : 'next';
   if (stageOpen(r) === home && !readsOf(r)) return;
   state.saidBy = null;
@@ -269,6 +365,7 @@ function stagePane(pane, r, id) {
   const head = (text) => pane.append(el('h3', 'find-head' + (text.length > 120 ? ' long' : ''), text));
   const says = (text) => text && pane.append(el('p', 'find-what', text));
   const who = w?.worker || nextOf(r).worker?.name || 'A member';
+  const pulse = () => { if (!standaloneCfg) return; pane.append(Object.assign(el('p'), { id: 'pulse' })); drawPulse(); };
   if (id === 'ask') {
     by((sinceWhen(r.createdAt).replace(/ \u00b7 $/, '') || 'Asked earlier today') + ' \u00b7 ' + inWords(everyoneAsked(r).map((a) => ownName(a.name))));
     head(r.question || r.doFirst || '');
@@ -278,10 +375,10 @@ function stagePane(pane, r, id) {
   }
   if (id === 'work') {
     if (!w) { by('Not started yet'); head(who + ' does it on a separate copy'); return says('Your own files stay as they are. Council then tries it out, and you decide whether to keep it.'); }
-    if (w.status === 'working') { by(w.trying ? 'The work is done' : 'You can go on using Council'); head(w.trying ? who + ' is done, and Council is trying it out' : who + ' is doing it now'); return says(w.step); }
+    if (w.status === 'working') { if (w.trying) by('The work is done'); head(w.trying ? who + ' is done, and Council is trying it out' : who + ' is doing it now'); says(w.step); return pulse(); }
     if (w.status === 'failed') { by(who); head('The work stopped before it was finished'); says(w.problem); }
     else if (w.next) { by(who + ' looked'); head(w.next); says(w.summary.proof); }
-    else if (w.canRetry) { by(who + ' \u00b7 back from the check'); head('It needs another try'); says(w.summary.proof); }
+    else if (w.canRetry) { by(who + ' \u00b7 back from the check'); head('It needs another try'); says(w.summary.proof); if (d.tests === 'failed' && faultIn(d.testOutput)) says('The test that failed: ' + faultIn(d.testOutput)); }
     else { by(who + (w.kept ? '' : ' \u00b7 on a separate copy')); head(w.summary.changed); }
     if (r.workProblem) says(r.workProblem);
     if (!w.kept && editedIn(r.runId)) says(editedWords(editedIn(r.runId)));
@@ -295,7 +392,7 @@ function stagePane(pane, r, id) {
   if (id === 'check') {
     const failed = at === 'bad' && w.status !== 'done' ? null : w;
     if (at === 'later') { by('Not there yet'); head('Council runs your project\u2019s own tests on the copy'); return says('It never takes the word of whoever did the work for it.'); }
-    if (at === 'now') { by('On the separate copy'); head('Council is trying it out'); return says('It runs your project\u2019s own tests.'); }
+    if (at === 'now') { by('On the separate copy'); head(testingNow(w)[0]); says(testingNow(w)[1]); return pulse(); }
     by(at === 'bad' ? (w.check ? w.check.worker + ' found it' : 'Your project\u2019s own tests found it') : at === 'proved' ? 'Your project\u2019s own tests' : '');
     head(at === 'bad' ? (d.brokeRule ? 'It changed something you asked to protect' : w.check && !failedTries(w).length && d.tests !== 'failed' ? w.check.note.split('\n')[0] || 'Something here has to be fixed' : 'It does not work yet: the tests fail') : at === 'proved' ? 'All tests pass with this change' : at === 'done' ? 'There was nothing to check' : (failed?.summary?.proof || 'Not proven'));
     if (at === 'bad' && w.status === 'working') says(who + ' is at it again. This stays here until a check passes.');

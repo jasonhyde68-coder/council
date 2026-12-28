@@ -79,11 +79,39 @@ Each piece is one change of its own, and the next one waits until the one before
 | D1 | The stages and the closing brief | The five cases: finished, failed check, disagreement, stopped, taken up again |
 | D2 | Keep the name on what is missing. Hold the Lead's step back from the first answers | Every open question on the screen says who asked. No member gets the Lead's step before it has answered |
 | D3 | A small trial of the two fields, on questions the owner really has | At least half of what comes up is worth reading to them, and the answers are no worse. Real AI, so only on their word |
-| D4 | At most one glimmer on a thread, with one line and "Explore" | Someone finds it, looks, and is back at the same stage in one press. With nothing to say there is no glimmer |
+| D4 | At most one fork in the line of stages, with one sentence and "Explore" | Someone finds it, looks, and is back at the same stage in one press. With nothing exceptional there is no fork |
 | D5 | Side roads: a thought lines up behind the work that runs | The goal and its stage are the same after three side roads |
 | D6 | What was made of a question, next to the person's own words | They can send their own words with one press |
 | D7 | Lenses: Review, Explore, Challenge, Refine, Combine, Socratic | One gets in only when it beats the same question without it, judged blind. Always a choice |
 | D8 | Lenses of your own, with versions and a way back | After D7, and never for all members at once |
 
-**The glimmer** is a small light on the thread that stands still. It is not amber, because nothing is wrong. It does not move, because
-nobody is at work. It does not wait for anyone, so it never stands in front of the next step.
+**The fork** is a fine strand that grows out of the line of stages once, at the stage where the idea came up, and ends in a small light
+in the color of the member who had it. So it says where and who without a word. Then it stands still, because nobody is at work. It is not
+amber, because nothing is wrong. It never stands in front of the next step: leaving it alone is staying on course.
+
+It is only for a different way that would change the whole step. Everything else already has its place:
+
+| What was found | Where it shows |
+| --- | --- |
+| A small improvement | The closing brief |
+| Members disagree | The thread of that member stands apart |
+| Something that could go wrong | An amber mark |
+| A check that failed | The red way back |
+| A different way that is clearly better | The fork |
+| Proven to be done | The checkmark |
+
+"Explore" starts a question of its own. It takes along the goal, the limits and what is known, and the first way stays as it is. It ends in
+one of four ways: it joins the work, it takes its place, it becomes a goal of its own, or it is kept for later.
+
+What speaks against it: "clearly better" is what one member says about its own idea, and nobody has checked it yet. So the sentence says
+"found another way", never "found a better one". D3 comes first, because a fork that is seldom worth it is soon ignored.
+
+**Let the outlier make its case** is one more thing "Explore" could do, when all the others agree and one member doubts what the question
+takes for granted. That member makes its strongest case. Then the others compare both ways afresh, without names, without the count and
+without what the Lead prefers. The person sees in one sentence what changed, or the smallest test that would settle it.
+
+What speaks against it: it is a whole second round, so with seven members about seven more calls, and that has to be said before it starts.
+It counts as the one second round there is. And a second look by the same models can share the same blind spot, so a small test beats
+another opinion. Comes after D4, only if forks turn out to be worth it.
+
+**A map of the forks** in "Your work", with what was explored, taken up, dropped and kept, comes after D5, when there are real forks to show.

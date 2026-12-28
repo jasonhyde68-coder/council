@@ -154,7 +154,7 @@ function bringPiece(c, wait) {
   }, wait);
 }
 /** The latest about one piece of work. Every file that is new or was written again since the last look counts once. */
-function copySeen(runId, { work: w, folder, now }) {
+function copySeen(runId, { work: w, folder, now, limit }) {
   const c = copies.get(runId) || { runId, folder, files: new Map(), count: 0, last: '' };
   if (w.status !== 'working' && !copies.has(runId)) return; // finished before anyone looked: that waits under "Your work"
   if (w.status === 'failed' && !w.copies?.length) return copyGone(runId, false);
@@ -167,8 +167,10 @@ function copySeen(runId, { work: w, folder, now }) {
   if (now?.files) c.count = now.files.length;
   if (w.status === 'done') c.count = w.details.changedFiles.length;
   if (fresh.length) c.last = fresh.at(-1)[0].split('/').pop();
+  if (limit) c.limit = limit;
   drawFlow();
   drawCopy();
+  drawPulse();
   fresh.slice(-6).forEach((_, i) => bringPiece(c, i * 170));
 }
 /** Kept: the dots run back and the folder itself lights up, because now something went into it. Thrown away: only the copy goes. */

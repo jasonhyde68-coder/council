@@ -405,12 +405,12 @@ function setGlides() {
 }
 
 /* ---- Light from the point of the press ---- */
-let pressed = null;
+let pressed = null, lightOfPress = null; // kept here: a window it was in may be gone
 function pressLight(e) {
   pressed = { x: e.clientX, y: e.clientY };
   const b = e.target.closest?.('.btn.primary,.btn.emerald,#askLeadBtn,#copyPrompt,#wideTab');
   if (!b || b.disabled || noMotion()) return;
-  const light = document.getElementById('pressLight'), home = b.closest('dialog[open],.wide-layer') || document.body;
+  const light = lightOfPress, home = b.closest('dialog[open],.wide-layer') || document.body;
   if (light.parentElement !== home) home.append(light); // in front of whatever is open
   const r = b.getBoundingClientRect(), look = getComputedStyle(b);
   Object.assign(light.style, { left: 0, top: 0, width: r.width + 'px', height: r.height + 'px', color: look.color, borderRadius: look.borderRadius });
@@ -434,6 +434,7 @@ if (standaloneCfg) {
   glass.className = 'wide-glass';
   const light = make('div', 'pressLight', '<i></i>');
   light.setAttribute('aria-hidden', 'true');
+  lightOfPress = light;
   document.body.append(glass, light);
   document.addEventListener('pointerdown', pressLight, { passive: true, capture: true });
   // A window grows out of what was pressed

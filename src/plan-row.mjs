@@ -9,9 +9,9 @@
 export const PLAN_ROW_CSS = String.raw`
 .plan-row{display:flex;flex:none;align-items:center;justify-content:center;gap:2px 10px;min-width:0;padding:2px 10px 0;font-size:13px}
 .plan-row:empty,main.workspace:has(>#viewStart.hidden) .plan-row{display:none}
-.plan-chip{display:flex;align-items:center;gap:7px;min-width:0;padding:3px 11px 3px 5px;border:0;border-radius:999px;background:none;color:var(--ink);font:inherit;font-weight:600;line-height:1.3;white-space:nowrap;cursor:pointer}
+.plan-chip{display:flex;align-items:center;gap:7px;min-width:0;min-height:30px;padding:3px 11px;border:0;border-radius:999px;background:none;color:var(--ink);font:inherit;font-weight:600;line-height:1.3;white-space:nowrap;cursor:pointer}
 .plan-chip:is(:hover,:focus-visible,[aria-describedby],[aria-expanded]){background:rgb(var(--glow) / .11)}
-.plan-chip svg{flex:none;width:32px;height:32px;margin:-4px}
+.plan-chip .left:empty{display:none!important}
 .plan-chip .left{display:flex;gap:8px;color:var(--muted);font-weight:500;font-variant-numeric:tabular-nums}
 .plan-chip .left b{color:var(--ink);font-weight:650}
 .plan-chip .left .warn{color:var(--amber)}
@@ -19,18 +19,15 @@ export const PLAN_ROW_CSS = String.raw`
 .plan-chip .left .do{color:var(--accent)}
 .plan-chip .left .quiet{color:inherit;font-weight:500}
 .plan-chip.extra{color:var(--muted)}
-.plan-chip.extra svg{opacity:.75}
 @media (max-width:760px){
-.plan-row{gap:0 2px;padding:0 4px;font-size:12px}
-.plan-chip{gap:4px;padding:2px 7px 2px 3px}
-.plan-chip svg{width:26px;height:26px;margin:-4px -3px}
+.plan-row{flex-wrap:wrap;gap:0 2px;padding:0 4px;font-size:12px}
+.plan-chip{gap:5px;min-height:28px;padding:2px 7px}
 .plan-chip .left{gap:5px}
-.plan-chip :is(.word,.more),.plan-row[data-count="4"] .plan-chip .name,.plan-row:is([data-count="5"],[data-count="6"],[data-count="7"]) .plan-chip .name{display:none}
+.plan-chip :is(.word,.more){display:none}
 }
 @media (max-height:560px){
 .plan-row{padding-top:0;font-size:12px}
-.plan-chip{padding-block:1px}
-.plan-chip svg{width:25px;height:25px;margin:-5px -3px}
+.plan-chip{min-height:24px;padding-block:1px}
 }
 
 /* The bar under the header: what you do on the left, what is left in the middle, how much detail on the right. Both switches are the same size, so the middle is the middle. They hang from the header like tabs: they belong to the page, not to the menu */
@@ -76,7 +73,6 @@ body.one-screen header .top-right :is(.ask-modes .btn,.nav-tab:not(.hidden),.seg
 body.one-screen header .top-right :is(.ask-modes .btn[aria-pressed="true"],.nav-tab.active,.seg-btn.active){background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0 / .18)}
 body.one-screen header .top-right .icon-btn{border-radius:12px}
 body.one-screen:has(#viewStart.hidden) header .top-right #askModes#askModes,body.one-screen:has(#navTabs:not(.hidden)):has(#composerCard.hidden) header .top-right #askModes#askModes{display:none}
-@media (max-width:339px){.plan-row .plan-chip .name{display:none}}
 
 /* The bubble comes out of the orb it belongs to and has a little of its color */
 #orbBubble{position:fixed;z-index:60;top:0;left:0;box-sizing:border-box;width:max-content;min-width:178px;max-width:min(246px,calc(100vw - 16px));padding:11px 15px 12px;
@@ -141,7 +137,7 @@ const backWords = (back) => back ? say('Reset ' + back, 'Back ' + atTime(back)) 
 const samePlan = (a, b) => a.provider === b.provider && paidBy(a) === paidBy(b);
 
 const AI_ORDER = ['claude', 'codex', 'gemini', 'openrouter', 'cursor', 'custom'];
-/** One orb per plan with its number, always in the same order, so each number stays where it was. After them the AIs this computer has that do not sit at the table yet.
+/** One name per plan with its number, always in the same order, so each number stays where it was. After them the AIs this computer has that do not sit at the table yet.
     Before there is a table, only who is signing in stands here. */
 function drawPlanRow(show) {
   const row = document.getElementById('planRow');
@@ -162,9 +158,11 @@ function drawPlanRow(show) {
     chip.type = 'button';
     chip.className = 'plan-chip' + (at < 0 ? ' extra' : '');
     chip.dataset.ai = seat.provider;
-    chip.innerHTML = memberFace(seat.provider, '', '', 1) + '<span class="name"></span><span class="left"></span>';
+    // No icon: everyone's icon is at the start of its thread, and once is enough
+    chip.innerHTML = '<span class="name"></span><span class="left"></span>';
     chip.querySelector('.name').textContent = (at < 0 ? '+ ' : '') + name;
     for (const [before, number, tone, after, more] of parts) {
+      if (!number && before === 'Plan') continue; // the line under the question box says that. What costs money stays
       const part = document.createElement('span');
       const b = document.createElement('b');
       b.textContent = number;
@@ -180,7 +178,7 @@ function drawPlanRow(show) {
       chip.lastChild.append(part);
     }
     const pq = planLeft(seat);
-    chip.setAttribute('aria-label', (at < 0 ? 'Add ' + name + ' as a member. ' : name + ': ') + (needs || !pq ? chip.lastChild.textContent : planLeftWords(pq, true)));
+    chip.setAttribute('aria-label', (at < 0 ? 'Add ' + name + ' as a member. ' : name + ': ') + (needs || !pq ? chip.lastChild.textContent || 'Plan' : planLeftWords(pq, true)));
     if (show) chip.dataset.plan = at < 0 ? seat.provider : String(at);
     // Signing in, and with another account, is all done here. Someone else who cannot answer, or is not there yet: their seat has the next step
     const account = standaloneCfg && ['plan', 'credits'].includes(paidBy(seat)) && ['claude', 'codex', 'gemini'].includes(seat.provider) && state.providers?.[seat.provider]?.cliSignedIn;

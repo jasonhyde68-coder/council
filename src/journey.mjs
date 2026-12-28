@@ -23,6 +23,12 @@ export const STAGES = ['ask', 'answers', 'next', 'work', 'check', 'done'];
  * @param q.differ   whether members still disagree about the step
  * @param q.work     what became of the approved step, or null
  */
+/** What went to the members, by name only, for the stage "Ask". Taken from what was really sent. */
+export function whatWent(manifest = {}) {
+  const names = manifest.includedFiles || [];
+  return { files: names.slice(0, 30), count: names.length, changes: Number(manifest.diffHunks) > 0, hidden: Boolean(manifest.redacted) };
+}
+
 export function journeyOf({ asking = '', next = '', differ = false, work = null }) {
   const w = work, d = w?.details || {};
   const long = Boolean(w) || next === 'do_work';

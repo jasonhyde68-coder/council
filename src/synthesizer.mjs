@@ -999,7 +999,7 @@ export function prepareNextAction(run, context = {}) {
       modifiesCode: true,
       headline: doFirst,
       why: behindIt || (prov.summaryOnly
-        ? `${responded} of ${total} members answered, but none of them saw your files. The work gets tested before you decide.`
+        ? 'None of them saw your files, so the work gets tested before you decide.'
         : `${responded} of ${total} members looked at what you sent. This is the step they recommend.`),
       ...stillOpen,
       blocker: null,
@@ -1012,7 +1012,7 @@ export function prepareNextAction(run, context = {}) {
         'Then you keep it or discard it.',
       ],
       safetyNote: 'Nothing is added to your project until you keep it, and nothing is published.',
-      buttonLabel: 'Approve & do the work →',
+      buttonLabel: 'Do it →',
       payload: {
         runId: run?.runId || '',
         originalQuestion: question,
@@ -1328,7 +1328,8 @@ async function callAuthorizedSynthesizer(
   allowedProviders,
   signal,
   customCallers = null,
-  results = []
+  results = [],
+  onTry = null
 ) {
   if (!Array.isArray(allowedProviders) || allowedProviders.length === 0) return null;
   const callers = customCallers || { gemini: callGemini, codex: callCodex, claude: callClaude };
@@ -1347,6 +1348,7 @@ async function callAuthorizedSynthesizer(
       if (signal.aborted) { clearTimeout(attemptTimer); break; }
       signal.addEventListener('abort', onParentAbort, { once: true });
     }
+    try { onTry?.(id); } catch { /* news about it never stops it */ }
     try {
       const res = await callers[id](payload, { signal: attemptCtrl.signal, systemPrompt, ...(quick ? { reasoningEffort: 'low' } : {}) });
       clearTimeout(attemptTimer);
@@ -1477,6 +1479,7 @@ export async function synthesizeAndSave({
   sentCode = [],
   asked = null,
   replaces = '',
+  onCompare = null, // told who compares, how many answers, and how many serious warnings have to survive it
   secondRound = null, // { before, labelOf, names }: every reviewer keeps the label the others know it by
 }) {
   const runId = `${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}-${crypto.randomBytes(2).toString('hex')}`;
@@ -1505,7 +1508,8 @@ export async function synthesizeAndSave({
         allowedProviders,
         ctrl.signal,
         customCallers,
-        results
+        results,
+        onCompare && ((by) => onCompare({ by, answers: results.length, warned: highFindings.length }))
       );
       clearTimeout(timer);
       if (judged) judgeUse = { model: judged.model, usage: judged.usage };
@@ -1975,7 +1979,8 @@ export function recommendWorker(run, { ready = () => true } = {}) {
   const usable = (provider) => (run?.allowedProviders || []).includes(provider) && ready(provider);
   if (usable('claude')) {
     // The exact version, once the Claude app has said which one it is
-    const exact = (also, name) => getPlanModels().claude.planModels.find((m) => m.also === also)?.name || name;
+    // The app comes first: that is the name people know from their members
+    const exact = (also, name) => ('Claude ' + (getPlanModels().claude.planModels.find((m) => m.also === also)?.name || name)).replace(/^Claude Claude /, 'Claude ');
     const { tier, signals } = recommendExecutionModel({ directive_body: run?.synthesis?.do_first || '' });
     if (tier !== 'flagship') {
       return { id: 'sonnet', provider: 'claude', model: 'sonnet', name: exact('sonnet', 'Sonnet'), reason: 'This is one clear job, so a cheaper model can handle it.' };

@@ -295,7 +295,7 @@ test('preview seats keep versioned names and show a shared plan instead of fabri
 
 test('standalone Health shows readiness, warnings, sign-in and missing status, and keeps its name while it is open', () => {
   const body = page.slice(page.indexOf('function syncPulseGridVisibility()'),page.indexOf('function replaceUnavailableSeat('));
-  const control = {classList:{toggle(){}},setAttribute(k,v){this[k]=v}};
+  const control = {dataset:{},classList:{toggle(){}},setAttribute(k,v){this[k]=v}};
   const label = {};
   const document = {getElementById:id=>id==='healthPillLabel'?label:control};
   const info = {ready:true};
@@ -304,12 +304,14 @@ test('standalone Health shows readiness, warnings, sign-in and missing status, a
     body+';return syncPulseGridVisibility')(document,state,true,()=>{},()=>true,()=>null,()=>info.planQuota,x=>x);
   draw();
   assert.equal(label.textContent,'Health · All ready');
+  assert.equal(control.dataset.needs,undefined,'no number at the menu when nobody needs anything');
   info.planQuota={lowWarning:'18% left'};
   draw();
   assert.equal(label.textContent,'Health · All ready','a plan that runs low says so at its seat, and can still answer');
   info.sessionWarning={message:'Close to the limit'};
   draw();
   assert.equal(label.textContent,'Health · 1 warning');
+  assert.equal(control.dataset.needs,1);
   info.cliAvailable=true;
   info.cliSignedIn=false;
   draw();

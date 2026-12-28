@@ -116,7 +116,7 @@ function verdictOf(a, r = state.review) {
   return backs ? { tone: 'agrees', words: '✓ Agrees' } : { tone: 'said', words: '✓ Answered' };
 }
 const clashesOf = (a, r) => (r.conflicts || []).flatMap((c) => (c.positions || []).filter((p) => p.reviewer === a.name && p.stance).slice(0, 1).map((p) => ({ topic: c.topic, stance: p.stance })));
-const onlyBy = (a, r) => (r.onlyOne || []).filter((o) => o.reviewer === a.name);
+const onlyBy = (a, r) => (r.onlyOne || []).filter((o) => o.reviewer === a.name && !o.putBack); // put back by Council: others may have said it too
 const aloneWords = (n) => n + (n === 1 ? ' thing' : ' things') + ' the others did not';
 const settling = { run: '', since: 0 };
 /** Marks one seat. The seats are drawn again often, so the ring goes on from where the clock says it is. */
@@ -235,7 +235,9 @@ function togetherPane(pane, r, at) {
   saidPart(pane, 'Taken for granted, not checked', [...open.values()].map((x) => saidLine(at, x.by, x.what)));
   if (!parts && !cases.length && !(r.onlyOne || []).length) saidPart(pane, 'What each one said', all.flatMap((a) => (a.parsed.verdict ? [saidLine(at, [a.name], a.parsed.verdict)] : [])));
   saidPart(pane, 'Small touches, kept out of the vote', (brief.touches || []).map((t) => keepable(saidLine(at, [t.reviewer], t.point), t.point)));
-  saidPart(pane, 'Only one member saw this', (r.onlyOne || []).map((o) => keepable(saidLine(at, [o.reviewer], o.point), o.point)));
+  const single = (putBack) => (r.onlyOne || []).filter((o) => Boolean(o.putBack) === putBack).map((o) => keepable(saidLine(at, [o.reviewer], o.point), o.point));
+  saidPart(pane, 'Serious, in one member\u2019s words', single(true));
+  saidPart(pane, 'Only one member saw this', single(false));
   saidPart(pane, 'Left out', (brief.notUsed || []).map((n) => keepable(saidLine(at, [n.reviewer], n.point), n.point)));
   const by = String(brief.putTogetherBy || '').split(' (')[0];
   if (by) pane.append(el('p', 'said-foot', say(brief.putTogetherBy, by) + ' put this together without seeing who said what.' + (all.some((a) => !a.failed && a.name.toLowerCase().startsWith(by.toLowerCase())) ? ' It gave one of the answers too.' : '')));

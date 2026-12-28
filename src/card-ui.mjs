@@ -2633,7 +2633,7 @@ ${FLOW_HTML}    <!-- VIEW 1: CALM OPENING COMPOSER -->
         <div id="reviewFullDetails" class="hidden">
           <div id="reviewCatchesWrap" class="group-block">
             <div class="group-head">
-              <span>Unique findings (Only 1 caught)</span>
+              <span id="reviewCatchesHead">Unique findings (Only 1 caught)</span>
               <span id="selectedCountLabel" style="text-transform:none;font-weight:400;"></span>
             </div>
             <div id="reviewCatches"></div>
@@ -4848,6 +4848,7 @@ function renderReviewView() {
 
   const catches = Array.isArray(r.onlyOne) ? r.onlyOne : [];
   document.getElementById('reviewCatchesWrap').style.display = catches.length ? 'block' : 'none';
+  document.getElementById('reviewCatchesHead').textContent = catches.some((c) => c.putBack) ? say('Findings from one answer', 'Found in one member\u2019s answer') : say('Unique findings (Only 1 caught)');
   const catchEl = document.getElementById('reviewCatches');
   catchEl.innerHTML = '';
   const updateSelectedLabel = () => {

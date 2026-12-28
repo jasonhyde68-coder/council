@@ -319,20 +319,26 @@ export const wordStems = (text) =>
 /**
  * Notes which serious findings the comparison already tells the user about, so they are not listed twice.
  * An item only counts when it points back at the finding, names the reviewer who made it, and shares
- * wording with it. Anything less and the finding is put back in full: a repeat is better than a loss.
+ * wording with it, or for a shared point with another reviewer's finding that it covers: the same worry in
+ * three people's words. Anything less and the finding is put back in full: a repeat is better than a loss.
  */
 export function creditCoveredFindings(synthesis, highFindings, refs = {}) {
   const findingFor = (ref, names) => {
     const entry = refs[ref];
     if (!entry || !names.includes(entry.reviewer)) return null;
-    return highFindings.find((hf) => hf.reviewer === entry.reviewer && hf.issue === entry.risk?.issue) || null;
+    const high = highFindings.find((hf) => hf.reviewer === entry.reviewer && hf.issue === entry.risk?.issue);
+    return { id: high?.id, by: entry.reviewer, stems: wordStems(entry.risk?.issue) };
   };
   const credit = (item, names) => {
-    const said = wordStems(item.point);
-    const covers = (item.refs || [])
-      .map((ref) => findingFor(ref, names))
-      .filter((hf) => hf && [...wordStems(hf.issue)].filter((w) => said.has(w)).length >= 2)
-      .map((hf) => hf.id);
+    const said = [{ by: '', stems: wordStems(item.point) }];
+    const covers = [];
+    let left = (item.refs || []).map((ref) => findingFor(ref, names)).filter(Boolean);
+    for (let found = left; found.length;) {
+      found = left.filter((f) => said.some((s) => s.by !== f.by && [...f.stems].filter((w) => s.stems.has(w)).length >= 2));
+      left = left.filter((f) => !found.includes(f));
+      covers.push(...found.map((f) => f.id).filter(Boolean));
+      said.push(...found); // never through someone's own words: one reviewer's findings are different things
+    }
     return covers.length ? { ...item, covers: [...new Set(covers)] } : item;
   };
   return {
@@ -349,6 +355,10 @@ export function creditCoveredFindings(synthesis, highFindings, refs = {}) {
 /** Keeps the first few items plus every serious one, however long the list is. */
 const keepSerious = (items, limit) => items.filter((item, i) => i < limit || item.id || item.covers?.length);
 
+/**
+ * Puts back every serious finding the comparison does not cover. `putBack` means that nobody compared it: others may
+ * have said the same, so it is never shown as seen by only one.
+ */
 export function enforceSynthesisIntegrity(synthesis, highFindings) {
   const existingBlob = JSON.stringify({
     agree: synthesis.agree,
@@ -367,6 +377,7 @@ export function enforceSynthesisIntegrity(synthesis, highFindings) {
         reviewer: hf.reviewer,
         severity: 'high',
         point: `${hf.location ? `[${hf.location}] ` : ''}${hf.issue}`,
+        putBack: true,
       });
     } else if (!hasId) {
       const match = augmentedOnlyOne.find((o) => o.point.toLowerCase().includes(needle));
@@ -496,15 +507,16 @@ export function verifySynthesisIntegrity({
 
   const verifiedOnlyOne = (enforced.only_one || []).map((o) => {
     const cleanPoint = stripInventedConfidence(o.point || '');
+    const tag = o.putBack ? 'put_back' : 'minority_finding';
     claimLedger.push({
       claim: cleanPoint,
-      tag: 'minority_finding',
+      tag,
       supporters: o.reviewer ? [o.reviewer] : [],
       severity: o.severity || 'medium',
       respondedCount,
       totalSeats,
     });
-    return { ...o, point: cleanPoint, provenanceTag: 'minority_finding' };
+    return { ...o, point: cleanPoint, provenanceTag: tag };
   });
 
   const verifiedConflicts = (enforced.conflicts || []).map((c) => {
@@ -1347,7 +1359,7 @@ function deterministicFallbackSynthesis(results, highFindings) {
     })),
     missing_context: [...new Set(results.flatMap((r) => r.parsed?.missing_context || []))],
   });
-  return enforceSynthesisIntegrity(base, highFindings);
+  return enforceSynthesisIntegrity({ ...base, only_one: base.only_one.map((o) => ({ ...o, putBack: true })) }, highFindings);
 }
 
 export function renderCompactCard({
@@ -1406,9 +1418,10 @@ export function renderCompactCard({
     lines.push('');
   }
 
-  if (synthesis.only_one.length > 0) {
-    lines.push(`**ONLY ONE CAUGHT**`);
-    for (const o of keepSerious(synthesis.only_one, 6)) {
+  for (const [title, found] of [["SERIOUS, IN ONE MEMBER'S WORDS", synthesis.only_one.filter((o) => o.putBack)], ['ONLY ONE CAUGHT', synthesis.only_one.filter((o) => !o.putBack)]]) {
+    if (!found.length) continue;
+    lines.push(`**${title}**`);
+    for (const o of keepSerious(found, 6)) {
       const idTag = o.id ? `[${o.id}] ` : '';
       const sev = o.severity ? `[${String(o.severity).toUpperCase()}] ` : '';
       lines.push(`- ${idTag}**${o.reviewer}** ${sev}${o.point}${o.checkNote ? ` *[${o.checkNote}]*` : ''}`);

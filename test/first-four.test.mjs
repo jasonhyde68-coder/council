@@ -305,6 +305,49 @@ test('repeats: a serious finding is put back whenever the comparison does not re
   }
 });
 
+// Word for word from a real answer, where "only one member saw" stood above what all three had said
+const TIRED = { Claude: 'Too many prompts train people to approve everything, so human control becomes a formality.', Codex: 'Frequent approval requests train people to accept recommendations without thinking.', Gemini: 'Over-prompting causes approval fatigue and turns human oversight into reflexive rubber-stamping.' };
+const tired = () => Object.entries(TIRED).map(([name, issue]) => seat(name, { bugs_or_risks: [{ ...high(issue), location: 'prompts', severity: name === 'Codex' ? 'medium' : 'high' }] }));
+
+test('repeats: a member who says the shared point in other words is recognized through what the others said', async (t) => {
+  const { saved } = await review(t, { results: tired(), judge: (s) => ({
+    do_first: 'x',
+    agree: [{ point: 'Asking too often makes people click yes without thinking, so their control stops being real.', reviewers: s.map((r) => r.label), refs: Object.values(TIRED).map((issue) => refOf(s, issue)) }],
+  }) });
+  assert.deepEqual(saved.synthesis.only_one, []);
+  assert.deepEqual([...saved.synthesis.agree[0].covers].sort(), ['F-01', 'F-02']);
+  assert.equal(saved.decisionBrief.topRisks.length, 1);
+});
+
+test('repeats: a member\'s second serious finding is not taken for the first one', async (t) => {
+  const { saved } = await review(t, { results: [seat('Claude', { bugs_or_risks: [high('A timeout causes duplicate charges for customers'), high('Duplicate customers are deleted without a backup')] }), seat('Codex', {})], judge: (s) => ({
+    do_first: 'x', agree: [{ point: 'A timeout can charge twice, causing trouble', reviewers: s.map((r) => r.label), refs: [refOf(s, 'A timeout'), refOf(s, 'without a backup')] }],
+  }) });
+  assert.deepEqual(saved.synthesis.agree[0].covers, ['F-01']);
+  assert.deepEqual(saved.synthesis.only_one.map((o) => [o.id, o.putBack]), [['F-02', true]]);
+});
+
+test('what Council puts back by itself is never said to be seen by only one', async (t) => {
+  const alone = 'Card numbers are written to the public log';
+  const { saved, run } = await review(t, { results: [seat('Claude', { bugs_or_risks: [high(alone)] }), seat('Codex', { bugs_or_risks: [high('Refunds can be sent twice')] })], judge: (s) => ({
+    do_first: 'x',
+    agree: [{ point: 'Private details leak', reviewers: s.map((r) => r.label), refs: [refOf(s, 'Card numbers')] }],
+    only_one: [{ reviewer: labelOf(s, 'Refunds'), severity: 'high', point: 'Refunds can be sent twice', refs: [refOf(s, 'Refunds')] }],
+  }) });
+  const [back, own] = saved.synthesis.only_one;
+  assert.ok(back.point.includes(alone) && back.putBack === true, 'it is not lost');
+  assert.equal(own.putBack, undefined);
+  assert.deepEqual(run.claimLedger.filter((c) => c.severity === 'high').map((c) => c.tag), ['put_back', 'minority_finding']);
+  const [, inOwnWords, onlyOne] = saved.card.split(/\*\*SERIOUS, IN ONE MEMBER'S WORDS\*\*|\*\*ONLY ONE CAUGHT\*\*/);
+  assert.match(inOwnWords, /Card numbers/);
+  assert.match(onlyOne, /Refunds/);
+  assert.doesNotMatch(onlyOne, /Card numbers/);
+
+  const failed = await review(t, { results: [seat('Claude', { bugs_or_risks: [high(alone)] }), seat('Codex', {})] });
+  assert.equal(failed.saved.synthesis.only_one[0].putBack, true, 'without a comparison nobody knows who else saw it');
+  assert.doesNotMatch(failed.saved.card, /ONLY ONE CAUGHT/);
+});
+
 test('more than three serious findings are all shown on the short view', async (t) => {
   const issues = ['Alpha payments vanish', 'Bravo refunds repeat', 'Charlie orders cancel', 'Delta totals drift'];
   const { saved } = await review(t, { results: [seat('Claude', { bugs_or_risks: issues.map((i) => high(i)) }), seat('Codex', {})], judge: () => ({ do_first: 'x' }) });

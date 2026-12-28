@@ -43,8 +43,8 @@ test('small touches never reach the one who compares, and "none" is not a touch'
   assert.equal(euro.parsed.fine_touch, 'Line the prices up on the comma.', 'the answer itself keeps it');
 });
 
-const page = new Function('state', 'say', 'standaloneCfg', SEAT_VERDICTS_JS + '; return { answersAtSeats, verdictOf, everyoneAsked, VERDICT_LIGHT };');
-const { answersAtSeats, verdictOf, everyoneAsked, VERDICT_LIGHT } = page({ review: null, seats: [] }, (dev) => dev, true);
+const page = new Function('state', 'say', 'standaloneCfg', SEAT_VERDICTS_JS + '; return { onlyBy, answersAtSeats, verdictOf, everyoneAsked, VERDICT_LIGHT };');
+const { onlyBy, answersAtSeats, verdictOf, everyoneAsked, VERDICT_LIGHT } = page({ review: null, seats: [] }, (dev) => dev, true);
 const codex = (name, model, roleLens = 'neutral') => ({ id: name.toLowerCase(), provider: name, model, roleLens, parsed: { verdict: name } });
 
 test('two members from the same AI each get their own answer', () => {
@@ -53,6 +53,11 @@ test('two members from the same AI each get their own answer', () => {
   assert.deepEqual(answersAtSeats(r, seats).map((a) => a.name), ['Codex #2', 'Codex #1']);
   const jobs = { rawSeats: [codex('Codex #1', 'codex-cli', 'red_team'), codex('Codex #2', 'codex-cli')], failures: [] };
   assert.deepEqual(answersAtSeats(jobs, [{ provider: 'Codex', roleLens: 'neutral' }, { provider: 'Codex', roleLens: 'red_team' }]).map((a) => a.name), ['Codex #2', 'Codex #1']);
+});
+
+test('the +1 is only for what the comparison said one member saw alone', () => {
+  const r = { onlyOne: [{ reviewer: 'Codex', point: 'a' }, { reviewer: 'Codex', point: 'b', putBack: true }, { reviewer: 'Claude', point: 'c' }] };
+  assert.deepEqual(onlyBy({ name: 'Codex' }, r).map((o) => o.point), ['a']);
 });
 
 test('someone who was not asked has no color, and a silent one does not disagree', () => {

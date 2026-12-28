@@ -143,6 +143,7 @@ export function buildTableBlackboard(run, nameToAnon, anonymize) {
       reviewer: nameToAnon.get(String(o?.reviewer || '').toLowerCase()) || 'A reviewer',
       severity: String(o?.severity || 'medium').toLowerCase(),
       point: anonymize(o?.point || ''),
+      ...(o?.putBack ? { putBack: true } : {}),
     }))
     .filter((o) => o.point);
 
@@ -248,6 +249,9 @@ export function prepareReconvenePreview({ runId, runsDir = undefined }) {
   const results = Array.isArray(run.results) ? run.results : [];
   const { nameToAnon, anonymize } = anonymizeReviewers(results);
   const blackboard = buildTableBlackboard(run, nameToAnon, anonymize);
+  const putBack = blackboard.uniqueCatches.filter((o) => o.putBack);
+  const unique = blackboard.uniqueCatches.filter((o) => !o.putBack);
+  const line = (o) => `- [${o.reviewer}] ${o.point}`;
 
   const lines = [
     'ROUND-2 TABLE BLACKBOARD (INFLUENCED DELIBERATION — BLIND ROUND 1 PRESERVED):',
@@ -267,9 +271,8 @@ export function prepareReconvenePreview({ runId, runsDir = undefined }) {
       : ['- (none)']),
     '',
     'UNIQUE CATCHES (anonymized):',
-    ...(blackboard.uniqueCatches.length
-      ? blackboard.uniqueCatches.map((o) => `- [${o.reviewer}] ${o.point}`)
-      : ['- (none)']),
+    ...(unique.length ? unique.map(line) : ['- (none)']),
+    ...(putBack.length ? ['', 'SERIOUS, OTHERS MAY HAVE SAID IT TOO (anonymized):', ...putBack.map(line)] : []),
     ...(blackboard.evidenceSlices.length
       ? [
           '',

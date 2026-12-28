@@ -17,6 +17,7 @@ import {
   lookForCodexApp,
   findLocalAgyExe,
   forgetAccount,
+  appToSignIn,
   noteSignedIn,
   askPlansWhatIsLeft,
   validateImages,
@@ -43,7 +44,7 @@ import { outsideDoor } from './outside.mjs';
 import { askAgain, isGeneral as isGeneralRun, rememberAsk } from './ask-again.mjs';
 import { askForIdeas, ideaCast } from './ideas.mjs';
 import { addToStep, alonePoints, findsForPage, lookUpFinds, whoLooks, withAdded } from './finds.mjs';
-import { attachWork, canCopy, checkPoints, commitChanges, copyNow, discardWork, keepWork, showWork, startApprovedWork, readWork, workChanges, workerFor, workerReady } from './do-work.mjs';
+import { attachWork, canCopy, checkPoints, commitChanges, copyNow, copyToOpen, discardWork, keepWork, showWork, startApprovedWork, readWork, workChanges, workerFor, workerReady } from './do-work.mjs';
 import { changeNotes, putAway, putBack } from './sessions.mjs';
 import { splitPoint } from './still-needed.mjs';
 
@@ -57,7 +58,9 @@ import {
   toggleRunPin,
   toggleRunStar,
 } from './journal.mjs';
-import { htmlToPdf } from './pdf.mjs';
+import { findBrowser, htmlToPdf } from './pdf.mjs';
+import { folderFacts } from './folder-facts.mjs';
+import { findEditors, openInEditor } from './open-editor.mjs';
 import { executeReconvene, prepareReconvenePreview } from './reconvene.mjs';
 import { sessionOf, sessionPage } from './save-session.mjs';
 import {
@@ -98,7 +101,7 @@ import { leftToDo } from './left-to-do.mjs';
 import { checkRounds, prepareProjectCheck, runProjectCheck, whoChecks } from './project-check.mjs';
 import { aboutMyFiles, filesRead } from './your-work.mjs';
 import { openBrowserUrl } from './open-table.mjs';
-import { signInDesk } from './sign-in.mjs';
+import { askWhoIsSignedIn, signInDesk } from './sign-in.mjs';
 import { getOpenRouterModels, openRouterPrices } from './plan-models.mjs';
 import {
   addTrustedWorkspace,
@@ -119,6 +122,7 @@ import {
   resumeWorkspaceTask,
   saveDeveloperMemory,
   findTable,
+  hostLeads,
   saveTaskVerification,
   setCouncilPaused,
   startWorkspaceTask,
@@ -154,15 +158,14 @@ export function startStandaloneWebApp({
   const checkProviderStatus = () => standIns?.providers || readProviderStatus();
   const whatIsLeft = async (how) => (standIns ? standIns.whatIsLeft?.() : askPlansWhatIsLeft(how));
   const signIns = signInDesk(standIns ? standIns.signIn || { find: () => null } : {
-    find: (id) => {
-      const exe = { claude: findLocalClaudeExe, codex: findLocalCodexExe, gemini: findLocalAgyExe }[id]();
-      return exe ? { exe } : null;
-    },
+    find: appToSignIn,
     signedIn: (id, yes, { sameAccount }) => {
       noteSignedIn(id, yes);
       if (!sameAccount) forgetAccount(id);
     },
   });
+  const whoIsIn = async (ids) => { if (!standIns) await askWhoIsSignedIn({ find: appToSignIn, signedIn: noteSignedIn, ids }).catch(() => {}); };
+  const editors = standIns ? standIns.editors || [] : findEditors();
   const canWork = standIns?.doWork ? { ready: () => true } : {};
   const atThisComputer = (req) => /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(req.headers.host || '');
   // The folder window opens on this computer, so only a page on this computer offers it. A Council that was started for
@@ -1055,9 +1058,9 @@ document.getElementById('pairForm').onsubmit = async (e) => {
 
     if (name === 'council_my_table') {
       // Asks the apps on this computer what they cover, never a model. Only its own page can call this.
-      await whatIsLeft({ afterAnswer: true }).catch(() => {});
+      await Promise.all([whatIsLeft({ afterAnswer: true }).catch(() => {}), whoIsIn()]);
       const providers = checkProviderStatus();
-      const table = findTable(providers, { useKeys: args.use_keys === true });
+      const table = findTable(providers, { useKeys: args.use_keys === true, hostProvider: ['claude', 'codex', 'gemini'].includes(args.host) ? args.host : null });
       if (table.state === 'set') saveDeveloperMemory({ preferredSeats: table.seats, preferredQuorum: undefined }, councilHome);
       return { structuredContent: { ...table, providers, pricing: openRouterPrices(table.seats.map((s) => s.model)) } };
     }
@@ -1140,6 +1143,19 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           proseMarkdown: out.saved.card,
         }),
       };
+    }
+
+    if (name === 'council_folder_facts') {
+      return { structuredContent: await folderFacts({ repoPath: resolveRepo(args.repo_path) }) };
+    }
+
+    if (name === 'council_open_copy') {
+      // Takes no folder and no program on purpose: only a finished copy Council made, in an editor that was found here.
+      const editor = editors.find((e) => e.id === args.editor);
+      if (!editor) throw new Error('That editor was not found on this computer.');
+      const run = loadSavedRun(args.run_id);
+      await (standIns ? standIns.openEditor : openInEditor)(editor, copyToOpen({ runId: run.runId, repoPath: resolveRepo(run.workspacePath) }));
+      return { structuredContent: { opened: editor.name } };
     }
 
     if (name === 'council_commit') {
@@ -1280,7 +1296,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
 
         if (sha && /^[0-9a-f]{7,40}$/i.test(sha)) {
           try {
-            const changedOut = execFileSync('git', ['show', '--name-only', '--pretty=format:', sha], {
+            const changedOut = execFileSync('git', ['show', '--relative', '--name-only', '--pretty=format:', sha], {
               cwd: repo,
               encoding: 'utf8',
               timeout: 5000,
@@ -1291,7 +1307,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
                 collectedFiles.add(f);
               }
             }
-            const rawDiff = execFileSync('git', ['show', '--no-color', '--format=medium', sha], {
+            const rawDiff = execFileSync('git', ['show', '--relative', '--no-color', '--format=medium', sha], {
               cwd: repo,
               encoding: 'utf8',
               timeout: 5000,
@@ -1316,7 +1332,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         // If still no files collected, gather latest commit's changed files as fallback
         if (collectedFiles.size === 0) {
           try {
-            const headOut = execFileSync('git', ['show', '--name-only', '--pretty=format:', 'HEAD'], {
+            const headOut = execFileSync('git', ['show', '--relative', '--name-only', '--pretty=format:', 'HEAD'], {
               cwd: repo,
               encoding: 'utf8',
               timeout: 5000,
@@ -1564,7 +1580,9 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       const repo = from === '__general__' ? from : resolveRepo(from);
       const session = sessionOf({ repo, runId: args.run_id, chatId: args.chat_id, councilHome });
       if (!session.said.length) throw new Error('There is nothing in this session to save yet.');
-      const { html, hidden, filename } = sessionPage(session);
+      const { html, text, hidden, filename } = sessionPage(session);
+      if (args.as === 'name') return { structuredContent: { filename: filename.replace(/\.pdf$/, ''), pdf: Boolean(standIns ? standIns.makePdf : findBrowser()) } };
+      if (args.as === 'html' || args.as === 'txt') return { structuredContent: { filename: filename.replace(/pdf$/, args.as), hidden, ...(args.as === 'txt' ? { text } : { html }) } };
       const pdf = await (standIns ? standIns.makePdf?.(html) : htmlToPdf(html));
       return { structuredContent: { filename, hidden, ...(pdf ? { pdf: Buffer.from(pdf).toString('base64') } : { html }) } };
     }
@@ -2199,10 +2217,13 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         const codexFound = lookForCodexApp(); // goes on while the project is looked up
         // Nobody starts with yesterday's numbers. An app that takes too long does not hold up the page: its number follows.
         const plansKnown = Promise.race([
-          codexFound.then(() => whatIsLeft({ background: true })).catch(() => {}),
+          Promise.all([codexFound.then(() => whatIsLeft({ background: true })).catch(() => {}), whoIsIn(['gemini'])]),
           new Promise((next) => setTimeout(next, PLANS_FIRST_MS).unref()),
         ]);
         const devMem = loadDeveloperMemory(councilHome);
+        // Opened from an AI app with /council, that one leads. What the person chose stays saved as it is.
+        const lead = (req.url.match(/[?&]lead=(claude|codex|gemini)\b/) || [])[1] || '';
+        const host = detectHostIde(lead ? { name: { claude: 'Claude Code', codex: 'Codex', gemini: 'Antigravity' }[lead] } : null);
         let state = {
           paused: devMem.paused,
           detailLevel: devMem.detailLevel,
@@ -2249,9 +2270,9 @@ document.getElementById('pairForm').onsubmit = async (e) => {
             scope: inProject ? 'repo' : 'general',
             driftAlerts: [],
             layoutMode: devMem.layoutMode || 'inline',
-            hostIde: detectHostIde(null),
+            hostIde: host,
             calmMode: Boolean(devMem.calmMode),
-            preferredSeats: Array.isArray(devMem.preferredSeats) && devMem.preferredSeats.length >= 2 ? devMem.preferredSeats : undefined,
+            preferredSeats: Array.isArray(devMem.preferredSeats) && devMem.preferredSeats.length >= 2 ? hostLeads(devMem.preferredSeats, lead) : undefined,
             preferredQuorum: typeof devMem.preferredQuorum === 'number' ? devMem.preferredQuorum : undefined,
             liveRev: liveUiState.rev,
             view: 'start', activity: 'idle',
@@ -2268,7 +2289,8 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           providers,
           listProjects()
         );
-        const bootstrap = `<script>window.__COUNCIL_STANDALONE__ = { token: ${JSON.stringify(sessionToken)}, browse: ${canBrowse(req)}, apps: ${JSON.stringify(atThisComputer(req) ? appsHere({ home: appsHome }) : null)}, app: ${JSON.stringify(offer(req)?.link || '')}, door: ${JSON.stringify(door.offered && atThisComputer(req) ? door.view() : null)} };</script>`;
+        const opens = (req.url.match(/[?&]run=([\w-]{1,60})(?=&|$)/) || [])[1] || '';
+        const bootstrap = `<script>window.__COUNCIL_STANDALONE__ = { token: ${JSON.stringify(sessionToken)}, opens: ${JSON.stringify(opens)}, browse: ${canBrowse(req)}, editors: ${JSON.stringify(atThisComputer(req) ? editors.map(({ id, name }) => ({ id, name })) : [])}, apps: ${JSON.stringify(atThisComputer(req) ? appsHere({ home: appsHome }) : null)}, app: ${JSON.stringify(offer(req)?.link || '')}, door: ${JSON.stringify(door.offered && atThisComputer(req) ? door.view() : null)} };</script>`;
         const html = rawHtml.replace('<script>', `${bootstrap}\n<script>`);
         res.end(afterOpening(html));
       } catch (err) {
@@ -2320,6 +2342,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         if (call.name === 'council_browse_folder' && !canBrowse(req)) throw new Error('The folder window only opens on the computer Council runs on.');
         if (['council_connect_apps', 'council_try_apps', 'council_door'].includes(call.name) && !atThisComputer(req)) throw new Error('Apps can only be connected from the computer Council runs on.');
         if (call.name === 'council_cli_login' && !atThisComputer(req)) throw new Error('You can only sign in on the computer Council runs on.');
+        if (call.name === 'council_open_copy' && !atThisComputer(req)) throw new Error('An editor only opens on the computer Council runs on.');
         const answer = await answerCall(call);
         res.writeHead(answer.ok ? 200 : 400, { 'content-type': 'application/json' });
         res.end(JSON.stringify(answer));

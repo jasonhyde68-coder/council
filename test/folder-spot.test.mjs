@@ -42,7 +42,9 @@ test('a dropped folder is found by its name and what is in it, and never guessed
 });
 
 test('dropping only decides where the window opens: the person still lets Council in, and Council opens there next time', async () => {
-  const opened = [], answers = ['', site];
+  const opened = [], answers = ['', site], before = process.cwd();
+  write(path.join(own, 'elsewhere', 'a.txt'));
+  process.chdir(path.join(own, 'elsewhere')); // a project it starts in already
   const app = await startStandaloneWebApp({ port: 0, councilHome: process.env.COUNCIL_HOME, appsHome: home, chooseFolder: async (at) => { opened.push(at); return answers.shift(); } });
   const base = `http://127.0.0.1:${app.port}`;
   const call = async (name, args) => (await fetch(base + '/api/tool', { method: 'POST', headers: { 'x-council-token': app.sessionToken }, body: JSON.stringify({ name, arguments: args }) })).json();
@@ -55,6 +57,7 @@ test('dropping only decides where the window opens: the person still lets Counci
     assert.ok((await call('council_workspace_view', { scope: 'repo', repo_path: site, attach: true })).ok);
     assert.match(await (await fetch(base + '/')).text(), /"repoName":\s*"Holiday site"/);
   } finally {
+    process.chdir(before);
     await new Promise((r) => { app.server.closeAllConnections?.(); app.server.close(r); });
   }
 });
@@ -100,6 +103,12 @@ test('one dot for each file that was written, none for a look that finds nothing
   assert.equal(copies.size, 0, 'work that was finished before stays under "Your work"');
 });
 
+test('on a narrow page the threads end on the edge of the folder, and only while the folder stands there alone', () => {
+  const page = renderInteractiveFlightCard();
+  assert.match(page, /const docks = tall && page\.classList\.contains\('docks'\)/);
+  assert.match(page, /toggle\('docks', flowEl\('flowTop'\)\.firstElementChild\?\.id === 'folderSpot' && !flowEl\('flowTop'\)\.querySelector\('\.copy-box'\)\)/);
+});
+
 test('the place for a folder says what it is, and what was picked any other way', () => {
   const page = renderInteractiveFlightCard();
   const js = page.slice(page.indexOf('const canAddFolder ='), page.indexOf('function folderSpot('));
@@ -117,4 +126,30 @@ test('the place for a folder says what it is, and what was picked any other way'
   assert.equal(steady(undefined, { folderNote: { kind: 'in' } }), 'Open', 'files that could not be counted never look like still counting');
   assert.equal(steady(404), '', 'said once, then the name is enough');
   assert.match(page, /e\.preventDefault\(\); \/\/ without this the browser opens the file and Council is gone/);
+});
+
+test('the folder shows a hash with what the tests said, and Dev shows where the project stands', () => {
+  const page = renderInteractiveFlightCard();
+  const js = page.slice(page.indexOf('let folderGit = null;'), page.indexOf('const folderWords ='));
+  const says = (facts, details = false) => runInNewContext(js + '; folderGit = facts; gitWords()', { facts, state: { details } });
+  const tests = { state: 'passed', rewrote: false, same: true };
+  const facts = (more = {}, top = {}) => ({ git: true, hash: '28a0186', branch: 'main', changed: 0, landed: [{ hash: '28a0186', council: { tests: { ...tests, ...more } }, ...top }] });
+  assert.equal(says(facts()), '28a0186 · tests passed');
+  assert.equal(says(facts({ state: 'none' })), '28a0186 · no tests to run');
+  assert.equal(says(facts({ rewrote: true })), '28a0186 · tests passed, some were rewritten');
+  assert.equal(says(facts({ same: false })), '28a0186 · tests passed before it was merged');
+  assert.equal(says(facts({ state: 'failed', same: false })), '28a0186 · tests failed');
+  assert.equal(says(facts({}, { council: undefined })), '', 'a version of their own is not called tested');
+  assert.equal(says(facts({}, { hash: '1111111' })), '', 'the project has moved on since');
+  assert.equal(says(null), '');
+  assert.equal(says({ git: false }, true), '');
+  assert.equal(says({ ...facts(), changed: 3 }, true), 'main · 28a0186 · 3 not committed');
+  assert.equal(says({ ...facts(), branch: '' }, true), 'no branch · 28a0186');
+});
+
+test('Dev is one switch on the main screen, and the same setting as Details', () => {
+  const page = renderInteractiveFlightCard();
+  assert.match(page, /dev\.setAttribute\('role', 'switch'\);/);
+  assert.match(page, /dev\.onclick = \(\) => showDetails\(!state\.details\);/);
+  assert.match(page, /'aria-checked', String\(state\.details\)/);
 });

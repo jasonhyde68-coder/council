@@ -363,6 +363,7 @@ export function startApprovedWork({
           branch,
           folder: changedFiles.length > 0 ? top : '',
           tests: tests.state,
+          editedTests,
           testOutput: ['failed', 'already_failing', 'setup'].includes(tests.state) ? scanSecrets(tests.output || '', true).text : '',
           leftOut,
           reason,
@@ -461,7 +462,7 @@ export function commitChanges({ repoPath, hash }) {
   let raw = '';
   let about = '';
   try {
-    raw = git(repoPath, '-c', 'core.quotepath=off', 'show', '--format=', '--no-color', '--no-ext-diff', '--no-renames', '-U2', hash, '--', '.');
+    raw = git(repoPath, '-c', 'core.quotepath=off', 'show', '-m', '--first-parent', '--format=', '--no-color', '--no-ext-diff', '--no-renames', '-U2', hash, '--', '.');
     about = git(repoPath, 'show', '-s', '--format=%h%x1f%cI%x1f%s%x1f%b', hash);
   } catch { throw new Error('That version is not in this project any more.'); }
   const files = filesOf(raw);
@@ -471,19 +472,30 @@ export function commitChanges({ repoPath, hash }) {
 
 const samePath = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
 
+const isCopy = (repoPath, folder) => git(repoPath, 'worktree', 'list', '--porcelain').split('\n')
+  .some((line) => line.startsWith('worktree ') && samePath(line.slice(9).trim(), folder));
+const inCopies = (folder) => path.basename(path.dirname(folder)) === '.council-worktrees';
+
+/** The folder of a finished step that can be opened in an editor: only a copy Council made for this project and Git still knows. */
+export function copyToOpen({ runId, repoPath, runsDir = getDefaultRunsDir() }) {
+  const work = readWork(runId, { runsDir });
+  if (work?.status === 'working') throw new Error('This copy is still being worked in. It can be opened once that is finished.');
+  const folder = work?.kept ? '' : work?.copies.at(-1)?.folder;
+  if (!folder || !inCopies(folder) || !isCopy(repoPath, folder) || !fs.existsSync(folder)) throw new Error('That copy is not there any more.');
+  return folder;
+}
+
 /**
  * Removes one copy and its branch. Only ever a copy Council made for this project: git has to list the folder as one of
  * its copies, inside Council's own folder. Unless `force` is set, a copy with unsaved changes stays.
  */
 async function removeCopy(repoPath, { folder, branch }, { force }) {
-  const listed = git(repoPath, 'worktree', 'list', '--porcelain').split('\n')
-    .some((line) => line.startsWith('worktree ') && samePath(line.slice(9).trim(), folder));
-  if (listed) {
-    if (path.basename(path.dirname(folder)) !== '.council-worktrees') return false;
+  if (isCopy(repoPath, folder)) {
+    if (!inCopies(folder)) return false;
     const removed = await runProgram('git', ['-c', 'core.longpaths=true', 'worktree', 'remove', ...(force ? ['--force'] : []), folder],
       { cwd: repoPath, timeoutMs: TEST_TIME_MS });
     if (removed.code !== 0) {
-      if (!force) return false;
+      if (!force && isCopy(repoPath, folder)) return false; // nothing was touched: it holds changes, or someone locked it
       // Git gives up halfway when a program still has a file open, and then no longer knows the folder
       try { await fs.promises.rm(folder, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }); } catch { return false; }
       git(repoPath, 'worktree', 'prune');
@@ -550,7 +562,7 @@ export function keepWork({ runId, repoPath, constraints = [], runsDir = getDefau
     work.kept = true;
     work.keptAt = new Date().toISOString();
     work.summary.decide = work.note ? `It's in your project now. Still open: ${work.note}` : "Nothing. It's in your project now.";
-    if (!tested && work.details.tests === 'passed') work.summary.proof += ' Your project has changed since then, so run them once more.';
+    if (!tested && work.details.tests === 'passed') work.summary.proof += ' Something has changed since then, so run them once more.';
     writeJsonAtomic(file, work);
 
     const left = [];
@@ -558,9 +570,11 @@ export function keepWork({ runId, repoPath, constraints = [], runsDir = getDefau
     work.copies = left;
     Object.assign(work.details, {
       commit: git(repoPath, 'rev-parse', '--short', 'HEAD').trim(),
+      testedAsKept: tested,
       branch: copy.baseBranch || '',
       folder: left[0]?.folder || '',
-      reason: left.length > 0 ? 'The copy is still there because it holds changes that are not in your project.' : '',
+      reason: !left.length ? '' : left.some((c) => fs.existsSync(path.join(c.folder, '.git'))) ? 'The copy is still there because it holds changes that are not in your project.'
+        : 'The folder of the copy is still open in another program. Everything in it is in your project, so it can be deleted once that is closed.',
     });
     writeJsonAtomic(file, work);
     return work;

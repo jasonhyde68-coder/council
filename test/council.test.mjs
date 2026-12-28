@@ -501,6 +501,8 @@ test('provider ceiling & live MCP stdio + CLI entry points enforce authorization
       assert.deepEqual(toolNames, [
         'council_ask',
         'council_direct',
+        'council_follow',
+        'council_guide',
         'council_handoff',
         'council_inspect',
         'council_live_state',

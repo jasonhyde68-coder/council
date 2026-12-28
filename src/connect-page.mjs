@@ -43,9 +43,8 @@ export const CONNECT_CSS = String.raw`
 .one-screen .connect-next{display:flex;gap:6px;flex:none}
 .one-screen .connect-dialog #gptCode{flex:none;padding:6px 12px;border:1px solid var(--line);border-radius:10px;background:var(--paper);font:700 19px/1.2 ui-monospace,Consolas,monospace;letter-spacing:.08em;user-select:all}
 .one-screen .connect-dialog #gptCode.hidden{display:none}
-.one-screen #connectPill{background:var(--green);color:#ffffff;border:1px solid transparent;border-radius:999px;font:inherit;font-size:var(--t-xs);font-weight:650;padding:5px 12px;cursor:pointer}
-.one-screen.dark #connectPill{color:var(--paper)}
-.one-screen #connectPill:hover{filter:brightness(1.06)}
+.one-screen #connectPill{background:none;color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 55%,transparent);border-radius:999px;font:inherit;font-size:var(--t-xs);font-weight:650;padding:5px 12px;cursor:pointer}
+.one-screen #connectPill:hover{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
 @media (max-width:640px){.one-screen .connect-do{flex-direction:column;align-items:stretch}.one-screen .connect-dialog #gptCode{text-align:center}.one-screen .connect-next{flex-direction:column}.one-screen .connect-apps{grid-template-columns:1fr 1fr}.one-screen .top-right>#connectPill{flex:1 1 100%;margin:0;text-align:center}}
 `;
 

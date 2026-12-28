@@ -570,7 +570,13 @@ export function askCost({ seats = null, selectedModels = [], providers = checkPr
 }
 export const describeAskCost = (options) => askCost(options).label;
 
-/** What an app said itself after a sign-in from Council. It counts for more than the files it leaves behind. */
+/** The app on this computer that someone signs in to, for Claude, Codex or Antigravity. */
+export function appToSignIn(id) {
+  const exe = { claude: findLocalClaudeExe, codex: findLocalCodexExe, gemini: findLocalAgyExe }[id]();
+  return exe ? { exe } : null;
+}
+
+/** What an app said itself, after a sign-in from Council or when it was asked. It counts for more than the files it leaves behind. */
 const appSaid = new Map();
 export function noteSignedIn(provider, yes) {
   appSaid.set(provider, yes);

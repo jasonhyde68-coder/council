@@ -190,7 +190,7 @@ async function sendingWindow(t, repo, question, over = {}, lead = []) {
   const rows = dialog.all('label').map((l) => `${l.firstChild.checked ? '[x]' : '[ ]'} ${l.textContent}`);
   const button = dialog.all('footer')[0].children[1];
   const settle = async () => { while (/Checking/.test(dialog.textContent)) await new Promise((r) => setTimeout(r, 20)); };
-  return { rows, button: button.textContent, words: dialog.textContent, tick: async (i, on) => { const box = dialog.all('label')[i].firstChild; box.checked = on; box.onchange(); await settle(); return dialog.all('label').map((l) => l.firstChild.checked); }, send: () => { button.onclick(); return answer; } };
+  return { rows, folded: !dialog.all('details')[0].open, button: button.textContent, words: dialog.textContent, tick: async (i, on) => { const box = dialog.all('label')[i].firstChild; box.checked = on; box.onchange(); await settle(); return dialog.all('label').map((l) => l.firstChild.checked); }, send: () => { button.onclick(); return answer; } };
 }
 
 test('your code goes along by itself, and you see it before it is sent', async (t) => {
@@ -252,8 +252,9 @@ test('the Lead gets the project from the first message on, and a chat is stopped
   const q = 'Regulars say their orders vanish. What should I do first?';
   const first = await sendingWindow(t, repo, q, {}, lead);
   assert.deepEqual(first.rows.sort(), ['[x] README.md', '[x] src/list.mjs', '[x] src/page.mjs']);
-  assert.match(first.words, /What Claude will see[^]*so Claude knows what this is about[^]*Claude will read[^]*You see this again only for files that are new to Claude[^]*one plan/);
+  assert.match(first.words, /What Claude will see[^]*so Claude knows what this is about[^]*Choose what goes along[^]*You see this again only for files that are new to Claude[^]*one plan/);
   assert.equal(first.button, 'Send with these files');
+  assert.equal(first.folded, true, 'the names at a glance, the ticks only when asked for');
   await first.tick(2, false);
   const sent = await first.send();
   assert.deepEqual([sent.files.length, sent.kept_back.length], [2, 1]);

@@ -2,33 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFile, execFileSync } from 'node:child_process';
 import { asksIn, designGuideFor } from './design-taste.mjs';
+import { isExcludedPath, loadCouncilIgnore, scanSecrets } from './hold-back.mjs';
 
-const EXCLUDED_BASENAMES = new Set([
-  'package-lock.json',
-  'pnpm-lock.yaml',
-  'yarn.lock',
-  'bun.lockb',
-  '.ds_store',
-]);
-
-const EXCLUDED_PATTERNS = [
-  /(^|[\\/])\.env($|\.)/i,
-  /\.(pem|key|p12|pfx|jks|keystore)$/i,
-  /(^|[\\/])id_(rsa|ed25519|ecdsa)(\.pub)?$/i,
-  /(^|[\\/])(credentials|secrets?)\.(json|ya?ml|toml|txt|ini)$/i,
-  /(^|[\\/])(node_modules|\.git|dist|build|\.next|coverage)([\\/]|$)/i,
-  /\.(png|jpe?g|gif|webp|ico|pdf|zip|tar|gz|woff2?|ttf|exe|dll|so|dylib|mp4|mp3)$/i,
-];
-
-const SECRET_REGEXES = [
-  { name: 'Anthropic API key', re: /\bsk-ant-[A-Za-z0-9_-]{20,}\b/g },
-  { name: 'OpenAI API key', re: /\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{24,}\b/g },
-  { name: 'Google API key', re: /\bAIza[0-9A-Za-z_-]{30,}\b/g },
-  { name: 'GitHub token', re: /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{24,}\b/g },
-  { name: 'AWS access key', re: /\bAKIA[0-9A-Z]{16}\b/g },
-  { name: 'Private key block', re: /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g },
-  { name: 'Inline secret assignment', re: /\b(?:API_KEY|SECRET_KEY|ACCESS_TOKEN|PRIVATE_KEY|PASSWORD)\s*[:=]\s*["']?[A-Za-z0-9_\-./+]{12,}["']?/gi },
-];
+export { isExcludedPath, loadCouncilIgnore, scanSecrets };
 
 export function estimateTokens(text) {
   return Math.ceil((text?.length ?? 0) / 4);
@@ -37,45 +13,6 @@ export function estimateTokens(text) {
 /** How much members can be sent in one go, and how much of that the changes may take up, in tokens. */
 const roomFor = (large) => (large ? 28000 : 16000);
 const diffRoom = (wholeBranch, room = roomFor(wholeBranch)) => Math.floor(room * (wholeBranch ? 0.9 : 0.55));
-
-export function isExcludedPath(relPath, ignorePatterns = []) {
-  const normalized = relPath.replaceAll('\\', '/');
-  const base = path.basename(normalized).toLowerCase();
-  if (EXCLUDED_BASENAMES.has(base)) return true;
-  if (EXCLUDED_PATTERNS.some((re) => re.test(normalized))) return true;
-  for (const pat of ignorePatterns) {
-    if (pat.endsWith('/') && normalized.startsWith(pat)) return true;
-    if (normalized === pat || normalized.endsWith('/' + pat)) return true;
-  }
-  return false;
-}
-
-export function loadCouncilIgnore(repoPath) {
-  const ignoreFile = path.join(repoPath, '.councilignore');
-  if (!fs.existsSync(ignoreFile)) return [];
-  return fs
-    .readFileSync(ignoreFile, 'utf8')
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) => l && !l.startsWith('#'));
-}
-
-export function scanSecrets(text, redact = false) {
-  const findings = [];
-  let output = text;
-  for (const { name, re } of SECRET_REGEXES) {
-    re.lastIndex = 0;
-    const matches = output.match(re);
-    if (matches && matches.length > 0) {
-      findings.push({ type: name, count: matches.length });
-      if (redact) {
-        re.lastIndex = 0;
-        output = output.replace(re, '<REDACTED_SECRET>');
-      }
-    }
-  }
-  return { findings, text: output };
-}
 
 function parseFileSpec(spec) {
   // Supports "src/auth.ts" or "src/auth.ts:10-80"
@@ -145,7 +82,7 @@ function readGitDiff(repoPath, diffMode) {
     }
   }
   try {
-    return { base, raw: git(repoPath, ['diff', '--no-color', ...(base ? [base.sha] : UNSAVED.get(diffMode)), '--', '.']) };
+    return { base, raw: git(repoPath, ['diff', '--relative', '--no-color', ...(base ? [base.sha] : UNSAVED.get(diffMode)), '--', '.']) };
   } catch (err) {
     return { base, raw: `[git diff unavailable: ${err?.message?.split('\n')[0] ?? 'not a git repo'}]` };
   }
@@ -181,7 +118,7 @@ export function fitDiff(diff, maxChars) {
 
 export function filterGitDiff(rawDiff, ignorePatterns) {
   if (!rawDiff.trim()) return { filtered: '', excludedFromDiff: [] };
-  const chunks = rawDiff.split(/(?=^diff --git )/m);
+  const chunks = rawDiff.split(/(?=^diff --(?:git|cc|combined) )/m);
   const kept = [];
   const excludedFromDiff = [];
   const unescapeGitPath = (s) =>
@@ -195,6 +132,12 @@ export function filterGitDiff(rawDiff, ignorePatterns) {
         excludedFromDiff.push(`${src === dst ? dst : `${src} -> ${dst}`} (excluded from diff)`);
         continue;
       }
+    }
+    // A file in the middle of a merge has one name on its first line
+    const merging = chunk.match(/^diff --(?:cc|combined) (?:"([^"]+)"|(.+?))\r?$/m);
+    if (merging && isExcludedPath(unescapeGitPath(merging[1] || merging[2]), ignorePatterns)) {
+      excludedFromDiff.push(`${unescapeGitPath(merging[1] || merging[2])} (excluded from diff)`);
+      continue;
     }
     kept.push(chunk);
   }
@@ -249,7 +192,7 @@ export async function findWork(repoPath) {
   const ignore = loadCouncilIgnore(repoPath);
   const names = (out) => String(out || '').split('\0').filter((f) => f && !/[\x00-\x1f]/.test(f) && !isExcludedPath(f, ignore));
   const changedSince = async (sha) => {
-    const parts = String((await askGit(repoPath, ['diff', '--numstat', '-z', sha, '--', '.'])) || '').split('\0');
+    const parts = String((await askGit(repoPath, ['diff', '--relative', '--numstat', '-z', sha, '--', '.'])) || '').split('\0');
     const files = [];
     let lines = 0;
     for (let i = 0; i < parts.length; i++) {

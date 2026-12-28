@@ -11,6 +11,7 @@ import { aboutCouncil, findHowTo, HOW_TO, howWords, leadFor, leadSeat } from './
 import { LEAD_CSS, LEAD_HTML, LEAD_JS } from './lead-page.mjs';
 import { CONNECT_CSS, CONNECT_HTML, CONNECT_JS } from './connect-page.mjs';
 import { BUSY_LINE_CSS, BUSY_LINE_JS } from './busy-line.mjs';
+import { SLIM_BAR_CSS, SLIM_BAR_JS } from './slim-bar.mjs';
 import { FOLDER_SPOT_CSS, FOLDER_SPOT_JS } from './folder-spot.mjs';
 import { SIGN_IN_CSS, SIGN_IN_JS } from './sign-in-page.mjs';
 import { CHAT_MESSAGE } from './setup.mjs';
@@ -150,7 +151,7 @@ async function checkReviewContext(q, lead = '', leadId = '') {
   const fits = typeof state.workAlong === 'string' && along ? notes : (found.suggested || []).filter(f => state.workAlong !== false || !notes.includes(f)); // kept their work back: then nothing goes along by itself
   let mode = along || 'none';
   const dialog = document.createElement('dialog');
-  dialog.className = 'context-check';
+  dialog.className = 'context-check sends';
   dialog.setAttribute('aria-labelledby', 'checkHeading');
   document.body.append(dialog);
   function add(tag, text, parent=dialog) {
@@ -181,10 +182,16 @@ async function checkReviewContext(q, lead = '', leadId = '') {
   if (previousRecommendation()) add('p',say('Includes the previous recommendation and your new question.'));
   const told = typeof chatNotes === 'function' && !lead && [chatNotes() && 'what you told your Lead', wantsNote() && 'what you said this project has to be'].filter(Boolean).join(' and ');
   if (told) add('p', 'Also goes along: ' + told + '.');
-  const options = add('div','');
-  const manifest = add('div','');
+  // What goes along at a glance, each file once. Ticking them one by one is behind a line that opens
+  const body = add('div','');
+  const about = add('p','',body);
+  const manifest = add('div','',body);
   manifest.setAttribute('role','status');
-  if (typeof scrollArea === 'function') [options, manifest].forEach((el) => scrollArea(el));
+  const fold = add('details','',body);
+  add('summary','Choose what goes along',fold);
+  const options = add('div','',fold);
+  const after = add('div','',body);
+  if (typeof scrollArea === 'function') scrollArea(body);
   const footer = add('footer','');
   action(say('Back to draft'), () => dialog.close(), false, footer);
   let key, version = 0;
@@ -259,17 +266,19 @@ async function checkReviewContext(q, lead = '', leadId = '') {
     if (seq !== version || !dialog.open) return;
     const m = res.result?.structuredContent;
     manifest.replaceChildren();
+    after.replaceChildren();
     if (!res.ok || !m?.previewKey) {
       add('p',say(res.error) || say('Choose an authorized repository to preview.'),manifest);
       return;
     }
     if (!options.children.length) {
       const fresh = codeQuestion || wanted || along ? (work?.fresh || []).filter(f => !fits.includes(f)) : [];
-      add('p',along ? 'This goes along with your question. Untick anything you want to keep back.'
-        : selected.size ? (lead ? 'From ' + name + ', so ' + lead + ' knows what this is about. Untick any to keep back.'
-          : onlyNotes ? 'What ' + name + ' says about itself, so members know its rules and where it stands. Untick any to keep back.'
-          : 'Files from ' + name + ' that fit your question' + (found.notes?.length ? ', and what it says about itself' : '') + '. Untick any to keep back.')
-        : (lead || 'Members') + ' cannot open ' + name + ' themselves. If this is about ' + (work ? 'your code' : 'something in it') + ', add the file.',options);
+      about.textContent = (along ? 'This goes along with your question.'
+        : selected.size ? (lead ? 'From ' + name + ', so ' + lead + ' knows what this is about.'
+          : onlyNotes ? 'What ' + name + ' says about itself, so members know its rules and where it stands.'
+          : 'Files from ' + name + ' that fit your question' + (found.notes?.length ? ', and what it says about itself' : '') + '.')
+        : (lead || 'Members') + ' cannot open ' + name + ' themselves. If this is about ' + (work ? 'your code' : 'something in it') + ', add the file.');
+      fold.open = Boolean(target || (mode === 'none' && !selected.size)); // nothing goes along yet, so there is something to choose
       if (work) workChoices();
       else if (!found.projectFiles?.length) add('p',say('Git changes unavailable here. Choose a repository or send the question alone.'),options);
       for (const file of fits) fileChoice(file,true);
@@ -278,18 +287,19 @@ async function checkReviewContext(q, lead = '', leadId = '') {
     }
     const hasCode = m.diffFiles.length || m.includedFiles.length;
     const blocked = m.secretCount || (mode !== 'none' && !m.diffFiles.length) || m.droppedFiles.length || selected.size !== m.includedFiles.length;
-    add('strong',hasCode ? (lead || 'Members') + ' will read' : say('Only your question. No code is sent.'),manifest);
-    if (hasCode) add('p',[...new Set(m.diffFiles.concat(m.includedFiles))].join(' · '),manifest);
+    if (hasCode) add('p',[...new Set(m.diffFiles.concat(m.includedFiles))].join(' · '),manifest).className = 'goes' + (m.diffFiles.length ? '' : ' ticked');
+    else add('strong',say('Only your question. No code is sent.'),manifest);
     if (mode !== 'none' && !m.diffFiles.length) add('p',say('No tracked changes available. Uncheck changes to continue.'),manifest);
     if (m.leftOut?.length) add('p','Too much to send in one go. Not included · '+m.leftOut.join(' · '),manifest);
     else if (m.truncated) add('p',say('Only part of the code fits. Narrow the selection for full coverage.'),manifest);
     if (m.excludedFiles.length) add('p','Skipped · '+m.excludedFiles.join(' · '),manifest);
     if (m.droppedFiles.length) add('p','Does not fit with the rest: '+m.droppedFiles.map(f => f.replace(/ \(~[^)]*\)$/, '')).join(', ')+'. Untick it, or something else to make room.',manifest);
     if (m.secretCount) add('p',say('Possible secret detected. Remove it before sending.'),manifest);
-    if (lead && hasCode) add('small',(found.others ? 'Also goes along: the names of ' + (found.others === 1 ? 'the other file' : 'the other files') + ', so ' + lead + ' can ask for one. ' : '') + 'You see this again only for files that are new to ' + lead + '.',manifest);
-    if (onlyNotes && hasCode) add('small','You see this again only when something in it is new to a member.',manifest);
-    add('small','Cost if you send it: '+(lead ? leadCostLabel(m.estimatedTokens) : askCostLabel(m.estimatedTokens)),manifest);
-    add('small',say('Local preview · ~'+m.estimatedTokens.toLocaleString()+' tokens · Nothing sent','Nothing has been sent yet.'),manifest);
+    if (lead && hasCode) add('small',(found.others ? 'Also goes along: the names of ' + (found.others === 1 ? 'the other file' : 'the other files') + ', so ' + lead + ' can ask for one. ' : '') + 'You see this again only for files that are new to ' + lead + '.',after);
+    if (onlyNotes && hasCode) add('small','You see this again only when something in it is new to a member.',after);
+    add('small','Cost if you send it: '+(lead ? leadCostLabel(m.estimatedTokens) : askCostLabel(m.estimatedTokens)),after);
+    if (state.detailLevel === 'technical') add('small',say('Local preview · ~'+m.estimatedTokens.toLocaleString()+' tokens · Nothing sent','Nothing has been sent yet.'),after);
+    if (blocked) fold.open = true;
     key = m.previewKey;
     send.textContent = blocked ? say('Check selection') : hasCode ? say('Send with code') : say('Send question only');
     send.disabled = Boolean(blocked);
@@ -2043,6 +2053,15 @@ ${styleCss()}
 .one-screen .guide-body.scrolls:not([hidden]):not(.hidden){display:block}
 .one-screen .context-check>div:first-of-type:not(.scrolls){max-height:none;overflow:visible}
 .one-screen .context-check>.scrolls{max-height:26vh}
+.one-screen .context-check.sends[open]{display:flex;flex-direction:column}
+.one-screen .context-check.sends>*{flex:none}
+.one-screen .context-check.sends>.scrolls{flex:0 1 auto;min-height:0;max-height:none;margin:0 0 16px;overflow:auto}
+.one-screen .context-check.sends h2{margin-bottom:6px}
+.one-screen .context-check.sends [role=status]{margin:14px 0 6px}
+.one-screen .context-check.sends [role=status]>:is(p,strong):first-child{margin:0}
+.one-screen .context-check.sends:has(details[open]) [role=status]:has(>.ticked:only-child){display:none}
+.one-screen .context-check.sends summary{padding:8px 0;color:var(--accent);cursor:pointer}
+.one-screen .context-check.sends footer .btn{flex:1 1 auto}
 /* A pop-up taller than the window tightens up, then uses the width, then shrinks a little (see fitDialogs). What is still too tall scrolls. */
 .one-screen dialog:is(.tight-1,.tight-2,.tight-3){padding:14px 18px}
 .one-screen dialog:is(.tight-1,.tight-2,.tight-3) :is(h2,h3,p){margin-top:4px;margin-bottom:6px}
@@ -2069,7 +2088,7 @@ ${orbitCss}
 ${FLOATING_DESK_CSS}
 ${SMOOTH_CSS}
 ${LONG_TABLE_CSS}
-${FLOW_CSS}
+${FLOW_CSS}${SLIM_BAR_CSS}
 ${FINDS_CSS}
 ${PANEL_CSS}
 ${OFF_CSS}
@@ -3129,6 +3148,7 @@ const appLook = Boolean(standaloneCfg) || inEditor;
 let tellEditor = () => {}; // the height the panel needs, to the editor it is in
 let mcpHostReady = Boolean(standaloneCfg);
 let hostCapabilities = {};
+let hostContext = {}; // what the editor says about the place the panel has: how big it may be, how big it is
 let rpcId = 1;
 const pendingRpc = new Map();
 
@@ -3183,6 +3203,17 @@ function callMcpTool(name, args, ticket) {
   });
 }
 
+/** One request to the editor itself. Without an answer in time it counts as a no. */
+function askHost(method, params) {
+  if (!mcpHostReady || standaloneCfg) return Promise.resolve({ ok: false });
+  return new Promise((resolve) => {
+    const id = rpcId++;
+    const timer = setTimeout(() => { pendingRpc.delete(id); resolve({ ok: false }); }, 8000);
+    pendingRpc.set(id, (res) => { clearTimeout(timer); resolve(res); });
+    postToHost({ jsonrpc: '2.0', id, method, params });
+  });
+}
+
 function sendHostMessage(text) {
   if (!mcpHostReady || standaloneCfg) return Promise.resolve({ ok: false, standalone: true });
   return new Promise((resolve) => {
@@ -3207,6 +3238,7 @@ function sendHostMessage(text) {
 if (window.parent && window.parent !== window) {
   let asked = 0;
   const sendInlineSize = (again) => {
+    if (inEditor && panelIsFull()) return; // it fills the editor, which knows how big that is
     try {
       const h = inEditor ? panelHeight() : Math.max(260, Math.min(2400, Math.ceil(document.documentElement.scrollHeight || document.body.scrollHeight || 480)));
       if (again === false && h === asked) return;
@@ -3223,6 +3255,8 @@ if (window.parent && window.parent !== window) {
   pendingRpc.set(initId, (res) => {
     mcpHostReady = true;
     hostCapabilities = res?.result?.hostCapabilities || {};
+    hostContext = res?.result?.hostContext || {};
+    if (inEditor) drawPanelSize();
     postToHost({ jsonrpc: '2.0', method: 'ui/notifications/initialized', params: {} });
     syncPrompt();
   });
@@ -3232,8 +3266,8 @@ if (window.parent && window.parent !== window) {
     method: 'ui/initialize',
     params: {
       protocolVersion: '2026-01-26',
-      clientInfo: { name: 'council-workspace', version: '0.8.2' },
-      capabilities: {},
+      appInfo: { name: 'council', version: '0.8.2' },
+      appCapabilities: inEditor ? { availableDisplayModes: ['inline', 'fullscreen'] } : {},
     },
   });
 }
@@ -3874,7 +3908,7 @@ async function selectFolder(path, runId='', transferDraft=false) {
     }
     if (transferDraft) Object.assign(state,{objective:draft,view:'start',attachDiff:false,diffManifest:null,
       parentRunId:'',parentRunTitle:'',activeGoalId:'',chamberReady:false,proseMode:false});
-    if (!general) folderNote = { kind: 'in', text: '', busy: true }; // open, and still counting what is in it
+    if (!general && folderKey(cameFrom) !== dest) folderNote = { kind: 'in', text: '', busy: true }; // open, and still counting what is in it
     tellFolder(say('Opened ' + repoName, general ? 'Your question is not about a project now.' : undefined));
   }
   field.value = state.objective;
@@ -3884,6 +3918,7 @@ async function selectFolder(path, runId='', transferDraft=false) {
   renderAll();
   const note = folderNote, looked = typeof refreshWork === 'function' ? refreshWork() : null;
   if (note?.busy) Promise.resolve(looked).catch(() => {}).then(() => { if (folderNote === note) { noteFolder('in', '', 9000); if (typeof lands === 'function') lands(document.getElementById('folderSpot')); } });
+  if (typeof seeFolder === 'function') seeFolder();
   if (!runId && typeof atFolder === 'function' && atFolder() && isWide() && document.activeElement === document.body) field.focus({ preventScroll: true });
   if (typeof waiting !== 'undefined') for (const job of waiting.values()) showJob(job);
 }
@@ -5340,7 +5375,8 @@ function renderAll() {
   renderDepthTimes();
   document.getElementById('depthSelect').value = ensemble.tier;
   const depthControl = document.getElementById('depthSelect');
-  depthControl.title = 'Review depth · ' + (depthControl.selectedOptions?.[0]?.textContent || ensemble.tier);
+  depthControl.title = 'How hard members think: ' + (depthControl.selectedOptions?.[0]?.textContent || ensemble.tier);
+  depthControl.closest?.('.depth-trigger')?.classList.toggle('set', ensemble.tier !== 'balanced');
   renderAskCost();
   const notes = runningLow().filter((m) => m.id === 'money').map((m) => m.words)
     .concat(state.autoRosterMode === 'single_account' && state.autoRosterNote && state.details ? [state.autoRosterNote] : []);
@@ -8768,6 +8804,7 @@ ${SEAT_VERDICTS_JS}
 ${CARRY_ORBS_JS}
 ${FINDS_JS}
 ${FLOW_JS}
+${SLIM_BAR_JS}
 const CHAT_MESSAGE = ${JSON.stringify(CHAT_MESSAGE)};
 ${CONNECT_JS}
 ${SIGN_IN_JS}
@@ -9215,17 +9252,43 @@ document.getElementById('starReviewBtn')?.addEventListener('click', async () => 
   }
 });
 
-/** Everything of this session in one PDF, with one press and nothing to choose. Without a browser that can make one, the print window does it. */
+const SAVES = 'The whole session: where it ended, what was done and found, then everything that was said';
+const SAVE_TYPES = [['pdf', 'PDF', 'application/pdf'], ['html', 'Web page', 'text/html'], ['txt', 'Text', 'text/plain']];
+/**
+ * Everything of this session as one file. The computer's own "Save as" window asks for the name, the place and the kind.
+ * A browser without that window puts a PDF with the downloads, and one that cannot make a PDF prints it.
+ */
 async function saveSession(b, runId = '') {
   if (b.ariaBusy === 'true') return;
+  const what = { run_id: runId || undefined, chat_id: runId ? undefined : state.chat?.id, ...ideaFolder() };
+  let to = null, as = 'pdf';
+  if (window.showSaveFilePicker) {
+    const named = await callMcpTool('council_save_session', { ...what, as: 'name' }).catch(() => ({})), out = named.result?.structuredContent;
+    if (!out) return setToast(named.error || 'It could not be saved. Try again.');
+    const types = SAVE_TYPES.filter(([end]) => out.pdf || end !== 'pdf');
+    try {
+      to = await window.showSaveFilePicker({ suggestedName: out.filename + '.' + types[0][0], types: types.map(([end, words, mime]) => ({ description: words, accept: { [mime]: ['.' + end] } })) });
+    } catch (err) {
+      if (err.name === 'AbortError') return; // closed without saving
+    }
+    if (to) as = SAVE_TYPES.find(([end]) => to.name.toLowerCase().endsWith('.' + end))?.[0] || types[0][0];
+  }
   const was = b.textContent;
   b.ariaBusy = 'true'; // not disabled: whoever got here with the keyboard keeps their place
   b.textContent = 'Saving…';
-  const res = await callMcpTool('council_save_session', { run_id: runId || undefined, chat_id: runId ? undefined : state.chat?.id, ...ideaFolder() }).catch(() => ({}));
+  const res = await callMcpTool('council_save_session', { ...what, as }).catch(() => ({}));
   b.ariaBusy = null;
   b.textContent = was;
   const out = res.result?.structuredContent;
-  if (!out) return setToast(res.error || 'The PDF could not be made. Try again.');
+  if (!out || (to && as === 'pdf' && !out.pdf)) return setToast(res.error || 'The PDF could not be made. Try again, or pick another kind.');
+  if (to) {
+    try {
+      const file = await to.createWritable();
+      await file.write(as === 'pdf' ? Uint8Array.from(atob(out.pdf), (c) => c.charCodeAt(0)) : as === 'txt' ? out.text : out.html);
+      await file.close();
+    } catch { return setToast('It could not be written there. Try another place.'); }
+    return setToast('Saved as “' + to.name + '”.');
+  }
   if (out.pdf) {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([Uint8Array.from(atob(out.pdf), (c) => c.charCodeAt(0))], { type: 'application/pdf' }));
@@ -9410,6 +9473,7 @@ function applyStructuredPayload(payload, { autoSwitchView = false } = {}) {
   if (Array.isArray(payload.recentRuns)) state.recentRuns = payload.recentRuns;
   if (payload.left) state.left = payload.left;
   if (payload.chat) state.chat = payload.chat;
+  if (payload.chatNow !== undefined) state.chatNow = payload.chatNow;
   if (payload.providers && Object.keys(payload.providers).length) state.providers = payload.providers;
   if (payload.usage) state.usage = payload.usage;
   if (payload.usageOneLiner) {
@@ -9462,6 +9526,11 @@ window.addEventListener('message', (event) => {
     cb({ ok: !msg.error, result: msg.result, cause: msg.error });
     return;
   }
+  if (msg.method === 'ui/notifications/host-context-changed') {
+    Object.assign(hostContext, msg.params);
+    if (inEditor) drawPanelSize();
+    return;
+  }
   if (msg.method === 'ui/notifications/tool-input') {
     mcpHostReady = true;
     const args = msg.params?.arguments || {};
@@ -9476,6 +9545,7 @@ window.addEventListener('message', (event) => {
   if (msg.method === 'ui/notifications/tool-result') {
     mcpHostReady = true;
     const payload = msg.params?.structuredContent || msg.params;
+    if (inEditor && payload?.review) toldChat = payload.review.runId; // the chat got this one itself
     applyStructuredPayload(payload, { autoSwitchView: true });
     if (inEditor && state.review) answerOnLines();
     return;
@@ -9499,6 +9569,7 @@ async function pollLiveLoop() {
       if (res.ok && res.result?.structuredContent && !res.result.structuredContent.unchanged) {
         const next = res.result.structuredContent;
         const ran = !isIdle(), shown = state.review?.runId;
+        if (inEditor && next.review && !waiting.size) toldChat = next.review.runId;
         if (!standaloneCfg) applyStructuredPayload(next);
         if (inEditor && ran && isIdle() && !waiting.size && state.review && state.review.runId !== shown) answeredInChat();
         else if (revision === folderRevision && ['reviewing','synthesizing'].includes(state.activity)
@@ -9895,7 +9966,7 @@ function renderWorkStart() {
   if (table) showStart(box, ...table);
   line.classList.toggle('hidden', !on);
   const now = on && !table && startLine(w, typed);
-  line.classList.toggle('quiet', !now);
+  line.classList.toggle('quiet', !now || (!now[0] && !now[2].length));
   if (now) showLine(line, ...now, w?.edited.length);
   // Keep file-sharing choices visible when they affect a pending question.
   if (line.closest?.('#viewStart.orbs,#flow')) {
@@ -9914,7 +9985,6 @@ function startLine(w, typed) {
   const n = files.length;
   const work = n > 0 || Boolean(w?.commits);
   const commits = (k) => k + (k === 1 ? ' commit' : ' commits');
-  const wholeCheck = [say('Analyze codebase', 'Check my project'), () => checkProject('quick'), 'You see the files and the price first'];
   const how = howToFor();
   if (how) {
     const lead = how === 'lead' && leadMember();
@@ -9937,15 +10007,13 @@ function startLine(w, typed) {
   if (n) {
     const buttons = [[n === 1 ? 'Review it' : 'Review them', reviewChanges]];
     if (w.commits) buttons.push([say('Review the whole branch', 'Check all my work'), reviewBranch]);
-    if (state.files > 0) buttons.push(wholeCheck);
     return ['You have ' + n + (n === 1 ? ' changed file' : ' changed files'), fewNames(files) + (w.branch && state.details ? ' · on ' + w.branch : ''), buttons];
   }
   if (w?.commits) return [say(commits(w.commits) + ' on ' + (w.branch || 'this branch') + (w.commits === 1 ? ' is' : ' are') + ' not in ' + w.base + ' yet', 'You have finished work that is not in the main project yet'),
-    w.branchFiles + (w.branchFiles === 1 ? ' changed file' : ' changed files'), [[say('Review this branch', 'Check it'), reviewBranch], ...(state.files > 0 ? [wholeCheck] : [])]];
+    w.branchFiles + (w.branchFiles === 1 ? ' changed file' : ' changed files'), [[say('Review this branch', 'Check it'), reviewBranch]]];
   const tour = !tourTaken() && !state.recentRuns?.length ? ['Show me around', startTour] : null;
   if (state.scope === 'repo' && !w && state.readable === 0) return ['No text or code here for Council to read', 'It reads text and code files, not Word or PDF', standaloneCfg.browse ? [['Pick another folder', browseFolder]] : []];
   let buttons = STARTERS.filter((s) => !s.files || state.readable > 0).map((s) => [s.label, () => startWith(s.text)]);
-  if (state.scope === 'repo' && (state.files > 0 || (w && state.readable > 0))) buttons.unshift(wholeCheck);
   if (w?.back) buttons.unshift([say('Review my last commit', 'Check my last change'), () => startWith(say('Review my last commit. What is wrong, and what should I fix first?', 'Check the last change I saved. What is wrong, and what should I fix first?'), 'HEAD~1')]);
   if (tour) buttons = [...buttons.slice(0, 2), tour];
   return ['', '', buttons.slice(0, 3)];
@@ -10461,6 +10529,7 @@ function renderWork(r) {
     line('What changed for you', w.summary.changed);
     line('How we know it works', w.summary.proof);
     line('What you need to decide', w.summary.decide);
+    if (!w.kept && editedIn(r.runId)) line('Not in it yet', editedWords(editedIn(r.runId)));
     if (w.next && w.nextWorker) line('Who will do it', w.nextWorker.name + '. ' + w.nextWorker.reason);
   }
   const copies = (w.copies || []).length;
@@ -10508,6 +10577,7 @@ function renderWork(r) {
   const more = add(box, 'details');
   add(more, 'summary', 'Details');
   facts.forEach((f) => add(more, 'div', f));
+  if (standaloneCfg && !w.kept && copies) for (const b of editorButtons(r.runId)) { b.classList.add('btn'); more.append(b); }
   if (d.testOutput) add(more, 'pre', d.testOutput);
 }
 
@@ -10527,7 +10597,8 @@ async function finishWork(r, choice, row) {
   const now = res.ok ? res : await callMcpTool('council_work_status', args);
   if (now.ok) r.work = now.result?.structuredContent?.work || null;
   if (res.result?.structuredContent?.left) state.left = res.result.structuredContent.left; // what this solved is off the list at once
-  if (res.ok) copyGone(r.runId, choice === 'keep');
+  if (res.ok) copyGone(r.runId, choice === 'keep', r.work);
+  if (res.ok) seeFolder();
   if (res.ok && choice === 'keep') state.activeGoalId = ''; // that idea is built now
   r.workProblem = res.ok ? '' : res.error || "That didn't work. Your project was not changed.";
   setToast(!res.ok
@@ -10551,6 +10622,7 @@ function watchWork(runId) {
     if (w) copySeen(runId, out);
     if (!w || w.status === 'working') return setTimeout(check, w ? 1500 : 3000);
     watchedWork.delete(runId);
+    seeFolder();
     setToast(w.status === 'done' ? 'The work you approved is ready to look at.' : "The work you approved didn't finish.", ['See the work', () => openHistoricalRun(runId)]);
     if (state.review?.runId === runId) {
       state.review.work = w;
@@ -11662,6 +11734,7 @@ document.getElementById('blackboardDialog')?.addEventListener('click', (e) => {
 
 renderAll();
 restoreTabState();
+if (standaloneCfg?.opens) openHistoricalRun(standaloneCfg.opens); // the sidebar in an editor sent someone here with an answer
 </script>
 </body>
 </html>`;

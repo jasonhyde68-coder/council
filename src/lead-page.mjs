@@ -345,6 +345,28 @@ function talkBox(look, head, words, label, go, first = look === 'talk-council') 
   if (label) { const b = el('button', 'btn' + (first ? ' primary' : ''), label); b.type = 'button'; b.onclick = () => go(b); box.append(b); }
   return box;
 }
+/** What can come after the last answer: a file it did not get, a question for everyone, and saving it. */
+function afterAnswer(t) {
+  const out = [];
+  if (t.read?.length) out.push(talkBox('talk-council', 'Could change this answer', inWords(t.read), 'Show ' + (t.read.length === 1 ? 'it' : 'them') + ' to ' + t.by, () => askLead(say('Read ', 'Have a look at ') + inWords(t.read) + '.', { read_asked: true })));
+  if (t.council) {
+    const cBox = talkBox('talk-council', 'Worth more than one opinion' + (t.council.why ? ': ' + t.council.why : ''), t.council.ask, 'Ask Council', () => askCouncilFromChat());
+    const moveBtn = el('button', 'btn', 'Move to Council ↓');
+    moveBtn.type = 'button';
+    moveBtn.title = 'Place this prompt in the Council box below so you can review it before running';
+    moveBtn.onclick = () => moveToCouncilFromChat(t.council.ask);
+    cBox.append(moveBtn);
+    out.push(cBox);
+  }
+  // One AI said this, and everyone knows that. Only what it did not get is worth a word
+  const missed = state.chat.context?.missed || [], by = el('small', 'talk-by', missed.length ? 'It did not get ' + inWords(missed.slice(0, 3)) + ', which did not fit with the rest.' : '');
+  const open = (state.chat.open || []).length;
+  if (open) { const more = el('button', 'rail-add', open + ' still needed from this chat'); more.type = 'button'; more.onclick = openNeeded; by.append(' ', more); }
+  const keep = el('button', 'rail-add', 'Save as…'); keep.type = 'button'; keep.title = SAVES; keep.onclick = () => saveSession(keep);
+  by.append(' ', keep);
+  out.push(by);
+  return out;
+}
 function drawTurn(t, i, all) {
   const last = i === all.length - 1 && !state.chatAsk;
   const turn = el('article', 'talk-turn');
@@ -356,27 +378,17 @@ function drawTurn(t, i, all) {
   // The step comes before the reasons, so nobody has to read down to it
   if (t.next) turn.append(stepBox(t, last));
   addProse(turn, t.answer);
-  if (last && t.read?.length) turn.append(talkBox('talk-council', 'Could change this answer', inWords(t.read), 'Show ' + (t.read.length === 1 ? 'it' : 'them') + ' to ' + t.by, () => askLead(say('Read ', 'Have a look at ') + inWords(t.read) + '.', { read_asked: true })));
-  if (last && t.council) {
-    const cBox = talkBox('talk-council', 'Worth more than one opinion' + (t.council.why ? ': ' + t.council.why : ''), t.council.ask, 'Ask Council', () => askCouncilFromChat());
-    const moveBtn = el('button', 'btn', 'Move to Council ↓');
-    moveBtn.type = 'button';
-    moveBtn.title = 'Place this prompt in the Council box below so you can review it before running';
-    moveBtn.onclick = () => moveToCouncilFromChat(t.council.ask);
-    cBox.append(moveBtn);
-    turn.append(cBox);
-  }
-  if (last) {
-    const had = state.chat.context?.read || [];
-    const by = el('small', 'talk-by', 'One opinion, from ' + t.by + (had.length ? ', who read ' + (had.length > 3 ? had.slice(0, 2).join(', ') + ' and ' + (had.length - 2) + ' more' : inWords(had)) : '') + '. Nobody else has checked it.' + (state.chat.context?.missed?.length ? ' It did not get ' + inWords(state.chat.context.missed.slice(0, 3)) + ', which did not fit with the rest.' : ''));
-    if (had.length > 3) by.title = had.join('\n');
-    const open = (state.chat.open || []).length;
-    if (open) { const more = el('button', 'rail-add', open + ' still needed from this chat'); more.type = 'button'; more.onclick = openNeeded; by.append(' ', more); }
-    const pdf = el('button', 'rail-add', 'Save as PDF'); pdf.type = 'button'; pdf.title = 'This whole session in one PDF'; pdf.onclick = () => saveSession(pdf);
-    by.append(' ', pdf);
-    turn.append(by);
-  }
+  if (last) turn.append(...afterAnswer(t));
   return turn;
+}
+/** The Lead's last answer in short, for its icon: its own first sentence, the step it left, and what it read. Nothing made up. */
+function leadBrief() {
+  const t = !state.chatAsk && state.chat?.turns?.at(-1);
+  if (!t || t.runId || !(t.answer || t.next)) return null;
+  const lines = String(t.answer || '').replace(/\x60{3}[^]*?(\x60{3}|$)/g, '\n').split('\n').map((l) => l.replace(/^\s*(#+|[-*]|\d+\.)\s+/, '').replace(/\*\*|\x60/g, '').trim()).filter(Boolean);
+  const first = lines[0]?.match(/^.+?[.!?](?=\s|$)/)?.[0] || lines[0] || '';
+  const read = state.chat.context?.read || [];
+  return { at: t.at, said: first === t.next ? '' : first, next: t.next || '', read: read.length ? 'Read ' + (read.length > 3 ? read.slice(0, 2).join(', ') + ' and ' + (read.length - 2) + ' more' : inWords(read)) + '. ' : '' };
 }
 /** The step the Lead left. A change to the project can be done from right here, and then the box says how that is going. */
 function stepBox(t, last) {
@@ -385,9 +397,9 @@ function stepBox(t, last) {
     return talkBox('talk-next', now ? workWords(now) : 'This was done', t.next, now?.state === 'working' ? 'See how it goes' : now ? 'Look at it' : 'See what was done', () => openWork({ runId: t.workRunId }), ['keep', 'fix', 'stuck'].includes(now?.state));
   }
   const save = last && !isSaved(t);
-  if (!last || !t.worker) return talkBox('talk-next', 'Next step', t.next, save ? 'Save to your work' : '', (b) => saveStep(t, b));
+  if (!last || !t.worker) return talkBox('talk-next', isSaved(t) ? 'Next step, saved in your work' : 'Next step', t.next, save ? 'Save for later' : '', (b) => saveStep(t, b));
   const box = talkBox('talk-next', 'Next step', t.next, say('Do it', 'Do it'), (b) => doStep(t, b), true);
-  if (save) { const b = el('button', 'btn', 'Save to your work'); b.type = 'button'; b.onclick = () => saveStep(t, b); box.append(b); }
+  if (save) { const b = el('button', 'btn', 'Save for later'); b.type = 'button'; b.title = 'It waits under “Your work” until it is done'; b.onclick = () => saveStep(t, b); box.append(b); }
   box.firstChild.append(el('small', 'talk-who', say(t.worker.name + ' does it in a separate worktree. You keep or discard it.', t.worker.name + ' does it on a separate copy. You decide whether to keep it.')));
   return box;
 }
@@ -462,6 +474,8 @@ function renderLeadChat() {
   }
 }
 
+/** Typing on the glass of a phone, where Enter is the only way to a new line. A narrow window on a computer is not one. */
+const onGlass = () => Boolean(window.matchMedia?.('(hover:none) and (pointer:coarse)').matches);
 /** They already chose everyone: an answer from another AI app to check, "Ask Council" on an idea, or a follow-up on a Council answer. */
 function forTheCouncil() {
   return isBroughtIn(state.objective) || Boolean((state.parentRunId && state.tellLead !== state.parentRunId) || (state.forEveryone && state.forEveryone === state.activeGoalId && !state.chat));
@@ -482,6 +496,7 @@ function renderAskPair() {
   lead.disabled = Boolean(state.paused) || !(inChat() ? state.objective.trim() : hasQuestion());
   if (chatQuestion()) council.disabled = Boolean(state.paused);
   document.getElementById('askLeadText').textContent = say('Ask Orchestrator', 'Ask your Lead');
+  drawSlimBar();
   lead.title = say('One quick opinion from the Orchestrator only', 'Talk it through with one member. It answers in a chat (Enter)');
   council.title = say('Run a one-shot blind review (Ctrl+Enter)', 'Every member answers on its own, and you get one next step (Ctrl+Enter)');
 }
@@ -715,13 +730,14 @@ function renderIdeaPage() {
 }
 // ---- What finished work changed, to read before keeping it ----
 let changesOf = null;
-async function openChanges(r) {
+async function openChanges(r, file = '') {
   const res = await callMcpTool('council_work_changes', { run_id: r.runId });
   const files = res.result?.structuredContent?.files;
   if (!files) return setToast(res.error || 'The changes could not be opened.');
   changesOf = { r, files };
   state.view = 'changes';
   renderAll();
+  if (file) [...document.querySelectorAll('#viewChanges .change-file')].find((n) => n.querySelector('strong').textContent === file)?.scrollIntoView({ block: 'start' });
 }
 function renderChangesPage() {
   const host = document.getElementById('viewChanges');
@@ -1315,7 +1331,7 @@ async function setMyTable(useKeys) {
   payingFor = false;
   table = 'looking';
   renderAll();
-  const res = await callMcpTool('council_my_table', { use_keys: useKeys === true }).catch(() => null);
+  const res = await callMcpTool('council_my_table', { use_keys: useKeys === true, host: state.hostIde?.provider || '' }).catch(() => null);
   const found = res?.ok && res.result?.structuredContent;
   table = found ? { ...found, at: sofar() } : null;
   if (!found) setToast(say('Provider check failed.', 'Council could not look just now.'), ['Try again', () => setMyTable(useKeys)]);
@@ -1358,9 +1374,9 @@ const signInFor = (id) => async () => {
 };
 /** Someone who has a Council and never asked it anything keeps a first step in sight, also after closing the window. */
 const nothingYet = () => Boolean(state.left) && sofar() === 0 && !state.left.sessions?.some((s) => s.asked?.length); // a change someone saved in the project is not a question
-const busyWith = () => Boolean(state.objective.trim() || state.parentRunId || state.chat);
-const firstSteps = () => (typeof folderOpens === 'function' && folderOpens() ? [[say('Analyze codebase', 'Check my project'), () => {}, 'primary soon']] : state.scope === 'repo' && (state.readable > 0 || state.files > 0) ? [[say('Analyze codebase', 'Check my project'), () => checkProject('quick'), 'primary']]
-  : [...(standaloneCfg.browse ? [[say('Add a folder', 'Add your project'), browseFolder, 'primary']] : []), [say('Brainstorm', 'Think of something to build'), () => setAskMode('ideas')]]);
+const busyWith = () => Boolean(state.objective.trim() || state.parentRunId || state.chat || state.chatAsk);
+/** Adding a folder and having it checked are at the folder itself. Without one, this is the other way to start. */
+const firstSteps = () => (state.scope === 'repo' ? [] : [[say('Brainstorm', 'Think of something to build'), () => setAskMode('ideas')]]);
 /** What the box above the table says while the table is the thing to do: words, more words, buttons. */
 function tableSays() {
   if (!standaloneCfg) return null;
@@ -1477,9 +1493,10 @@ function setUpLead() {
   byId('askLeadBtn').onclick = () => askLead();
   scrollArea(talk, () => talkShown, (el) => el.lastElementChild); // the latest question, with its answer under it
   byId('northStar').addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || !isWide() || state.askMode === 'ideas') return;
+    if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || onGlass() || state.askMode === 'ideas') return;
     e.preventDefault();
-    if (forTheCouncil()) return byId('copyPrompt').click();
+    if (slimNow() && !state.objective.trim()) return; // with everyone picked, Enter in an empty box would ask the last question again
+    if (slimNow() ? askTo() === 'council' : forTheCouncil()) return byId('copyPrompt').click();
     if (!byId('askLeadBtn').disabled) askLead();
   });
   const teams = el('div'); teams.id = 'teamsInMembers';

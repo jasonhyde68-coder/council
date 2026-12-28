@@ -40,7 +40,7 @@ test('stillness at rest disables continuous idle animations and respects reduced
 });
 
 test('front page enforces one strong --blaze button per moment, green Download app pill, single Add a member pill, and no duplicate Pay per question', () => {
-  assert.match(POLISH_SCALE_CSS, /\.one-screen #appPill\{background:var\(--green\)/);
+  assert.match(POLISH_SCALE_CSS, /\.one-screen #appPill\{background:none;color:var\(--accent\)/, 'green says that something is fine, never what to press');
   assert.match(POLISH_SCALE_CSS, /\.one-screen \.ask-modes \.btn\[aria-pressed="true"\]\{background:var\(--card\)/);
   assert.match(POLISH_SCALE_CSS, /\.one-screen \.chair-crown\{background:rgb\(var\(--glow\) \/ \.12\)/);
   assert.match(POLISH_SCALE_CSS, /\.one-screen \.ask-pair \.btn\.primary:disabled\{background:var\(--side\)/);
@@ -99,7 +99,7 @@ test('Full sweep and Distill teams, Polish/Distill lenses, and Analyze/Distill c
   assert.equal(PLAIN_WORDS['Full sweep'], 'Check everything');
   assert.equal(PLAIN_WORDS['Distill'], 'Clean up clutter');
   const html = renderInteractiveFlightCard({ detailLevel: 'plain', snapshot: { repoName: 'council', branch: 'main', repoPath: process.cwd() } }, {}, []);
-  assert.ok(html.includes('Analyze codebase'));
+  assert.ok(html.includes("folderRow('Check my project'"));
   assert.ok(html.includes('Deep sweep (3×3)'));
   assert.ok(html.includes('Distill codebase'));
   assert.ok(html.includes("'council_sweep'"));

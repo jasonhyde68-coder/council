@@ -1,8 +1,10 @@
 name: Tests
 
+# Once for each change, on its pull request, which already tests it together with main. Running it on every push and again
+# after the merge as well used three times the minutes for the same answer.
 on:
-  push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read

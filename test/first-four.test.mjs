@@ -74,7 +74,7 @@ test('fix 1: a disagreement carries each model and what it said, and who stayed 
     { reviewer: 'Codex', stance: 'Yes, the key prevents it' },
   ]);
   assert.deepEqual(brief.disagreements[0].silent, ['Gemini']);
-  assert.match(saved.card, /WHAT EACH ONE SAID\*\*\n- \*\*Claude\*\*: It can charge twice\n- \*\*Codex\*\*: The key prevents it/);
+  assert.match(saved.card, /What each one said\*\*\n- \*\*Claude\*\*: It can charge twice\n- \*\*Codex\*\*: The key prevents it/);
 });
 
 test('fix 1: when the comparison fails, separate answers are never shown as a disagreement', async (t) => {
@@ -82,7 +82,7 @@ test('fix 1: when the comparison fails, separate answers are never shown as a di
   assert.equal(saved.decisionBrief.comparison, 'not_compared');
   assert.deepEqual(saved.decisionBrief.disagreements, []);
   assert.deepEqual(saved.decisionBrief.answers.map((a) => a.reviewer), ['Claude', 'Codex']);
-  assert.match(saved.card, /NOT COMPARED/);
+  assert.match(saved.card, /Not compared/);
   assert.doesNotMatch(saved.card, /CONFLICTS/);
   assert.equal(saved.decisionBrief.adviceFrom, 'Claude', "one model's advice is not passed off as Council's");
   // A review saved before this change is described the same way when it is reopened
@@ -223,7 +223,7 @@ test('fix 4: the case against is always there, and always something a model real
   const results = [seat('Claude', { case_against: 'None' }), seat('Codex', { case_against: 'Nobody has asked for this yet.' })];
   const good = await review(t, { results, judge: (s) => ({ do_first: 'x', case_against: { reviewer: labelOf(s, 'Nobody has asked'), point: 'No user has asked for it.' } }) });
   assert.deepEqual(good.saved.decisionBrief.caseAgainst, { reviewer: 'Codex', point: 'No user has asked for it.' });
-  assert.match(good.saved.card, /CASE AGAINST THIS ADVICE\*\* \(Codex\): No user has asked for it\./);
+  assert.match(good.saved.card, /What could be wrong, says Codex:\*\* No user has asked for it\./);
 
   const invented = await review(t, { results, judge: (s) => ({ do_first: 'x', case_against: { reviewer: labelOf(s, 'Claude says'), point: 'Made up.' } }) });
   assert.deepEqual(invented.saved.decisionBrief.caseAgainst, { reviewer: 'Codex', point: 'Nobody has asked for this yet.' });
@@ -233,7 +233,7 @@ test('fix 4: the case against is always there, and always something a model real
 
   const none = await review(t, { results: [seat('Claude', {}), seat('Codex', {})], judge: () => ({ do_first: 'x' }) });
   assert.equal(none.saved.decisionBrief.caseAgainst, null);
-  assert.match(none.saved.card, /CASE AGAINST THIS ADVICE:\*\* no reviewer gave one/);
+  assert.match(none.saved.card, /What could be wrong:\*\* no member named anything/);
 });
 
 test('malformed model answers never break a review', async (t) => {
@@ -283,7 +283,7 @@ test('repeats: a serious finding two models share is listed once, under both nam
   });
   assert.deepEqual(saved.synthesis.only_one.map((o) => o.point), ['Log the error'], 'nothing is put back as a repeat');
   assert.deepEqual(saved.synthesis.agree[4].covers, ['F-01', 'F-02']);
-  assert.match(saved.card, /\[F-01, F-02\] \[HIGH\] A timeout can lead to duplicate charges/, 'shown even though it is fifth');
+  assert.match(saved.card, /- A timeout can lead to duplicate charges \(.*\) \*\(serious\)\*/, 'shown even though it is fifth');
   const [first] = saved.decisionBrief.topRisks;
   assert.deepEqual([first.point, [...first.reviewers].sort(), first.severity], ['A timeout can lead to duplicate charges', ['Claude', 'Gemini'], 'high']);
 });
@@ -338,14 +338,14 @@ test('what Council puts back by itself is never said to be seen by only one', as
   assert.ok(back.point.includes(alone) && back.putBack === true, 'it is not lost');
   assert.equal(own.putBack, undefined);
   assert.deepEqual(run.claimLedger.filter((c) => c.severity === 'high').map((c) => c.tag), ['put_back', 'minority_finding']);
-  const [, inOwnWords, onlyOne] = saved.card.split(/\*\*SERIOUS, IN ONE MEMBER'S WORDS\*\*|\*\*ONLY ONE CAUGHT\*\*/);
+  const [, inOwnWords, onlyOne] = saved.card.split(/\*\*Serious, in one member's words\*\*|\*\*Only one member saw this\*\*/);
   assert.match(inOwnWords, /Card numbers/);
   assert.match(onlyOne, /Refunds/);
   assert.doesNotMatch(onlyOne, /Card numbers/);
 
   const failed = await review(t, { results: [seat('Claude', { bugs_or_risks: [high(alone)] }), seat('Codex', {})] });
   assert.equal(failed.saved.synthesis.only_one[0].putBack, true, 'without a comparison nobody knows who else saw it');
-  assert.doesNotMatch(failed.saved.card, /ONLY ONE CAUGHT/);
+  assert.doesNotMatch(failed.saved.card, /Only one member saw this/);
 });
 
 test('more than three serious findings are all shown on the short view', async (t) => {

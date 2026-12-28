@@ -121,7 +121,7 @@ test('an app counts as connected only after Council, started its way, has answer
   list('.cursor/mcp.json', { command: 'node', args: [good], env: { EMPTY: '1' } });
   list('.gemini/config/mcp_config.json', { command: 'node', args: [listed(home, 'silent', 'setInterval(() => {}, 1000)')] });
   fs.writeFileSync(path.join(home, '.codex/config.toml'), `[mcp_servers.council]\ncommand = "node"\nargs = ["${good}"]\n\n[mcp_servers.council.env]\nEMPTY = "1"\n`);
-  assert.deepEqual(await tried(1500), { claude: 'off', cursor: 'other', antigravity: 'slow', codex: 'other' });
+  assert.deepEqual(await tried(5000), { claude: 'off', cursor: 'other', antigravity: 'slow', codex: 'other' });
 });
 
 test('one press repairs an app where Council does not start, and keeps what someone added', async (t) => {

@@ -30,7 +30,7 @@ function app(left = {}, { developer = false, state: more = {}, tool = async () =
   const lines = { on: false };
   const state = { view: 'start', askMode: 'review', activity: 'idle', objective: '', seats: [], left: { waiting: [], earlier: [], needed: [], wants: [], you: [], away: [], sessions: [], ...left }, ...more };
   const api = runInNewContext(LEAD_JS + '\n({ renderYourWork, renderNeeded, renderSessionPage, drawSessions, bringUp, keptThing, pointRow, awayRow, pointNow, fixPoints, doneIn, nameFixButton, ticked, openWork, AWAY_WORDS, POINT_WORDS })', {
-    opensOn: () => (lines.on ? { view: 'start', tablePlayback: true } : null),
+    flow: {}, miniPath: () => null, opensOn: () => (lines.on ? { view: 'start', tablePlayback: true } : null),
     state, standaloneCfg: {}, ownName: (name) => name, say: (words, plain) => (developer ? words : plain ?? words), document: { getElementById: (id) => (nodes[id] ??= makeEl()), createElement: makeEl },
     callMcpTool: async (name, args) => { sent.push([name, args]); return tool(name, args); }, setToast: (t) => sent.push(['toast', t]), renderAll() {}, toggleRail() {}, currentFolder: () => 'x', folderLoading: false, folderRevision: 0, persistTabState() {}, refreshWork() {}, ideaFolder: () => ({}), sessionForFolder: () => '',
     isIdle: () => true, selectFolder: (...a) => opened.push(a), openHistoricalRun: (id) => opened.push([id]), scrollArea() {}, layoutScreen() {}, watchWork: (id) => opened.push(['watch', id]), sessionStorage: { getItem: () => JSON.stringify({ id: 'visit-1', seen: Date.now() }), setItem() {} },

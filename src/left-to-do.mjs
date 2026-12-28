@@ -1,11 +1,12 @@
 /** What a project still asks of its owner, where they left off, what was done, and what may be let go. No AI is asked anything. */
 import { readWork } from './do-work.mjs';
+import { pathOf } from './journey.mjs';
 import { loadJournalMeta } from './journal.mjs';
 import { loadChats, loadWants } from './lead-chat.mjs';
 import { changedIn, loadNotes, recentCommits, saysItIsDone, sessionsOf } from './sessions.mjs';
 import { loadIdeasInbox, loadShiplist } from './shiplist.mjs';
 import { everyPointOf, stillNeeded, weight } from './still-needed.mjs';
-import { listRecentRuns, loadSavedRun, prepareNextAction } from './synthesizer.mjs';
+import { againstStep, listRecentRuns, loadSavedRun, prepareNextAction } from './synthesizer.mjs';
 
 const DAY = 24 * 60 * 60 * 1000;
 /** An answer nobody acted on stops counting as waiting after this, and only the newest few ever do. Nothing is lost: it moves to Earlier. */
@@ -112,6 +113,7 @@ export function sortWork({ runs = [], goals = [], chats = [], ideas = [], done =
     if (fixing && !work) continue;
     const left = whatIsLeft({ work, next });
     const item = { ...run, ...(fixing ? { fix: fixing.map((f) => f.key) } : {}), ...(left || { state: work?.kept ? 'kept' : 'answered', step: (work?.kept && work.step) || run.doFirst || '' }) };
+    if (work || next) item.path = pathOf({ work, next: next?.type, differ: Boolean(run.differ) });
     const own = { key: run.runId, kind: 'step', what: left?.step || '', createdAt: run.createdAt };
     const over = left && !work && !followed.has(run.runId) ? reason(own, run) : null;
     if (!left || done[run.runId] || over) earlier.push(done[run.runId] || over?.sure ? { ...item, state: 'done' } : over ? { ...item, state: over.why === 'commit' ? 'done' : 'answered' } : item);
@@ -174,6 +176,7 @@ export function leftToDo({ repo, mine, councilHome, runsDir, toLookUp }) {
       const saved = loadSavedRun(r.runId, at);
       return {
         ...r, parentRunId: saved.parentRunId || '', work: readWork(r.runId, at), next: saved.results?.length ? prepareNextAction(saved) : null,
+        differ: (againstStep(saved) || saved.synthesis?.conflicts || []).length > 0,
         points: everyPointOf(saved, repo), allowedProviders: saved.allowedProviders || null, ...(saved.fixes ? { fixes: saved.fixes } : {}),
       };
     } catch {

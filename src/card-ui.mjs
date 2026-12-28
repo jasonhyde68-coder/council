@@ -33,6 +33,7 @@ import { PLAN_ROW_CSS, PLAN_ROW_JS } from './plan-row.mjs';
 import { CARRY_ORBS_CSS, CARRY_ORBS_JS } from './carry-orbs.mjs';
 import { SEAT_VERDICTS_CSS, SEAT_VERDICTS_JS } from './seat-verdicts.mjs';
 import { FINDS_CSS, FINDS_JS } from './finds-page.mjs';
+import { JOURNEY_CSS, JOURNEY_JS } from './journey-page.mjs';
 import { FLOW_CSS, FLOW_HTML, FLOW_JS, OFF_CSS, PANEL_CSS, strandsSvg } from './flow-page.mjs';
 import { aboutMyCode, checkInDue, CODE_WORDS, filesRead, workFor } from './your-work.mjs';
 
@@ -2086,6 +2087,7 @@ ${SMOOTH_CSS}
 ${LONG_TABLE_CSS}
 ${FLOW_CSS}${SLIM_BAR_CSS}
 ${FINDS_CSS}
+${JOURNEY_CSS}
 ${PANEL_CSS}
 ${OFF_CSS}
 
@@ -6299,7 +6301,7 @@ async function followJob(ticket, job, answer) {
 let checkingContext = false;
 document.getElementById('copyPrompt').onclick = async () => {
   const askBtn = document.getElementById('copyPrompt');
-  if (folderLoading || checkingContext || askBtn.disabled || state.paused) return;
+  if (folderLoading || checkingContext || askBtn.disabled || state.paused || state.holding) return;
   if (!state.objective.trim() && !state.attachDiff && typeof chatQuestion === 'function' && chatQuestion()) fillFromChat();
   const how = howToFor();
   if (how) return how === 'lead' ? askTheLead(state.objective.trim()) : showHowTo(how, { asked: state.objective.trim() });
@@ -6312,6 +6314,7 @@ document.getElementById('copyPrompt').onclick = async () => {
   }
   if (mcpHostReady) {
     let context = {};
+    if (typeof holdOn === 'function' && !(await holdOn())) return;
     if (standaloneCfg && state.scope === 'repo') {
       const before = () => JSON.stringify([folderRevision, state.scope, state.repoPath, state.objective, state.parentRunId, state.seats, state.attachDiff]);
       const original = before();
@@ -6321,11 +6324,16 @@ document.getElementById('copyPrompt').onclick = async () => {
         context = await checkReviewContext(q);
       } finally {
         checkingContext = false;
+        state.holding = null;
       }
       state.pickFiles = false;
       if (!context || state.paused) return renderAll();
-      if (before() !== original) return setToast('Context changed. Check your draft and try again.');
+      if (before() !== original) {
+        renderAll();
+        return setToast('Context changed. Check your draft and try again.');
+      }
     }
+    state.holding = null;
     await doJob({ kind: 'review', submitted: state.objective, parent: state.parentRunId }, 'council_ask', {
       question: q,
       repo_path: state.scope === 'general' ? undefined : state.repoPath || undefined,
@@ -8765,6 +8773,7 @@ ${SEAT_VERDICTS_JS}
 ${CARRY_ORBS_JS}
 ${FINDS_JS}
 ${FLOW_JS}
+${JOURNEY_JS}
 ${SLIM_BAR_JS}
 const CHAT_MESSAGE = ${JSON.stringify(CHAT_MESSAGE)};
 ${CONNECT_JS}
@@ -9363,6 +9372,7 @@ document.addEventListener('keydown', (e) => {
     if (inp) { inp.focus(); inp.select(); }
     return;
   }
+  if (e.key === 'Escape' && state.holding && !document.querySelector('dialog[open]')) return takeBack();
   if (e.key === 'Escape') {
     toggleRail(false);
     toggleShortcutsModal(false);
@@ -10578,7 +10588,7 @@ function watchWork(runId) {
     if (!w || w.status === 'working') return setTimeout(check, w ? 1500 : 3000);
     watchedWork.delete(runId);
     seeFolder();
-    setToast(w.status === 'done' ? 'The work you approved is ready to look at.' : "The work you approved didn't finish.", ['See the work', () => openHistoricalRun(runId)]);
+    if (!(flowShows() && flow.journey && state.review?.runId === runId)) setToast(w.status === 'done' ? 'The work you approved is ready to look at.' : "The work you approved didn't finish.", ['See the work', () => openHistoricalRun(runId)]);
     if (state.review?.runId === runId) {
       state.review.work = w;
       renderAll();
@@ -10644,7 +10654,11 @@ document.getElementById('authorizeProceedBtn')?.addEventListener('click', async 
     setToast(action.blocker || 'Resolve the prerequisite first.');
     return;
   }
-  const btn = document.getElementById('authorizeProceedBtn');
+  return takeTheStep(r, document.getElementById('authorizeProceedBtn'));
+});
+/** The step itself, once somebody said yes to it, wherever that was. */
+async function takeTheStep(r, btn) {
+  const action = resolveGuidedNextAction(r);
   if (btn) { btn.disabled = true; btn.textContent = 'Running…'; }
   if (action.type === 'your_step') return tellWhatHappened(r);
   if (action.type === 'do_work') {
@@ -10674,7 +10688,7 @@ document.getElementById('authorizeProceedBtn')?.addEventListener('click', async 
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = action.buttonLabel || 'Go ahead →'; }
   }
-});
+}
 /** They did the step themselves. What they saw goes to the Lead, who knows the answer it came from. */
 function tellWhatHappened(r) {
   beginFollowUp();
@@ -10728,6 +10742,7 @@ function showStep(res, { message, args, folder }, here) {
   } else if (data.review) {
     state.view = 'review';
     state.tablePlayback = false;
+    if (standaloneCfg && typeof opensOn === 'function') Object.assign(state, opensOn(state.review)); // the same place as the first round
   }
   setToast(args.action_type === 'collect_and_reconvene'
     ? 'The members have read your files and answered again.'

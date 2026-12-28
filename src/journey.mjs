@@ -1,0 +1,126 @@
+/**
+ * The way of one question, from what was asked to what is in the project: Ask, Answers, Next step, Work, Check, Done.
+ *
+ * This says where a question stands. How that looks is in journey-page.mjs, and both the big line on the main screen and the
+ * small one in "Your work" go by what is said here, so they can never differ.
+ *
+ * The two functions below also run in the page, word for word. So they use nothing from outside, and no backticks.
+ *
+ * How a stage can stand:
+ * - done    it is behind them
+ * - proved  there is evidence: the project's own tests passed. The only one that gets a checkmark
+ * - now     somebody is at it this moment
+ * - you     it waits for the person
+ * - bad     it went wrong
+ * - flag    something here deserves a look, although it goes on
+ * - later   not there yet
+ */
+export const STAGES = ['ask', 'answers', 'next', 'work', 'check', 'done'];
+
+/**
+ * @param q.asking   while members answer: 'hold' (it can still be taken back), 'answers' or 'joining'
+ * @param q.next     the type of the next step, as the answer has it
+ * @param q.differ   whether members still disagree about the step
+ * @param q.work     what became of the approved step, or null
+ */
+export function journeyOf({ asking = '', next = '', differ = false, work = null }) {
+  const w = work, d = w?.details || {};
+  const long = Boolean(w) || next === 'do_work';
+  const at = { ask: 'done', answers: differ ? 'flag' : 'done', next: 'you', work: 'later', check: 'later', done: 'later' };
+  const say = (here) => ({ at: here, long, stages: (long ? ['ask', 'answers', 'next', 'work', 'check', 'done'] : ['ask', 'answers', 'next']).map((id) => ({ id, state: at[id] })) });
+  if (asking) {
+    at.ask = asking === 'hold' ? 'you' : 'done';
+    at.answers = asking === 'answers' ? 'now' : asking === 'joining' ? 'done' : 'later';
+    at.next = asking === 'joining' ? 'now' : 'later';
+    return say(asking === 'hold' ? 'ask' : asking === 'joining' ? 'next' : 'answers');
+  }
+  if (!w) return say('next');
+  at.next = 'done';
+  const failedBefore = (w.tries || []).some((t) => t.tests === 'failed' || t.brokeRule) || Boolean(w.check);
+  if (w.status === 'working') {
+    // What went wrong stays in sight while somebody is at it again
+    at.work = w.trying ? 'done' : 'now';
+    at.check = w.trying ? 'now' : failedBefore ? 'bad' : 'later';
+    return say(w.trying ? 'check' : 'work');
+  }
+  if (w.status === 'failed') {
+    at.work = 'bad';
+    at.check = failedBefore ? 'bad' : 'later';
+    return say('work');
+  }
+  const changed = Boolean(d.changedFiles?.length);
+  const failed = d.tests === 'failed' || d.brokeRule;
+  if (w.next) {
+    at.work = 'you';
+    at.check = failed ? 'bad' : 'flag';
+    return say('work');
+  }
+  if (w.canRetry) {
+    at.work = 'you';
+    at.check = failed ? 'bad' : 'flag';
+    return say('work');
+  }
+  at.work = 'done';
+  // Moved on since the tests ran, or the tests themselves were changed: then a pass says less
+  const proved = d.tests === 'passed' && !d.editedTests && !(w.kept && d.testedAsKept === false);
+  at.check = !changed ? 'done' : proved ? 'proved' : 'flag';
+  at.done = w.kept ? (proved ? 'proved' : 'flag') : changed || w.copies?.length ? 'you' : 'done';
+  return say('done');
+}
+
+/**
+ * What is still there at the end, in three groups. `needed` is what has to be settled before anyone can call it finished;
+ * everything else is an improvement somebody may leave out.
+ *
+ * @param r       the answer, as the page has it
+ * @param gone    whether a point has been dealt with since, by its key
+ */
+export function closingBrief(r, gone = () => false) {
+  const w = r?.work, d = w?.details || {}, small = [], more = [], decide = [];
+  const clean = (text) => String(text || '').replace(/^\s*\[[^\]]{1,160}\]\s*/, '').trim();
+  if (w?.status === 'failed') more.push({ needed: true, act: 'again', text: w.problem || 'The work stopped before it was finished.' });
+  else if (w?.next) more.push({ needed: true, act: 'again', text: w.next, by: w.worker });
+  else if (w?.canRetry) more.push({ needed: true, act: 'again', text: w.summary?.proof || 'It does not work yet.' });
+  else if (w?.status === 'done' && d.changedFiles?.length) {
+    const open = d.tests !== 'passed' ? {
+      already_failing: 'The tests of your project already failed before this change, so they prove nothing about it.',
+      setup: 'Council could not set up your project to run its tests.',
+      rewired: 'This change altered how your tests run, so a pass would prove nothing.',
+    }[d.tests] || 'No tests could check this. Look at it yourself.'
+      : d.editedTests ? 'The tests pass, but this change rewrote or removed some of them.'
+      : w.kept && d.testedAsKept === false ? 'Your project changed after the tests ran. Run them once more.' : '';
+    if (open) decide.push({ needed: true, act: 'changes', text: open });
+  }
+  if (w?.note && w.status === 'done' && !w.next && !w.canRetry) decide.push({ needed: true, act: 'ask', text: w.note, by: w.worker });
+  const against = r?.decisionBrief?.againstStep;
+  (r?.conflicts || []).forEach((c) => {
+    const about = (c.positions || []).filter((p) => p.stance);
+    if (about.length > 1) decide.push({ needed: Boolean(against?.length), act: 'answers', text: c.topic || about[0].stance, by: about.map((p) => p.reviewer).join(', ') });
+  });
+  (r?.agree || []).forEach((a, i) => {
+    const key = r.runId + '#agreed' + i;
+    if (a.covers?.length && !gone(key)) more.push({ key, act: r.fixers?.agreed?.[i] ? 'fix' : 'keep', text: clean(a.point), by: (a.reviewers || []).join(', ') });
+  });
+  (r?.onlyOne || []).forEach((o, i) => {
+    const key = r.runId + '#warned' + i, seen = r.finds?.points?.[i];
+    if (!o.point || seen?.holds === 'no' || (r.finds?.added || []).includes(i) || gone(key)) return;
+    const big = String(o.severity).toLowerCase() === 'high', holds = seen?.holds === 'yes';
+    (big ? more : small).push({ key, act: r.fixers?.warned?.[i] && (big || holds) ? 'fix' : 'keep', text: clean(o.point), by: o.reviewer || '', looked: seen?.holds || '' });
+  });
+  (r?.decisionBrief?.touches || []).forEach((t) => small.push({ act: 'keep', text: clean(t.point), by: t.reviewer || '' }));
+  const first = (list) => list.sort((a, b) => Number(Boolean(b.needed)) - Number(Boolean(a.needed)));
+  return [
+    { id: 'small', title: 'Small fixes', button: 'Fix these', items: first(small) },
+    { id: 'more', title: 'Needs more work', button: 'Continue working', items: first(more) },
+    { id: 'decide', title: 'Only you can decide', button: 'Review decisions', items: first(decide) },
+  ].filter((g) => g.items.length).sort((a, b) => Number(b.items.some((i) => i.needed)) - Number(a.items.some((i) => i.needed))); // what is still needed comes first
+}
+
+/** Never "done" while something that was required is still open. */
+export const isFinished = (r, gone) => {
+  const w = r?.work;
+  return Boolean(w?.kept || (w?.status === 'done' && !w.copies?.length)) && !closingBrief(r, gone).some((g) => g.items.some((i) => i.needed));
+};
+
+/** The same in six letters, for the small line in "Your work". */
+export const pathOf = (q) => { const j = journeyOf(q); return { at: j.at, stages: j.stages.map((s) => s.state) }; };

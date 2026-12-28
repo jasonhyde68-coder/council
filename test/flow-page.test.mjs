@@ -138,7 +138,7 @@ test('the words of one member hang on its own thread, also when it disagrees, an
     let hold = '';
     const parts = { flowLines: svg, flowPane: box(50, 350), flowStage: box(0, 400), flow: { classList: classes() }, flowEnd: { getAttribute: (name) => (name === 'cx' ? '90' : '200') }, flowHold: { setAttribute: (_, d) => { hold = d; } } };
     runInNewContext(between('function holdPath(', 'function drawFlow()') + '; lightThread()', {
-      Math, Number, flow: { mode, pick, said }, flowEl: (id) => parts[id],
+      Math, Number, lightPath: () => {}, tookPart: () => [], flow: { mode, pick, said }, flowEl: (id) => parts[id],
       document: { querySelectorAll: () => threads.map((_, i) => ({ getAttribute: () => String(i === reads) })) },
     });
     const which = (name) => threads.flatMap((g, i) => (g.classList.on.has(name) ? i : []));

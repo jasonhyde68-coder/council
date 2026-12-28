@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { renderInteractiveFlightCard } from '../src/card-ui.mjs';
-import { afterOpening, OPENING_FAILED, openingHtml, PAGE_HEAD } from '../src/opening.mjs';
+import { afterOpening, OPENING_FAILED, openingHtml, PAGE_HEAD, PAINTED } from '../src/opening.mjs';
 import { changedIn, lookUpChanges } from '../src/sessions.mjs';
 import { pageColors } from '../src/styles.mjs';
 import { startStandaloneWebApp } from '../src/web-app.mjs';
@@ -16,7 +16,7 @@ const scriptOf = (html) => html.split('<script>').at(-1).split('</script>')[0];
 
 test('the first thing on screen is Council itself, in every style', () => {
   assert.ok(opening.startsWith(PAGE_HEAD));
-  assert.match(opening, /<div id="opening" role="status"><svg[\s\S]*<b>Council<\/b><p>One invocation\. Multiple minds\. One direction\.<\/p>/);
+  assert.match(opening, /<div id="opening" role="status"><span class="mark"><svg[\s\S]*<b>Council<\/b><p>One invocation\. Multiple minds\. One direction\.<\/p>/);
   assert.match(opening, /#opening\{[^}]*position:fixed;inset:0;z-index:2147483000/, 'it covers whatever is drawn behind it');
   assert.ok(pageColors().length > 5);
   assert.equal(pageColors()[0].id, 'dark', 'what new people see');
@@ -42,10 +42,32 @@ function open({ search = '', wide = 1050, high = 797, style = 'light' } = {}) {
 }
 
 test('the window takes the whole screen when the shortcut opened it, and is left alone otherwise', () => {
-  assert.deepEqual(open({ search: '?full' }).did, ['sky false', 'address /', 'move 0 0', 'size 1536 816']);
-  assert.deepEqual(open({ search: '?full', wide: 1550, high: 830 }).did, ['sky false', 'address /']);
-  assert.deepEqual(open().did, ['sky false']);
+  assert.deepEqual(open({ search: '?full' }).did, ['address /', 'move 0 0', 'size 1536 816']);
+  assert.deepEqual(open({ search: '?full', wide: 1550, high: 830 }).did, ['address /']);
+  assert.deepEqual(open().did, []);
   assert.deepEqual([open().style, open().theme, open({ style: '"] x' }).style], ['light', '#fff', undefined]);
+});
+
+test('opened by the shortcut, the page says when it is painted, and shows its mark once the window has its place', async () => {
+  const classes = new Set(), heard = [], page = { title: 'Council' };
+  const el = { dataset: {}, classList: { add: (name) => classes.add(name), remove: (name) => classes.delete(name) } };
+  const doc = Object.assign(page, { getElementById: () => el, querySelector: () => ({}) });
+  const timers = [];
+  runInNewContext(scriptOf(opening), {
+    document: doc, localStorage: { getItem: () => 'dark' }, getComputedStyle: () => ({ getPropertyValue: () => '' }),
+    location: { search: '?unseen', pathname: '/' }, history: { replaceState() {} }, screen: { availWidth: 1920, availHeight: 1020 }, outerWidth: 1940, outerHeight: 1040,
+    moveTo: () => assert.fail('the shortcut sets the size'), resizeTo: () => assert.fail('the shortcut sets the size'),
+    addEventListener: (what, go) => heard.push(go), setTimeout: (go, ms) => timers.push(ms), requestAnimationFrame: (go) => setImmediate(go),
+  });
+  const settle = async () => { for (let i = 0; i < 8; i++) await new Promise(setImmediate); };
+  assert.ok(classes.has('at-once') && page.title === 'Council');
+  await settle();
+  assert.equal(page.title, PAINTED);
+  assert.ok(classes.has('at-once'), 'the mark waits for the window');
+  heard.at(-1)();
+  await settle();
+  assert.ok(!classes.has('at-once'));
+  assert.ok(timers.includes(800) && timers.includes(500), 'and neither waits forever');
 });
 
 test('the rest of the page follows the opening screen, which leaves once the table is there', () => {

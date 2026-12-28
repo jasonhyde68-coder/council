@@ -25,6 +25,7 @@ It works with the AI plans or keys someone already has, even with just one. It i
 | Lead | The member someone talks things through with. It organizes and reports. It never decides who was right |
 | Next step | The one thing to do now. Every answer ends in it, with a button |
 | Review | One question put to all members at the same time, apart from each other |
+| The Weave | The members on the left, a thread from each, and the point where they meet. It says the same as the written answer: one at a glance, one by reading. If they differ, that is a mistake |
 | Second round | Members see each other's points, without names, and keep or change their view. At most one |
 | Plan / credits | Covered by a subscription, or paid for each question |
 | Table, orb, badge, chamber, Guided, Developer | Old names. They live on in the code. Do not use them for anything new |

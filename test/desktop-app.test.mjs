@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { PAINTED } from '../src/opening.mjs';
 
 const own = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'council-desktop-')));
 process.env.COUNCIL_HOME = path.join(own, 'home');
@@ -111,8 +112,9 @@ test('the pill has words and color, and is gone after the download', () => {
 test('Council opens filling the screen, from the shortcut and in the app', () => {
   const read = (name) => fs.readFileSync(new URL('../' + name, import.meta.url), 'utf8');
   const opener = read('scripts/open-council.mjs');
-  assert.match(opener, /\[`--app=\$\{address\}\?full`, '--start-maximized'\]/, 'the page is asked for the whole screen, and a browser that was not running too');
-  assert.match(opener, /!before\.has\(one\) && one === user\.GetForegroundWindow\(\)[\s\S]*user\.ShowWindow\(window, 3\)/, 'only the new window');
+  assert.match(opener, /\[`--app=\$\{address\}\?\$\{comeUp \? 'unseen' : 'full'\}`, '--start-maximized'\]/, 'the page is asked for the whole screen, and a browser that was not running too');
+  assert.match(opener, /!before\.has\(one\) && [\s\S]*titleOf\(one\)[\s\S]*finally \{\s*user\.ShowWindow\(window, MAXIMIZED\)/, 'only the new window, and it comes up whatever happens');
+  assert.ok(opener.includes("'Council\\u200b'") && PAINTED === 'Council\u200b', 'the page and the shortcut mean the same sign');
   assert.match(read('desktop/main.mjs'), /mainWindow\?\.maximize\(\);\s*mainWindow\?\.show\(\);/);
 });
 

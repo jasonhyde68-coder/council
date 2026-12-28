@@ -116,6 +116,9 @@ test('the first visit has one thing to do, and every result has its next step', 
   assert.match(says(findTable({ claude: atLimit }), { providers: { claude: atLimit } }).tableSays()[1], /Claude is back at 6:40 PM/);
   assert.equal(says(three, { objective: 'Is this safe?' }).tableSays(), null, 'it makes room for a question');
   assert.equal(says(null, { tableSet: true }).tableSays(), null, 'someone who has a table is not asked to set one');
+  const here = { tableSet: true, left: { sessions: [{ asked: [], commits: [{}] }] }, scope: 'repo', readable: 5 };
+  assert.deepEqual([...labels(says(null, here).tableSays())], ['Check my project'], 'closing the window does not take the first step away');
+  for (const over of [{ recentRuns: [{}] }, { left: { sessions: [{ asked: [{}] }] } }, { left: { earlier: [{}] } }, { objective: 'Is this safe?' }, { left: null }]) assert.equal(says(null, { ...here, ...over }).tableSays(), null, 'it opens clean for who asked before: ' + JSON.stringify(over));
   assert.match(LEAD_CSS, /\.no-table :is\([^)]*#composerCard/, 'nothing else asks for attention');
 });
 

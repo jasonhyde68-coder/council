@@ -51,6 +51,7 @@ export const LONG_TABLE_CSS = String.raw`
 @C .chair-left{grid-area:1/3;color:var(--muted);font-size:12.5px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
 @C .chair-left.warn{color:var(--amber)}
 @C .chair-left.low{color:var(--spent,var(--rose))}
+@C .chair-left.do{color:var(--accent)}
 @C:not(.long) .lead-side :is(.chair-crown,.chair-status,.chair-billing,.chair-bubble,.chair-pay,.orchestrator-note){display:none}
 /* No room for all the names: the Lead keeps its own, the others are an orb with their number under it */
 @C:not(.long) :is([data-count="6"],[data-count="7"]) .lead-side .table-chair:not(.orchestrator-chair){grid-template:auto auto/auto;gap:1px}

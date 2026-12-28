@@ -1355,6 +1355,11 @@ const signInFor = (id) => async () => {
   if (how === 'done') setMyTable();
   if (how === 'missing') copySetUp(id);
 };
+/** Someone who has a Council and never asked it anything keeps a first step in sight, also after closing the window. */
+const nothingYet = () => Boolean(state.left) && sofar() === 0 && !state.left.sessions?.some((s) => s.asked?.length); // a change someone saved in the project is not a question
+const busyWith = () => Boolean(state.objective.trim() || state.parentRunId || state.chat);
+const firstSteps = () => (state.scope === 'repo' && (state.readable > 0 || state.files > 0) ? [[say('Analyze codebase', 'Check my project'), () => checkProject('quick'), 'primary']]
+  : [...(standaloneCfg.browse ? [[say('Add a folder', 'Add your project'), browseFolder, 'primary']] : []), [say('Brainstorm', 'Think of something to build'), () => setAskMode('ideas')]]);
 /** What the box above the table says while the table is the thing to do: words, more words, buttons. */
 function tableSays() {
   if (!standaloneCfg) return null;
@@ -1362,7 +1367,7 @@ function tableSays() {
   if (sitting) return [say('Seating the table…', 'They are taking their places…'), '', []];
   const now = tableUnset() ? table?.state || 'new' : table?.state;
   if (!tableUnset() && table && table.at !== sofar()) { table = null; payingFor = false; }
-  if (!table && !tableUnset()) return null;
+  if (!table && !tableUnset()) return nothingYet() && !busyWith() ? ['Your Council is ready', say('Every member answers blind. You get one next step.', 'Each member answers on its own. You get one next step.'), firstSteps()] : null;
   if (payingFor || now === 'none') {
     const open = ['claude', 'codex', 'gemini'].filter((id) => table.how[id] !== 'plan');
     return [say('Connect a provider', 'Which of these do you already pay for?'),
@@ -1384,9 +1389,8 @@ function tableSays() {
     const back = Object.keys(AIS).filter((id) => table.how[id] === 'resting').map((id) => AIS[id] + ' is back ' + atTime(state.providers[id].cooldownUntil || state.providers[id].planQuota?.backLabel || 'later'));
     return [say('All plans at their limit', 'Your plans are at their limit for now'), back.join(' · '), [['Look again', () => setMyTable(), 'primary'], another]];
   }
-  if (state.objective.trim() || state.parentRunId || state.chat) return null;
-  const next = state.scope === 'repo' && (state.readable > 0 || state.files > 0) ? [[say('Analyze codebase', 'Check my project'), () => checkProject('quick'), 'primary']]
-    : [...(standaloneCfg.browse ? [[say('Add a folder', 'Add your project'), browseFolder, 'primary']] : []), [say('Brainstorm', 'Think of something to build'), () => setAskMode('ideas')]];
+  if (busyWith()) return null;
+  const next = firstSteps();
   if (next.length && table.how[table.by[0]] === 'plan' && table.by.length < 3) next.push(another);
   return ['Your Council is ready', whoSits(table), next];
 }

@@ -10,7 +10,7 @@ const page = renderInteractiveFlightCard();
 function lead(over = {}) {
   const state = { askMode: 'review', activity: 'idle', objective: '', detailLevel: 'plain', left: { waiting: [], earlier: [], needed: [], wants: [] }, seats: [], ...over };
   const opened = [];
-  const page = runInNewContext(`${LEAD_JS}\n({ inChat, chatQuestion, chatNotes, askContext, costOfBoth, waitingFirst, boxHint, countNeeded, WORK_WORDS, POINT_WORDS, goalOfChat, isSaved, saveStep, openChat, askLead })`, {
+  const page = runInNewContext(`${LEAD_JS}\n({ inChat, chatQuestion, chatNotes, askContext, costOfBoth, boxHint, countNeeded, WORK_WORDS, POINT_WORDS, goalOfChat, isSaved, saveStep, openChat, askLead })`, {
     state, standaloneCfg: {}, ownName: (name) => name, say: (words, plain) => plain ?? words,
     previousRecommendation: () => '', leadSeat: () => over.lead ?? { provider: 'claude', name: 'Claude' }, onPlan: (s) => !s.paid, sayCost: () => 'about $0.01', estimateAskCost: () => ({ usd: 0.01, unknown: [] }),
     selectFolder: (...a) => opened.push(a), openHistoricalRun: (id) => opened.push([id]), ...over.page,
@@ -44,9 +44,7 @@ test('the chat has the page while it is open, and gives it back when everyone is
 test('both prices are said, and what waits for a yes comes before anything new', () => {
   assert.equal(lead().costOfBoth('Cost: about $0.05'), 'Your Lead: covered by your plan · Council: about $0.05');
   assert.equal(lead({ lead: { paid: true } }).costOfBoth('Cost: about $0.05'), 'Your Lead: about $0.01 · Council: about $0.05');
-  const { waitingFirst, WORK_WORDS } = lead({ left: { waiting: [{ runId: 'b', state: 'yes', step: 'Ship it' }, { runId: 'a', state: 'keep', step: 'Totals add up' }] } });
-  assert.deepEqual([...waitingFirst(['stuck', 'keep', 'fix'])].slice(0, 2), ['Done, and waiting for your yes', 'Totals add up']);
-  assert.equal(waitingFirst(['stuck']), undefined);
+  const { WORK_WORDS } = lead({ left: { waiting: [{ runId: 'b', state: 'yes', step: 'Ship it' }, { runId: 'a', state: 'keep', step: 'Totals add up' }] } });
   assert.deepEqual(Object.keys(WORK_WORDS).sort(), ['blocked', 'files', 'fix', 'goal', 'keep', 'split', 'stuck', 'working', 'yes', 'yours'], 'every state has words and a button');
 });
 

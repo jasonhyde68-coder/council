@@ -27,14 +27,16 @@ const session = (id, hours, more = {}) => ({ id, from: ago(hours + 1), to: ago(h
 
 function app(left = {}, { developer = false, state: more = {}, tool = async () => ({ ok: true, result: { structuredContent: {} } }) } = {}) {
   const nodes = {}, sent = [], opened = [];
+  const lines = { on: false };
   const state = { view: 'start', askMode: 'review', activity: 'idle', objective: '', seats: [], left: { waiting: [], earlier: [], needed: [], wants: [], you: [], away: [], sessions: [], ...left }, ...more };
   const api = runInNewContext(LEAD_JS + '\n({ renderYourWork, renderNeeded, renderSessionPage, drawSessions, bringUp, keptThing, pointRow, awayRow, pointNow, fixPoints, doneIn, nameFixButton, ticked, openWork, AWAY_WORDS, POINT_WORDS })', {
+    opensOn: () => (lines.on ? { view: 'start', tablePlayback: true } : null),
     state, standaloneCfg: {}, ownName: (name) => name, say: (words, plain) => (developer ? words : plain ?? words), document: { getElementById: (id) => (nodes[id] ??= makeEl()), createElement: makeEl },
     callMcpTool: async (name, args) => { sent.push([name, args]); return tool(name, args); }, setToast: (t) => sent.push(['toast', t]), renderAll() {}, toggleRail() {}, currentFolder: () => 'x', folderLoading: false, folderRevision: 0, persistTabState() {}, refreshWork() {}, ideaFolder: () => ({}), sessionForFolder: () => '',
     isIdle: () => true, selectFolder: (...a) => opened.push(a), openHistoricalRun: (id) => opened.push([id]), scrollArea() {}, layoutScreen() {}, watchWork: (id) => opened.push(['watch', id]), sessionStorage: { getItem: () => JSON.stringify({ id: 'visit-1', seen: Date.now() }), setItem() {} },
     AIS: { claude: 'Claude' }, reviewPage: '', setTimeout() {}, clearTimeout() {}, previousRecommendation: () => '', leadSeat: () => null, wordRailButton() {}, onPlan: () => true, checkInDue, ideaFolder: () => ({ repo_path: 'x' }),
   });
-  return { ...api, state, nodes, sent, opened };
+  return { ...api, state, nodes, sent, opened, lines };
 }
 
 test('the left side shows what goes on, what is in the queue and what was done, and only opens things', () => {
@@ -160,6 +162,10 @@ test('an answer from the same project opens without leaving the page first, and 
   await a.openWork({ runId: 'old' });
   assert.deepEqual([a.sent.length, a.sent[0][0], a.opened.length, while_], [1, 'council_open_run', 0, 'needed']);
   assert.deepEqual([a.state.view, a.state.review.runId, a.state.objective], ['review', 'old', 'half a question']);
+  a.state.tablePlayback = false;
+  a.lines.on = true;
+  await a.openWork({ runId: 'old' });
+  assert.deepEqual([a.state.view, a.state.tablePlayback], ['start', true], 'on the main screen, with its step first');
   const gone = app({}, { state: { view: 'needed' }, tool: async () => ({ ok: false, error: 'Run not found.' }) });
   await gone.openWork({ runId: 'old' });
   assert.deepEqual([gone.state.view, gone.sent.at(-1)[1]], ['needed', 'Run not found.']);

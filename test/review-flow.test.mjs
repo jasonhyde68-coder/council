@@ -9,7 +9,7 @@ const page = renderInteractiveFlightCard();
 const slice = (a,b) => page.slice(page.indexOf(a),page.indexOf(b,page.indexOf(a)));
 function fixture(){
   const state={view:'review',objective:'long directive',review:{question:'long directive',runId:'original',doFirst:'Check answer visibility'}};
-  const els={},alerts=[],opened=[];
+  const els={},alerts=[],opened=[],flow={on:false};
   function element() {
     return {style:{},focus(){},scrollIntoView(){},append(){},select(){},showModal(){this.open=true;}};
   }
@@ -22,13 +22,13 @@ function fixture(){
     slice('function openLate(', "document.getElementById('dismissLateReviewBtn')"),
     slice('const DESIGN_GUIDE = ', "document.getElementById('copyReviewBtn').onclick"),
     '({beginFollowUp, previousRecommendation, presentAnswer, copyReviewText})'
-  ].join('\n'),{document,state,...pageWords(state),navigator,standaloneCfg:true,inEditor:false,renderAll(){},setToast(words,news){if(news)alerts.push([words,news]);},
+  ].join('\n'),{document,state,...pageWords(state),navigator,flow,answerOnLines(){state.view='start';state.tablePlayback=true;},standaloneCfg:true,inEditor:false,renderAll(){},setToast(words,news){if(news)alerts.push([words,news]);},
     folderKey:p=>p,currentFolder:()=>state.repoPath,selectFolder:(...a)=>opened.push(a),
     applyStructuredPayload(payload,{autoSwitchView}){
       state.review=payload.review;
       if(autoSwitchView) state.view=payload.view;
     }});
-  return {...api,state,els,navigator,alerts,opened};
+  return {...api,state,els,navigator,alerts,opened,flow};
 }
 
 test('a follow-up starts blank, references the recommendation and opens its own answer',()=>{
@@ -55,6 +55,9 @@ test('late results preserve work in progress, expose Open review notice, and do 
   assert.equal(label,'Open review');
   go();
   assert.deepEqual([f.state.review.runId,f.state.view,f.state.lateReview],['late','review',null]);
+  f.flow.on=true;
+  go();
+  assert.deepEqual([f.state.view,f.state.tablePlayback],['start',true],'on the main screen, its step first');
   f.state.repoPath='/other';
   go();
   assert.deepEqual(f.opened,[['/shop','late']]);

@@ -1593,13 +1593,10 @@ linear-gradient(var(--blaze),var(--blaze)) right center/10px 1px;background-repe
 .member-picker .pick-list h3{margin:4px 10px;color:var(--muted);font-size:12.5px;font-weight:400}
 .member-picker .pick-list section>p{margin-inline:10px}
 .one-screen .member-picker.card .pick-list .plain{color:var(--accent)}
+.member-picker .pick-left{overflow:hidden} /* a second line stays beside the icon */
 .member-picker .pick-out{float:right;width:auto;margin:0 0 0 12px;padding:6px 13px;color:var(--muted)}
 .member-picker .pick-out:hover{border-color:var(--rose);color:var(--rose)}
 .member-picker :is(.picks,.pick-next,.pick-foot){clear:both}
-.member-picker .pick-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
-.member-picker .pick-chips button{width:auto;margin:0;padding:7px 13px;border-radius:999px;font-size:13px}
-.member-picker .pick-chips [aria-pressed="true"]{border-color:var(--accent);background:var(--soft);font-weight:600}
-.member-picker .pick-chips [aria-pressed="true"]::before{content:'✓ '}
 .member-picker:has(.pick-habits) .pick-foot{position:sticky;bottom:-22px;margin-bottom:-22px;padding:12px 0 22px;background:inherit}
 .member-picker .pick-foot{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .member-picker .pick-typed{display:flex;gap:8px;margin-top:6px}
@@ -2067,7 +2064,6 @@ ${styleCss()}
 .one-screen dialog:is(.tight-1,.tight-2,.tight-3) :is(h2,h3,p){margin-top:4px;margin-bottom:6px}
 .one-screen .context-check:is(.tight-1,.tight-2,.tight-3)>div{margin:8px 0}
 .one-screen .member-picker:is(.tight-1,.tight-2,.tight-3) section button{padding:5px 10px;margin:4px 0}
-.one-screen .member-picker.tight-1 .pick-chips button{margin:0;padding:6px 11px}
 .one-screen .member-picker.tight-1:has(.pick-habits) .pick-foot{bottom:-14px;margin-bottom:-14px;padding:10px 0 14px}
 .one-screen .member-picker:is(.tight-2,.tight-3) .picks{grid-template-columns:1fr 1fr;gap:2px 8px}
 .one-screen .member-picker:is(.tight-2,.tight-3) button small{font-size:11px;margin-top:1px}
@@ -3647,13 +3643,6 @@ function renderAskCost() {
   el.title = guideGoesAlong() ? 'Everyone who answers reads a short design guide first: layout, text, color, movement and what to avoid' : '';
   const withNote = (words) => words + (guideGoesAlong() ? ' · Design guide included' : '');
   if (typeof onlyThese === 'function' && JSON.stringify(onlyThese()) !== tableWho) renderCouncilTable();
-  const how = typeof howToFor === 'function' && howToFor();
-  if (how) {
-    const lead = leadMember();
-    el.textContent = how === 'lead' ? 'Only ' + lead.name + ' answers · ' + (lead.onPlan ? 'covered by your plan' : estimateAskCost({ seats: [lead], packetTokens: 2000, pricing: state.pricing, chat: true }).label) : 'Free. No AI is used for this answer';
-    el.style.color = 'var(--muted)';
-    return;
-  }
   if (state.askMode === 'ideas' && typeof renderIdeaCast === 'function') return renderIdeaCast(el);
   const both = (words) => (typeof costOfBoth === 'function' ? costOfBoth(words) : words);
   if ((state.seats || []).some(s=>['custom','cursor'].includes(s.provider) || (s.provider === 'openrouter' && !state.pricing?.[s.model]))) {
@@ -3902,7 +3891,7 @@ async function selectFolder(path, runId='', transferDraft=false) {
     Object.assign(state,data);
     if (saved) Object.assign(state,saved);
     if (runId || !saved || (!saved.review && !saved.objective && !saved.attachDiff)) {
-      Object.assign(state,{review:data.review,view:data.review?'review':'start',chamberReady:false,
+      Object.assign(state,{review:data.review,view:data.review?'review':'start',...(typeof opensOn === 'function' && opensOn(data.review)),chamberReady:false,
         directive:null,verification:null,proseMode:false,proseMarkdown:'',parentRunId:'',parentRunTitle:'',activeGoalId:data.review && typeof goalOfRun === 'function' ? goalOfRun(data.review.runId) : ''});
       if (!saved || !saved.objective || saved.objective === saved.review?.question) state.objective = data.review?.question || data.savedObjective || '';
     }
@@ -6611,14 +6600,7 @@ function chooseChair(index, openAt, whenReady) {
   function habits(box) {
     const side = document.createElement('div');
     side.className = 'pick-habits';
-    const choices = (title, what, now, options) => {
-      const part = document.createElement('section');
-      const h = document.createElement('h3');
-      h.textContent = title;
-      const row = document.createElement('div');
-      row.className = 'pick-chips';
-      row.setAttribute('role', 'group');
-      row.setAttribute('aria-label', title);
+    const pickOne = (title, what, now, options) => fold(side, title, (options.find(([value]) => value === now) || options[0])?.[1] || '', '', (list, says, close) => {
       for (const [value, words] of options) {
         const b = document.createElement('button');
         b.type = 'button';
@@ -6626,22 +6608,6 @@ function chooseChair(index, openAt, whenReady) {
         b.setAttribute('aria-pressed', String(value === now));
         b.onclick = () => {
           if (!put(state.seats.map((s, i) => (i === index ? { ...s, chair: number, [what]: value } : s)))) return;
-          row.querySelectorAll('button').forEach((other) => other.setAttribute('aria-pressed', String(other === b)));
-        };
-        row.appendChild(b);
-      }
-      part.append(h, row);
-      side.appendChild(part);
-    };
-    const jobs = state.lenses.map((lens) => [lens.value, say(lens.label, jobWords(lens.value) || undefined)]), job = current.roleLens || 'neutral';
-    fold(side, say('Lens', 'Job'), jobs.find(([value]) => value === job)?.[1] || jobs[0]?.[1] || '', '', (list, says, close) => {
-      for (const [value, words] of jobs) {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.textContent = words;
-        b.setAttribute('aria-pressed', String(value === job));
-        b.onclick = () => {
-          if (!put(state.seats.map((s, i) => (i === index ? { ...s, chair: number, roleLens: value } : s)))) return;
           list.querySelectorAll('button').forEach((other) => other.setAttribute('aria-pressed', String(other === b)));
           says(words);
           close();
@@ -6649,7 +6615,8 @@ function chooseChair(index, openAt, whenReady) {
         list.appendChild(b);
       }
     });
-    choices(say('Reasoning effort', 'Thinking'), 'reasoningEffort', current.reasoningEffort || 'medium', ['low', 'medium', 'high'].map((level) => [level, effortWords(level)]));
+    pickOne(say('Lens', 'Job'), 'roleLens', current.roleLens || 'neutral', state.lenses.map((lens) => [lens.value, say(lens.label, jobWords(lens.value) || undefined)]));
+    pickOne(say('Reasoning effort', 'Thinking'), 'reasoningEffort', current.reasoningEffort || 'medium', ['low', 'medium', 'high'].map((level) => [level, effortWords(level)]));
     box.appendChild(side);
   }
   /** One group of things to pick: what it has in common is said once, above it. */
@@ -6794,7 +6761,7 @@ function chooseChair(index, openAt, whenReady) {
       out.type = 'button';
       out.className = 'pick-out';
       out.onclick = () => { dialog.close(); if (before === asItIs()) removeMember(index); };
-    }
+    } else if (mine && isIdle()) line('p', state.seats.length < 3 ? 'Council needs two members, so this one can be replaced but not removed.' : 'The Lead can be removed once another member is the Lead.').className = 'pick-left';
 
     if (own && info.limitNote) {
       nextStep(info.limitNote + '.', [other]);
@@ -6986,7 +6953,7 @@ function ownName(name) {
 function formatChairLabels(seat) {
   const id = String(seat?.provider || 'seat').toLowerCase();
   const picked = String(seat?.model || '').trim();
-  const usual = (!picked || picked === id + '-cli') && onPlan(seat) ? state.providers?.[id]?.usualModel : '';
+  const usual = !seat?.then && (!picked || picked === id + '-cli') && onPlan(seat) ? state.providers?.[id]?.usualModel : '';
   const rawModel = usual ? id + '-cli:' + usual : picked;
   const provMap = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', cursor: 'Cursor', openrouter: 'OpenRouter', custom: say('Custom'), ollama: 'Local' };
   if (id === 'gemini' && onPlan(seat)) provMap.gemini = ownName('Gemini');
@@ -7360,7 +7327,7 @@ function renderCouncilTable() {
       const about = [modelEl, stEl, ...bill];
       if (orbs || chat) btn.append(bubbleEl, mascotWrap, orbWords([...btn.querySelectorAll('.chair-crown'), nameEl, ...(i ? about : [])], i ? [] : about), ...(inRow ? [leftTag(seat)] : []));
       else btn.append(bubbleEl, mascotWrap, nameEl, ...about);
-      if (state.tablePlayback && state.review && typeof markVerdict === 'function') markVerdict(btn, i, answersAtSeats());
+      if (state.tablePlayback && state.review && typeof markVerdict === 'function') markVerdict(btn, i, answersAtSeats(state.review, state.seats));
     } else if (i < places) {
       btn.className = 'table-chair occupied free-place';
       btn.tabIndex = -1;
@@ -7609,7 +7576,7 @@ if (typeof window !== 'undefined' && !window.__COUNCIL_BANTER_STARTED__) {
     const shortLine = cleanLine.slice(0, 108) + (cleanLine.length > 108 ? '…' : '');
     clearTableBubbles();
     stage.querySelectorAll('.table-chair.playback-active').forEach((el) => el.classList.remove('playback-active'));
-    let idx = answersAtSeats().findIndex((a) => a && a.name === (cur?.provider || cur?.id));
+    let idx = answersAtSeats(state.review, state.seats).findIndex((a) => a && a.name === (cur?.provider || cur?.id));
     if (idx < 0) idx = step % Math.max(1, (state.seats || []).length);
     const bubble = stage.querySelector('.chair-bubble[data-chair-idx="' + idx + '"]');
     if (bubble) {
@@ -8559,7 +8526,6 @@ function howToFor(question = state.objective) {
 function onlyThese() {
   if (!standaloneCfg || state.view !== 'start' || state.tablePlayback) return null;
   if (state.activity && state.activity !== 'idle') return state.asking || null;
-  if (howToFor()) return [leadMember()].filter(Boolean);
   if (state.askMode !== 'ideas') return null;
   const { cast } = castForIdeas(state.objective.trim());
   return cast.length ? cast : null;
@@ -8574,16 +8540,11 @@ function addWords(parent, tag, text) {
   return el;
 }
 
-/** "What do I do here?" depends on what is on the screen. */
+/** "What do I do here?" depends on what is on the screen. It never brings up earlier work: that waits under "Your work". */
 function whatNow() {
-  const work = state.work ? state.work.edited.length + state.work.fresh.length : 0;
   if (!leadMember()) return { say: ['Council needs at least one AI that can answer. One you already have is enough.'], go: ['Choose members', 'members'] };
   if (state.view === 'review' && state.review) return { say: ['This is your answer, with the next step at the top.', 'You can say yes to it, ask a follow-up, or ask something new.'], go: ['Ask a follow-up', () => beginFollowUp()] };
   if (state.unreadReview && state.review) return { say: ['Your last answer is ready, and you have not opened it yet.'], go: ['Open the answer', () => toAnswer(state.review)[1]()] };
-  const first = typeof waitingFirst === 'function' && waitingFirst(Object.keys(WORK_WORDS));
-  if (first) return { say: [first[0] + ': ' + first[1]], go: first[2][0] };
-  if (state.scope === 'repo' && work) return { say: ['You have ' + work + (work === 1 ? ' changed file' : ' changed files') + ' in this project. Council can check ' + (work === 1 ? 'it' : 'them') + ' and tell you what to fix first.', 'Any other question works too.'], go: [work === 1 ? 'Review it' : 'Review them', reviewChanges] };
-  if (state.scope === 'repo' && !state.work && state.readable > 0) return { say: ['Council can read ' + state.readable + (state.readable === 1 ? ' file' : ' files') + ' in this folder. Ask something about them, or anything else.', 'You see the names before anything is sent.'], go: ['Ask about these files', () => startWith(STARTERS[0].text)] };
   return null;
 }
 
@@ -9609,7 +9570,7 @@ function openLate(late) {
     state.unreadReview = false;
     state.chamberReady = false;
     state.proseMode = false;
-    if (inEditor) return answerOnLines();
+    if (flow.on) return answerOnLines();
     state.view = 'review';
     renderAll();
   } else if (late.runId) {
@@ -9985,12 +9946,6 @@ function startLine(w, typed) {
   const n = files.length;
   const work = n > 0 || Boolean(w?.commits);
   const commits = (k) => k + (k === 1 ? ' commit' : ' commits');
-  const how = howToFor();
-  if (how) {
-    const lead = how === 'lead' && leadMember();
-    return [lead ? 'Only ' + lead.name + ' answers this' : 'Council can tell you that right away', lead ? 'It is about Council, so one member is enough' : "It is free, from Council's own guide",
-      [['Ask everyone instead', askEveryone], ['See the answer', () => document.getElementById('copyPrompt').click()]].slice(0, lead ? 1 : 2)];
-  }
   if (typed || state.parentRunId) {
     // What the two buttons do, for someone who has both
     if (!work) return typeof leadNow === 'function' && leadNow() ? ['Your Lead: one quick answer. Council: every view, one next step.', '', []] : null;

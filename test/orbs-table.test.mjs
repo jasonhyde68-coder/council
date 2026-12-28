@@ -220,7 +220,7 @@ test('only the Lead has the gold ring, whichever AI it is, and every AI has a vo
 });
 
 test('while the left side is closed, its button lights up for what waits there and moves once for something new', () => {
-  const code = page.slice(page.indexOf('let seenThere = null;'), page.indexOf('function waitingFirst('));
+  const code = page.slice(page.indexOf('let seenThere = null;'), page.indexOf('// ---- The table: Council finds out'));
   const els = {};
   const el = (id) => (els[id] ??= { on: new Set(), open: 'false', getAttribute() { return this.open; }, setAttribute() {}, classList: { toggle(name, want) { if (want) els[id].on.add(name); else els[id].on.delete(name); } } });
   const state = {};

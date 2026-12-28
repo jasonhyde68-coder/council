@@ -264,6 +264,8 @@ test('another AI, another Lead and an empty seat are one press away in that wind
   assert.throws(() => top.dialog.press('Make this the Lead'), /no button/, 'the Lead already is');
   assert.throws(() => top.dialog.press('Remove member'), /no button/, 'and the table always has one');
 
+  assert.match(top.dialog.textContent, /once another member is the Lead/, 'and it says why');
+
   const out = seatWindow(2);
   out.dialog.press('Remove member');
   assert.deepEqual([out.state.seats.length, out.dialog.open], [2, false]);

@@ -87,7 +87,7 @@ test('one member answers what the guide cannot: the Lead, with only the question
   await assert.rejects(askLead({ question: 'is this my key? sk-ant-api03-' + 'a1B2'.repeat(24), member: lead, callers: says({ answer: 'no' }) }), /secret/);
 });
 
-test('the table shows only who works on a question, and everyone is one press away', () => {
+test('nothing changes while someone types a question about Council, and only who works is lit', () => {
   const part = page.slice(page.indexOf("let everyone = '';"), page.indexOf('/** Adds a line with the names of buttons'));
   const state = { view: 'start', objective: '', askMode: 'review', activity: 'idle', scope: 'general', seats: [{ provider: 'claude' }, { provider: 'gemini' }], attachedImages: [] };
   const claude = { chair: 0, model: 'light', name: 'Claude' };
@@ -97,16 +97,25 @@ test('the table shows only who works on a question, and everyone is one press aw
   const chairs = () => run.onlyThese()?.map((m) => m.chair) ?? 'everyone';
   const at = (over) => { Object.assign(state, over); return chairs(); };
   assert.equal(at({ objective: 'Should I open a small café?' }), 'everyone');
-  assert.deepEqual([...at({ objective: 'does council work on a mac?' })], [0]);
+  assert.equal(at({ objective: 'does council work on a mac?' }), 'everyone', 'no member goes dark halfway a sentence');
   assert.equal(run.howToFor(), 'lead');
   run.all('does council work on a mac?');
-  assert.equal(chairs(), 'everyone', 'pressing "Ask everyone instead" brings them back');
+  assert.equal(run.howToFor(), '', '"Ask everyone instead" asks everyone');
   assert.equal(at({ objective: 'what do i do next', parentRunId: 'r1' }), 'everyone', 'a follow-up is about the answer');
   assert.deepEqual([...at({ objective: 'A name for my dog', parentRunId: '', askMode: 'ideas' })], [0]);
   assert.deepEqual([...at({ objective: 'Ideas to launch my new business online' })], [0, 1]);
   assert.deepEqual([...at({ activity: 'reviewing', asking: [claude] })], [0]);
   assert.equal(at({ asking: null }), 'everyone');
   assert.match(page, /if \(how\) return how === 'lead' \? askTheLead[^\n]+\n  if \(state\.askMode === 'ideas'\) return getIdeas/, 'nobody is asked before the guide had a look');
+});
+
+test('"What do I do here?" never brings up earlier work, and who asks the Lead gets the Lead', () => {
+  const now = page.slice(page.indexOf('function whatNow() {'), page.indexOf('function clearQuestion() {'));
+  const state = { view: 'start', scope: 'repo', readable: 9, work: { edited: ['a.mjs'], fresh: [] }, left: { waiting: [{ runId: 'old', state: 'keep', step: 'Use the feature spec below' }] } };
+  assert.equal(runInNewContext(now + '; whatNow()', { state, leadMember: () => ({ name: 'Claude' }) }), null, 'so it says what Council is for');
+  const ask = page.slice(page.indexOf('async function askLead('), page.indexOf("await doJob(job, 'council_lead', args);"));
+  assert.doesNotMatch(ask, /showHowTo|askTheLead/);
+  assert.match(ask, /!more\.read_asked && !howToFor\(text\) &&/, 'and no window about files comes up for it');
 });
 
 test('the tour sends nothing, gives back what was typed, and is offered once', () => {

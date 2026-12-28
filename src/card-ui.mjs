@@ -10,6 +10,8 @@ import { defaultModels } from './providers.mjs';
 import { aboutCouncil, findHowTo, HOW_TO, howWords, leadFor, leadSeat } from './how-to.mjs';
 import { LEAD_CSS, LEAD_HTML, LEAD_JS } from './lead-page.mjs';
 import { CONNECT_CSS, CONNECT_HTML, CONNECT_JS } from './connect-page.mjs';
+import { BUSY_LINE_CSS, BUSY_LINE_JS } from './busy-line.mjs';
+import { FOLDER_SPOT_CSS, FOLDER_SPOT_JS } from './folder-spot.mjs';
 import { SIGN_IN_CSS, SIGN_IN_JS } from './sign-in-page.mjs';
 import { CHAT_MESSAGE } from './setup.mjs';
 import { POLISH_SCALE_CSS } from './polish-scale.mjs';
@@ -1563,6 +1565,26 @@ linear-gradient(var(--blaze),var(--blaze)) right center/10px 1px;background-repe
 .member-picker :is(.pick-next,.pick-foot) .main{background:var(--blaze);border-color:var(--blaze);color:var(--on-blaze);font-weight:600}
 .member-picker .pick-face{float:left;width:54px;height:54px;margin:2px 14px 12px 0}.member-picker .pick-face svg{width:54px;height:54px;margin:0}
 .member-picker .pick-face~h2{margin:3px 0 8px}
+.member-picker.card{width:min(480px,94vw)}
+.member-picker.card .picks{grid-template-columns:1fr}
+.member-picker.card section{margin:0 0 14px}
+.member-picker .pick-now{display:flex;align-items:center;gap:10px;min-height:44px;margin:6px 0 0}
+.member-picker .pick-now>span{flex:1 1 0;min-width:0;font-weight:600}
+.member-picker .pick-now small{font-weight:400}
+.member-picker .pick-now svg{flex:none;width:16px;height:16px;margin:0;color:var(--muted)}
+.member-picker .pick-now[aria-expanded="true"]{border-color:var(--blaze)}
+.member-picker .pick-list{position:fixed;inset:auto;margin:0;box-sizing:border-box;padding:8px 10px;overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);box-shadow:0 14px 38px -12px rgb(0 10 24 / .55);transition:opacity .15s ease-out}
+@starting-style{.member-picker .pick-list:popover-open{opacity:0}}
+.member-picker .pick-list section{margin:0 0 6px}
+.one-screen .member-picker.card .pick-list button{margin:0;padding:8px 10px;border-color:transparent;background:none}
+.one-screen .member-picker.card .pick-list button:is(:hover,:focus-visible){background:color-mix(in srgb,var(--ink) 8%,transparent)}
+.one-screen .member-picker.card .pick-list [aria-pressed="true"]{font-weight:600}
+.one-screen .member-picker.card .pick-list [aria-pressed="true"]::before{content:'✓ '}
+.member-picker .pick-list h3{margin:4px 10px;color:var(--muted);font-size:12.5px;font-weight:400}
+.member-picker .pick-list section>p{margin-inline:10px}
+.one-screen .member-picker.card .pick-list .plain{color:var(--accent)}
+.member-picker .pick-out{float:right;width:auto;margin:0 0 0 12px;padding:6px 13px;color:var(--muted)}
+.member-picker .pick-out:hover{border-color:var(--rose);color:var(--rose)}
 .member-picker :is(.picks,.pick-next,.pick-foot){clear:both}
 .member-picker .pick-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
 .member-picker .pick-chips button{width:auto;margin:0;padding:7px 13px;border-radius:999px;font-size:13px}
@@ -2037,6 +2059,7 @@ ${styleCss()}
 ${LEAD_CSS}
 ${CONNECT_CSS}
 ${SIGN_IN_CSS}
+${BUSY_LINE_CSS}${FOLDER_SPOT_CSS}
 .one-screen .to-connect #appPill{display:none}
 ${POLISH_SCALE_CSS}
 ${ORBS_TABLE_CSS}}
@@ -2429,6 +2452,10 @@ ${FLOW_HTML}    <!-- VIEW 1: CALM OPENING COMPOSER -->
                     <button id="ctxCodeChangesBtn" class="ctx-item" role="menuitem">
                       <span>Current code changes</span>
                       <small>Uncommitted changes since the last commit (preview before sending)</small>
+                    </button>
+                    <button id="ctxFolderBtn" class="ctx-item hidden" role="menuitem">
+                      <span>Choose a folder</span>
+                      <small>No upload and no size limit. It stays where it is</small>
                     </button>
                     <button id="ctxFilesBtn" class="ctx-item hidden" role="menuitem">
                       <span>Files from this project</span>
@@ -3115,7 +3142,7 @@ function postToHost(payload) {
 
 function callMcpTool(name, args, ticket) {
   if (standaloneCfg) {
-    return fetch('/api/tool', {
+    const answer = fetch('/api/tool', {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -3138,6 +3165,8 @@ function callMcpTool(name, args, ticket) {
         return data;
       })
       .catch((err) => ({ ok: false, lost: true, error: String(err) }));
+    if (typeof showsWait === 'function') showsWait(name, answer, args);
+    return answer;
   }
   if (!mcpHostReady) return Promise.resolve({ ok: false, standalone: true });
   return new Promise((resolve) => {
@@ -3739,18 +3768,39 @@ function sessionForFolder(folderOverride = '') {
   return folderSessions.get(key);
 }
 let browsing = false;
-/** Opens the normal Windows folder window. The folder picked there is one Council may read from then on. */
-async function browseFolder() {
+/** Said at the folder itself when it is on screen, otherwise at the bottom. Never at both. */
+function tellFolder(words, ...news) {
+  if (typeof atFolder !== 'function' || !atFolder()) return setToast(words, ...news);
+  setToast('');
+  announceAccessible(String(words));
+}
+/** What happened to a folder, said at the folder itself: 'in' when it is open, 'no' with the reason, 'same' when nothing changed. */
+let folderNote = null;
+function noteFolder(kind, text = '', ms = 0) {
+  const note = folderNote = kind ? { kind, text } : null;
+  if (typeof drawFlow === 'function') drawFlow();
+  if (note && ms) setTimeout(() => { if (folderNote === note) noteFolder(); }, ms);
+}
+/** Opens the normal Windows folder window. The folder picked there is one Council may read from then on. One that was dropped is looked for first. */
+async function browseFolder(near) {
   if (browsing) return setToast('The folder window is already open.');
   browsing = true;
   renderRepoSelector();
-  setToast('Pick a folder in the window that opens.');
-  const res = await callMcpTool('council_browse_folder', {});
+  noteFolder();
+  const dropped = Array.isArray(near?.inside);
+  tellFolder(dropped ? 'Say yes in the window that opens. Only you can let Council into a folder.' : 'Pick a folder in the window that opens.');
+  const res = await callMcpTool('council_browse_folder', dropped ? { near: { name: near.name, inside: near.inside.slice(0, 60) } } : {});
   browsing = false;
   renderRepoSelector();
   const picked = res.result?.structuredContent;
-  if (!res.ok || !picked) return setToast(res.error || "The folder window couldn't be opened.", ['Browse again', browseFolder]);
-  if (picked.cancelled) return setToast('No folder picked. Nothing has changed.');
+  if (!res.ok || !picked) {
+    noteFolder('no', res.error || "The folder window couldn't be opened.");
+    return tellFolder(res.error || "The folder window couldn't be opened.", ['Browse again', browseFolder]);
+  }
+  if (picked.cancelled) {
+    noteFolder('same', 'No folder picked', 6000);
+    return tellFolder('No folder picked. Nothing has changed.');
+  }
   state.knownWorkspaces = picked.knownWorkspaces;
   // A question that is already typed was meant for this folder, so it comes along
   return selectFolder(picked.path, '', state.view === 'start' && Boolean(state.objective.trim()));
@@ -3795,10 +3845,11 @@ async function selectFolder(path, runId='', transferDraft=false) {
     activity:'idle',activityMessage:'',liveProgress:null,branch:'',boundaries:[],driftAlerts:[],lastActiveSession:null,savedObjective:'',work:undefined,readable:undefined,files:undefined});
   field.value = '';
   folderLoading = true;
+  folderNote = null;
   field.disabled = true;
   renderAll();
-  setToast(say('Opening ' + repoName + '…', general ? 'Opening…' : undefined));
-  const res = await callMcpTool('council_workspace_view',{scope:state.scope,repo_path:state.repoPath,run_id:runId || saved?.review?.runId,session_id:sessionForFolder()});
+  tellFolder(say('Opening ' + repoName + '…', general ? 'Opening…' : undefined));
+  const res = await callMcpTool('council_workspace_view',{scope:state.scope,repo_path:state.repoPath,run_id:runId || saved?.review?.runId,session_id:sessionForFolder(),attach:true});
   if (revision !== folderRevision) return;
   folderLoading = false;
   field.disabled = false;
@@ -3806,10 +3857,12 @@ async function selectFolder(path, runId='', transferDraft=false) {
   if (/authorization denied/.test(res.error || '') && standaloneCfg?.browse && folderKey(cameFrom) !== dest) {
     lastRepo = cameFrom === '__general__' ? '' : cameFrom;
     await selectFolder(cameFrom || '__general__');
-    return setToast(say('Not allowed yet: ' + path, 'Council may not read that folder yet. Pick it yourself to allow it.'), ['Browse', browseFolder]);
+    noteFolder('no', 'Council may not read that folder yet. Choose it yourself to allow it.');
+    return tellFolder(say('Not allowed yet: ' + path, 'Council may not read that folder yet. Pick it yourself to allow it.'), ['Browse', browseFolder]);
   }
   if (!res.ok || !data) {
-    setToast(res.error || 'Could not open workspace.');
+    tellFolder(res.error || 'Could not open workspace.');
+    noteFolder('no', res.error || 'This folder could not be opened.');
     if (saved) Object.assign(state,saved);
   } else {
     Object.assign(state,data);
@@ -3821,14 +3874,17 @@ async function selectFolder(path, runId='', transferDraft=false) {
     }
     if (transferDraft) Object.assign(state,{objective:draft,view:'start',attachDiff:false,diffManifest:null,
       parentRunId:'',parentRunTitle:'',activeGoalId:'',chamberReady:false,proseMode:false});
-    setToast(say('Opened ' + repoName, general ? 'Your question is not about a project now.' : undefined));
+    if (!general) folderNote = { kind: 'in', text: '', busy: true }; // open, and still counting what is in it
+    tellFolder(say('Opened ' + repoName, general ? 'Your question is not about a project now.' : undefined));
   }
   field.value = state.objective;
   field.scrollTop = saved?.scroll || 0;
   if (state.askMode === 'ideas' && !state.ideaBoard) loadIdeaBoard();
   if (typeof persistTabState === 'function') persistTabState();
   renderAll();
-  if (typeof refreshWork === 'function') refreshWork();
+  const note = folderNote, looked = typeof refreshWork === 'function' ? refreshWork() : null;
+  if (note?.busy) Promise.resolve(looked).catch(() => {}).then(() => { if (folderNote === note) { noteFolder('in', '', 9000); if (typeof lands === 'function') lands(document.getElementById('folderSpot')); } });
+  if (!runId && typeof atFolder === 'function' && atFolder() && isWide() && document.activeElement === document.body) field.focus({ preventScroll: true });
   if (typeof waiting !== 'undefined') for (const job of waiting.values()) showJob(job);
 }
 
@@ -5683,6 +5739,11 @@ async function toggleCodeChangesContext() {
   }
 }
 document.getElementById('ctxCodeChangesBtn')?.addEventListener('click', toggleCodeChangesContext);
+document.getElementById('ctxFolderBtn')?.classList.toggle('hidden', !standaloneCfg?.browse);
+document.getElementById('ctxFolderBtn')?.addEventListener('click', () => {
+  document.getElementById('contextMenu')?.classList.add('hidden');
+  addFolder();
+});
 document.getElementById('ctxFilesBtn')?.addEventListener('click', () => {
   document.getElementById('contextMenu')?.classList.add('hidden');
   state.pickFiles = true;
@@ -6448,20 +6509,67 @@ function chooseChair(index, openAt, whenReady) {
   }
   /** Whoever already sits here stays in view after a change, so the job and the thinking can follow. */
   function commit(provider, model) {
-    const stays = Boolean(current && provider);
+    const stays = Boolean(current);
     const seats = state.seats.map((s,i) => ({...s,chair:numbers[i]}));
-    if (!provider) {
-      seats.splice(index,1);
-    } else {
-      const seat = {id: 'chair-' + number, chair:number, provider, model,
-        roleLens:current?.roleLens || 'neutral', reasoningEffort:current?.reasoningEffort || 'medium',
-        temperature:current?.temperature ?? state.temperature ?? 0.2};
-      if (current) seats[index] = seat;
-      else seats.push(seat);
-    }
+    const seat = {id: 'chair-' + number, chair:number, provider, model,
+      roleLens:current?.roleLens || 'neutral', reasoningEffort:current?.reasoningEffort || 'medium',
+      temperature:current?.temperature ?? state.temperature ?? 0.2};
+    if (current) seats[index] = seat;
+    else seats.push(seat);
     if (!put(seats)) return;
     if (stays) models(provider, names[provider]);
     else dialog.close();
+  }
+  /**
+   * What is chosen, on one button. The rest waits under it, and opens when someone points at it, presses it or uses the keyboard.
+   * It floats, so nothing in the window moves.
+   */
+  function fold(box, title, name, more, fill) {
+    const part = document.createElement('section'), h = document.createElement('h3'), now = document.createElement('button'), list = document.createElement('div');
+    h.textContent = title;
+    now.type = 'button';
+    now.className = 'pick-now';
+    now.innerHTML = '<span></span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+    list.className = 'pick-list';
+    list.setAttribute('popover', 'auto');
+    list.setAttribute('role', 'group');
+    list.setAttribute('aria-label', title);
+    const says = (words, small) => {
+      now.firstChild.textContent = words;
+      if (small) { const s = document.createElement('small'); s.textContent = small; now.firstChild.appendChild(s); }
+      now.setAttribute('aria-label', title + ': ' + words + '. Choose another');
+    };
+    says(name, more);
+    now.setAttribute('aria-expanded', 'false');
+    let timer, shown = false;
+    const open = () => {
+      clearTimeout(timer);
+      if (shown || !now.isConnected) return;
+      const zoom = now.currentCSSZoom || 1, at = now.getBoundingClientRect(), under = innerHeight - at.bottom - 16, up = under < 240 && at.top > under;
+      Object.assign(list.style, { left: at.left / zoom + 'px', width: at.width / zoom + 'px', maxHeight: (up ? at.top - 16 : under) / zoom + 'px',
+        top: up ? 'auto' : (at.bottom + 4) / zoom + 'px', bottom: up ? (innerHeight - at.top + 4) / zoom + 'px' : 'auto' });
+      list.showPopover();
+    };
+    const close = () => { clearTimeout(timer); if (shown) list.hidePopover(); };
+    list.addEventListener('toggle', (e) => {
+      shown = e.newState === 'open';
+      now.setAttribute('aria-expanded', String(shown));
+      if (!shown && list.contains(document.activeElement)) now.focus({ preventScroll: true });
+    });
+    now.onclick = () => { open(); setTimeout(() => (list.querySelector('[aria-current],[aria-pressed="true"]') || list.querySelector('button'))?.focus(), 0); };
+    let waits = false;
+    const stop = () => { clearTimeout(timer); waits = false; };
+    // Only a pointer that really moves here opens it, not a window that changed under one that lies still
+    now.addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse' || shown || waits) return; stop(); waits = true; timer = setTimeout(() => { waits = false; open(); }, 140); });
+    for (const el of [now, list]) {
+      el.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') stop(); });
+      // Someone who is typing or choosing with the keyboard in it keeps it open
+      el.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'mouse') return; stop(); timer = setTimeout(() => { if (!list.contains(document.activeElement)) close(); }, 220); });
+    }
+    part.append(h, now, list);
+    box.appendChild(part);
+    fill(list, says, close);
+    return list;
   }
   /** What this member does and how hard it thinks. */
   function habits(box) {
@@ -6489,7 +6597,22 @@ function chooseChair(index, openAt, whenReady) {
       part.append(h, row);
       side.appendChild(part);
     };
-    choices(say('Lens', 'Job'), 'roleLens', current.roleLens || 'neutral', state.lenses.map((lens) => [lens.value, say(lens.label, jobWords(lens.value) || undefined)]));
+    const jobs = state.lenses.map((lens) => [lens.value, say(lens.label, jobWords(lens.value) || undefined)]), job = current.roleLens || 'neutral';
+    fold(side, say('Lens', 'Job'), jobs.find(([value]) => value === job)?.[1] || jobs[0]?.[1] || '', '', (list, says, close) => {
+      for (const [value, words] of jobs) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = words;
+        b.setAttribute('aria-pressed', String(value === job));
+        b.onclick = () => {
+          if (!put(state.seats.map((s, i) => (i === index ? { ...s, chair: number, roleLens: value } : s)))) return;
+          list.querySelectorAll('button').forEach((other) => other.setAttribute('aria-pressed', String(other === b)));
+          says(words);
+          close();
+        };
+        list.appendChild(b);
+      }
+    });
     choices(say('Reasoning effort', 'Thinking'), 'reasoningEffort', current.reasoningEffort || 'medium', ['low', 'medium', 'high'].map((level) => [level, effortWords(level)]));
     box.appendChild(side);
   }
@@ -6573,7 +6696,7 @@ function chooseChair(index, openAt, whenReady) {
     dialog.appendChild(box);
   }
   function done() {
-    ['[aria-current]', '.pick-next .main', 'section button', 'input', 'button'].map((what) => dialog.querySelector(what)).find(Boolean)?.focus();
+    ['.pick-now', '[aria-current]', '.pick-next .main', 'section button', 'input', 'button'].map((what) => dialog.querySelector(what)).find(Boolean)?.focus();
     if (typeof layoutScreen === 'function') layoutScreen();
   }
   const isOn = (key, item) => current?.provider === key && [item.value, item.also].filter(Boolean).includes(current.model || key + '-cli');
@@ -6616,6 +6739,7 @@ function chooseChair(index, openAt, whenReady) {
     const info = state.providers?.[key] || {};
     const mine = current?.provider === key && !whenReady; // the one who sits here now, not one they are looking at
     const has = memberChoices(key, info, state.catalog, questionPrice);
+    dialog.classList.toggle('card', mine && page !== 'more');
     const mark = (items) => items.map((item) => ({ ...item, on: isOn(key, item) }));
     const choose = (item) => commit(key, item.value);
     const back = whenReady ? ['Cancel', () => dialog.close()] : [say('← All connections'), menu];
@@ -6626,8 +6750,15 @@ function chooseChair(index, openAt, whenReady) {
     const leave = (...more) => (!mine ? foot(back, ...more) : foot(
       ['Done', () => dialog.close(), !dialog.querySelector('.pick-next .main')],
       ![...dialog.querySelectorAll('.pick-next button')].some((b) => b.textContent === other[0]) && other, ...more,
-      index > 0 && [say('Make orchestrator', 'Make this the Lead'), () => { dialog.close(); swapTableChairs(index, 0); }],
-      index > 0 && state.seats.length > 2 && [say('Remove member'), () => commit(null)]));
+      index > 0 && [say('Make orchestrator', 'Make this the Lead'), () => { dialog.close(); swapTableChairs(index, 0); }]));
+    if (mine && canRemove(index)) {
+      const out = document.createElement('button');
+      out.textContent = say('Remove member');
+      dialog.prepend(out);
+      out.type = 'button';
+      out.className = 'pick-out';
+      out.onclick = () => { dialog.close(); if (before === asItIs()) removeMember(index); };
+    }
 
     if (own && info.limitNote) {
       nextStep(info.limitNote + '.', [other]);
@@ -6689,17 +6820,30 @@ function chooseChair(index, openAt, whenReady) {
       foot(['← Back to ' + label, () => models(key, label)]);
       return done();
     }
-    group(shelf, covers, key === 'cursor' ? 'Counts toward what Cursor lets you use' : '', mark(has.covered), choose);
-    const extra = group(shelf, key === 'openrouter' ? 'Pay per question' : key === 'custom' ? 'Your own model' : 'Costs extra',
+    const everything = mark([...has.covered, ...has.extra, ...has.more]), on = everything.find((item) => item.on);
+    const covered = on && has.covered.some((item) => item.value === on.value);
+    const list = shelf === box ? null : fold(shelf, 'Model', on?.name || formatChairLabels(current).modelLabel, on?.name === 'Auto' ? on.note : covered || whoPays(current.model, key, info) === 'plan' ? covers : 'Costs extra', () => {});
+    const where = list ? list.appendChild(document.createElement('div')) : shelf;
+    group(where, covers, key === 'cursor' ? 'Counts toward what Cursor lets you use' : '', mark(has.covered), choose);
+    const extra = group(where, key === 'openrouter' ? 'Pay per question' : key === 'custom' ? 'Your own model' : 'Costs extra',
       key === 'openrouter' ? 'The newest from well-known makers' : key === 'custom' ? 'Your question goes to ' + info.transport : info.keyFrom === 'OpenRouter' && money ? '$' + money.left.toFixed(2) + ' left on OpenRouter' : '', mark(has.extra), choose);
     if (shelf !== box) habits(box);
-    if (key === 'openrouter' && standaloneCfg) search(extra);
-    else if (['openrouter', 'custom', 'cursor'].includes(key)) typed(key, label);
-    leave((has.more.length > 0 || own) && [say('More models & custom ID', 'More models'), () => models(key, label, 'more')]);
+    if (key === 'openrouter' && standaloneCfg) search(extra, list);
+    else if (['openrouter', 'custom', 'cursor'].includes(key)) typed(key, label, list);
+    const others = (has.more.length > 0 || own) && [say('More models & custom ID', 'More models'), () => models(key, label, 'more')];
+    if (others && list) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'plain';
+      b.textContent = others[0];
+      b.onclick = others[1];
+      list.appendChild(b);
+    }
+    leave(!list && others);
     done();
   }
   /** Any other model, by its exact name. */
-  function typed(key, label) {
+  function typed(key, label, into) {
     const box = document.createElement('div');
     box.className = 'pick-typed';
     const input = document.createElement('input');
@@ -6722,12 +6866,13 @@ function chooseChair(index, openAt, whenReady) {
     input.oninput = () => input.setCustomValidity('');
     input.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); b.click(); } };
     box.append(input, b);
-    dialog.appendChild(box);
+    (into || dialog).appendChild(box);
   }
   /** Finds a model among everything OpenRouter sells. What is found takes the place of the suggestions. */
-  async function search(suggested) {
+  async function search(suggested, into) {
     const shelf = suggested?.parentElement || dialog.querySelector('.picks');
     const input = line('input', '');
+    if (into) into.prepend(input);
     input.type = 'search';
     input.placeholder = 'Search all models by name or maker';
     input.setAttribute('aria-label', 'Search all OpenRouter models');
@@ -8626,6 +8771,8 @@ ${FLOW_JS}
 const CHAT_MESSAGE = ${JSON.stringify(CHAT_MESSAGE)};
 ${CONNECT_JS}
 ${SIGN_IN_JS}
+${BUSY_LINE_JS}
+${FOLDER_SPOT_JS}
 // ---- Ideas: say what you want ideas for, see a few side by side, save the one you like ----
 const ideaFolder = () => ({ scope: state.scope, repo_path: state.scope === 'general' ? undefined : (state.repoPath || undefined), session_id: sessionForFolder() });
 const castForIdeas = (want, more) => ideaCast({
@@ -10368,6 +10515,7 @@ function renderWork(r) {
 async function goAhead(r, row) {
   row.textContent = 'Starting…';
   await approveWork(r, resolveGuidedNextAction(r));
+  watchFromHome(r);
   renderAll();
 }
 
@@ -10379,6 +10527,7 @@ async function finishWork(r, choice, row) {
   const now = res.ok ? res : await callMcpTool('council_work_status', args);
   if (now.ok) r.work = now.result?.structuredContent?.work || null;
   if (res.result?.structuredContent?.left) state.left = res.result.structuredContent.left; // what this solved is off the list at once
+  if (res.ok) copyGone(r.runId, choice === 'keep');
   if (res.ok && choice === 'keep') state.activeGoalId = ''; // that idea is built now
   r.workProblem = res.ok ? '' : res.error || "That didn't work. Your project was not changed.";
   setToast(!res.ok
@@ -10397,9 +10546,10 @@ function watchWork(runId) {
   if (!standaloneCfg || watchedWork.has(runId)) return;
   watchedWork.add(runId);
   const check = async () => {
-    const res = await callMcpTool('council_work_status', { run_id: runId });
-    const w = res.ok && res.result?.structuredContent?.work;
-    if (!w || w.status === 'working') return setTimeout(check, 3000);
+    const res = await callMcpTool('council_work_status', { run_id: runId, look: true });
+    const out = res.ok ? res.result?.structuredContent : null, w = out?.work;
+    if (w) copySeen(runId, out);
+    if (!w || w.status === 'working') return setTimeout(check, w ? 1500 : 3000);
     watchedWork.delete(runId);
     setToast(w.status === 'done' ? 'The work you approved is ready to look at.' : "The work you approved didn't finish.", ['See the work', () => openHistoricalRun(runId)]);
     if (state.review?.runId === runId) {
@@ -10408,7 +10558,7 @@ function watchWork(runId) {
     }
     if (typeof refreshLeft === 'function') refreshLeft();
   };
-  setTimeout(check, 3000);
+  setTimeout(check, 300);
 }
 
 /** Inside a chat app the chat's own agent does the work, so the step goes there with the same rules and ending. */
@@ -10472,6 +10622,7 @@ document.getElementById('authorizeProceedBtn')?.addEventListener('click', async 
   if (action.type === 'your_step') return tellWhatHappened(r);
   if (action.type === 'do_work') {
     await approveWork(r, action);
+    watchFromHome(r);
     return renderAll();
   }
   try {

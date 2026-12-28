@@ -24,7 +24,7 @@ test('standalone restores drafts and alerts per folder and ignores a late folder
   const state={repoPath:'/c',scope:'repo',objective:field.value,view:'start',knownWorkspaces:[],driftAlerts:['changed'],parentRunId:'abc'};
   let delay;
   const select = runInNewContext(script.slice(script.indexOf('const folderSessions ='),script.indexOf('async function openHistoricalRun'))+';selectFolder',{
-    state, ...pageWords(state), toggleRail(){},setToast(){},renderAll(){},document:{getElementById:()=>field},
+    state, setTimeout(){}, ...pageWords(state), toggleRail(){},setToast(){},renderAll(){},document:{getElementById:()=>field},
     callMcpTool:async(_,args)=>{
       if(args.repo_path==='/slow') await new Promise(resolve=>delay=resolve);
       return {ok:true,result:{structuredContent:{repoPath:args.repo_path,driftAlerts:args.repo_path==='/c'?['changed']:[],review:{runId:'latest',question:'saved '+args.repo_path}}}};

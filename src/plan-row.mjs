@@ -295,6 +295,7 @@ function setUpBubble() {
   const from = (e) => e.target.closest?.(HAS_BUBBLE);
   // A short wait, so nothing pops up along the way of the pointer. From one orb to the next there is none
   document.addEventListener('pointerover', (e) => {
+    if (lying) return;
     const at = from(e);
     if (!at || e.pointerType === 'touch' || e.buttons || Date.now() - carry.done < 600) return; // not right after an orb was put down
     clearTimeout(bubble.timer);

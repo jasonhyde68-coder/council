@@ -124,7 +124,7 @@ test('Browse says what is going on, takes a typed question along, and a refused 
     const state = { view: 'start', objective: '', knownWorkspaces: [], ...over };
     const said = [], opened = [];
     const { browseFolder } = runInNewContext(js + '\n({ browseFolder })', {
-      state, ...pageWords(state), renderRepoSelector() {}, setToast: (...a) => said.push(a), selectFolder: (...a) => opened.push(a), callMcpTool: async () => answer,
+      state, setTimeout, ...pageWords(state), renderRepoSelector() {}, setToast: (...a) => said.push(a), selectFolder: (...a) => opened.push(a), callMcpTool: async () => answer,
     });
     return { browseFolder, state, said, opened };
   };

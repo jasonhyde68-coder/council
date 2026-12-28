@@ -85,6 +85,12 @@ body.one-screen.flow-on main.workspace>#flow{display:flex;flex:1 1 0;min-height:
 #flow.tall #flowSeats::before{order:0!important}
 .flow-seat{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 13px;box-sizing:border-box;width:100%;height:var(--pitch,76px);padding:0;border:0;border-radius:16px;background:none;color:var(--ink);text-align:right;transition:opacity .3s}
 .flow-who{min-width:0}
+.flow-out{display:none;vertical-align:middle;width:24px;height:24px;margin:-4px 5px -4px 0;border-radius:50%;color:var(--muted);font:400 17px/22px sans-serif;text-align:center}
+@media (hover:hover){.flow-seat:is(:hover,:focus-visible) .flow-out{display:inline-block}.flow-out:hover{background:color-mix(in srgb,var(--rose) 22%,transparent);color:var(--rose)}}
+#flow.tall .flow-out{position:absolute;z-index:2;right:calc(50% - 38px);bottom:28px;margin:0;background:var(--card)}
+.flow-seat.free.undo{color:var(--accent);--tone:var(--accent)}
+.flow-seat.free.undo .flow-who b{display:block;font-weight:600}
+.flow-seat.free.undo:not(.soon) .flow-sign::after{content:'↶'}
 .flow-who>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .flow-name{font-size:15.5px;font-weight:600;line-height:21px;letter-spacing:-.02em}
 .flow-name i{margin-right:7px;color:var(--muted);font-size:12px;font-style:normal;font-weight:500;letter-spacing:0}
@@ -461,7 +467,7 @@ function drawFlowSeats(mode) {
   // On a first visit the places are there before anyone sits in them
   const free = mode === 'setup' ? freePlaces() : (mode === 'ask' || mode === 'ideas') && isIdle() && seats.length < 7 ? 1 : 0;
   const numbers = chairNumbers(seats);
-  const built = seats.map((s) => orbKind(s.provider)).join() + '+' + free + mode.startsWith('setup');
+  const built = seats.map((s) => orbKind(s.provider)).join() + '+' + free + mode.startsWith('setup') + (undoOut() ? undoOut().name : '');
   if (built !== flow.built) {
     const had = document.activeElement?.closest?.('.flow-seat')?.dataset.seat;
     flow.built = built;
@@ -488,10 +494,13 @@ function drawFlowSeats(mode) {
     const { providerLabel, modelLabel } = formatChairLabels(works?.model ? { ...seat, model: works.model } : seat);
     const [name, model, says] = b.firstChild.children;
     const extra = pays === 'credits' ? 'Credits' : pays === 'plan' || seat.provider === 'cursor' ? '' : 'API';
-    const key = [providerLabel, i === 0, extra].join();
+    const out = canRemove(i) && (mode === 'ask' || mode === 'ideas');
+    const key = [providerLabel, i === 0, extra, out].join();
     if (name.dataset.key !== key) {
       name.dataset.key = key;
-      name.replaceChildren(...(i ? [] : [el('i', '', say('Orchestrator', 'Lead'))]), providerLabel, ...(extra ? [el('em', '', extra)] : []));
+      const x = out && el('span', 'flow-out', '×');
+      if (x) { x.title = 'Remove ' + providerLabel; x.setAttribute('aria-hidden', 'true'); }
+      name.replaceChildren(...(x ? [x] : []), ...(i ? [] : [el('i', '', say('Orchestrator', 'Lead'))]), providerLabel, ...(extra ? [el('em', '', extra)] : []));
     }
     if (model.textContent !== modelLabel) model.textContent = model.title = modelLabel;
     if (says.textContent !== (is.words || '')) says.textContent = is.words || '';
@@ -514,18 +523,62 @@ function drawFlowSeats(mode) {
       b.onclick = () => readSeat(readsOf(state.review) === at[i].name ? '' : at[i].name, find.best?.i);
     } else {
       b.removeAttribute('aria-pressed');
-      b.onclick = () => (leftNow(seat).signIn ? pressSignIn(seat.provider) : chooseChair(i));
+      b.onclick = (e) => (e?.detail && Date.now() - outAt < 500 ? undefined : e?.target?.closest?.('.flow-out') ? removeMember(i) : leftNow(seat).signIn ? pressSignIn(seat.provider) : chooseChair(i));
     }
+    b.onkeydown = out ? (e) => { if (e.key === 'Delete') { e.preventDefault(); removeMember(i); } } : null;
+    if (out) b.setAttribute('aria-keyshortcuts', 'Delete'); else b.removeAttribute('aria-keyshortcuts');
     b.setAttribute('aria-label', (i ? '' : say('Orchestrator: ', 'Your Lead: ')) + providerLabel + ', ' + modelLabel + (is.words ? '. ' + is.words : '') + (find.words ? '. Only it saw: ' + find.words : '') + (at?.[i] ? '. Read its answer' : leftNow(seat).signIn ? '' : '. Choose who sits here'));
     now.push({ el: b, state: is.state, tone: is.tone });
   });
   for (let i = 0; i < free; i++) now.push({ el: box.children[seats.length + i], state: 'free' });
   return now;
 }
+// ---- Taking a member out, right at its name. For ten seconds the free place gives it back ----
+let wentOut = null;
+let outAt = 0; // a second click of a double click is not meant for whoever moved up
+let lying = false; // the pointer has not moved since a member went, and whoever moved up under it was not pointed at
+document.addEventListener('pointermove', (e) => { if (e.movementX || e.movementY) lying = false; });
+const canRemove = (i) => i > 0 && state.seats.length > 2 && isIdle();
+const undoOut = () => (wentOut && wentOut.left === JSON.stringify(state.seats) ? wentOut : null);
+function removeMember(i) {
+  if (!canRemove(i)) return;
+  const had = state.seats, numbers = chairNumbers(had), name = formatChairLabels(had[i]).providerLabel;
+  lying = true;
+  outAt = Date.now();
+  if (wentOut) clearTimeout(wentOut.timer);
+  state.seats = had.map((s, k) => ({ ...s, chair: numbers[k] })).filter((_, k) => k !== i);
+  wentOut = { had, name, left: JSON.stringify(state.seats), timer: setTimeout(() => { wentOut = null; drawFlow(); }, 10000) };
+  keepSeats();
+  announceAccessible(name + ' removed. Undo is at the free place.');
+  setTimeout(() => { if (document.activeElement === document.body) flowEl('flowSeats').querySelector('.undo')?.focus({ preventScroll: true }); }, 60);
+}
+function putBack() {
+  const gone = undoOut();
+  if (!gone || !isIdle()) return;
+  clearTimeout(gone.timer);
+  wentOut = null;
+  state.seats = gone.had;
+  keepSeats();
+}
+function keepSeats() {
+  state.seatsDirty = false;
+  shutBubble();
+  renderAll();
+  callMcpTool('council_set_prefs', { seats: state.seats, quorum: state.quorum }).then((res) => { if (!res.ok) setToast('This counts for now, but could not be saved.'); });
+}
 function flowFree(soon) {
   const b = el(soon ? 'div' : 'button', 'flow-seat free' + (soon ? ' soon' : ''));
   if (soon) { b.append(el('span', 'flow-who'), el('span', 'flow-sign')); b.setAttribute('aria-hidden', 'true'); return b; }
   b.type = 'button';
+  const gone = undoOut();
+  if (gone) {
+    const who = el('span', 'flow-who', gone.name + ' removed');
+    who.prepend(el('b', '', 'Undo'));
+    b.classList.add('undo');
+    b.append(who, el('span', 'flow-sign'));
+    b.onclick = putBack;
+    return b;
+  }
   b.append(el('span', 'flow-who', say('Add member', 'Add a member')), el('span', 'flow-sign'));
   b.onclick = () => chooseChair(state.seats.length);
   return b;
@@ -575,14 +628,21 @@ function drawFlowWords(mode) {
   const line = (w.sub || '') + (secs ? ' · ' + secs + 's' : '');
   if (sub.textContent !== line) sub.textContent = line;
   drawDoubt(mode);
-  const key = JSON.stringify([mode, w.head, w.sure, w.asked, project]);
-  if (key === flow.words) return;
+  if (standaloneCfg && mode !== 'ask' && mode !== 'ideas' && folderNote?.kind === 'no') folderNote = null; // they went on without it
+  const key = JSON.stringify([mode, w.head, w.sure, w.asked, project, standaloneCfg && [folderWords(), folderNote, folderLoading, isIdle(), Boolean(copyHere())]]);
+  if (key === flow.words) return standaloneCfg && copyHere() ? drawCopy() : undefined;
   flow.words = key;
   if (w.sure) {
     const sure = el('span', 'certain', w.sure);
     const against = (r.decisionBrief?.againstStep || []).length;
     sure.style.setProperty('--sure', !(r.rawSeats || []).length || (r.rawSeats || []).length === 1 ? 'var(--muted)' : against ? 'var(--rose)' : (r.conflicts || []).length ? 'var(--amber)' : SURE_TONE[r.decisionBrief?.certainty?.band] || 'var(--green)');
     top.replaceChildren(sure, ...(w.asked ? [Object.assign(el('span', 'asked', w.asked), { title: w.asked })] : []));
+  } else if (standaloneCfg && (mode === 'ask' || mode === 'ideas' || (copyHere() && (mode === 'work' || mode === 'chat')))) {
+    const had = document.activeElement?.id === 'folderSpot';
+    top.replaceChildren(...[folderSpot(), copyHere() && copyBox, folderSays()].filter(Boolean));
+    folderRuns();
+    drawCopy();
+    if (had) top.firstChild.focus({ preventScroll: true });
   } else if (mode === 'ask' || mode === 'ideas') {
     const b = el('button');
     b.type = 'button';
@@ -622,6 +682,7 @@ function drawFlowButtons(mode) {
     b.type = 'button';
     b.onclick = () => go(b);
     if (why) b.title = why;
+    b.disabled = look.includes('soon'); // in its place already, ready when the folder is
     if (look.includes('more')) { b.setAttribute('aria-expanded', String(state.details)); b.setAttribute('aria-controls', 'flowDetails'); }
     return b;
   }));

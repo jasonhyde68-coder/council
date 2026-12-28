@@ -43,7 +43,7 @@ import { outsideDoor } from './outside.mjs';
 import { askAgain, isGeneral as isGeneralRun, rememberAsk } from './ask-again.mjs';
 import { askForIdeas, ideaCast } from './ideas.mjs';
 import { addToStep, alonePoints, findsForPage, lookUpFinds, whoLooks, withAdded } from './finds.mjs';
-import { attachWork, canCopy, checkPoints, commitChanges, discardWork, keepWork, showWork, startApprovedWork, readWork, workChanges, workerFor, workerReady } from './do-work.mjs';
+import { attachWork, canCopy, checkPoints, commitChanges, copyNow, discardWork, keepWork, showWork, startApprovedWork, readWork, workChanges, workerFor, workerReady } from './do-work.mjs';
 import { changeNotes, putAway, putBack } from './sessions.mjs';
 import { splitPoint } from './still-needed.mjs';
 
@@ -89,6 +89,7 @@ import {
   whereWereWe,
 } from './shiplist.mjs';
 import { currentPricing, formatUsageOneLiner, getUsageSummary } from './usage.mjs';
+import { findDropped } from './find-folder.mjs';
 import { canPickFolder, pickFolder } from './pick-folder.mjs';
 import { appIcon } from './flow-page.mjs';
 import { askLead, leadFor, leadSeat } from './how-to.mjs';
@@ -500,6 +501,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
     if (name === 'council_workspace_view') {
       const repo = args.scope === 'general' ? '__general__' : resolveRepo(args.repo_path);
       const scope = repo === '__general__' ? 'general' : 'repo';
+      if (args.attach) saveDeveloperMemory({ lastFolder: repo }, councilHome); // where Council opens next time
       const local = resumeWorkspaceTask({
         repoPath: repo,
         scope,
@@ -1028,8 +1030,8 @@ document.getElementById('pairForm').onsubmit = async (e) => {
     }
 
     if (name === 'council_browse_folder') {
-      // Takes no address on purpose: only a folder a person picked in the window is added.
-      const picked = await chooseFolder();
+      // Takes no address on purpose: only a folder a person picked in the window is added. A dropped one is looked for, so the window opens there.
+      const picked = await chooseFolder(args.near ? await findDropped(args.near, { known: listProjects().map((w) => w.path), home: appsHome }) : '');
       if (!picked) return { structuredContent: { cancelled: true } };
       if (isOverbroadRoot(picked)) throw new Error('That is a whole drive or a whole user folder. Pick a folder inside it.');
       const repo = addTrustedWorkspace(picked, councilHome);
@@ -1068,7 +1070,8 @@ document.getElementById('pairForm').onsubmit = async (e) => {
     if (name === 'council_work_status') {
       const run = loadSavedRun(args.run_id);
       if (run.workspacePath && run.workspacePath !== '__general__') resolveRepo(run.workspacePath);
-      return { structuredContent: { work: showWork(run, canWork) } };
+      const work = showWork(run, canWork);
+      return { structuredContent: { work, folder: run.workspacePath || '', ...(args.look ? { now: await copyNow(work) } : {}) } };
     }
 
     if (name === 'council_finds') {
@@ -2209,12 +2212,15 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         };
         let inProject = false;
         try {
-          const repo = resolveRepo('');
+          // Where someone left off. Gone, or no longer allowed: then where Council was started
+          let last = devMem.lastFolder;
+          try { if (last && last !== '__general__') resolveRepo(last); } catch { last = ''; }
+          const repo = last === '__general__' ? last : resolveRepo(last);
           inProject = repo !== '__general__';
           state = resumeWorkspaceTask({
             repoPath: repo,
             scope: repo === '__general__' ? 'general' : 'repo',
-            fallbackToLastActive: true,
+            fallbackToLastActive: !last,
             readOnly: true,
             allowedWorkspaces,
             councilHome,

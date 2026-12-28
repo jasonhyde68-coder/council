@@ -211,6 +211,24 @@ export function readWork(runId, { runsDir = getDefaultRunsDir() } = {}) {
   }
 }
 
+/**
+ * What is in the copy right now, so the page can show each file arriving: its name and when it was last written. It only looks,
+ * and never holds Git's lock, because the worker's own save may come at the same moment. Null when there is nothing to look at.
+ */
+export async function copyNow(work) {
+  if (work?.status !== 'working' || !work.copy) return null;
+  const { folder, base } = work.copy;
+  if (work.trying) return { trying: true };
+  const names = async (...args) => {
+    const res = await runProgram('git', ['--no-optional-locks', ...args], { cwd: folder, timeoutMs: 8000 });
+    return res.code === 0 ? res.out.split('\0').filter(Boolean) : [];
+  };
+  const files = [...new Set((await Promise.all([names('diff', '--name-only', '-z', base), names('ls-files', '-z', '--others', '--exclude-standard')])).flat())].slice(0, 200);
+  return { files: files.map((file) => {
+    try { return [file, Math.round(fs.statSync(path.join(folder, file)).mtimeMs)]; } catch { return [file, 0]; } // taken out
+  }) };
+}
+
 /** Each step gets its own worker: a check may need less than the fix it leads to. Without a step, it is the review's own. */
 export function workerFor(run, step = '', ready = workerReady) {
   return recommendWorker(step ? { ...run, synthesis: { ...run.synthesis, do_first: step } } : run, { ready });
@@ -271,7 +289,7 @@ export function startApprovedWork({
     ? { step: earlier.step || firstStep, note: [earlier.note, earlier.details?.testOutput?.slice(-1500)].filter(Boolean).join('\n') }
     : earlier?.check || null;
 
-  const work = { version: 1, runId: run.runId, status: 'working', worker: worker.name, step, check, copies: earlier?.copies || [], ...(designGuideFor(run.question, step) ? { designGuide: true } : {}), startedAt: new Date().toISOString() };
+  const work = { version: 1, runId: run.runId, status: 'working', worker: worker.name, by: worker.provider || '', step, check, copies: earlier?.copies || [], ...(designGuideFor(run.question, step) ? { designGuide: true } : {}), startedAt: new Date().toISOString() };
   const save = (patch) => { Object.assign(work, patch); writeJsonAtomic(file, work); return work; };
   active.add(file);
   save({});
@@ -285,6 +303,7 @@ export function startApprovedWork({
       const mine = { folder: top, branch: copy.taskBranch, baseBranch: copy.baseBranch };
       save({ copies: [...work.copies, mine] });
       const base = git(top, 'rev-parse', 'HEAD').trim();
+      save({ copy: { folder: top, base } });
       const dir = path.join(top, git(repoPath, 'rev-parse', '--show-prefix').trim());
       const leftOut = Boolean(git(repoPath, 'status', '--porcelain').trim());
 
@@ -294,6 +313,7 @@ export function startApprovedWork({
       let reply = {};
       try { reply = parseJsonLoose(res.out) || {}; } catch { /* the summary then says it in Council's own words */ }
 
+      save({ trying: true });
       git(top, 'add', '-A');
       const changes = git(top, 'diff', '--cached', '--numstat', '--no-renames', '-z', base).split('\0').filter(Boolean)
         .map((line) => { const [, removed, file] = line.split('\t'); return { removed, file }; });

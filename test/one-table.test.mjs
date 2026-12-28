@@ -222,12 +222,12 @@ function seatWindow(index, { say = guided, limitNote = null, more = {} } = {}) {
     providers: { claude: { cliAvailable: true, cliSignedIn: true }, codex: { cliAvailable: true, cliSignedIn: true, limitNote }, gemini: { cliAvailable: true, cliSignedIn: true } },
     lenses: [{ value: 'neutral', label: 'Neutral' }, { value: 'red_team', label: 'Red-Team' }] };
   const here = { document: small.document, state, say, isGuided: () => say === guided, standaloneCfg: {}, renderAll() {}, setToast: (words) => saved.push(words), questionPrice: () => '',
-    planLeft: () => null, planLeftWords: () => '', whoPays: () => 'plan', planReady: () => '', copyReviewText() {}, copySetUp() {}, signInTo() {}, flow: {}, ...more, buildOrbSvg: () => '<svg></svg>', buildMascotSvg: () => '<svg></svg>',
+    planLeft: () => null, planLeftWords: () => '', whoPays: () => 'plan', planReady: () => '', copyReviewText() {}, copySetUp() {}, signInTo() {}, flow: {}, isIdle: () => true, drawFlow() {}, shutBubble() {}, announceAccessible() {}, flowEl: () => ({ querySelector: () => null }), ...more, buildOrbSvg: () => '<svg></svg>', buildMascotSvg: () => '<svg></svg>',
     memberChoices: (key) => ({ plan: 'Pro', covered: CATALOG.filter((c) => c.provider === key).map((c) => ({ value: c.value, name: c.label.split(' · ')[1] })), extra: [], more: [] }),
     callMcpTool: async (tool, input) => { saved.push([tool, structuredClone(input.seats || input.preferred_seats)]); return { ok: true }; }, formatChairLabels: (s) => ({ providerLabel: s.provider, modelLabel: s.model }) };
-  const js = part('function swapTableChairs(', '/** "claude-opus-5-6" as people say it') + part('function memberFace(', '/** The table seen from above');
-  new Function(...Object.keys(here), js + ';chooseChair(' + index + ')')(...Object.values(here));
-  return { state, saved, dialog: small.dialogs[0], ...small, ...here };
+  const js = part('function swapTableChairs(', '/** "claude-opus-5-6" as people say it') + part('function memberFace(', '/** The table seen from above') + part('let wentOut = null;', 'function flowFree(');
+  const outs = new Function(...Object.keys(here), js + ';chooseChair(' + index + '); return { removeMember, putBack, undoOut, forget: () => clearTimeout(wentOut?.timer) }')(...Object.values(here));
+  return { outs, state, saved, dialog: small.dialogs[0], ...small, ...here };
 }
 
 test("a seat's window has the model, the job and the thinking, and each choice counts at once", () => {
@@ -267,6 +267,18 @@ test('another AI, another Lead and an empty seat are one press away in that wind
   const out = seatWindow(2);
   out.dialog.press('Remove member');
   assert.deepEqual([out.state.seats.length, out.dialog.open], [2, false]);
+  assert.equal(out.outs.undoOut().name, 'gemini', 'it can come back');
+  out.outs.putBack();
+  assert.deepEqual([out.state.seats.map((s) => s.provider), out.outs.undoOut()], [['claude', 'codex', 'gemini'], null]);
+  out.outs.removeMember(0);
+  assert.equal(out.state.seats.length, 3, 'the Lead stays');
+  out.outs.removeMember(1);
+  assert.deepEqual(out.state.seats.map((s) => [s.provider, s.chair]), [['claude', 1], ['gemini', 3]], 'everyone else keeps their place');
+  out.outs.removeMember(1);
+  assert.equal(out.state.seats.length, 2, 'two is the least');
+  out.state.seats = [...out.state.seats, { provider: 'codex', chair: 2 }];
+  assert.equal(out.outs.undoOut(), null, 'after another change there is nothing to undo');
+  out.outs.forget();
   const empty = seatWindow(3);
   empty.dialog.press('Codex');
   empty.dialog.press('GPT-6.2 Sol');

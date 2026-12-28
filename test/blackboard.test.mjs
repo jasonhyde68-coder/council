@@ -225,7 +225,7 @@ test('Guided shows the second round in plain words', () => {
   const mind = (reviewer, change) => ({ reviewer, change, why: 'Because.' });
   assert.equal(show({ minds: [mind('Gemini', 'changed'), mind('Claude', 'kept')], agreed: ['Links are safer.'] }),
     '1 of 2 changed their mind|Gemini changed its mind.| Because.|Claude kept its answer.| Because.|What they agree on|Links are safer.|Still open|Nothing that needs settling.');
-  assert.match(show({ minds: [mind('Claude', 'kept')], missed: ['Codex'] }), /^Nobody changed their mind.*Codex did not answer this time\./);
+  assert.match(show({ minds: [mind('Claude', 'kept')], missed: ['Codex'] }), /^Nobody changed their mind.*Codex did not come through this time\./);
   assert.match(show({ minds: [mind('Claude', 'unclear')] }), /^Not everyone said if they changed their mind\|Claude answered again\./);
   const old = show({ minds: [mind('Claude', 'kept')], open: ['Links or passwords'], compared: false });
   assert.match(old, /could not compare.*first round.*Still open\|Links or passwords/);

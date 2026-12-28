@@ -29,6 +29,7 @@ import { LONG_TABLE_CSS, LONG_TABLE_JS } from './long-table.mjs';
 import { PLAN_ROW_CSS, PLAN_ROW_JS } from './plan-row.mjs';
 import { CARRY_ORBS_CSS, CARRY_ORBS_JS } from './carry-orbs.mjs';
 import { SEAT_VERDICTS_CSS, SEAT_VERDICTS_JS } from './seat-verdicts.mjs';
+import { FINDS_CSS, FINDS_JS } from './finds-page.mjs';
 import { FLOW_CSS, FLOW_HTML, FLOW_JS, OFF_CSS, PANEL_CSS, strandsSvg } from './flow-page.mjs';
 import { aboutMyCode, checkInDue, CODE_WORDS, filesRead, workFor } from './your-work.mjs';
 
@@ -2046,6 +2047,7 @@ ${FLOATING_DESK_CSS}
 ${SMOOTH_CSS}
 ${LONG_TABLE_CSS}
 ${FLOW_CSS}
+${FINDS_CSS}
 ${PANEL_CSS}
 ${OFF_CSS}
 
@@ -2623,7 +2625,7 @@ ${FLOW_HTML}    <!-- VIEW 1: CALM OPENING COMPOSER -->
             <div id="reviewTools" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
               <button id="starReviewBtn" class="btn ghost" style="padding:4px 8px;font-size:13px;" title="Star this review in your Journal">☆</button>
               <button id="reconveneBtn" class="btn ghost hidden" style="padding:4px 9px;font-size:12px;" title="Members see each other's points, without names, and answer again. You see the cost first.">Second round</button>
-              <button id="exportReviewBtn" class="btn ghost" style="padding:4px 9px;font-size:12px;" title="Export this review to Markdown, HTML, JSON, or printable PDF">Export</button>
+              <button id="exportReviewBtn" class="btn ghost" style="padding:4px 9px;font-size:12px;" title="Export this review to Markdown, HTML or JSON">Export</button>
               <button id="saveReviewPromptBtn" class="btn ghost" style="padding:4px 9px;font-size:12px;" title="Save this prompt or recommendation to your Personal Prompt Library">Save to Library</button>
             </div>
           </div>
@@ -3487,12 +3489,12 @@ function workLimit(pq) {
   if (known(pq.weeklyPct) && (pq.lowLimit === 'week' || (!known(pq.fiveHourPct) && !pq.sessionOverLabel))) return { week: true, name: 'Week', left: pq.weeklyPct };
   return known(pq.fiveHourPct) ? { week: false, name: 'Session', left: pq.fiveHourPct } : null;
 }
-/** A session limit that has started fresh, and no app has said yet what is left of the new one. */
-const freshWords = (pq) => say('5h reset ' + pq.sessionOverLabel, 'Fresh again since ' + pq.sessionOverLabel);
+/** The session limit an app told us about is over, and no app has said yet what is left of the new one. That is not the same as full. */
+const overWords = (pq) => say('5h reset ' + pq.sessionOverLabel + ', not checked since', 'Not checked since the last five hours ended ' + atTime(pq.sessionOverLabel));
 function planLeftWords(pq, resets) {
   const part = (left, reset, dev, plain) => left === null ? []
     : [say(dev + ' ' + left + '% left' + (resets && reset ? ' (resets ' + reset + ')' : ''), left + '% left ' + plain + (resets && reset ? ', fresh again ' + atTime(reset) : ''))];
-  return [...(pq.sessionOverLabel ? [freshWords(pq)] : []), ...part(pq.fiveHourPct, pq.fiveHourResetLabel, '5h', 'for now'), ...part(pq.weeklyPct, pq.weeklyResetLabel, 'Weekly', 'this week')].join(' · ')
+  return [...(pq.sessionOverLabel ? [overWords(pq)] : []), ...part(pq.fiveHourPct, pq.fiveHourResetLabel, '5h', 'for now'), ...part(pq.weeklyPct, pq.weeklyResetLabel, 'Weekly', 'this week')].join(' · ')
     + (pq.seenLabel ? ' (as of ' + pq.seenLabel + ')' : '');
 }
 /** Members at the table that are nearly out, in words. Their step goes up as it gets worse. */
@@ -4389,7 +4391,8 @@ function detailLines(r) {
     ['Disagreed on', (r.conflicts || []).map((c) => ({ what: String(c.topic || c.point || c.summary || (typeof c === 'string' ? c : '')) })).filter((c) => c.what)],
     ['Read', [...files.map((f) => ({ where: typeof f === 'string' ? f : f.path || f.name })), ...(read.diffHunks ? [{ what: 'Changes not saved in Git yet, ' + read.diffHunks + (read.diffHunks === 1 ? ' place' : ' places') }] : []), ...(read.designGuide ? [{ what: 'Your design guide' }] : [])]],
     ['Models', raw.map((s) => ({ where: s.model || s.provider || s.id, what: secs(s) }))],
-    ['Cost', [{ what: r.decisionBrief?.cost?.label || (raw.length && raw.every((s) => /-cli/.test(s.model || '')) ? 'Covered by your plans' : 'Not reported') }]],
+    ['Cost', [{ what: r.decisionBrief?.cost?.label || (raw.length && raw.every((s) => /-cli/.test(s.model || '')) ? 'Covered by your plans' : 'Not reported') },
+      ...(raw.length && read.estimatedTokens ? [{ what: 'About ' + read.estimatedTokens.toLocaleString('en-US') + ' tokens of question and files to ' + (raw.length === 1 ? 'one member' : 'each of ' + raw.length + ' members') }] : [])]],
     ['Checked', state.verification ? [{ what: (state.verification.demonstrated_regressions || []).length ? 'Tests failed' : 'Tests passed' }] : []],
     ['Notes', (r.integrityNotes || []).map((what) => ({ what }))],
     ['Folder', [{ where: r.workspacePath || state.repoPath || '', what: state.branch && !/^(?:general|no-git)$/.test(state.branch) ? 'on ' + state.branch : '' }].filter((f) => f.where)],
@@ -4483,7 +4486,7 @@ function renderSides(r) {
     const again = document.createElement('button');
     again.type = 'button';
     again.className = 'btn';
-    again.textContent = say('Ask them again about this', 'Ask them again about this');
+    again.textContent = 'Let them respond to each other';
     again.onclick = () => askThemAgain(r);
     el.appendChild(again);
   }
@@ -7629,11 +7632,12 @@ function memberHealth(seat) {
   } else if (pq) {
     const limit = workLimit(pq);
     if (limit) fuel = seatFuel(seat);
-    if (pq.sessionOverLabel) metric = freshWords(pq);
+    if (pq.sessionOverLabel) metric = overWords(pq);
     else if (limit?.week) metric = pq.weeklyResetLabel ? say('Weekly resets ' + pq.weeklyResetLabel, 'New week ' + pq.weeklyResetLabel) : '';
     else if (pq.fiveHourResetLabel) metric = say('5h resets ' + pq.fiveHourResetLabel, 'Starts fresh ' + pq.fiveHourResetLabel);
     // The week is there for who wants to know it, without a gauge or a color
     const rest = limit?.week || pq.weeklyPct === null ? [] : [say('Weekly ', '') + pq.weeklyPct + '% left' + say('', ' this week') + (pq.weeklyResetLabel ? say(' · resets ', ', until ') + pq.weeklyResetLabel : '')];
+    if (pq.sessionOverLabel && String(seat.provider).toLowerCase() === 'claude') rest.unshift('Claude only says it along with an answer');
     if (pq.seenLabel) rest.push('as of ' + pq.seenLabel);
     if (rest.length) sub = rest.join(' · ');
   } else if (rl) {
@@ -8617,6 +8621,7 @@ ${LONG_TABLE_JS}
 ${PLAN_ROW_JS}
 ${SEAT_VERDICTS_JS}
 ${CARRY_ORBS_JS}
+${FINDS_JS}
 ${FLOW_JS}
 const CHAT_MESSAGE = ${JSON.stringify(CHAT_MESSAGE)};
 ${CONNECT_JS}
@@ -8696,7 +8701,7 @@ function showIdeas(res, { more, cameFrom, folder }, here) {
   } else {
     if (out.providers) state.providers = out.providers;
     state.ideaProblem = out.missed?.length
-      ? out.missed.map((m) => m.name + ' did not answer: ' + MISSED_BECAUSE[m.fix]).join(' ') + ' Try again, or choose someone else.'
+      ? out.missed.map((m) => missedWords(m.name, m)).join(' ') + ' Try again, or choose someone else.'
       : res.error || 'That did not work. Try again.';
     if (more && state.view === 'start') { state.view = cameFrom; setToast(state.ideaProblem, ['See members', openHealth]); }
   }
@@ -8761,7 +8766,7 @@ function renderIdeas() {
   next.firstElementChild.textContent = forReview ? 'You asked for something to be checked. A review does that: members look at it and give you one clear answer.'
     : 'Council can help with the first step of the one you like best.';
   next.lastElementChild.classList.toggle('hidden', !forReview);
-  document.getElementById('ideasMissed').textContent = board.rounds[0].missed.map((m) => m.name + ' did not answer: ' + MISSED_BECAUSE[m.fix]).join(' ');
+  document.getElementById('ideasMissed').textContent = board.rounds[0].missed.map((m) => missedWords(m.name, m)).join(' ');
   const el = (tag, text, cls = '') => Object.assign(document.createElement(tag), { textContent: text, className: cls });
   const pages = document.getElementById('ideaPages');
   const focused = document.activeElement?.closest?.('.idea-card')?.dataset.id;
@@ -9021,7 +9026,7 @@ document.getElementById('reconveneBtn')?.addEventListener('click', async () => {
   dialog.className = 'context-check';
   const h = document.createElement('h3');
   h.style.margin = '0 0 8px';
-  h.textContent = 'Ask for a second round?';
+  h.textContent = 'Let them respond to each other?';
   const meta = document.createElement('p');
   meta.className = 'sub';
   const goesTo = p.recipients || [];
@@ -9040,7 +9045,7 @@ document.getElementById('reconveneBtn')?.addEventListener('click', async () => {
   cancelBtn.onclick = () => dialog.close();
   const runBtn = document.createElement('button');
   runBtn.className = 'btn primary';
-  runBtn.textContent = 'Approve & ask them again';
+  runBtn.textContent = 'Let them respond to each other';
   runBtn.onclick = () => {
     dialog.close();
     return doJob({ kind: 'round2' }, 'council_reconvene', { op: 'run', run_id: state.review.runId, approved: true });
@@ -9063,6 +9068,34 @@ document.getElementById('starReviewBtn')?.addEventListener('click', async () => 
   }
 });
 
+/** Everything of this session in one PDF, with one press and nothing to choose. Without a browser that can make one, the print window does it. */
+async function saveSession(b, runId = '') {
+  if (b.ariaBusy === 'true') return;
+  const was = b.textContent;
+  b.ariaBusy = 'true'; // not disabled: whoever got here with the keyboard keeps their place
+  b.textContent = 'Saving…';
+  const res = await callMcpTool('council_save_session', { run_id: runId || undefined, chat_id: runId ? undefined : state.chat?.id, ...ideaFolder() }).catch(() => ({}));
+  b.ariaBusy = null;
+  b.textContent = was;
+  const out = res.result?.structuredContent;
+  if (!out) return setToast(res.error || 'The PDF could not be made. Try again.');
+  if (out.pdf) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([Uint8Array.from(atob(out.pdf), (c) => c.charCodeAt(0))], { type: 'application/pdf' }));
+    a.download = out.filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    return setToast('Saved to your downloads.');
+  }
+  const frame = document.createElement('iframe');
+  frame.setAttribute('sandbox', 'allow-same-origin allow-modals');
+  frame.style.cssText = 'position:fixed;width:0;height:0;border:0';
+  frame.srcdoc = out.html;
+  frame.onload = () => { frame.contentWindow.onafterprint = () => frame.remove(); frame.contentWindow.print(); };
+  document.body.append(frame);
+  setToast('Choose “Save as PDF” in the print window.');
+}
+
 document.getElementById('exportReviewBtn')?.addEventListener('click', () => {
   if (!state.review?.runId) return;
   const dialog = document.createElement('dialog');
@@ -9074,7 +9107,7 @@ document.getElementById('exportReviewBtn')?.addEventListener('click', () => {
   h.textContent = say('Export Review');
   const fmtSel = document.createElement('select');
   fmtSel.style.cssText = 'width:100%;margin-bottom:8px;';
-  [['markdown', say('Markdown (.md)')], ['html', say('HTML / Printable PDF (.html)')], ['json', say('JSON (.json)')]].forEach(([v, l]) => {
+  [['markdown', say('Markdown (.md)')], ['html', say('HTML (.html)')], ['json', say('JSON (.json)')]].forEach(([v, l]) => {
     const o = document.createElement('option'); o.value = v; o.textContent = l; fmtSel.appendChild(o);
   });
   fmtSel.onchange = () => { format = fmtSel.value; };
@@ -9089,10 +9122,6 @@ document.getElementById('exportReviewBtn')?.addEventListener('click', () => {
   cancelBtn.className = 'btn ghost';
   cancelBtn.textContent = 'Cancel';
   cancelBtn.onclick = () => dialog.close();
-  const printBtn = document.createElement('button');
-  printBtn.className = 'btn';
-  printBtn.textContent = say('Print / PDF');
-  printBtn.onclick = () => { dialog.close(); window.print(); };
   const dlBtn = document.createElement('button');
   dlBtn.className = 'btn primary';
   dlBtn.textContent = say('Download');
@@ -9112,7 +9141,7 @@ document.getElementById('exportReviewBtn')?.addEventListener('click', () => {
     }
     dialog.close();
   };
-  footer.append(cancelBtn, printBtn, dlBtn);
+  footer.append(cancelBtn, dlBtn);
   dialog.append(h, fmtSel, detSel, footer);
   document.body.append(dialog);
   dialog.onclose = () => dialog.remove();
@@ -10169,7 +10198,8 @@ function howSure(cert, r = state.review) {
   if (cert?.singleVoice) return 'Only one member answered';
   if (r?.decisionBrief?.comparison === 'not_compared') return 'Answers not compared';
   if (!(r?.conflicts || []).length) return 'Council has an answer';
-  return behindStep(r) ? 'They agree on this step' : "They don't all agree";
+  if (!behindStep(r)) return "They don't all agree";
+  return (r.failures || []).length ? 'The ' + (r.respondedCount || r.rawSeats.length) + ' who answered agree on this step' : 'They agree on this step';
 }
 /** Everyone is behind the step, whatever else they differ on. Answers from before this was asked say nothing about it. */
 function behindStep(r) { return r?.decisionBrief?.againstStep?.length === 0; }
@@ -10536,6 +10566,7 @@ const MISSED_BECAUSE = {
   swap: 'it has reached its usage limit.',
   whole: 'the project has changed since.',
 };
+const missedWords = (name, m) => m.unread ? name + ' answered, but not in a form Council could read.' : name + ' did not answer: ' + (m.because || MISSED_BECAUSE[m.fix]);
 const missesSince = new Map(); // what a fix led to, until the review itself is up to date
 let askingSeat = '';
 const missKey = (r, m) => r.runId + '|' + m.seatKey;
@@ -10550,6 +10581,11 @@ function standIn(r, m) {
 }
 function fixButton(r, m) {
   if (!standaloneCfg || !m.fix || !m.seatKey || (r.work && !r.work.canRetry)) return null;
+  // Nobody can stand in for a second round: someone new has no first answer to keep or change
+  if (m.fix === 'swap' && r.influencedRound) {
+    if (state.providers?.[m.provider]?.cooldownUntil) return null;
+    m = { ...m, fix: 'ask' };
+  }
   const who = memberName(m);
   const other = m.fix === 'swap' ? standIn(r, m) : null;
   const does = {
@@ -10585,7 +10621,7 @@ async function fixMiss(r, m, other) {
     const box = document.getElementById('northStar');
     state.askMode = 'review';
     state.view = 'start';
-    box.value = r.question || '';
+    box.value = String(r.question || '').replace(/^Second round: /, '');
     box.dispatchEvent(new Event('input', { bubbles: true }));
     return renderAll();
   }
@@ -10601,11 +10637,14 @@ function showAskedAgain(res, { runId, seatKey, name }) {
   const key = runId + '|' + seatKey;
   if (!res.ok) {
     setToast(res.error || 'That did not work. Your review has not changed.');
+  } else if (out.notKept) {
+    missesSince.set(key, { fix: 'whole', unread: false, because: 'Council no longer has all that was sent.' });
+    setToast('Council no longer has all that was sent for this one, so ' + name + ' cannot be asked alone.', ['Open review', () => openHistoricalRun(runId)]);
   } else if (out.changed) {
-    missesSince.set(key, { fix: 'whole' });
+    missesSince.set(key, { fix: 'whole', unread: false });
     setToast('The project has changed since this review, so everyone needs to see it again.', ['Open review', () => openHistoricalRun(runId)]);
   } else if (out.miss) {
-    missesSince.set(key, out.miss);
+    missesSince.set(key, { unread: false, ...out.miss });
     setToast(name + ' still could not answer.', ['See members', openHealth]);
   } else if (out.notCompared) {
     state.recentRuns = out.recentRuns;
@@ -10654,7 +10693,7 @@ function renderReviewPages(r) {
     const why = document.createElement('button');
     why.type = 'button';
     why.className = 'btn ghost missed-why';
-    why.textContent = memberName(m) + ' did not answer: ' + MISSED_BECAUSE[m.fix];
+    why.textContent = missedWords(memberName(m), m);
     why.title = 'See more';
     why.onclick = () => openReviewPage('views');
     line.append(why);
@@ -11428,7 +11467,7 @@ function renderPlainBlackboardInto(container, plain) {
     add(card, 'strong', m.reviewer + said[m.change]);
     card.append(' ' + m.why);
   });
-  if (missed.length) add(root, 'p', missed.join(' and ') + ' did not answer this time.', 'sub');
+  if (missed.length) add(root, 'p', missed.join(' and ') + ' did not come through this time.', 'sub');
   const list = (title, items, none) => {
     if (!items.length && !none) return;
     add(root, 'h4', title);

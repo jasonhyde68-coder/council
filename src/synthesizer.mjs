@@ -59,6 +59,7 @@ const SynthesisSchema = z.object({
         reviewer: z.string(),
         severity: z.string().default('medium'),
         point: z.string(),
+        short: z.string().optional().catch(undefined),
       })
     )
     .default([]),
@@ -163,7 +164,7 @@ Return ONLY valid JSON matching:
   "case_against": { "reviewer": "Reviewer B", "point": "strongest reason the advice could be wrong (max 30 words)" },
   "agree": [{ "point": "crisp consensus claim", "reviewers": ["Reviewer A", "Reviewer B"], "refs": ["A1", "B2"] }],
   "conflicts": [{ "topic": "concrete technical disagreement", "positions": [{ "reviewer": "Reviewer A", "stance": "short stance" }], "settle_check": "cheapest check" }],
-  "only_one": [{ "reviewer": "Reviewer C", "severity": "high|medium|low", "point": "concrete bug, risk, or insight only this reviewer caught", "refs": ["C1"] }],
+  "only_one": [{ "reviewer": "Reviewer C", "severity": "high|medium|low", "point": "concrete bug, risk, or insight only this reviewer caught", "short": "that point in at most 5 everyday words and 32 characters, without file names", "refs": ["C1"] }],
   "missing_context": ["files or facts reviewers asked for"]
 }`;
 
@@ -699,7 +700,8 @@ export function explainMiss(f) {
     : f.isQuota || f.status === 'cooldown' || is(/usage limit|quota|rate.?limit|cooldown|\b429\b/i) ? ['Hit usage limit or cooldown', 'swap', billing]
     : f.timedOut || is(/timeout|timed out|out of time|abort/i) ? ['Timed out before finishing', 'ask']
     : is(/not logged in|log ?in\b|sign.?in|unauthori[sz]ed|authenticat|credential|api.?key|_KEY\b|\b40[13]\b/i) ? ['Needs sign-in or a valid API key', 'signin']
-    : is(/JSON|empty text/i) ? ['My answer came back garbled', 'ask']
+    : is(/JSON|couldn't read/i) ? ['My answer came back garbled', 'ask', { unread: true }]
+    : is(/empty text/i) ? ['My answer came back garbled', 'ask']
     : is(/CLI failed|exited|ENOENT|ECONN|fetch failed|HTTP 5\d\d/i) ? ['My app stopped before I could answer', 'ask']
     : [raw.length > 140 ? raw.slice(0, 137) + '…' : raw, 'ask'];
   return { seat, seatKey: f.seatKey || f.id || '', provider: known || provKey, reason, fix, detail: raw.slice(0, 400), actionUrl: '', actionLabel: '', ...link };
@@ -807,6 +809,24 @@ const NEEDS_SOURCE_EVIDENCE_RE = /\b(?:attach|collect|provide|include|supply|rea
 const SHOW_US_RE = /^\W*(?:please\s+)?(?:share|paste|attach|(?:send|upload|show) (?:us|me|the (?:council|reviewers|members)))\b.{0,80}\b(?:code|source|files?|diff|tests?|readme|implementation)\b/i;
 
 const WORK_STEP_RE = /\b(?:fix|write|add|implement|change|build|remove|delete|update|replace|create|refactor|rename|correct)\b/i;
+
+const nameList = (names) => new Intl.ListFormat('en', { type: 'conjunction' }).format(names);
+
+/** Who is behind the step, and what is still open. After a second round it starts with who kept or changed their view. */
+function whereTheyStand(run, { against, disagreements }) {
+  const differ = disagreements.length ? `They still differ on ${disagreements.length === 1 ? `"${disagreements[0].topic}"` : `${disagreements.length} other points`}.` : '';
+  const opposed = against?.length ? `${nameList(against)} would do something else first.` : '';
+  const { minds = [], notHeard = [] } = run?.blackboard?.plain || {};
+  const who = (change) => nameList(minds.filter((m) => m.change === change).map((m) => m.reviewer));
+  const kept = who('kept'), changed = who('changed');
+  if (!kept && !changed) return opposed || (differ && against ? `Everyone who answered is behind this step. ${differ}` : '');
+  return [
+    changed && `${changed} saw the others' points and took a new view.`,
+    kept && `${kept} saw the others' points and held on to the first view.`,
+    opposed || differ,
+    notHeard.length && `${nameList(notHeard)} would have done something else first, and is missing from this round.`,
+  ].filter(Boolean).join(' ');
+}
 
 /**
  * Prepares one structured, executable next action from a completed Council run.
@@ -938,7 +958,7 @@ export function prepareNextAction(run, context = {}) {
         'You get one updated answer, and who changed their mind.',
       ],
       safetyNote: 'Nothing in your project is changed.',
-      buttonLabel: 'Approve & ask them again →',
+      buttonLabel: 'Let them respond to each other →',
       payload: {
         runId: run?.runId || '',
         originalQuestion: question,
@@ -946,9 +966,9 @@ export function prepareNextAction(run, context = {}) {
     };
   }
 
-  // Everyone is behind the step, and something else is still open between them. That is said, and never stands in the way.
+  // Something is still open between them. That is said, and never stands in the way.
   const stillOpen = canAskAgain ? { askAgain: true } : {};
-  const behindIt = canAskAgain ? `Everyone who answered is behind this step. They still differ on ${disagreements.length === 1 ? `"${disagreements[0].topic}"` : `${disagreements.length} other points`}.` : '';
+  const behindIt = whereTheyStand(run, { against, disagreements });
 
   // 4. A step no member can do for them
   if (doFirst && syn.step_by === 'person') {
@@ -1678,6 +1698,8 @@ export function listRecentRuns({ limit = 15, runsDir = getDefaultRunsDir() } = {
         question: truncateWords(r.question || '', 180),
         doFirst: truncateWords(r.synthesis?.do_first || '', 260),
         workspacePath: r.workspacePath || '',
+        parentRunId: r.parentRunId || r.foundIn || '',
+        replaces: r.replaces || '',
         sessionId: r.sessionId || '',
         workstreamId: r.workstreamId || r.taskId || '',
         repoName: r.workspacePath && r.workspacePath !== '__general__' ? path.basename(r.workspacePath) : 'General',

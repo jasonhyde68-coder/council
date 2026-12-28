@@ -251,6 +251,15 @@ function escapeLooseQuotes(json) {
   return out;
 }
 
+/** An app's reply as an answer. When it is not in the form Council asked for, what it said still goes along with the error. */
+function appAnswer(rawText, about) {
+  try {
+    return { ...about, rawText, parsed: parseJsonLoose(rawText) };
+  } catch (err) {
+    throw Object.assign(err, { answer: { ...about, rawText } });
+  }
+}
+
 /** Reads a model's reply, or says plainly why there isn't one. What it cost goes along either way. */
 function readAnswer(text, { ranOut = false, reason = '', model, usage = null }) {
   const fail = (message) => Object.assign(new Error(message), { model, usage });
@@ -258,7 +267,8 @@ function readAnswer(text, { ranOut = false, reason = '', model, usage = null }) 
   try {
     return parseJsonLoose(text);
   } catch {
-    throw fail(ranOut ? 'its answer was cut off before the end' : "sent back an answer Council couldn't read");
+    if (ranOut) throw fail('its answer was cut off before the end');
+    throw Object.assign(fail("sent back an answer Council couldn't read"), { answer: { model, usage, rawText: text } });
   }
 }
 
@@ -1044,7 +1054,7 @@ async function callClaudeCli(
     inspectCliOutputForWarnings('claude', out.stderr, text, failed, `${systemPrompt}\n\n${packetText}`);
     if (failed) throw new Error(`Claude CLI failed (${out.code}): ${(out.stderr.trim() || text).slice(-240)}`);
     const paid = credits || charged ? { usage: charged, billing: 'credits' } : { usage: null, billing: 'subscription' };
-    return { provider: 'Claude', model: cliModel ? `claude-cli:${cliModel}` : 'claude-cli', rawText: text, parsed: parseJsonLoose(text), ...paid };
+    return appAnswer(text, { provider: 'Claude', model: cliModel ? `claude-cli:${cliModel}` : 'claude-cli', ...paid });
   } finally {
     try { fs.rmSync(room, { recursive: true, force: true }); } catch { /* the system clears its own temp folder */ }
   }
@@ -1098,7 +1108,7 @@ async function callGeminiCli(
     }
     inspectCliOutputForWarnings('gemini', out.stderr, text, failed, fullPrompt);
     if (failed) throw new Error(`${name} failed (${out.code}): ${(out.stderr.trim() || text).slice(-240)}`);
-    return { provider: 'Gemini', model: cliModel ? `gemini-cli:${cliModel}` : 'gemini-cli', rawText: text, parsed: parseJsonLoose(text), usage: null, billing: 'subscription' };
+    return appAnswer(text, { provider: 'Gemini', model: cliModel ? `gemini-cli:${cliModel}` : 'gemini-cli', usage: null, billing: 'subscription' });
   } finally {
     try { fs.rmSync(room, { recursive: true, force: true }); } catch { /* the system clears its own temp folder */ }
   }
@@ -1600,7 +1610,8 @@ export async function fanOutBlind(
   quorum = null,
   onProgress = null,
   images = [],
-  promptFor = null // other work than a review: gives each seat its own instructions
+  promptFor = null, // other work than a review: gives each seat its own instructions
+  readPlain = null // reads an answer in ordinary sentences, or returns null when it is not one
 ) {
   const validImages = validateImages(images);
   if (process.env.COUNCIL_ACTIVE === '1') {
@@ -1747,6 +1758,10 @@ export async function fanOutBlind(
           roleLens: seat.roleLens,
           label: seat.seatLabel,
           images: validImages,
+        }).catch((err) => {
+          const parsed = !ctrl.signal.aborted && err?.answer && readPlain?.(err.answer.rawText);
+          if (!parsed) throw err;
+          return { provider: seat.providerKey[0].toUpperCase() + seat.providerKey.slice(1), ...err.answer, parsed };
         });
         clearTimeout(hardTimer);
         const durationMs = Date.now() - t0;

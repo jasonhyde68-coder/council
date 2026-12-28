@@ -131,6 +131,9 @@ export async function askForIdeas({ want, cast, seen = [], callers = null, onPro
   });
   const order = Object.keys(IDEA_ANGLES);
   ideas.sort((a, b) => order.indexOf(a.angle) - order.indexOf(b.angle));
-  const missed = failures.map((f) => ({ name: f.label || f.id, fix: explainMiss(f).fix }));
+  const missed = failures.map((f) => {
+    const { fix, unread } = explainMiss(f);
+    return { name: f.label || f.id, fix, ...(unread && { unread }) };
+  });
   return { want: asked, round: { at: now.toISOString(), ideas, missed, asked: cast.map((m) => m.provider) } };
 }

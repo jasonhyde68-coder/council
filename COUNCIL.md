@@ -57,7 +57,7 @@ It works with the AI plans or keys someone already has, even with just one. It i
 | Change how Council sits in an editor or AI app | | `src/server.mjs`, `src/setup.mjs`, `src/connect-page.mjs` |
 | Change what may be read or sent | [SECURITY.md](SECURITY.md) | `src/context.mjs`, `src/workspace.mjs` |
 | Change the app and its shortcut | [desktop/README.md](desktop/README.md) | `src/web-app.mjs`, `scripts/open-council.mjs` |
-| Know why it was built this way | [CASE_STUDY.md](CASE_STUDY.md) | |
+| Know why it was built this way | [CASE_STUDY.md](CASE_STUDY.md), and [ORIGIN.md](ORIGIN.md): the prompt it all started with | |
 
 ## Not there yet
 

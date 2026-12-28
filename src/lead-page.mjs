@@ -372,6 +372,8 @@ function drawTurn(t, i, all) {
     if (had.length > 3) by.title = had.join('\n');
     const open = (state.chat.open || []).length;
     if (open) { const more = el('button', 'rail-add', open + ' still needed from this chat'); more.type = 'button'; more.onclick = openNeeded; by.append(' ', more); }
+    const pdf = el('button', 'rail-add', 'Save as PDF'); pdf.type = 'button'; pdf.title = 'This whole session in one PDF'; pdf.onclick = () => saveSession(pdf);
+    by.append(' ', pdf);
     turn.append(by);
   }
   return turn;

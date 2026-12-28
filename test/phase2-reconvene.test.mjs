@@ -149,7 +149,7 @@ test('Round 2 hides reviewer names, also when two seats share a model', (t) => {
       conflicts: [{ topic: 'Claude and CODEX disagree', settle_check: 'Ask Claude #1', positions: [
         { reviewer: 'Claude #1 (architect)', stance: 'yes' }, { reviewer: 'Claude', stance: 'no' }, { reviewer: 'Codex', stance: 'no' },
       ] }],
-      only_one: [{ reviewer: 'Claude #2 (red_team)', point: 'Claude #2 (red_team) saw a race' }],
+      only_one: [{ reviewer: 'Claude #2 (red_team)', point: 'Claude #2 (red_team) saw a race' }, { reviewer: 'Codex', point: 'The log is open', putBack: true }],
     },
   });
   const { blackboard, anonymizedBrief } = preview();
@@ -158,7 +158,8 @@ test('Round 2 hides reviewer names, also when two seats share a model', (t) => {
   assert.equal(blackboard.clashes[0].topic, 'a reviewer and Reviewer C disagree');
   assert.equal(blackboard.clashes[0].settleCheck, 'Ask Reviewer A');
   assert.deepEqual(blackboard.clashes[0].positions.map((p) => p.reviewer), ['Reviewer A', 'a reviewer', 'Reviewer C']);
-  assert.deepEqual(blackboard.uniqueCatches.map((u) => [u.reviewer, u.point]), [['Reviewer B', 'Reviewer B saw a race']]);
+  assert.deepEqual(blackboard.uniqueCatches.map((u) => [u.reviewer, u.point]), [['Reviewer B', 'Reviewer B saw a race'], ['Reviewer C', 'The log is open']]);
+  assert.match(anonymizedBrief, /UNIQUE CATCHES[^\n]*\n- \[Reviewer B\] Reviewer B saw a race\n\nSERIOUS, OTHERS MAY HAVE SAID IT TOO[^\n]*\n- \[Reviewer C\] The log is open/);
 });
 
 test('Round 2 hides a custom name that two seats share', (t) => {

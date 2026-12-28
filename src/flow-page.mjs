@@ -324,6 +324,7 @@ body.one-screen.flow-on main.workspace>#flow{display:flex;flex:1 1 0;min-height:
 #flow.tall:is([data-mode="chat"],[data-mode="behind"]) #flowGap{height:26px}
 #flow.tall:is([data-mode="chat"],[data-mode="behind"]) #flowSay{flex:1 1 0}
 #flow.tall[data-mode="chat"] :is(.flow-model,.flow-is){display:none}
+#flow.tall[data-mode="chat"] #flowSeats{width:100%} /* or a name is cut although there is room */
 #flow.tall #flowPane .talk-next>span{font-size:15.5px;line-height:21px}
 #flow.tall #flowPane :is(.talk-next,.talk-council) .btn{min-height:38px;padding:7px 14px;font-size:13.5px}
 #flow.tall #northStar{min-height:72px;font-size:15px;line-height:22px}
@@ -400,6 +401,8 @@ function answerOnLines() {
   flow.behind = '';
   renderAll();
 }
+/** An earlier answer opens like a new one: its step, with whoever gave it. Work that waits for a yes, or words someone searched for, are on the page with everything. */
+const opensOn = (review) => (flow.on && review && !review.work && !state.activeSearchMatch ? { view: 'start', tablePlayback: true, playbackStep: 0 } : null);
 /** The chat beside the panel asked Council, and here is the answer. It waits for someone who is typing or reading something else. */
 function answeredInChat() {
   if (state.view === 'start' && !state.objective.trim()) return answerOnLines();
@@ -538,8 +541,8 @@ function seatRows(seats, free) {
   return { at, rows: middle * 2 - 1 };
 }
 function drawFlowSeats(mode) {
-  const box = flowEl('flowSeats'), seats = inEditor && mode === 'setup' ? [] : state.seats || [], only = onlyThese();
-  const at = mode === 'answer' || mode === 'behind' ? answersAtSeats() : null;
+  const box = flowEl('flowSeats'), seats = inEditor && mode === 'setup' ? [] : mode === 'answer' || mode === 'behind' ? seatsOf(state.review) : state.seats || [], only = onlyThese();
+  const at = mode === 'answer' || mode === 'behind' ? answersAtSeats(state.review, seats) : null;
   // On a first visit the places are there before anyone sits in them
   const free = mode === 'setup' ? freePlaces() : (mode === 'ask' || mode === 'ideas') && isIdle() && seats.length < 7 ? 1 : 0;
   const numbers = chairNumbers(seats);
@@ -567,16 +570,17 @@ function drawFlowSeats(mode) {
   seats.forEach((seat, i) => {
     const b = box.children[i], is = flowSeat(seat, i, mode, only, at), pays = paidBy(seat);
     const works = only?.find((m) => m.chair === i);
-    const { providerLabel, modelLabel } = formatChairLabels(works?.model ? { ...seat, model: works.model } : seat);
+    const { providerLabel: ai, modelLabel } = formatChairLabels(works?.model ? { ...seat, model: works.model } : seat), providerLabel = ai + numbered(at?.[i]);
+    const lead = i === 0 && !seat.then;
     const [name, model, says] = b.firstChild.children;
     const extra = pays === 'credits' ? 'Credits' : pays === 'plan' || seat.provider === 'cursor' ? '' : 'API';
     const out = canRemove(i) && (mode === 'ask' || mode === 'ideas');
-    const key = [providerLabel, i === 0, extra, out].join();
+    const key = [providerLabel, lead, extra, out].join();
     if (name.dataset.key !== key) {
       name.dataset.key = key;
       const x = out && el('span', 'flow-out', '×');
       if (x) { x.title = 'Remove ' + providerLabel; x.setAttribute('aria-hidden', 'true'); }
-      name.replaceChildren(...(x ? [x] : []), ...(i ? [] : [el('i', '', say('Orchestrator', 'Lead'))]), providerLabel, ...(extra ? [el('em', '', extra)] : []));
+      name.replaceChildren(...(x ? [x] : []), ...(lead ? [el('i', '', say('Orchestrator', 'Lead'))] : []), providerLabel, ...(extra ? [el('em', '', extra)] : []));
     }
     if (model.textContent !== modelLabel) model.textContent = model.title = modelLabel;
     if (says.textContent !== (is.words || '')) says.textContent = is.words || '';
@@ -605,7 +609,7 @@ function drawFlowSeats(mode) {
     }
     b.onkeydown = out ? (e) => { if (e.key === 'Delete') { e.preventDefault(); removeMember(i); } } : null;
     if (out) b.setAttribute('aria-keyshortcuts', 'Delete'); else b.removeAttribute('aria-keyshortcuts');
-    b.setAttribute('aria-label', (i ? '' : say('Orchestrator: ', 'Your Lead: ')) + providerLabel + ', ' + modelLabel + (is.words ? '. ' + is.words : '') + (find.words ? '. Only it saw: ' + find.words : '') + (at?.[i] ? '. Read its answer' : leftNow(seat).signIn ? '' : '. Choose who sits here'));
+    b.setAttribute('aria-label', (lead ? say('Orchestrator: ', 'Your Lead: ') : '') + providerLabel + ', ' + modelLabel + (is.words ? '. ' + is.words : '') + (find.words ? '. Only it saw: ' + find.words : '') + (at?.[i] ? '. Read its answer' : leftNow(seat).signIn ? '' : '. Choose who sits here'));
     now.push({ el: b, state: is.state, tone: is.tone });
   });
   for (let i = 0; i < free; i++) now.push({ el: box.children[seats.length + i], state: 'free' });
@@ -676,7 +680,7 @@ function flowWords(mode) {
   if (mode === 'answer' || mode === 'behind') {
     const cert = r.decisionBrief?.certainty || {}, text = String(extractReviewDeliverable(r) || r.doFirst || '').trim();
     const quiet = (Array.isArray(cert.whyMissing) ? cert.whyMissing : []).filter((m) => m.seat !== 'Other seats').map((m) => memberName(m)); // with one member asked, nobody is missing
-    return { sure: howSure(cert), asked: r.question || '', head: text, sub: quiet.length ? inWords(quiet) + ' did not come through.' : '' };
+    return { sure: howSure(cert), asked: (sinceWhen(r.createdAt) + (r.question || '')).trim(), head: text, sub: quiet.length ? inWords(quiet) + ' did not come through.' : '' };
   }
   if (mode === 'work') {
     const seats = state.liveProgress?.seats || [], total = state.asking?.length || seats.length || state.seats.length;
@@ -695,6 +699,8 @@ function flowWords(mode) {
   if (table) return { head: 'What are you trying to decide?', sub: alone || table[1], buttons: table[2] };
   return { head: 'What are you trying to decide?', sub: alone || besideChat() || say('Every member answers blind. You get one next step.', 'Each member answers on its own. You get one next step.') };
 }
+/** "Asked yesterday · ", so an earlier answer is never taken for the one to a question just asked. */
+const sinceWhen = (at) => { const when = at ? keptWhen(at) : ''; return when && when !== 'earlier today' ? 'Asked ' + (/^\d/.test(when) ? 'on ' : /day$/.test(when) && when !== 'yesterday' ? 'on ' : '') + when + ' \u00b7 ' : ''; };
 /** What speaks against the step stands right under it, in the words of a member. An answer without it looks surer than it is. */
 function drawDoubt(mode) {
   const box = flowEl('flowDoubt'), r = state.review, against = mode === 'answer' ? r.decisionBrief?.caseAgainst : null;
@@ -796,7 +802,7 @@ function drawFlowPane(mode) {
   if (mode !== 'behind') return;
   const r = state.review, at = answersAtSeats(r), i = at.findIndex((a) => a && a.name === readsOf(r));
   const find = i < 0 ? null : openFind(r);
-  const key = JSON.stringify([r.runId, i, find?.i, r.finds, state.details, state.seats.map((s) => [s.provider, s.model])]);
+  const key = JSON.stringify([r.runId, i, find?.i, r.finds, state.details, seatsOf(r).map((s) => [s.provider, s.model])]);
   if (key === flow.shown) return;
   flow.shown = key;
   const pane = flowEl('flowPane');

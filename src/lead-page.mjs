@@ -245,13 +245,11 @@ const askContext = () => [previousRecommendation(), state.vibeSteering || '', ch
 async function askLead(text = state.objective.trim(), more = {}) {
   const field = document.getElementById('northStar');
   if (!text || folderLoading || checkingContext || state.paused || !isIdle()) return;
-  const how = howToFor(text);
-  if (how) return how === 'lead' ? askTheLead(text) : showHowTo(how, { asked: text });
-  const lead = leadNow();
+  const lead = leadNow(); // also for a question about Council itself: who asks the Lead gets the Lead
   if (!lead) return setToast('None of your members can answer right now.', ['See members', openHealth]);
   let along = {};
   // An open project is what the chat is about. Its files are looked at once per chat, and after that the same ones stay with it.
-  const code = !more.read_asked && (state.attachDiff || state.pickFiles || state.workAlong || (!state.chat?.context && (!more.whole || aboutMyCode(text))));
+  const code = !more.read_asked && !howToFor(text) && (state.attachDiff || state.pickFiles || state.workAlong || (!state.chat?.context && (!more.whole || aboutMyCode(text))));
   if (state.scope === 'repo' && code) {
     checkingContext = true;
     try {
@@ -347,7 +345,14 @@ function talkBox(look, head, words, label, go, first = look === 'talk-council') 
 }
 /** What can come after the last answer: a file it did not get, a question for everyone, and saving it. */
 function afterAnswer(t) {
-  const out = [];
+  const out = [], how = t.how && HOW_TO.find((x) => x.id === t.how);
+  if (how) {
+    const b = el('button', 'btn primary', how.go[0]), fresh = ['tour', 'ask', 'ideas'].includes(how.go[1]);
+    b.type = 'button';
+    b.style.alignSelf = 'start';
+    b.onclick = () => { if (fresh) HOW_GO.new(); setTimeout(HOW_GO[how.go[1]], 0); };
+    out.push(b);
+  }
   if (t.read?.length) out.push(talkBox('talk-council', 'Could change this answer', inWords(t.read), 'Show ' + (t.read.length === 1 ? 'it' : 'them') + ' to ' + t.by, () => askLead(say('Read ', 'Have a look at ') + inWords(t.read) + '.', { read_asked: true })));
   if (t.council) {
     const cBox = talkBox('talk-council', 'Worth more than one opinion' + (t.council.why ? ': ' + t.council.why : ''), t.council.ask, 'Ask Council', () => askCouncilFromChat());
@@ -549,7 +554,7 @@ async function openHere(item) {
   const review = res.result?.structuredContent?.review;
   if (!review) return setToast(res.error || 'That answer could not be opened.');
   const typed = state.objective && state.objective !== state.review?.question ? state.objective : '';
-  Object.assign(state, { review, view: 'review', objective: typed || review.question || '', activeGoalId: item.ideaId || goalOfRun(review.runId), tablePlayback: false, chamberReady: false,
+  Object.assign(state, { review, view: 'review', objective: typed || review.question || '', activeGoalId: item.ideaId || goalOfRun(review.runId), tablePlayback: false, ...opensOn(review), chamberReady: false,
     directive: null, verification: null, proseMode: false, proseMarkdown: '', parentRunId: '', parentRunTitle: '' });
   document.getElementById('northStar').value = state.objective;
   persistTabState();
@@ -1310,11 +1315,6 @@ function wordRailButton() {
   if (open || !seenThere) seenThere = new Set(there);
   button.classList.toggle('lit', !open && count > 0);
   button.classList.toggle('news', there.some((x) => !seenThere.has(x)));
-}
-/** What waits for a yes, for whoever asks what to do now. */
-function waitingFirst(states) {
-  const item = (state.left?.waiting || []).find((w) => states.includes(w.state));
-  return item && [workWords(item), item.step, [[WORK_WORDS[item.state][2], () => openWork(item), 'primary']]];
 }
 
 // ---- The table: Council finds out which AIs someone has and seats them. On a first visit this is the one thing to do ----

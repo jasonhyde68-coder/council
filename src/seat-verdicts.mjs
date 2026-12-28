@@ -86,7 +86,7 @@ function everyoneAsked(r) {
  * Which answer came from which seat. Two members can be from the same AI, seats can be moved, and someone can sit there who was not asked.
  * So: the same AI with the same model and job first, then the same model, and by its place only when the app did not name a model.
  */
-function answersAtSeats(r = state.review, seats = state.seats || []) {
+function answersAtSeats(r = state.review, seats = seatsOf(r)) {
   const first = (text) => String(text || '').toLowerCase().split(/[ #(:-]/)[0];
   const model = (text) => { const said = String(text || '').toLowerCase().split(/[:/]/).pop().replaceAll('.', '-'); return /-cli$|^$/.test(said) ? '' : said; };
   const left = everyoneAsked(r);
@@ -103,6 +103,22 @@ function answersAtSeats(r = state.review, seats = state.seats || []) {
   }
   return out;
 }
+/**
+ * The members beside an answer: the ones who sit there now when they gave it, and otherwise the ones who did. An answer from
+ * before never stands next to someone who had no part in it. From the top they stand in the order of their names.
+ */
+function seatsOf(r) {
+  const now = state.seats || [], all = everyoneAsked(r);
+  if (answersAtSeats(r, now).filter(Boolean).length === all.length) return now;
+  const known = (text) => { const ai = String(text || '').toLowerCase().split(/[ #(:/-]/)[0]; return ['claude', 'codex', 'gemini', 'openrouter', 'cursor'].includes(ai) ? ai : ''; };
+  const own = all.sort((a, b) => String(a.name).localeCompare(String(b.name))).map((a) => ({ provider: known(a.id) || known(a.name) || String(a.name).toLowerCase(), model: a.model || '', roleLens: a.lens || 'neutral', then: true }));
+  // The first one has the middle row, and the others come in turn above and below it
+  const rows = own.map((_, i) => i), fromTop = [...rows.filter((i) => i % 2).reverse(), ...rows.filter((i) => i % 2 === 0)], seats = [];
+  fromTop.forEach((i, n) => { seats[i] = own[n]; });
+  return seats;
+}
+/** "Codex #3" when more than one of them answered, as in the words beside it. */
+const numbered = (a) => String(a?.name || '').match(/ #\d+/)?.[0] || '';
 /** Where one member stands on the step. Someone who was only silent about it does not disagree, and without a comparison nobody agrees either. */
 function verdictOf(a, r = state.review) {
   if (!a) return null;
@@ -141,7 +157,7 @@ function markVerdict(btn, i, at, r = state.review) {
   }
   return v;
 }
-const memberAt = (a, i) => { const seat = i >= 0 ? state.seats[i] : null; if (!seat) return a.name; const { providerLabel, modelLabel } = formatChairLabels(seat); return modelLabel.startsWith(providerLabel) ? modelLabel : providerLabel + ' ' + modelLabel; };
+const memberAt = (a, i) => { const seat = i >= 0 ? seatsOf(state.review)[i] : null; if (!seat) return a.name; if (seat.then && numbered(a)) return formatChairLabels(seat).providerLabel + numbered(a); const { providerLabel, modelLabel } = formatChairLabels(seat); return modelLabel.startsWith(providerLabel) ? modelLabel : providerLabel + ' ' + modelLabel; };
 
 // ---- Beside the answer: where the step came from, or what one member said ----
 const readsOf = (r) => (state.saidBy?.run === r?.runId ? state.saidBy.name : '');
@@ -185,7 +201,7 @@ function saidLine(at, names, text, note = '', odd = false) {
   if (seats.length) line.dataset.by = seats.join(); // its threads light up when someone points at it
   for (const name of names) {
     const i = at.findIndex((a) => a?.name === name), who = el('small');
-    who.innerHTML = memberFace(i < 0 ? name : state.seats[i].provider, '', '', 1);
+    who.innerHTML = memberFace(i < 0 ? name : seatsOf(state.review)[i].provider, '', '', 1);
     who.append(i < 0 ? ownName(name.replace(/ \(\w+\)$/, '')) : memberAt(at[i], i));
     by.append(who);
   }
@@ -246,10 +262,10 @@ function togetherPane(pane, r, at) {
   if (by) pane.append(el('p', 'said-foot', say(brief.putTogetherBy, by) + ' put this together without seeing who said what.' + (all.some((a) => !a.failed && a.name.toLowerCase().startsWith(by.toLowerCase())) ? ' It gave one of the answers too.' : '')));
 }
 function memberPane(pane, r, at, i) {
-  const a = at[i], p = a.parsed, seat = state.seats[i], v = verdictOf(a, r), { providerLabel, modelLabel } = formatChairLabels(seat);
+  const a = at[i], p = a.parsed, seat = seatsOf(r)[i], v = verdictOf(a, r), { providerLabel, modelLabel } = formatChairLabels(seat);
   const head = el('div', 'said-head'), who = el('span');
   head.innerHTML = memberFace(seat.provider, '', '', i);
-  who.append(el('h3', '', providerLabel), el('small', '', modelLabel));
+  who.append(el('h3', '', providerLabel + numbered(a)), el('small', '', modelLabel));
   const back = el('button', 'btn ghost', 'Back');
   back.type = 'button';
   back.onclick = () => readSeat('');
@@ -269,7 +285,7 @@ function memberPane(pane, r, at, i) {
   saidPart(pane, 'Why', list((p.key_points || []).map((k) => [k, missed(k)])));
   if (!madeCase(a)) saidPart(pane, 'Its own doubt', list([[p.case_against]])); // from before members made their case
   saidPart(pane, 'A small touch', list([[p.fine_touch]]));
-  const ask = el('button', 'btn', 'Ask only ' + providerLabel);
+  const ask = el('button', 'btn', 'Ask only ' + providerLabel + numbered(a));
   ask.type = 'button';
   ask.style.marginTop = '12px';
   ask.onclick = () => { state.tablePlayback = false; askOnly(a.name, p.recommended_action || p.verdict); };
@@ -284,7 +300,7 @@ function drawSaid() {
   if (body.dataset.run !== r.runId) { body.dataset.run = r.runId; body.classList.remove('aside'); }
   button.textContent = body.classList.contains('aside') ? 'The answer' : 'What is behind it';
   button.onclick = () => { body.classList.toggle('aside'); drawSaid(); };
-  const key = JSON.stringify([r.runId, i, state.details, state.seats.map((s) => [s.provider, s.model])]);
+  const key = JSON.stringify([r.runId, i, state.details, seatsOf(r).map((s) => [s.provider, s.model])]);
   if (key === saidShown) return;
   saidShown = key;
   pane.replaceChildren();

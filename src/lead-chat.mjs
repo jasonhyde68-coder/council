@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { buildContextPacket, scanSecrets } from './context.mjs';
 import { designGuideFor, withGuide } from './design-taste.mjs';
+import { aboutCouncil, findHowTo, guideText, HOW_TO } from './how-to.mjs';
 import { fanOutBlind } from './providers.mjs';
 import { samePoint } from './still-needed.mjs';
 import { getCouncilHome, getWorkspaceStateDir, readJsonSafe, writeJsonAtomic } from './workspace.mjs';
@@ -166,6 +167,10 @@ Return ONLY valid JSON: { "answer": "...", "next": "the one next step in at most
 
 const VOICE = 'WORDS: everyday words. Explain a technical term the first time, in a few words, or leave it out. Never a command to type.';
 
+/** Someone asks how to use Council itself: the Lead answers from the same guide as the app, and leaves earlier work alone. */
+const aboutThisApp = (question, project, talking) => (talking && !/\bcouncil\b/i.test(question) ? '' : findHowTo(question, { project }) || (aboutCouncil(question) ? 'other' : ''));
+const ABOUT_THIS_APP = `\n\nTHEY ASK ABOUT USING COUNCIL ITSELF, the app you are in. Answer that from the GUIDE below, in two or three short sentences, and name buttons exactly as it does. If the guide does not say, say so. Leave "next" and "council" empty, and do not bring up earlier work.\n${guideText()}`;
+
 const line = (value, max) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 /** Keeps paragraphs and lists, and nothing else that would need drawing. */
 const prose = (value, max) => String(value ?? '').replace(/\r/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, max);
@@ -203,7 +208,8 @@ export async function talkToLead({ question, seat, turns = [], open = [], wants 
   const member = { ...seat, seatId: 'lead', label: seat.name };
   // "Yes, make it blue" is about a design too, when that is what the chat was about
   const guide = designGuideFor(question, ...turns.slice(-8).map((t) => t.ask));
-  const fan = await fanOutBlind(packet.text, [seat.provider], 'quick', callers, [member], 1, onProgress, images, () => withGuide(`${LEAD_PROMPT}\n\n${VOICE}`, guide));
+  const how = aboutThisApp(question, Boolean(repoPath && repoPath !== '__general__'), turns.length > 0);
+  const fan = await fanOutBlind(packet.text, [seat.provider], 'quick', callers, [member], 1, onProgress, images, () => withGuide(`${LEAD_PROMPT}\n\n${VOICE}${how && ABOUT_THIS_APP}`, guide));
   const given = fan.results[0]?.parsed;
   const answer = prose(given?.answer, 12_000);
   if (!answer) {
@@ -214,8 +220,8 @@ export async function talkToLead({ question, seat, turns = [], open = [], wants 
   // Only names that were on the list, so an answer can never talk its way to anything else
   const read = [...new Set(some(given.read, 12).filter((f) => others.includes(f)))].slice(0, 4);
   // One step at a time: what it still has to read comes before what follows from it
-  const next = read.length ? '' : line(given.next, 200);
-  const ask = read.length ? '' : line(given.council?.ask, 1200);
+  const next = read.length || how ? '' : line(given.next, 200);
+  const ask = read.length || how ? '' : line(given.council?.ask, 1200);
   const at = (list, numbers) => some(numbers, 20).map((n) => list[Number(n) - 1]).filter(Boolean);
   // Nothing leaves either list unless the Lead names it, so a forgetful answer loses nothing
   const settled = at(open, given.settled);
@@ -239,6 +245,7 @@ export async function talkToLead({ question, seat, turns = [], open = [], wants 
     turn: {
       ask: packet.safeQuestion, answer, next, by: seat.name, provider: seat.provider, model: fan.results[0].model || seat.model || '',
       ...(next && given.can_do === true ? { canDo: true } : {}),
+      ...(HOW_TO.some((t) => t.id === how) ? { how } : {}), // the page puts the button for it under the answer
       ...(read.length ? { read } : {}),
       ...(ask ? { council: { ask, why: line(given.council.why, 200) } } : {}),
     },

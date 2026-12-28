@@ -112,3 +112,17 @@ test('a whole question: the touches stay out of the comparison, and the answer s
   assert.match(compared.prompt, /Use \[\] for a part that no reviewer proposed/);
   assert.match(sent.find((s) => s.job === 'review').prompt, /"fine_touch"/);
 });
+
+test('an answer stands next to the members who gave it, also when others sit there now', () => {
+  const part = SEAT_VERDICTS_JS.slice(SEAT_VERDICTS_JS.indexOf('function everyoneAsked('), SEAT_VERDICTS_JS.indexOf('/** Where one member stands on the step.'));
+  const codex = (n) => ({ id: 'codex-' + n, provider: 'Codex #' + n, model: 'codex-cli', parsed: {} });
+  const old = { rawSeats: [codex(2), codex(1), codex(3)] }, state = { review: old, seats: [{ provider: 'claude', model: 'claude-cli' }, { provider: 'codex', model: 'codex-cli' }] };
+  const { seatsOf, answersAtSeats, numbered } = new Function('state', part + ';return { seatsOf, answersAtSeats, numbered }')(state);
+  const seats = seatsOf(old);
+  assert.deepEqual(seats.map((s) => s.provider), ['codex', 'codex', 'codex'], 'Claude had no part in it');
+  assert.deepEqual(answersAtSeats(old).map((a) => a.name), ['Codex #2', 'Codex #1', 'Codex #3'], 'the first has the middle row, so from the top they are 1, 2, 3');
+  assert.equal(numbered(answersAtSeats(old)[2]), ' #3');
+  const mine = { rawSeats: [{ id: 'codex', provider: 'Codex', model: 'codex-cli' }, { id: 'claude', provider: 'Claude', model: 'claude-cli' }] };
+  assert.equal(seatsOf(mine), state.seats, 'who still sits there keeps the place');
+  assert.deepEqual(answersAtSeats(mine).map((a) => a.name), ['Claude', 'Codex']);
+});

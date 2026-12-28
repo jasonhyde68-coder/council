@@ -25,6 +25,18 @@ async function say(question, given, more = {}) {
   return { ...out, sent };
 }
 
+test('asked about Council itself, the Lead has the same guide as the app, and in a talk about something else it does not', async () => {
+  const guide = /THEY ASK ABOUT USING COUNCIL ITSELF/;
+  const start = await say('hi, what do i do here', { next: 'Use the feature spec below', can_do: true, council: { ask: 'Which spec?' } });
+  assert.match(start.sent, guide);
+  assert.deepEqual([start.turn.how, start.turn.next, start.turn.canDo, start.turn.council], ['start', '', undefined, undefined], 'with the button for it, and never a step to approve');
+  assert.match((await say('Does Council work on a Mac?')).sent, guide);
+  assert.doesNotMatch((await say('Should I open a small café?')).sent, guide);
+  const turns = [{ ask: 'My shop page', answer: 'It needs a price.' }];
+  assert.doesNotMatch((await say('how do i change the colors', {}, { turns })).sent, guide, 'the colors of their shop');
+  assert.match((await say('how do i add a member in council', {}, { turns })).sent, guide);
+});
+
 test('the Lead sits where its card says, with the model on the card', () => {
   const ready = { ready: true, cliAvailable: true, cliSignedIn: true };
   const seats = [{ provider: 'claude', model: 'claude-cli:claude-opus-5-6', reasoningEffort: 'high' }, { provider: 'codex', model: 'codex-cli' }];

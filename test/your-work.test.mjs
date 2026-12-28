@@ -326,24 +326,19 @@ test('without changes, or without code, it offers simple ways to start', () => {
   assert.equal(firstScreen({ work: WORK, activity: 'reviewing' }).show(), '');
 });
 
-test('someone new can start right away or be shown around, and a question about Council says who answers it', () => {
+test('someone new can start right away or be shown around, and a question about Council brings up nothing while they type', () => {
   const newcomer = firstScreen({ scope: 'general', work: null }, { isNew: true });
   assert.equal(newcomer.show(), '[Get unstuck] [Help me decide] [Show me around]');
   newcomer.press(2);
   assert.deepEqual(newcomer.pressed, ['tour']);
   assert.doesNotMatch(firstScreen({ scope: 'general', work: null, recentRuns: [{}] }, { isNew: true }).show(), /around/, 'not once they have asked something');
   assert.match(firstScreen({ work: { ...WORK, edited: ['a.mjs'] } }, { isNew: true }).show(), /Review it/, 'their own work comes first');
-  const guide = firstScreen({ work: { ...WORK, edited: ['a.mjs'] }, objective: 'what do i do here' }, { how: 'start' });
-  assert.equal(guide.show(), 'Council can tell you that right away [Ask everyone instead] [See the answer]');
-  guide.press(1);
-  guide.press(0);
-  assert.deepEqual(guide.pressed, ['ask', 'everyone']);
-  assert.equal(firstScreen({ work: null, objective: 'does council work on a mac?' }, { how: 'lead' }).show(), 'Only Claude answers this [Ask everyone instead]');
+  for (const how of ['start', 'lead']) assert.equal(firstScreen({ work: null, scope: 'general', objective: 'what do i do here' }, { how }).show(), firstScreen({ work: null, scope: 'general', objective: 'should i open a café' }).show());
 });
 
 test('the table opens empty: it never brings up earlier work, and the box above it is only for setting the table', () => {
   const asked = [];
-  const earlier = Object.fromEntries(['waitingFirst', 'checkInNow', 'bringUp'].map((name) => [name, () => { asked.push(name); return ['Kept from Thursday: something old', 'Codex warned about this.', [['Take it up', () => {}]]]; }]));
+  const earlier = Object.fromEntries(['checkInNow', 'bringUp'].map((name) => [name, () => { asked.push(name); return ['Kept from Thursday: something old', 'Codex warned about this.', [['Take it up', () => {}]]]; }]));
   const left = { bring: { key: 'a' }, waiting: [{ runId: 'r', state: 'keep', step: 'Totals add up' }] };
   for (const over of [{ scope: 'general', work: null, left }, { work: WORK, left }, { work: { ...WORK, edited: ['a.mjs'] }, left }]) {
     const page = firstScreen(over, { more: earlier });

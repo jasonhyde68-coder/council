@@ -180,7 +180,7 @@ export function pageColors() {
 /** The rules for every set. Plain styles reuse their page colors in the menu. */
 export function styleCss() {
   return STYLES.map(({ id, page, menu = page }) => `.one-screen[data-style="${id}"]{${colorsOf(page)}}
-.one-screen[data-style="${id}"] :is(aside.rail,[aria-controls="rail"][aria-expanded="true"]),.one-screen[data-style="${id}"]:not(.flow-on) .footer{${colorsOf(menu)}}`).join('\n');
+.one-screen[data-style="${id}"] :is(aside.rail,[aria-controls="rail"][aria-expanded="true"]){${colorsOf(menu)}}`).join('\n');
 }
 
 /** One button per style: its colors side by side, with its name below. */

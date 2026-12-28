@@ -22,7 +22,7 @@ Every agent has its own folder and its own branch. Two agents never change files
 
 ## Before you change how something looks
 
-Read [DESIGN-TASTE.md](DESIGN-TASTE.md), then [COUNCIL-LOOK.md](COUNCIL-LOOK.md). What is settled there stays.
+Read [DESIGN-TASTE.md](DESIGN-TASTE.md), then [COUNCIL-LOOK.md](COUNCIL-LOOK.md). What is settled there stays. Anything new answers the three questions in [COUNCIL-VISUAL-LANGUAGE.md](COUNCIL-VISUAL-LANGUAGE.md).
 
 ## Before you say it is done
 

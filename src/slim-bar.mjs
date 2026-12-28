@@ -59,8 +59,7 @@ body.one-screen.flow-on:has(#flow.slim) #railToggleBtn{visibility:hidden} /* it 
 
 export const SLIM_BAR_JS = String.raw`
 /* ---- One slim bar in a narrow window ---- */
-const askedLast = () => { try { return localStorage.getItem('council_ask_to') === 'council' ? 'council' : 'lead'; } catch { return 'lead'; } };
-let askPick = { to: askedLast(), about: '' }, slimTalks = false;
+let askPick = { to: 'lead', about: '' }, slimMode = '';
 /** What the question belongs to. A follow-up for everyone starts out with everyone, whoever was asked last. */
 const slimAbout = () => JSON.stringify([state.parentRunId || '', state.activeGoalId || '', isBroughtIn(state.objective)]);
 const slimNow = () => Boolean(flowEl('flow')?.classList.contains('slim'));
@@ -70,7 +69,6 @@ function askTo() {
 }
 function pickAskTo(to) {
   askPick = { to, about: slimAbout() };
-  if (!inChat()) try { localStorage.setItem('council_ask_to', to); } catch {}
   if (to === 'lead' && state.askMode === 'ideas') setAskMode('review');
   drawFlow();
   flowEl('northStar').focus();
@@ -85,10 +83,10 @@ function slimHint() {
 function drawSlimBar() {
   const page = flowEl('flow');
   if (!page || !standaloneCfg) return;
-  if (slimTalks !== (flow.mode === 'chat')) {
-    // In a talk a reply goes to the Lead, whoever was asked last: a quick word back never reaches everyone by accident
-    slimTalks = !slimTalks;
-    askPick = slimTalks ? { to: 'lead', about: slimAbout() } : { to: askedLast(), about: '' };
+  if (slimMode !== flow.mode) {
+    // Every new question starts with the Lead, whoever got the last one, so nothing reaches everyone by accident
+    slimMode = flow.mode;
+    askPick = { to: 'lead', about: slimMode === 'chat' ? slimAbout() : '' };
   }
   const slim = page.classList.contains('tall') && ['ask', 'chat', 'ideas'].includes(flow.mode), to = askTo();
   page.classList.toggle('slim', slim);

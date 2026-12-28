@@ -24,9 +24,14 @@ test('one bar sends to whoever is picked, and says who that is before anything i
   const b = bar();
   assert.deepEqual([b.page.askTo(), b.hint(), b.node('flow').dataset.to], ['lead', 'Ask Claude…', 'lead'], 'the Lead is where every day starts');
   b.page.pickAskTo('council');
-  assert.deepEqual([b.page.askTo(), b.hint(), b.kept.council_ask_to], ['council', 'Ask all 3…', 'council']);
+  assert.deepEqual([b.page.askTo(), b.hint(), b.kept.council_ask_to], ['council', 'Ask all 3…', '']);
   assert.deepEqual([b.node('tabLead').said['aria-pressed'], b.node('tabCouncil').said['aria-pressed'], b.node('count').textContent], ['false', 'true', 2]);
-  assert.equal(bar({ stored: 'council' }).page.askTo(), 'council', 'it stays on what was picked last');
+  b.page.flow.mode = 'work';
+  b.page.drawSlimBar();
+  b.page.flow.mode = 'ask';
+  b.page.drawSlimBar();
+  assert.equal(b.page.askTo(), 'lead', 'the next question starts with the Lead again');
+  assert.equal(bar({ stored: 'council' }).page.askTo(), 'lead', 'also for who picked everyone before this changed');
   assert.match(SLIM_BAR_CSS, /\[data-to="lead"\] #copyPrompt,#flow\.slim\[data-to="council"\] #askLeadBtn\{display:none!important\}/);
 });
 
@@ -37,11 +42,9 @@ test('a talk starts with the Lead, whoever was asked last, and what is picked in
   assert.deepEqual([b.page.askTo(), b.hint()], ['lead', 'Reply to Claude…']);
   b.page.pickAskTo('council');
   assert.equal(b.page.askTo(), 'council', 'they can still ask everyone from there');
-  b.page.pickAskTo('lead');
-  assert.equal(b.kept.council_ask_to, 'council');
   b.page.flow.mode = 'ask';
   b.page.drawSlimBar();
-  assert.equal(b.page.askTo(), 'council');
+  assert.equal(b.page.askTo(), 'lead');
 });
 
 test('a follow-up for everyone goes to everyone, until someone picks the Lead for it', () => {

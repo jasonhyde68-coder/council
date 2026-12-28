@@ -100,14 +100,14 @@ function findPane(pane, r, a, o) {
 }
 /** The one thing to do with a find, and the way back. */
 function findButtons(r, o) {
-  const back = ['\u2190 The next step', () => { flow.behind = ''; readSeat(''); }], held = o.seen?.holds;
+  const back = ['\u2190 ' + (r.work ? 'Back to the work' : 'The next step'), () => openStage(r.work ? journeyOf({ work: r.work }).at : 'next')], held = o.seen?.holds;
   if (!o.seen && r.finds?.reader && !findsWait(r)) return [['Look it up', (b) => { b.disabled = true; askFinds(r, 'look'); }, 'primary', r.finds.reader + ' reads your project for it, on its plan.'], back];
   if (!o.seen && findsWait(r) || held === 'no') return [back];
   const key = r.runId + '#warned' + o.i, now = standaloneCfg && typeof pointNow === 'function' ? pointNow(key) : null, who = nowFixes[key] || r.fixers?.warned?.[o.i];
   if (standaloneCfg && !r.work && r.decisionBrief?.nextAction?.type === 'do_work') {
     return (r.finds?.added || []).includes(o.i)
       ? [back, ['Take it out of the step', (b) => { b.disabled = true; askFinds(r, 'remove', o.i); }]]
-      : [['Add it to the next step', async (b) => { b.disabled = true; if (await askFinds(r, 'add', o.i)) { flow.behind = ''; readSeat(''); } }, 'primary'], back];
+      : [['Add it to the next step', async (b) => { b.disabled = true; if (await askFinds(r, 'add', o.i)) openStage('next'); }, 'primary'], back];
   }
   if (now) return [[now.words, () => (now.runId ? openWork({ runId: now.runId }) : now.hash && openCommit(now.hash))], back];
   if (held === 'yes' && who) return [['Fix it', (b) => fixPoints([key], who, b), 'primary', who.name + ' does it on a separate copy. You decide whether to keep it.'], back];

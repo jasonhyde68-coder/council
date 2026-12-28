@@ -266,6 +266,13 @@ export function attachWork(review, run, { ready = workerReady, runsDir } = {}) {
   return review;
 }
 
+/** One try that did not end well, short enough to keep: who did it, what was wrong, and what the tests said. */
+const triedBefore = (w) => ({
+  worker: w.worker || '', by: w.by || '', at: w.finishedAt || w.startedAt || '', status: w.status, tests: w.details?.tests || '',
+  problem: w.problem || w.summary?.proof || '', ...(w.details?.brokeRule ? { brokeRule: true } : {}),
+  ...(w.details?.testOutput ? { output: w.details.testOutput.slice(-1200) } : {}),
+});
+
 /**
  * Hands the approved step to the worker and returns at once; `done` settles when the three-line summary is saved.
  * The work happens on a new branch in a separate copy, so the owner's folder and branch stay exactly as they are.
@@ -286,10 +293,13 @@ export function startApprovedWork({
   const firstStep = String(run.synthesis?.do_first || '');
   const step = goingOn ? earlier.next : earlier?.step || firstStep;
   const check = goingOn
-    ? { step: earlier.step || firstStep, note: [earlier.note, earlier.details?.testOutput?.slice(-1500)].filter(Boolean).join('\n') }
+    ? { step: earlier.step || firstStep, by: earlier.by || '', worker: earlier.worker || '', note: [earlier.note, earlier.details?.testOutput?.slice(-1500)].filter(Boolean).join('\n') }
     : earlier?.check || null;
 
-  const work = { version: 1, runId: run.runId, status: 'working', worker: worker.name, by: worker.provider || '', step, check, copies: earlier?.copies || [], ...(designGuideFor(run.question, step) ? { designGuide: true } : {}), startedAt: new Date().toISOString() };
+  // What went wrong before stays with the work, so the way it was solved can still be seen later
+  const tries = [...(earlier?.tries || []), ...(earlier && !goingOn ? [triedBefore(earlier)] : [])].slice(-5);
+
+  const work = { version: 1, runId: run.runId, status: 'working', worker: worker.name, by: worker.provider || '', step, check, copies: earlier?.copies || [], ...(tries.length ? { tries } : {}), ...(designGuideFor(run.question, step) ? { designGuide: true } : {}), startedAt: new Date().toISOString() };
   const save = (patch) => { Object.assign(work, patch); writeJsonAtomic(file, work); return work; };
   active.add(file);
   save({});
@@ -364,6 +374,7 @@ export function startApprovedWork({
           folder: changedFiles.length > 0 ? top : '',
           tests: tests.state,
           editedTests,
+          ...(brokeRule ? { brokeRule } : {}),
           testOutput: ['failed', 'already_failing', 'setup'].includes(tests.state) ? scanSecrets(tests.output || '', true).text : '',
           leftOut,
           reason,

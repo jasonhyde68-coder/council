@@ -214,7 +214,7 @@ function leadNow() {
   const lead = standaloneCfg && leadSeat({ seats: state.seats, providers: state.providers, catalog: state.catalog, pricing: state.pricing });
   return lead ? { ...lead, name: ownName(lead.name) } : null;
 }
-const isIdle = () => !state.activity || state.activity === 'idle';
+const isIdle = () => !state.holding && (!state.activity || state.activity === 'idle');
 /** The chat has the page while it is open. The whole table comes back when everyone is asked. */
 function inChat() {
   return Boolean(standaloneCfg && state.askMode !== 'ideas' && !state.tablePlayback && !state.paused && (state.chatAsk || (state.chat && isIdle())));
@@ -421,7 +421,9 @@ async function doStep(t, button) {
   if (!out.runId) setToast(out.blocker || res.error || "The work couldn't be started.");
   else if (out.notLinked) setToast(out.notLinked);
 }
+let filled = null; // what the chat put into the box, and what was in it before
 function fillFromChat() {
+  filled = { was: state.objective, text: chatQuestion() };
   state.objective = document.getElementById('northStar').value = chatQuestion();
   renderAll();
 }
@@ -540,10 +542,16 @@ function openWork(item) {
   if (item.chatId) return openChat(item.chatId);
   if (item.goalId) return openIdeaPath(item.goalId);
   reviewPage = 'decision'; // the step and its button, also when another part of this answer was open last
+  stageFrom(item);
   if (!folderLoading && currentFolder() && isIdle()) return openHere(item);
   const opening = selectFolder(state.scope === 'general' ? '__general__' : state.repoPath, item.runId);
   if (item.ideaId) opening?.then?.(() => { state.activeGoalId = item.ideaId; renderAll(); });
   return opening;
+}
+/** A press on one stage of the small line opens the answer right there. Any other press opens it where it stands. */
+function stageFrom(item) {
+  Object.assign(flow, { behind: '', sure: '', stage: item.stage && item.stage !== 'answers' ? { run: item.runId, id: item.stage } : null });
+  if (item.stage === 'answers') flow.behind = item.runId;
 }
 /** An answer from this same project: only that answer is fetched, and the page they came from stays until it is there. */
 async function openHere(item) {
@@ -554,7 +562,7 @@ async function openHere(item) {
   const review = res.result?.structuredContent?.review;
   if (!review) return setToast(res.error || 'That answer could not be opened.');
   const typed = state.objective && state.objective !== state.review?.question ? state.objective : '';
-  Object.assign(state, { review, view: 'review', objective: typed || review.question || '', activeGoalId: item.ideaId || goalOfRun(review.runId), tablePlayback: false, ...opensOn(review), chamberReady: false,
+  Object.assign(state, { review, view: 'review', objective: typed || review.question || '', activeGoalId: item.ideaId || goalOfRun(review.runId), tablePlayback: false, saidBy: null, ...opensOn(review), chamberReady: false,
     directive: null, verification: null, proseMode: false, proseMarkdown: '', parentRunId: '', parentRunTitle: '' });
   document.getElementById('northStar').value = state.objective;
   persistTabState();
@@ -839,13 +847,13 @@ function renderYourWork() {
       head.classList.toggle('hidden', !rows.length);
       document.getElementById(id).replaceChildren(...rows);
     };
-    const item = (small, text, go, title, take) => {
+    const item = (small, text, go, title, take, path) => {
       const row = el('div', 'work-item');
       const button = el('button', 'work-open');
       button.type = 'button';
       button.title = title || text;
       if (small) button.append(el('small', '', small));
-      button.append(el('span', '', text));
+      button.append(el('span', '', text), ...(path ? [path] : []));
       button.onclick = go;
       row.append(button);
       if (take) {
@@ -859,7 +867,7 @@ function renderYourWork() {
       return row;
     };
     const more = (text, go) => { const row = item('', text, go); row.classList.add('work-more'); return row; };
-    const ofWork = (w) => item(workWords(w), w.step || w.title, () => openWork(w), w.title || w.step, ['keep', 'working'].includes(w.state) ? null : () => markWork(w));
+    const ofWork = (w) => item(workWords(w), w.step || w.title, () => openWork(w), w.title || w.step, ['keep', 'working'].includes(w.state) ? null : () => markWork(w), miniPath(w));
 
     const nowRows = now.slice(0, 3).map(ofWork);
     if (checking) nowRows.unshift(item(say('Checking', 'Being checked now'), checking.by + ' is looking which of ' + plural(checking.n, 'thing') + ' are already solved', openNeeded));
@@ -1212,6 +1220,8 @@ function renderNeeded() {
   if (waitingHere.length) group(say('Queue', 'Your next steps'), String(waitingHere.length), waitingHere.map((w) => {
     const b = el('button', 'btn', WORK_WORDS[w.state][2]); b.type = 'button'; b.onclick = () => openWork(w);
     const r = row(workWords(w) + (w.createdAt ? ' · ' + dayOf(w.createdAt) : ''), w.step || w.title, b, ...(['keep', 'working'].includes(w.state) ? [] : [small('✓', 'Take it off this list', () => markWork(w))]));
+    const path = miniPath(w);
+    if (path) r.children[0].append(path);
     if (w.seen) r.children[0].append(seenBy(w.seen));
     return r;
   }));

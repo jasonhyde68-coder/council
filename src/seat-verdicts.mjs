@@ -124,12 +124,12 @@ function verdictOf(a, r = state.review) {
   if (!a) return null;
   if (a.failed) return { tone: 'silent', words: say('⚠ Silent') };
   const brief = r.decisionBrief || {};
-  if (['not_compared', 'single'].includes(brief.comparison) || (r.rawSeats || []).length < 2) return { tone: 'said', words: '✓ Answered' };
+  if (['not_compared', 'single'].includes(brief.comparison) || (r.rawSeats || []).length < 2) return { tone: 'said', words: '● Answered' };
   const differs = clashesOf(a, r).length > 0;
   if (brief.againstStep ? brief.againstStep.includes(a.name) : differs) return { tone: 'against', words: say('⚡ Objects') };
-  if (differs) return { tone: 'partly', words: '✓ Mostly agrees' };
+  if (differs) return { tone: 'partly', words: '≈ Mostly agrees' };
   const backs = brief.againstStep || (r.agree || []).some((x) => (x.reviewers || []).includes(a.name));
-  return backs ? { tone: 'agrees', words: '✓ Agrees' } : { tone: 'said', words: '✓ Answered' };
+  return backs ? { tone: 'agrees', words: '● Agrees' } : { tone: 'said', words: '● Answered' };
 }
 const clashesOf = (a, r) => (r.conflicts || []).flatMap((c) => (c.positions || []).filter((p) => p.reviewer === a.name && p.stance).slice(0, 1).map((p) => ({ topic: c.topic, stance: p.stance })));
 const onlyBy = (a, r) => (r.onlyOne || []).filter((o) => o.reviewer === a.name && !o.putBack); // put back by Council: others may have said it too

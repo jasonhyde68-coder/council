@@ -168,7 +168,7 @@ test('an open find says who looked and what it saw, and has one strong button th
   r.finds.added = [0];
   assert.deepEqual(look().buttons, [back, 'Take it out of the step']);
   r.work = { status: 'done' };
-  assert.deepEqual(look().buttons, ['Fix it', back], 'once the step is being done it is a job of its own');
+  assert.deepEqual(look().buttons, ['Fix it', '\u2190 Back to the work'], 'once the step is being done it is a job of its own');
   delete r.work;
   r.decisionBrief.nextAction.type = 'reconvene';
   assert.deepEqual(look().buttons, ['Fix it', back]);

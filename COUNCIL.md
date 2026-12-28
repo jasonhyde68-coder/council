@@ -6,6 +6,8 @@
 
 **One invocation. Multiple minds. One direction.**
 
+Council should help people discover what they didn't know to ask, recognize what they would otherwise have missed, and finish what they started.
+
 You ask once. Several AIs answer, and none of them sees what the others say. Council puts the answers together into **one next step**, and shows who agrees, who does not, and what only one of them saw. One press gets that step done in a separate copy of your project, and you decide whether to keep it.
 
 It works with the AI plans or keys someone already has, even with just one. It is for everyone, from a first question to an expert's hardest one, and everyone gets the same screen.
@@ -49,7 +51,7 @@ It works with the AI plans or keys someone already has, even with just one. It i
 | --- | --- | --- |
 | Use Council | [README.md](README.md) | |
 | Change anything at all | [AGENTS.md](AGENTS.md), first | |
-| Change how something looks | [DESIGN-TASTE.md](DESIGN-TASTE.md), then [COUNCIL-LOOK.md](COUNCIL-LOOK.md) | `src/flow-page.mjs` (the main screen), `src/card-ui.mjs` (the page), `src/styles.mjs` |
+| Change how something looks | [DESIGN-TASTE.md](DESIGN-TASTE.md), [COUNCIL-LOOK.md](COUNCIL-LOOK.md), then [COUNCIL-VISUAL-LANGUAGE.md](COUNCIL-VISUAL-LANGUAGE.md) | `src/flow-page.mjs` (the main screen), `src/journey-page.mjs` (the stages), `src/card-ui.mjs` (the page), `src/styles.mjs` |
 | Change what members are told | The rules above, 3 to 6 | `src/providers.mjs`, `src/design-taste.mjs` |
 | Change how answers become one step | The rules above, 1, 4 and 6 | `src/synthesizer.mjs`, `src/put-together.mjs`, `src/reconvene.mjs` |
 | Change the talk with the Lead | | `src/lead-chat.mjs`, `src/lead-page.mjs` |
@@ -58,6 +60,7 @@ It works with the AI plans or keys someone already has, even with just one. It i
 | Change how Council sits in an editor or AI app | | `src/server.mjs`, `src/setup.mjs`, `src/connect-page.mjs` |
 | Change what may be read or sent | [SECURITY.md](SECURITY.md) | `src/context.mjs`, `src/workspace.mjs` |
 | Change the app and its shortcut | [desktop/README.md](desktop/README.md) | `src/web-app.mjs`, `scripts/open-council.mjs` |
+| Know where it is going | [COUNCIL-DIRECTION.md](COUNCIL-DIRECTION.md): what is there, what is missing, what speaks against it | |
 | Know why it was built this way | [CASE_STUDY.md](CASE_STUDY.md), and [ORIGIN.md](ORIGIN.md): the prompt it all started with | |
 
 ## Not there yet
@@ -66,6 +69,7 @@ Never write or show these as if they work today:
 
 - Eight members. It is seven.
 - Lenses: ready-made ways of looking at a question. An idea in progress. They will be a choice, never forced.
+- The next question worth asking, and its glimmer on a thread. In COUNCIL-DIRECTION.md.
 - Installers to download.
 
 ## Before an agent starts

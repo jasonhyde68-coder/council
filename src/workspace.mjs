@@ -945,6 +945,7 @@ export function loadDeveloperMemory(councilHome = getCouncilHome()) {
     preferredQuorum: typeof saved.preferredQuorum === 'number' ? saved.preferredQuorum : null,
     presets: { ...DEFAULT_PRESETS, ...(saved.presets || {}) },
     persistentPreferences: saved.persistentPreferences || [],
+    lastFolder: typeof saved.lastFolder === 'string' ? saved.lastFolder : '',
   };
 }
 

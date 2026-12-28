@@ -782,6 +782,7 @@ async function refreshLeft() {
   if (left?.checking?.busy) looksAgain = setTimeout(refreshLeft, 4000);
   if (!left || folder !== currentFolder() || JSON.stringify(left) === JSON.stringify(state.left)) return;
   state.left = left;
+  (left.waiting || []).forEach((w) => { if (w.state === 'working' && w.runId) watchWork(w.runId); }); // also after the page was opened again
   renderRailAndRecent();
   renderYourWork();
   renderNeeded();
@@ -1358,7 +1359,7 @@ const signInFor = (id) => async () => {
 /** Someone who has a Council and never asked it anything keeps a first step in sight, also after closing the window. */
 const nothingYet = () => Boolean(state.left) && sofar() === 0 && !state.left.sessions?.some((s) => s.asked?.length); // a change someone saved in the project is not a question
 const busyWith = () => Boolean(state.objective.trim() || state.parentRunId || state.chat);
-const firstSteps = () => (state.scope === 'repo' && (state.readable > 0 || state.files > 0) ? [[say('Analyze codebase', 'Check my project'), () => checkProject('quick'), 'primary']]
+const firstSteps = () => (typeof folderOpens === 'function' && folderOpens() ? [[say('Analyze codebase', 'Check my project'), () => {}, 'primary soon']] : state.scope === 'repo' && (state.readable > 0 || state.files > 0) ? [[say('Analyze codebase', 'Check my project'), () => checkProject('quick'), 'primary']]
   : [...(standaloneCfg.browse ? [[say('Add a folder', 'Add your project'), browseFolder, 'primary']] : []), [say('Brainstorm', 'Think of something to build'), () => setAskMode('ideas')]]);
 /** What the box above the table says while the table is the thing to do: words, more words, buttons. */
 function tableSays() {

@@ -16,6 +16,7 @@ export const PLAN_ROW_CSS = String.raw`
 .plan-chip .left b{color:var(--ink);font-weight:650}
 .plan-chip .left .warn{color:var(--amber)}
 .plan-chip .left .low{color:var(--spent,var(--rose))}
+.plan-chip .left .do{color:var(--accent)}
 .plan-chip .left .quiet{color:inherit;font-weight:500}
 .plan-chip.extra{color:var(--muted)}
 .plan-chip.extra svg{opacity:.75}
@@ -106,7 +107,7 @@ function leftNow(seat) {
   const pq = planLeft(seat), money = creditLeft(seat), pays = paidBy(seat);
   const under = signWord(seat.provider);
   if (under) return { needs: true, signIn: true, parts: [under] };
-  if ((pays === 'plan' || pays === 'credits') && info.cliAvailable && info.cliSignedIn === false) return { needs: true, signIn: true, parts: [['', 'Sign in', 'low']] };
+  if ((pays === 'plan' || pays === 'credits') && info.cliAvailable && info.cliSignedIn === false) return { needs: true, signIn: true, parts: [['', 'Sign in', 'do']] };
   if (info.cooldownUntil || pq?.backAtIso) return { needs: true, parts: [['', backWords(info.cooldownUntil || pq.backLabel), 'low']] };
   const limit = pq && workLimit(pq);
   if (limit || pq?.sessionOverLabel) {

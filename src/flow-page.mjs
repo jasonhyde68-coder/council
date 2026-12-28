@@ -109,6 +109,13 @@ body.one-screen.flow-on main.workspace>#flow{display:flex;flex:1 1 0;min-height:
 .flow-sign .alone-mark{top:1px;right:-3px}
 .flow-seat[data-state="off"]{opacity:.34}
 .flow-seat[data-state="needs"] .flow-sign{color:var(--muted);opacity:.6}
+/* Waiting for the person, not for the AI: the brightest place there is, with what to do in words. It breathes three times and then stands still */
+.flow-seat[data-state="yours"] .flow-is:not(:empty){justify-self:end;display:block;width:fit-content;margin:3px 0 0 auto;padding:1px 10px;border:1px solid currentColor;border-radius:999px;color:var(--accent)}
+.flow-seat[data-state="yours"] .flow-is.low{color:var(--rose)}
+.ring[data-tone="do"] .fuel{stroke:var(--accent);stroke-opacity:1}
+.flow-seat[data-state="yours"] .ring{animation:flowYours 1.6s ease-in-out 3;transform-origin:center}
+@keyframes flowYours{50%{transform:scale(1.16);opacity:.55}}
+@media (prefers-reduced-motion:reduce){.flow-seat[data-state="yours"] .ring{animation:none}}
 .flow-seat[data-verdict="agrees"]{--verdict:var(--green)}
 .flow-seat[data-verdict="partly"]{--verdict:var(--amber)}
 .flow-seat[data-verdict="against"]{--verdict:var(--rose)}
@@ -400,7 +407,7 @@ function flowSeat(seat, i, mode, only, at) {
   if (mode === 'chat') return i ? { state: 'off' } : { state: state.chatAsk ? 'working' : 'rest' };
   const cast = only ? only.findIndex((m) => m.chair === i) : i;
   if (cast < 0) return { state: 'off' };
-  if (mode !== 'work') return left.needs ? { state: 'needs', words, low: left.parts[0][2] === 'low' } : { state: 'rest' };
+  if (mode !== 'work') return left.signIn ? { state: 'yours', words, low: left.parts[0][2] === 'low' } : left.needs ? { state: 'needs', words, low: left.parts[0][2] === 'low' } : { state: 'rest' };
   const live = (state.liveProgress?.seats || [])[cast]?.status;
   if (live === 'complete') return { state: 'done', words: 'Answered' };
   if (live === 'failed' || live === 'cooldown') return { state: 'silent', words: live === 'failed' ? 'Did not answer' : 'At its limit', low: true };
@@ -421,6 +428,7 @@ function signature(kind, name = '') {
  */
 function flowRing(seat) {
   const left = leftNow(seat), money = creditLeft(seat), limit = planLeft(seat) && workLimit(planLeft(seat));
+  if (left.signIn) return [100, 'do'];
   if (left.needs) return [0, 'low'];
   if (limit) return [limit.left, fuelTone(limit.left)];
   return money ? [money.left > 0 ? 100 : 0, money.low > 1 ? 'low' : money.low ? 'warn' : ''] : null;

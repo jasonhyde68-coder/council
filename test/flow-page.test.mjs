@@ -13,7 +13,7 @@ test('the ring around a member shows the limit of its session, or that the money
   const ring = (over) => {
     const seat = { left: null, needs: '', money: null, ...over };
     return runInNewContext(between('function flowRing(', 'const RING =') + between('function fuelTone(', '\n}') + '\n}; flowRing({})', {
-      leftNow: () => ({ needs: seat.needs }), creditLeft: () => seat.money, planLeft: () => (seat.left === null && !seat.fresh ? null : { sessionOverLabel: seat.fresh }), workLimit: () => (seat.left === null ? null : { left: seat.left }),
+      leftNow: () => ({ needs: seat.needs, signIn: seat.signIn }), creditLeft: () => seat.money, planLeft: () => (seat.left === null && !seat.fresh ? null : { sessionOverLabel: seat.fresh }), workLimit: () => (seat.left === null ? null : { left: seat.left }),
     });
   };
   const same = (over, want) => assert.deepEqual(ring(over) && [...ring(over)], want);
@@ -21,6 +21,7 @@ test('the ring around a member shows the limit of its session, or that the money
   same({ left: 50 }, [50, 'warn']);
   same({ left: 29 }, [29, 'low']);
   same({ left: 60, needs: 'Sign in' }, [0, 'low']);
+  same({ left: 60, needs: 'Sign in', signIn: true }, [100, 'do']);
   same({ fresh: '8:50 PM' }, null); // a new session nobody has looked at is not a full one
   same({ money: { left: 9, low: 0 } }, [100, '']);
   same({ money: { left: 0.4, low: 1 } }, [100, 'warn']);
@@ -40,7 +41,7 @@ test('the opening screen, the header and the icon have the same three strands, a
   const icon = lines(appIcon());
   assert.equal(new Set(icon).size, 3);
   for (const line of icon) assert.ok(lines(strandsSvg()).includes(line), line);
-  assert.ok(openingHtml().includes(strandsSvg()));
+  assert.ok(openingHtml().includes(strandsSvg(false)) && openingHtml().includes('<span class="light">'), 'its light is drawn apart, so it keeps moving while the page starts');
   for (const html of [openingHtml(), page]) assert.ok(html.includes('One invocation. Multiple minds. One direction.'));
   assert.match(openingHtml(), /#opening p\{[^}]*font:italic/);
 });

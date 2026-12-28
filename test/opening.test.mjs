@@ -101,3 +101,26 @@ test('asking Git everything at once gives the answers it gives one by one', asyn
   assert.equal(ask('const one = 1;'), second);
   assert.equal(ask('const two = 2;'), third);
 });
+
+test('what is left of the plans is asked before the first screen, and a slow app does not hold it up', async (t) => {
+  const { standIns } = await import('./helpers/stand-ins.mjs');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'council-plans-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const quota = (left) => ({ fiveHourPct: left, fiveHourResetLabel: null, weeklyPct: null, weeklyResetLabel: null, sessionOverLabel: null, lowLimit: null, seenLabel: null });
+  const pageWhen = async (answer) => {
+    const { options } = standIns();
+    options.providers.codex.planQuota = quota(11);
+    const { server, url } = await startStandaloneWebApp({ port: 0, allowedWorkspaces: [], councilHome: home, standIns: { ...options, whatIsLeft: () => answer(options.providers.codex) } });
+    try {
+      const from = Date.now();
+      const html = await (await fetch(url, { headers: { connection: 'close' } })).text();
+      return { left: html.match(/"fiveHourPct":(\d+)/)?.[1], took: Date.now() - from };
+    } finally { server.close(); }
+  };
+  const inTime = await pageWhen(async (codex) => { await new Promise((next) => setTimeout(next, 400)); codex.planQuota = quota(73); });
+  assert.equal(inTime.left, '73', 'the number of this morning, not of yesterday');
+  const slow = await pageWhen(() => new Promise(() => {}));
+  assert.equal(slow.left, '11');
+  assert.ok(slow.took < 15_000, 'the page comes anyway');
+  assert.equal((await pageWhen(async () => { throw new Error('no answer'); })).left, '11');
+});

@@ -145,8 +145,9 @@ const memberAt = (a, i) => { const seat = i >= 0 ? state.seats[i] : null; if (!s
 
 // ---- Beside the answer: where the step came from, or what one member said ----
 const readsOf = (r) => (state.saidBy?.run === r?.runId ? state.saidBy.name : '');
-function readSeat(name) {
-  state.saidBy = { run: state.review.runId, name };
+/** Opens what one member said, or only the one thing it saw alone. */
+function readSeat(name, find) {
+  state.saidBy = { run: state.review.runId, name, find };
   document.getElementById('saidPane')?.parentElement.classList.toggle('aside', Boolean(name));
   const from = document.activeElement?.closest?.('.table-chair')?.dataset.seat;
   renderAll();
@@ -180,7 +181,8 @@ function saidOther(text) {
 }
 /** One line, and under it whoever it came from. */
 function saidLine(at, names, text, note = '', odd = false) {
-  const line = el('div', 'said-line'), by = el('span', 'said-by');
+  const line = el('div', 'said-line'), by = el('span', 'said-by'), seats = names.map((name) => at.findIndex((a) => a?.name === name)).filter((i) => i >= 0);
+  if (seats.length) line.dataset.by = seats.join(); // its threads light up when someone points at it
   for (const name of names) {
     const i = at.findIndex((a) => a?.name === name), who = el('small');
     who.innerHTML = memberFace(i < 0 ? name : state.seats[i].provider, '', '', 1);
@@ -198,18 +200,19 @@ function keepable(line, text) {
   b.type = 'button';
   b.title = 'Save it to your work';
   if (keptPoints.has(key)) done();
-  b.onclick = async () => {
-    b.disabled = true;
-    const res = await callMcpTool('council_shiplist', { op: 'upsert', title: cleanPoint(text), originalIntent: state.review.question || cleanPoint(text), sessionTitle: '', ...ideaFolder() });
-    if (!res.ok) { b.disabled = false; return setToast(res.error || 'Could not save that.'); }
-    keptPoints.add(key);
-    done();
-    if (res.result?.structuredContent?.left) state.left = res.result.structuredContent.left;
-    renderAll();
-    setToast('Saved to your work.');
-  };
+  b.onclick = () => keepPoint(b, text);
   line.querySelector('.said-by').append(b);
   return line;
+}
+async function keepPoint(b, text) {
+  b.disabled = true;
+  const res = await callMcpTool('council_shiplist', { op: 'upsert', title: cleanPoint(text), originalIntent: state.review.question || cleanPoint(text), sessionTitle: '', ...ideaFolder() });
+  if (!res.ok) { b.disabled = false; return setToast(res.error || 'Could not save that.'); }
+  keptPoints.add(state.review.runId + '#' + text);
+  b.textContent = '✓ Kept';
+  if (res.result?.structuredContent?.left) state.left = res.result.structuredContent.left;
+  renderAll();
+  setToast('Saved to your work.');
 }
 const keptPoints = new Set();
 function togetherPane(pane, r, at) {
@@ -235,7 +238,7 @@ function togetherPane(pane, r, at) {
   saidPart(pane, 'Taken for granted, not checked', [...open.values()].map((x) => saidLine(at, x.by, x.what)));
   if (!parts && !cases.length && !(r.onlyOne || []).length) saidPart(pane, 'What each one said', all.flatMap((a) => (a.parsed.verdict ? [saidLine(at, [a.name], a.parsed.verdict)] : [])));
   saidPart(pane, 'Small touches, kept out of the vote', (brief.touches || []).map((t) => keepable(saidLine(at, [t.reviewer], t.point), t.point)));
-  const single = (putBack) => (r.onlyOne || []).filter((o) => Boolean(o.putBack) === putBack).map((o) => keepable(saidLine(at, [o.reviewer], o.point), o.point));
+  const single = (putBack) => (r.onlyOne || []).map((o, i) => ({ ...o, seen: r.finds?.points?.[i] })).filter((o) => Boolean(o.putBack) === putBack).map((o) => keepable(saidLine(at, [o.reviewer], o.point, findNote(o, r)), o.point));
   saidPart(pane, 'Serious, in one member\u2019s words', single(true));
   saidPart(pane, 'Only one member saw this', single(false));
   saidPart(pane, 'Left out', (brief.notUsed || []).map((n) => keepable(saidLine(at, [n.reviewer], n.point), n.point)));
@@ -261,7 +264,7 @@ function memberPane(pane, r, at, i) {
   saidPart(pane, 'What it takes for granted', list(restsOn(a).map((x) => [x.what, x.seen ? 'It says it checked this: ' + x.seen : 'Not checked'])));
   saidPart(pane, 'Its answer', list([[p.verdict]]));
   saidPart(pane, 'Where it differs', list(clashesOf(a, r).map((c) => [c.stance, c.topic])));
-  saidPart(pane, 'Only this member saw', list(onlyBy(a, r).map((o) => [o.point])));
+  saidPart(pane, 'Only this member saw', list(findsBy(a, r).map((o) => [o.point, findNote(o, r)])));
   saidPart(pane, 'What it found', list((p.bugs_or_risks || []).filter((b) => !onlyBy(a, r).some((o) => cleanPoint(o.point) === cleanPoint(b?.issue))).map((b) => [b?.issue, [state.details ? [b?.location, b?.severity && b.severity + ' risk'].filter(Boolean).join(' · ') : '', missed(b?.issue)].filter(Boolean).join(' · ')])));
   saidPart(pane, 'Why', list((p.key_points || []).map((k) => [k, missed(k)])));
   if (!madeCase(a)) saidPart(pane, 'Its own doubt', list([[p.case_against]])); // from before members made their case

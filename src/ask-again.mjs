@@ -3,6 +3,7 @@ import path from 'node:path';
 import { buildContextPacket, scanSecrets } from './context.mjs';
 import { readWork } from './do-work.mjs';
 import { fanOutBlind } from './providers.mjs';
+import { askMissedInSecondRound } from './reconvene.mjs';
 import { comparisonState, explainMiss, getDefaultRunsDir, synthesizeAndSave } from './synthesizer.mjs';
 
 const keyOf = (packet) => crypto.createHash('sha256').update(packet.text).digest('hex');
@@ -12,17 +13,18 @@ export function rememberAsk(packet, { contextSummary = '', diffMode = 'none', fi
   return { contextSummary: scanSecrets(contextSummary, true).text, diffMode, files, mode, key: keyOf(packet) };
 }
 
-/** The same question and code the others saw, or null when that can no longer be put together. */
+/** The same question and code the others saw. Otherwise why not: the project changed, or Council no longer has all that was sent. */
 function sameQuestion(run, repoPath) {
   const sent = run.manifest || {};
-  if (sent.images?.length) return null; // screenshots are not kept
+  if (sent.images?.length) return { notKept: true }; // screenshots are not kept
   const asked = run.asked || { mode: sent.maxTokens > 16000 ? 'deep' : 'quick' };
   const packet = buildContextPacket({ question: run.question || '', ...asked, repoPath, allowRedact: Boolean(sent.redacted) });
-  if (packet.blocked) return null;
+  if (packet.blocked) return { changed: true };
   // Reviews saved before Council remembered this: only a plain question is certain to be the same one
   const plain = !run.parentRunId && !sent.includedFiles?.length && (sent.diffMode || 'none') === 'none'
     && packet.manifest.estimatedTokens === sent.estimatedTokens;
-  return (run.asked ? keyOf(packet) === run.asked.key : plain) ? packet : null;
+  if (run.asked) return keyOf(packet) === run.asked.key ? { packet } : { changed: true };
+  return plain ? { packet } : { notKept: true };
 }
 
 function labelFor(provider, results) {
@@ -45,8 +47,20 @@ export async function askAgain({
   const work = readWork(run.runId, { runsDir });
   if (work && !work.canRetry) throw new Error('Work on this review has already started, so its answers stay as they are.');
   if (asking.has(run.runId)) throw new Error('Already asking. One moment.');
-  const packet = sameQuestion(run, repoPath);
-  if (!packet) return { changed: true };
+  // Answers that could not be compared must not push aside a review whose answers were
+  const done = (saved) => ({ saved, notCompared: comparisonState(run) === 'compared' && saved.decisionBrief.comparison !== 'compared' });
+  if (Number(run.influencedRound) === 2) {
+    if (useInstead) throw new Error('Someone new has no first answer to keep or change, so nobody can stand in here.');
+    asking.add(run.runId);
+    try {
+      const out = await askMissedInSecondRound({ run, missed, runsDir, customCallers: callers, onProgress, detailLevel });
+      return out.saved ? done(out.saved) : out;
+    } finally {
+      asking.delete(run.runId);
+    }
+  }
+  const { packet, ...why } = sameQuestion(run, repoPath);
+  if (!packet) return why;
 
   const provider = String(useInstead || missed.id).toLowerCase();
   const seat = {
@@ -84,8 +98,7 @@ export async function askAgain({
       runsDir,
       customCallers: callers,
     });
-    // Answers that could not be compared must not push aside a review whose answers were
-    return { saved, notCompared: comparisonState(run) === 'compared' && saved.decisionBrief.comparison !== 'compared' };
+    return done(saved);
   } finally {
     asking.delete(run.runId);
   }

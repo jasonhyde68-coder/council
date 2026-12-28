@@ -418,11 +418,10 @@ export const PLAIN_WORDS = {
   // A file or print of the answer
   'Export Review': 'Save a copy of this answer',
   'Markdown (.md)': 'Text file',
-  'HTML / Printable PDF (.html)': 'Web page you can print',
+  'HTML (.html)': 'Web page',
   'JSON (.json)': 'Data file, for other programs',
   'Short (Guided brief)': 'Short',
   'Detailed (Developer evidence)': 'Everything, with technical details',
-  'Print / PDF': 'Print',
   'Download': 'Save',
   'Could not export review.': "It couldn't be saved. Try again.",
 

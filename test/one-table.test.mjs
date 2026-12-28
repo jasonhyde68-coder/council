@@ -86,8 +86,17 @@ test('the week only takes the place of the session when it is what stops you, or
   assert.deepEqual(look(quota(74, 4, { weeklyResetLabel: 'Tuesday' })), ['claudeWeek 4%', 'low', 'Running low', 'Week4% left | New week Tuesday | Not used yet today']);
   assert.deepEqual(look(quota(12, 60)), ['claude12% left', 'low', 'Running low', 'Session12% left | 60% left this week']);
   assert.deepEqual(look(quota(null, 60)), ['claudeWeek 60%', '', 'Ready', 'Week60% left | Not used yet today'], 'named, so nobody takes it for the session');
-  assert.deepEqual(look(quota(null, 60, { sessionOverLabel: '8:50 PM' })), ['claudeFresh again', '', 'Ready', 'Fresh again since 8:50 PM | 60% left this week'], 'after a reset there is no number until the app says one');
-  assert.equal(look(quota(100, 90, { seenLabel: '7:47 AM' }))[0], 'claude100% left', 'from when it is stands in the bubble');
+  assert.deepEqual(look(quota(null, 60, { sessionOverLabel: '8:50 PM' })), ['claudeNot checked yet', '', 'Ready', 'Not checked since the last five hours ended at 8:50 PM | Claude only says it along with an answer · 60% left this week'], 'a new session is not called full before the app says so');
+  assert.equal(look(quota(100, 90, { seenLabel: '7:47 AM' }))[0], 'claude~100% left', 'an older number is not exact; from when it is stands in the bubble');
+});
+
+test('an AI that is not a member yet says as much when someone points at it', () => {
+  const { drawPlanRow, row, bubble, openBubble } = whatIsLeft(['claude'], { claude: app(quota(78, 91)), gemini: app(quota(96, 30, { seenLabel: '6:48 AM', fiveHourResetLabel: '10:36 AM' })) });
+  drawPlanRow(true);
+  assert.deepEqual(chips(row), ['claude78% left', '+ gemini~96% left']);
+  Object.assign(row.children[1], { matches: () => false, closest: () => null });
+  openBubble(row.children[1]);
+  assert.match(bubble.el.textContent, /Ready.*96% left.*Starts fresh 10:36 AM.*30% left this week.*as of 6:48 AM/);
 });
 
 test('the row never makes up a number, and someone who cannot answer leads to what helps', () => {
@@ -126,7 +135,7 @@ test('no member carries a gauge: the rest is in a bubble at the orb, and in Heal
   row.children[0].closest = () => null;
   row.children[0].matches = () => true;
   openBubble(row.children[0]);
-  assert.match(bubble.el.textContent, /^Running low.*2 members use it$/, 'at the plan it is about everyone who uses it');
+  assert.match(bubble.el.textContent, /^Running low.*2 members use it · Counts all you do on this plan, also outside Council$/, 'at the plan it is about everyone who uses it, and what the number counts');
   assert.match(page, /#orbBubble\{[^}]*pointer-events:none/, 'it is never in the way of what is under it');
 });
 

@@ -9,6 +9,7 @@ import { askAgain, rememberAsk } from '../src/ask-again.mjs';
 import { renderInteractiveFlightCard } from '../src/card-ui.mjs';
 import { buildContextPacket } from '../src/context.mjs';
 import { fanOutBlind } from '../src/providers.mjs';
+import { executeReconvene, readPlainReply } from '../src/reconvene.mjs';
 import { explainMiss, listRecentRuns, loadSavedRun, synthesizeAndSave } from '../src/synthesizer.mjs';
 import { startStandaloneWebApp } from '../src/web-app.mjs';
 
@@ -130,6 +131,72 @@ test('the button says what it will do, and only the app itself shows it', () => 
   assert.equal(label({ fix: 'swap' }, { state: { providers: {} } }), 'Fix this: pick someone else');
   assert.equal(label({ fix: 'ask' }, { r: { runId: 'a', work: { status: 'done' } } }), undefined);
   assert.equal(label({ fix: 'ask' }, { standaloneCfg: null }), undefined);
+  const second = { r: { runId: 'a', rawSeats: [], influencedRound: 2 } };
+  assert.equal(label({ fix: 'swap' }, second), 'Fix this: ask Gemini again', 'nobody can stand in for a second round');
+  assert.equal(label({ fix: 'swap', provider: 'codex' }, second), undefined, 'and asking has no use before the limit is over');
+});
+
+/** A second round after a first one in which Gemini wanted something else. Gemini is missing from it. */
+async function secondRound(geminiError) {
+  fs.rmSync(path.join(process.env.COUNCIL_HOME, 'cooldowns.json'), { force: true }); // an earlier test put Gemini on a limit
+  const runsDir = path.join(own, `rounds-${++folder}`), repo = path.join(own, `rounds-shop-${folder}`), first = '202612281148-aaaa';
+  for (const dir of [repo, path.join(runsDir, first)]) fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(repo, 'price.js'), 'export const price = 5;\n');
+  const seat = (id, name, verdict) => ({ id, seatKey: id + '-1', provider: name, seatLabel: name, model: 'm', parsed: answer(verdict) });
+  const positions = [{ reviewer: 'Claude', stance: 'Plan first.' }, { reviewer: 'Gemini', stance: 'Test first.' }];
+  fs.writeFileSync(path.join(runsDir, first, 'run.json'), JSON.stringify({
+    runId: first, workspacePath: repo, allowedProviders: ['claude', 'codex', 'gemini'], question: 'What comes first?', judgeModel: 'm', failures: [],
+    results: [seat('claude', 'Claude', 'Plan first.'), seat('codex', 'Codex', 'Plan first.'), seat('gemini', 'Gemini', 'Test first.')],
+    synthesis: { do_first: 'Write the plan.', against_step: ['Gemini'], agree: [], only_one: [], conflicts: [{ topic: 'Plan or test, see price.js:1?', positions }] },
+  }));
+  const callers = { claude: member('Claude', 'KEEP: plan first, Reviewer C forgets why.'), codex: member('Codex', 'KEEP: plan first.'), gemini: member('Gemini', geminiError) };
+  const out = await executeReconvene({ runId: first, approved: true, runsDir, customCallers: callers, detailLevel: 'plain' });
+  return { runsDir, repo, out, run: loadSavedRun(out.runId, { runsDir }) };
+}
+
+test('a second round says who it did not hear, and never counts them as agreeing', async () => {
+  const { run, out } = await secondRound(new Error('Model returned non-JSON output'));
+  assert.equal(out.decisionBrief.nextAction.why, "Claude and Codex saw the others' points and held on to the first view. Gemini would have done something else first, and is missing from this round.");
+  assert.deepEqual(run.decisionBrief.nextAction.why, out.decisionBrief.nextAction.why, 'the saved review says the same');
+  assert.equal(explainMiss(run.failures[0]).unread, true, 'it did answer, and that is what is said');
+});
+
+test('one member missing from a second round can be asked alone, and sees what the others saw', async () => {
+  const { runsDir, repo, run } = await secondRound(new Error('Model returned non-JSON output'));
+  const heard = [], compared2 = [];
+  const listen = (reply) => async (text, opts) => {
+    if (text.includes('# ANONYMOUS REVIEWS')) compared2.push(text);
+    else heard.push(opts.systemPrompt);
+    return member('Any', reply)(text, opts);
+  };
+  const only = { gemini: listen('REVISE: plan first after all.'), claude: listen('never'), codex: listen('never') };
+  const { saved } = await askAgain({ run, seatKey: 'gemini-1', repoPath: repo, runsDir, callers: only });
+  assert.equal(heard.length, 1, 'only the missing one was asked');
+  assert.match(heard[0], /SECOND ROUND: you now see the other reviewers' points.*In Round 1 you were Reviewer C and your position was: "Test first\."/s);
+  assert.doesNotMatch(compared2[0].split('# ANONYMOUS REVIEWS')[1], /Claude|Codex|Gemini/, 'the comparison sees no names');
+  const now = loadSavedRun(saved.runId, { runsDir });
+  assert.deepEqual([now.influencedRound, now.results.length, now.failures.length, now.parentRunId], [2, 3, 0, run.parentRunId]);
+  assert.match(now.decisionBrief.nextAction.why, /^Gemini saw the others' points and took a new view\. Claude and Codex saw .* held on to the first view\.$/);
+  assert.equal(listRecentRuns({ runsDir }).some((r) => r.runId === run.runId), false, 'and it takes the place of the one before');
+  await assert.rejects(askAgain({ run, seatKey: 'gemini-1', useInstead: 'codex', repoPath: repo, runsDir, callers: only }), /nobody can stand in/);
+});
+
+test('a second round says the project changed only when it did', async () => {
+  const { runsDir, repo, run } = await secondRound(new Error('Model returned non-JSON output'));
+  const again = (r) => askAgain({ run: r, seatKey: 'gemini-1', repoPath: repo, runsDir, callers: { gemini: () => assert.fail('nobody should be asked') } });
+  assert.deepEqual(await again({ ...run, parentRunId: '202612281148-gone' }), { notKept: true });
+  fs.writeFileSync(path.join(repo, 'price.js'), 'export const price = 9;\n');
+  assert.deepEqual(await again(run), { changed: true });
+});
+
+test('a second-round answer in ordinary sentences still counts, and nothing else does', async () => {
+  const said = Object.assign(new Error('Model returned non-JSON output'), { answer: { model: 'neon', rawText: '**REVISE:** plan first. Nothing else is open.' } });
+  const { run } = await secondRound(said);
+  assert.equal(run.failures.length, 0);
+  const gemini = run.results.find((r) => r.seatLabel === 'Gemini');
+  assert.deepEqual([gemini.model, gemini.parsed.verdict], ['neon', 'REVISE: plan first. Nothing else is open.']);
+  assert.equal(run.blackboard.deltas.find((d) => d.reviewer === 'Gemini').stance, 'REVISED');
+  for (const no of ['', 'I cannot help with that.', '{"verdict":"KEEP: cut off', 'KEEP:', 'Keep in mind that the limit is near.']) assert.equal(readPlainReply(no), null, no);
 });
 
 test('the app does it end to end', async (t) => {

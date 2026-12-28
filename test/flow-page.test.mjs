@@ -21,7 +21,7 @@ test('the ring around a member shows the limit of its session, or that the money
   same({ left: 50 }, [50, 'warn']);
   same({ left: 29 }, [29, 'low']);
   same({ left: 60, needs: 'Sign in' }, [0, 'low']);
-  same({ fresh: '8:50 PM' }, [100, '']);
+  same({ fresh: '8:50 PM' }, null); // a new session nobody has looked at is not a full one
   same({ money: { left: 9, low: 0 } }, [100, '']);
   same({ money: { left: 0.4, low: 1 } }, [100, 'warn']);
   same({ money: { left: 0, low: 3 } }, [0, 'low']);
@@ -51,6 +51,8 @@ test('Details of an answer: files, evidence, exact models, time and cost, and no
     rawSeats: [{ provider: 'Claude', model: 'claude-cli:claude-opus-5-6', durationMs: 1500, parsed: { bugs_or_risks: [{ location: 'a.mjs:3', issue: 'Rounds down', severity: 'high' }] } }] }));
   assert.deepEqual({ ...full.Found[0] }, { where: 'a.mjs:3', what: 'Rounds down · high risk', by: 'Claude' });
   assert.deepEqual([full.Models[0].where, full.Models[0].what, full.Cost[0].what, full['Disagreed on'][0].what], ['claude-cli:claude-opus-5-6', '1.5 s', 'Covered by your plans', 'Which currency']);
+  const sent = Object.fromEntries(lines({ manifest: { estimatedTokens: 16419 }, rawSeats: [{ model: 'codex-cli' }, { model: 'codex-cli' }] })).Cost;
+  assert.deepEqual([...sent].map((c) => c.what), ['Covered by your plans', 'About 16,419 tokens of question and files to each of 2 members'], 'what this question took along, next to a plan that others use too');
   const bare = lines({ rawSeats: [] }).map(([name]) => name);
   assert.deepEqual([...bare], ['Cost', 'Folder']);
 });
@@ -115,4 +117,38 @@ test('the icon for a Windows shortcut has every size, and the largest is the ico
   assert.deepEqual(all.map((p) => p.size), [16, 20, 24, 32, 40, 48, 64, 256]);
   for (const { size, bytes } of all.slice(0, -1)) assert.deepEqual([bytes.readUInt32LE(0), bytes.readInt32LE(4), bytes.readInt32LE(8), bytes.length], [40, size, size * 2, 40 + size * size * 4 + Math.ceil(size / 32) * 4 * size]);
   assert.ok(all.at(-1).bytes.equals(png));
+});
+
+test('the Lead has the middle strand with any number of members, and the free place never pushes it away', () => {
+  const rows = runInNewContext(between('function seatRows(', 'function drawFlowSeats(') + '; seatRows', { Math });
+  const seen = (seats, free) => { const { at, rows: n } = rows(seats, free), row = Array(n).fill('-'); at.forEach((r, i) => { assert.equal(row[r - 1], '-'); row[r - 1] = i >= seats ? '+' : String(i); }); return row.join(''); };
+  for (let seats = 1; seats <= 7; seats++) for (const free of seats < 7 ? [0, 1] : [0]) { const row = seen(seats, free); assert.equal(row[(row.length - 1) / 2], '0', row); }
+  assert.deepEqual([seen(1, 0), seen(1, 1), seen(3, 0), seen(4, 1), seen(4, 0), seen(7, 0)], ['0', '-0+', '102', '3102+', '3102-', '5310246']);
+  assert.equal(seen(0, 3), '+++', 'a first visit, before anyone sits there');
+});
+
+test('the words of one member hang on its own thread, also when it disagrees, and words of several on all of theirs', () => {
+  const classes = () => { const on = new Set(); return { on, toggle: (name, yes) => (yes ? on.add(name) : on.delete(name)), contains: (name) => on.has(name) }; };
+  const styled = (own) => { const set = { '--own': own }; return { set, setProperty: (name, value) => { set[name] = value; }, getPropertyValue: (name) => set[name] }; };
+  const place = (top, bottom) => ({ left: 100, right: 500, top, bottom });
+  const box = (top, bottom, by) => ({ isConnected: true, offsetParent: {}, dataset: by === undefined ? {} : { by }, closest: () => null, getBoundingClientRect: () => place(top, bottom) });
+  const light = ({ mode = 'behind', reads = -1, pick = -1, said = null }) => {
+    const threads = ['red', 'green', 'blue'].map((own) => ({ classList: classes(), style: styled(own) })), svg = { classList: classes(), style: styled(), querySelectorAll: () => threads };
+    let hold = '';
+    const parts = { flowLines: svg, flowPane: box(50, 350), flowStage: box(0, 400), flow: { classList: classes() }, flowEnd: { getAttribute: (name) => (name === 'cx' ? '90' : '200') }, flowHold: { setAttribute: (_, d) => { hold = d; } } };
+    runInNewContext(between('function holdPath(', 'function drawFlow()') + '; lightThread()', {
+      Math, Number, flow: { mode, pick, said }, flowEl: (id) => parts[id],
+      document: { querySelectorAll: () => threads.map((_, i) => ({ getAttribute: () => String(i === reads) })) },
+    });
+    const which = (name) => threads.flatMap((g, i) => (g.classList.on.has(name) ? i : []));
+    return { lit: which('lit'), says: which('says'), color: svg.style.set['--says'], hold };
+  };
+  assert.deepEqual(light({ reads: 2 }), { lit: [2], says: [2], color: 'blue', hold: 'M90 50V350' });
+  const row = light({ said: box(300, 340, '0') });
+  assert.deepEqual([row.lit, row.says, row.color], [[0], [0], 'red']);
+  assert.match(row.hold, /^M90 200C.+ 90 320M90 300V340$/, 'it bends on to a line further down');
+  assert.deepEqual([light({ said: box(180, 220, '0,2') }).says, light({ said: box(180, 220, '0,2') }).color], [[0, 2], 'var(--ink)']);
+  assert.deepEqual(light({ pick: 1 }).says, [], 'pointing at a member opens no words');
+  assert.deepEqual(light({ pick: 1 }).lit, [1]);
+  assert.deepEqual(light({}).lit, [], 'words of everyone keep all threads');
 });

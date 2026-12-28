@@ -110,7 +110,8 @@ function leftNow(seat) {
   if (info.cooldownUntil || pq?.backAtIso) return { needs: true, parts: [['', backWords(info.cooldownUntil || pq.backLabel), 'low']] };
   const limit = pq && workLimit(pq);
   if (limit || pq?.sessionOverLabel) {
-    const parts = [!limit ? ['', 'Fresh', '', 'again'] : [limit.week ? limit.name : '', limit.left + '%', fuelTone(limit.left), limit.week ? '' : 'left']]; // the week, and when it was seen, are in the bubble
+    // A new session is not a full one: someone may have worked in that app since. An older number is about right at most; from when it is stands in the bubble.
+    const parts = [!limit ? ['', 'Not checked', '', 'yet'] : [limit.week ? limit.name : '', (pq.seenLabel ? '~' : '') + limit.left + '%', fuelTone(limit.left), limit.week ? '' : 'left']]; // the week is in the bubble too
     return { parts };
   }
   if (money) return { parts: [['', '$' + money.left.toFixed(2), money.low > 1 ? 'low' : money.low ? 'warn' : '', 'left']] };
@@ -170,7 +171,7 @@ function drawPlanRow(show) {
     }
     const pq = planLeft(seat);
     chip.setAttribute('aria-label', (at < 0 ? 'Add ' + name + ' as a member. ' : name + ': ') + (needs || !pq ? chip.lastChild.textContent : planLeftWords(pq, true)));
-    if (show && at >= 0) chip.dataset.plan = String(at);
+    if (show) chip.dataset.plan = at < 0 ? seat.provider : String(at);
     // Signing in, and with another account, is all done here. Someone else who cannot answer, or is not there yet: their seat has the next step
     const account = standaloneCfg && ['plan', 'credits'].includes(paidBy(seat)) && ['claude', 'codex', 'gemini'].includes(seat.provider) && state.providers?.[seat.provider]?.cliSignedIn;
     chip.onclick = () => {
@@ -242,12 +243,12 @@ function fillBubble() {
   const { el, at } = bubble;
   const whole = at.dataset.plan !== undefined; // the plan itself, not one member on it
   const index = Number(whole ? at.dataset.plan : at.dataset.seat);
-  const seat = state.seats[index];
+  const seat = state.seats[index] || { provider: at.dataset.plan }; // or an AI that is not a member yet
   const health = memberHealth(seat);
   const line = (name, words) => { const s = document.createElement('span'); s.className = name; s.textContent = words; return s; };
   const effort = seat.reasoningEffort || 'medium';
   const about = whole
-    ? [state.seats.filter((s) => samePlan(s, seat)).length].filter((n) => n > 1).map((n) => n + ' members use it')
+    ? [state.seats.filter((s) => samePlan(s, seat)).length].filter((n) => n > 1).map((n) => n + ' members use it').concat(planLeft(seat) ? ['Counts all you do on this plan, also outside Council'] : [])
     : [{ plan: 'On your plan', credits: 'Costs extra, from your credits' }[paidBy(seat)] || (seat.provider === 'cursor' ? 'On your plan' : 'Costs extra, for each question'), jobWords(seat.roleLens), effort !== 'medium' && effortWords(effort), state.details && seat.model, state.details && formatChairLabels(seat).modelSource].filter(Boolean);
   el.className = (health.tone || '') + ' open';
   el.style.setProperty('--orb-tint', ORB_COLORS[index === 0 && !whole ? 'lead' : orbKind(seat.provider)]);

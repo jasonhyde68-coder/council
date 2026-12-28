@@ -92,7 +92,7 @@ test('odd answers never show an empty card, and a secret is never sent', async (
   const from = async (parsed) => (await askForIdeas({ want: NAME, cast: cast(['claude', 'bold', 'practical', 'people']), callers: { claude: async () => ({ parsed }) } })).round;
   assert.deepEqual((await from([idea('BOLD'), { title: 'No text' }, idea('', 'Unnamed')])).ideas.map((i) => [i.angle, i.title]), [['bold', 'BOLD idea'], ['practical', 'Unnamed']]);
   assert.equal((await from({ ideas: Array(6).fill(idea('bold')) })).ideas.length, 3);
-  assert.deepEqual((await from({ verdict: 'Hello' })).missed, [{ name: 'claude', fix: 'ask' }]);
+  assert.deepEqual((await from({ verdict: 'Hello' })).missed, [{ name: 'claude', fix: 'ask', unread: true }]);
   let sent = false;
   await assert.rejects(askForIdeas({ want: `Ideas for my key sk-ant-api03-${'a1B2'.repeat(12)}`, cast: cast(['claude', 'bold']), callers: { claude: async () => { sent = true; } } }), /seems to contain a secret/);
   assert.equal(sent, false);
@@ -148,7 +148,7 @@ test('the app does it end to end: ask, save one, ask for different ones, and fin
 
   answers = false;
   const failed = await call(ask);
-  assert.deepEqual([failed.missed, failed.inbox], [[{ name: 'your own model', fix: 'ask' }], undefined]);
+  assert.deepEqual([failed.missed, failed.inbox], [[{ name: 'your own model', fix: 'ask', unread: true }], undefined]);
   assert.deepEqual((await call({ op: 'list' })).inbox, more, 'a failed try changes nothing');
   assert.match((await call({ ...ask, seats: [{ provider: 'cursor' }] })).error, /None of your members|not/);
 });

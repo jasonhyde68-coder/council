@@ -4,7 +4,7 @@ import { designGuideFor, withGuide } from './design-taste.mjs';
 import { askCost, buildSeatSystemPrompt, fanOutBlind } from './providers.mjs';
 import { isExcludedPath, loadCouncilIgnore, scanSecrets } from './context.mjs';
 import { writeJsonAtomic } from './workspace.mjs';
-import { loadSavedRun, restoreLabels, synthesizeAndSave } from './synthesizer.mjs';
+import { explainMiss, loadSavedRun, renderDecisionBrief, restoreLabels, synthesizeAndSave } from './synthesizer.mjs';
 
 const ANON_LABELS = ['Reviewer A', 'Reviewer B', 'Reviewer C', 'Reviewer D', 'Reviewer E', 'Reviewer F', 'Reviewer G'];
 
@@ -281,7 +281,7 @@ export function prepareReconvenePreview({ runId, runsDir = undefined }) {
         ]
       : []),
     '',
-    'Respond concisely (max 3 sentences): (1) start your verdict with exactly "KEEP:" or "REVISE:" to say whether you keep or revise your Round-1 position, then why, (2) any unresolved dissent, and (3) the single smallest concrete check to settle it.',
+    'Answer in the JSON form from your instructions and keep it short. Put this in "verdict", in at most 3 sentences: (1) start with exactly "KEEP:" or "REVISE:" to say whether you keep or revise your Round-1 position, then why, (2) any unresolved dissent, and (3) the single smallest concrete check to settle it.',
   ];
 
   // Last gate: whatever was put together above, nothing that looks like a secret is sent
@@ -343,6 +343,36 @@ export function prepareReconvenePreview({ runId, runsDir = undefined }) {
   };
 }
 
+/** A second-round answer in ordinary sentences instead of JSON. Only its KEEP or REVISE shows that it is an answer. */
+export function readPlainReply(text) {
+  const said = String(text || '').replace(/^[\s*_#>]+/, '').replace(/^(KEEP|REVISE)[*_]*\s*:[*_]*/i, (_, word) => `${word.toUpperCase()}:`).trim();
+  if (!/^(?:KEEP|REVISE):\s*\S/.test(said)) return null;
+  return { verdict: said, key_points: [], bugs_or_risks: [], missing_context: [], recommended_action: '', case_against: '' };
+}
+
+/** Shows the seats the others' points. Each one is also told which position was its own. */
+function askSecondRound({ preview, parent, seats, customCallers, onProgress = null }) {
+  const own = new Map(preview.reminders.map((r) => [r.seatId, r]));
+  return fanOutBlind(
+    preview.anonymizedBrief,
+    preview.allowedProviders,
+    'quick',
+    customCallers,
+    seats,
+    Math.min(2, seats.length),
+    onProgress,
+    [],
+    (seat) => {
+      const me = own.get(seat.seatKey);
+      return `${withGuide(buildSeatSystemPrompt(undefined, seat.roleLens), designGuideFor(parent.question))}
+
+SECOND ROUND: you now see the other reviewers' points, without their names. In Round 1 you were ${me.label}${me.said ? ` and your position was: "${me.said}"` : ''}.
+Change your position only if another point is better supported, never just to agree.`;
+    },
+    readPlainReply
+  );
+}
+
 /**
  * Executes a bounded Round-2 Reconvene on the Table Blackboard after explicit user approval.
  * Preserves blind Round-1 originals, records live deltas on blackboard.json, and tags influencedRound: 2.
@@ -362,35 +392,67 @@ export async function executeReconvene({
     throw new Error(preview.reason || 'Run is not eligible for Reconvene.');
   }
   const parent = loadSavedRun(runId, runsDir ? { runsDir } : {});
-  const own = new Map(preview.reminders.map((r) => [r.seatId, r]));
-  const fan = await fanOutBlind(
-    preview.anonymizedBrief,
-    preview.allowedProviders,
-    'quick',
-    customCallers,
-    preview.seats,
-    Math.min(2, preview.seats.length),
-    null,
-    [],
-    (seat) => {
-      const me = own.get(seat.seatKey);
-      return `${withGuide(buildSeatSystemPrompt(undefined, seat.roleLens), designGuideFor(parent.question))}
-
-SECOND ROUND: you now see the other reviewers' points, without their names. In Round 1 you were ${me.label}${me.said ? ` and your position was: "${me.said}"` : ''}.
-Change your position only if another point is better supported, never just to agree.`;
-    }
-  );
+  const fan = await askSecondRound({ preview, parent, seats: preview.seats, customCallers });
   if (fan.results.length === 0) {
     throw new Error(`Reconvene failed: ${fan.failures.map((f) => `${f.id}: ${f.error}`).join('; ')}`);
   }
+  return saveSecondRound({ parent, preview, ...fan, runsDir, customCallers, detailLevel });
+}
 
+/**
+ * Asks one member who is missing from a second round, with the same points the others saw, and compares again.
+ * Those points are put together anew from the first round, which is still on disk. Were they different now, nobody is asked.
+ */
+export async function askMissedInSecondRound({ run, missed, runsDir = undefined, customCallers = null, onProgress = null, detailLevel = 'plain' }) {
+  let parent, preview;
+  try {
+    parent = loadSavedRun(run.parentRunId, runsDir ? { runsDir } : {});
+    preview = prepareReconvenePreview({ runId: run.parentRunId, runsDir });
+  } catch {
+    return { notKept: true };
+  }
+  const seat = preview.seats?.find((s) => s.seatId === missed.seatKey);
+  if (!seat || !run.blackboard) return { notKept: true };
+  const names = Object.fromEntries(preview.reminders.map((r) => [r.label, r.name]));
+  const { settled, clashes, uniqueCatches, evidenceSlices } = preview.blackboard;
+  const same = (a, b) => JSON.stringify(a || []) === JSON.stringify(b || []);
+  if (!same(evidenceSlices, run.blackboard.evidenceSlices)) return { changed: true };
+  const points = restoreLabels({ settled, clashes, uniqueCatches }, names);
+  if (!Object.keys(points).every((key) => same(points[key], run.blackboard[key]))) return { notKept: true };
+
+  const fan = await askSecondRound({ preview, parent, seats: [seat], customCallers, onProgress });
+  if (!fan.results.length) return { miss: { ...explainMiss({ ...fan.failures[0], label: missed.label || seat.label }), seatKey: missed.seatKey } };
+  // The saved answers carry names by now. The comparison may not see those.
+  const { anonymize } = anonymizeReviewers(parent.results || []);
+  const hide = (val) => typeof val === 'string' ? anonymize(val)
+    : Array.isArray(val) ? val.map(hide)
+    : val && typeof val === 'object' ? Object.fromEntries(Object.entries(val).map(([k, v]) => [k, hide(v)]))
+    : val;
+  return {
+    saved: await saveSecondRound({
+      parent,
+      preview,
+      results: [...run.results.map((r) => ({ ...r, parsed: hide(r.parsed) })), ...fan.results],
+      failures: run.failures.filter((f) => f !== missed),
+      totalDurationMs: (run.totalDurationMs || 0) + fan.totalDurationMs,
+      replaces: run.runId,
+      runsDir,
+      customCallers,
+      detailLevel,
+    }),
+  };
+}
+
+/** Compares the second-round answers and saves them next to the first round, which stays as it was. */
+async function saveSecondRound({ parent, preview, results, failures, totalDurationMs, replaces = '', runsDir, customCallers, detailLevel }) {
+  const own = new Map(preview.reminders.map((r) => [r.seatId, r]));
   // Models only ever see "Reviewer A". People see who that was.
   const names = Object.fromEntries(preview.reminders.map((r) => [r.label, r.name]));
   const { settled, clashes, uniqueCatches } = preview.blackboard;
   const blackboard = {
     ...preview.blackboard,
     ...restoreLabels({ settled, clashes, uniqueCatches }, names),
-    deltas: fan.results.map((r) => ({
+    deltas: results.map((r) => ({
       reviewer: r.seatLabel || r.provider || r.id || 'Reviewer',
       model: r.model || '',
       stance: classifyDeltaStance(r.parsed),
@@ -405,7 +467,7 @@ Change your position only if another point is better supported, never just to ag
   ].join('\n');
 
   const saved = await synthesizeAndSave({
-    safeQuestion: `Second round: ${parent.question || runId}`,
+    safeQuestion: `Second round: ${parent.question || parent.runId}`,
     manifest: {
       includedFiles: [],
       diffHunks: 0,
@@ -415,26 +477,26 @@ Change your position only if another point is better supported, never just to ag
       influencedRound: 2,
       independentConsensus: false,
     },
-    results: fan.results,
-    failures: fan.failures,
-    totalDurationMs: fan.totalDurationMs,
+    results,
+    failures,
+    totalDurationMs,
     allowedProviders: preview.allowedProviders,
     workspacePath: parent.workspacePath || '',
     taskId: parent.taskId || '',
     workstreamId: parent.workstreamId || parent.taskId || '',
     sessionId: parent.sessionId || '',
     parentRunId: parent.runId,
+    replaces,
     detailLevel,
     secondRound: { before: scanSecrets(before, true).text, labelOf: (r) => own.get(r.seatKey).label, names },
     runsDir,
     customCallers,
   });
-  blackboard.plain = plainSecondRound({
-    blackboard,
-    synthesis: saved.synthesis,
-    compared: saved.decisionBrief.comparison === 'compared',
-    missed: fan.failures.map((f) => f.label || f.id),
-  });
+  const missed = failures.map((f) => f.label || f.id);
+  blackboard.plain = plainSecondRound({ blackboard, synthesis: saved.synthesis, compared: saved.decisionBrief.comparison === 'compared', missed });
+  // Someone who was against the first step and is missing now has not come round to anything
+  const notHeard = (parent.synthesis?.against_step || []).filter((name) => missed.includes(name));
+  if (notHeard.length) blackboard.plain.notHeard = notHeard;
 
   // Stamp influencedRound + blackboard atomically onto saved run.json and blackboard.json
   const runJsonPath = path.join(saved.runDir, 'run.json');
@@ -454,6 +516,8 @@ Change your position only if another point is better supported, never just to ag
         ...(Array.isArray(rec.integrityNotes) ? rec.integrityNotes : []),
         'Round-2 Reconvene via Table Blackboard (influenced deliberation — not independent blind consensus; Round-1 blind originals preserved in parent run).',
       ];
+      rec.decisionBrief = renderDecisionBrief(rec, 'founder'); // now that it is known who kept or changed their view
+      saved.decisionBrief = rec.decisionBrief;
       writeJsonAtomic(runJsonPath, rec);
     } catch {
       // non-fatal
@@ -466,7 +530,7 @@ Change your position only if another point is better supported, never just to ag
     independentConsensus: false,
     blindOriginalsRunId: parent.runId,
     blackboard,
-    results: fan.results.map((r) => ({ ...r, parsed: restoreLabels(r.parsed, names) })),
-    failures: fan.failures,
+    results: results.map((r) => ({ ...r, parsed: restoreLabels(r.parsed, names) })),
+    failures,
   };
 }

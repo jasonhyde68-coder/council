@@ -42,6 +42,7 @@ import { appsHere, connectAndTry, tryApps } from './setup.mjs';
 import { outsideDoor } from './outside.mjs';
 import { askAgain, isGeneral as isGeneralRun, rememberAsk } from './ask-again.mjs';
 import { askForIdeas, ideaCast } from './ideas.mjs';
+import { addToStep, alonePoints, findsForPage, lookUpFinds, whoLooks, withAdded } from './finds.mjs';
 import { attachWork, canCopy, checkPoints, commitChanges, discardWork, keepWork, showWork, startApprovedWork, readWork, workChanges, workerFor, workerReady } from './do-work.mjs';
 import { changeNotes, putAway, putBack } from './sessions.mjs';
 import { splitPoint } from './still-needed.mjs';
@@ -56,7 +57,9 @@ import {
   toggleRunPin,
   toggleRunStar,
 } from './journal.mjs';
+import { htmlToPdf } from './pdf.mjs';
 import { executeReconvene, prepareReconvenePreview } from './reconvene.mjs';
+import { sessionOf, sessionPage } from './save-session.mjs';
 import {
   buildPromptCraftQuestion,
   deletePrompt,
@@ -120,6 +123,9 @@ import {
   startWorkspaceTask,
 } from './workspace.mjs';
 
+/** How long the opening screen waits for what is left of each plan. */
+const PLANS_FIRST_MS = 4000;
+
 /** What someone sees who came by another address: why, and the way to the right one. Holds nothing of theirs. */
 const renderWrongAddressHtml = (port) => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Council</title>
@@ -140,11 +146,12 @@ export function startStandaloneWebApp({
   appsHome, // where the other AI apps keep their settings; this person's own folder unless a test says otherwise
   chooseFolder = canPickFolder() ? pickFolder : null, // tests stand in for the person here
   outside = {}, // where the door for chats such as ChatGPT stands, and who answers there; tests bring their own
-  standIns = null, // tests put made-up members, a made-up worker and made-up sign-ins here: { callers, providers, doWork, signIn }. No request can reach it.
+  standIns = null, // tests put made-up members, a made-up worker, made-up sign-ins and made-up plans here: { callers, providers, doWork, signIn, whatIsLeft, makePdf }. No request can reach it.
 } = {}) {
   const callers = standIns?.callers || null;
   const door = outsideDoor({ councilHome, ...outside });
   const checkProviderStatus = () => standIns?.providers || readProviderStatus();
+  const whatIsLeft = async (how) => (standIns ? standIns.whatIsLeft?.() : askPlansWhatIsLeft(how));
   const signIns = signInDesk(standIns ? standIns.signIn || { find: () => null } : {
     find: (id) => {
       const exe = { claude: findLocalClaudeExe, codex: findLocalCodexExe, gemini: findLocalAgyExe }[id]();
@@ -374,6 +381,15 @@ document.getElementById('pairForm').onsubmit = async (e) => {
     } catch (err) {
       return `This could not be added to your idea: ${err?.message || err}`;
     }
+  };
+  /** What the page needs next to an answer: the work so far, who could do the step, and what is known about what one member saw. */
+  const attachAll = (review, run) => {
+    attachWork(review, withAdded(run), canWork);
+    review.finds = findsForPage(run, { ...canWork, canRead: Boolean(run.workspacePath) && run.workspacePath !== '__general__' && canCopy(run.workspacePath) });
+    if (review.finds.added.length) review.doFirst = review.finds.step;
+    const alone = new Set(alonePoints(run).map((p) => p.i));
+    if (review.onlyOne) review.onlyOne = review.onlyOne.map((o, i) => (alone.has(i) ? o : { ...o, putBack: true }));
+    return review;
   };
   /** Hands an approved step to its worker under the rules of this project, and notes it on the idea it belongs to. */
   const startWork = ({ run, repo, worker, args, goOn = false }) => {
@@ -610,7 +626,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           parsed: r.parsed || {},
         })),
       };
-      attachWork(reviewPayload, run, canWork);
+      attachAll(reviewPayload, run);
       nameSources(reviewPayload.decisionBrief?.nextAction, run.workspacePath);
       if (!args.folder) {
         publishLive({
@@ -965,7 +981,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           parsed: r.parsed || {},
         })),
       };
-      attachWork(reviewPayload, loadSavedRun(saved.runId), canWork);
+      attachAll(reviewPayload, loadSavedRun(saved.runId));
       nameSources(reviewPayload.decisionBrief?.nextAction, repo);
       // The Lead knows what the Council said when the question came out of a chat
       const chat = args.chat_id && loadChats(repo, councilHome).some((c) => c.id === args.chat_id)
@@ -1037,7 +1053,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
 
     if (name === 'council_my_table') {
       // Asks the apps on this computer what they cover, never a model. Only its own page can call this.
-      if (!standIns) await askPlansWhatIsLeft({ afterAnswer: true }).catch(() => {});
+      await whatIsLeft({ afterAnswer: true }).catch(() => {});
       const providers = checkProviderStatus();
       const table = findTable(providers, { useKeys: args.use_keys === true });
       if (table.state === 'set') saveDeveloperMemory({ preferredSeats: table.seats, preferredQuorum: undefined }, councilHome);
@@ -1045,7 +1061,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
     }
 
     if (name === 'council_plan_usage') {
-      await askPlansWhatIsLeft({ afterAnswer: args.after_answer === true });
+      await whatIsLeft({ afterAnswer: args.after_answer === true });
       return { structuredContent: { providers: checkProviderStatus() } };
     }
 
@@ -1053,6 +1069,26 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       const run = loadSavedRun(args.run_id);
       if (run.workspacePath && run.workspacePath !== '__general__') resolveRepo(run.workspacePath);
       return { structuredContent: { work: showWork(run, canWork) } };
+    }
+
+    if (name === 'council_finds') {
+      const run = loadSavedRun(args.run_id);
+      const repo = run.workspacePath && run.workspacePath !== '__general__' ? resolveRepo(run.workspacePath) : '';
+      if (args.op === 'look') {
+        if (!repo || !canCopy(repo)) throw new Error('Council can only look this up in a project that uses Git.');
+        const worker = whoLooks(run, canWork.ready);
+        if (!worker) throw new Error('Nobody who saw this answer can read your project right now.');
+        const state = resumeWorkspaceTask({ repoPath: repo, sessionId: args.session_id || '', readOnly: true, councilHome });
+        const preflight = resolveAskPreflight({ state, requestedModels: [worker.provider] });
+        if (preflight.blocked) throw new Error(preflight.reason);
+        lookUpFinds({ run, repoPath: repo, worker, ...(standIns?.doWork ? { doWork: standIns.doWork } : {}) });
+      } else if (args.op === 'add' || args.op === 'remove') {
+        const work = readWork(run.runId);
+        if (work) throw new Error('The work on this step has started already.');
+        addToStep({ run, i: args.point, add: args.op === 'add' });
+      }
+      const now = attachAll({ runId: run.runId, decisionBrief: { nextAction: prepareNextAction(run) } }, run);
+      return { structuredContent: { finds: now.finds, worker: now.decisionBrief.nextAction.worker || null } };
     }
 
     if (name === 'council_ask_again') {
@@ -1168,7 +1204,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       }
 
       if (action.type === 'do_work') {
-        const run = loadSavedRun(runId, { workspacePath: repo });
+        const run = withAdded(loadSavedRun(runId, { workspacePath: repo }));
         const earlier = readWork(runId);
         const next = args.go_on === true ? earlier?.next : '';
         const worker = workerFor(run, next || earlier?.step, canWork.ready);
@@ -1480,7 +1516,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
             parsed: r.parsed || {},
           })),
         };
-        attachWork(reviewPayload, second, canWork);
+        attachAll(reviewPayload, second);
         return {
           structuredContent: {
             view: 'review',
@@ -1518,6 +1554,16 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         };
       }
       return { structuredContent: { meta: loadJournalMeta(councilHome) } };
+    }
+
+    if (name === 'council_save_session') {
+      const from = args.run_id ? loadSavedRun(args.run_id).workspacePath || '__general__' : args.scope === 'general' ? '__general__' : args.repo_path;
+      const repo = from === '__general__' ? from : resolveRepo(from);
+      const session = sessionOf({ repo, runId: args.run_id, chatId: args.chat_id, councilHome });
+      if (!session.said.length) throw new Error('There is nothing in this session to save yet.');
+      const { html, hidden, filename } = sessionPage(session);
+      const pdf = await (standIns ? standIns.makePdf?.(html) : htmlToPdf(html));
+      return { structuredContent: { filename, hidden, ...(pdf ? { pdf: Buffer.from(pdf).toString('base64') } : { html }) } };
     }
 
     if (name === 'council_teams') {
@@ -1878,7 +1924,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           agree: saved.synthesis?.agree || [],
           rawSeats: fan.results.map((r) => ({ id: r.seatKey || r.id, provider: r.seatLabel || r.provider, model: r.model, roleLens: r.roleLens || 'neutral', temperature: r.temperature, durationMs: r.durationMs || 0, parsed: r.parsed || {} })),
         };
-        attachWork(reviewPayload, loadSavedRun(saved.runId), canWork);
+        attachAll(reviewPayload, loadSavedRun(saved.runId));
         nameSources(reviewPayload.decisionBrief?.nextAction, repo);
         return { structuredContent: { review: reviewPayload } };
       } finally {
@@ -2148,6 +2194,11 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       await new Promise((next) => setTimeout(next, 30)); // room to hand over the sky it asks for
       try {
         const codexFound = lookForCodexApp(); // goes on while the project is looked up
+        // Nobody starts with yesterday's numbers. An app that takes too long does not hold up the page: its number follows.
+        const plansKnown = Promise.race([
+          codexFound.then(() => whatIsLeft({ background: true })).catch(() => {}),
+          new Promise((next) => setTimeout(next, PLANS_FIRST_MS).unref()),
+        ]);
         const devMem = loadDeveloperMemory(councilHome);
         let state = {
           paused: devMem.paused,
@@ -2173,6 +2224,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         }
         const work = inProject && state.snapshot?.repoPath ? await findWork(state.snapshot.repoPath) : undefined;
         await codexFound;
+        await plansKnown;
         const providers = checkProviderStatus();
         const recentRuns = listRecentRuns({ limit: 15 });
         const here = inProject && state.snapshot?.repoPath ? state.snapshot.repoPath : '__general__';
@@ -2284,7 +2336,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       const actualPort = typeof addr === 'object' && addr ? addr.port : port;
       const url = `http://127.0.0.1:${actualPort}`;
       door.resume();
-      lookForCodexApp().then(() => askPlansWhatIsLeft({ background: true })).catch(() => {});
+      lookForCodexApp().then(() => whatIsLeft({ background: true })).catch(() => {});
       if (openBrowser) openBrowserUrl(url);
       resolve({ server, url, port: actualPort, sessionToken, pairingCode: initialPairingCode });
     });

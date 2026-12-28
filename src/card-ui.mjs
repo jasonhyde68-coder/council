@@ -1652,7 +1652,9 @@ body:not(.dark) .exec-rec-badge.flagship{color:var(--rose)}
 .guided-plan-head{font-size:12px;font-weight:650;color:var(--ink);letter-spacing:.01em}
 .guided-plan-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:12.5px;color:var(--muted)}
 .guided-plan-steps li{display:flex;align-items:flex-start;gap:8px;line-height:1.45}
-.guided-plan-steps li::before{content:'✓';color:var(--green);font-weight:700;flex-shrink:0;margin-top:1px}
+.guided-plan-steps li::before{content:'·';font-weight:700;flex-shrink:0;margin-top:1px}
+.guided-plan-box summary{cursor:pointer}
+.guided-plan-who{font-size:14px;line-height:1.45;color:var(--ink)}
 .guided-plan-safety{font-size:12px;color:var(--muted);padding-top:6px;border-top:1px solid var(--line);font-weight:500}
 .work-line{font-size:14px;line-height:1.5;color:var(--ink)}
 .work-line strong{display:block;font-size:12px;font-weight:600;color:var(--muted)}
@@ -2065,9 +2067,11 @@ ${styleCss()}
 .one-screen dialog:is(.tight-1,.tight-2,.tight-3) :is(h2,h3,p){margin-top:4px;margin-bottom:6px}
 .one-screen .context-check:is(.tight-1,.tight-2,.tight-3)>div{margin:8px 0}
 .one-screen .member-picker:is(.tight-1,.tight-2,.tight-3) section button{padding:5px 10px;margin:4px 0}
+.one-screen .member-picker:is(.tight-1,.tight-2,.tight-3) section button:has(>.pick-orb){min-height:46px;padding-left:54px}
+.one-screen .member-picker:is(.tight-1,.tight-2,.tight-3) .pick-orb{top:calc(50% - 19px);width:38px;height:38px}
 .one-screen .member-picker.tight-1:has(.pick-habits) .pick-foot{bottom:-14px;margin-bottom:-14px;padding:10px 0 14px}
-.one-screen .member-picker:is(.tight-2,.tight-3) .picks{grid-template-columns:1fr 1fr;gap:2px 8px}
-.one-screen .member-picker:is(.tight-2,.tight-3) button small{font-size:11px;margin-top:1px}
+@media (min-width:560px){.one-screen .member-picker:is(.tight-2,.tight-3) .picks{grid-template-columns:1fr 1fr;gap:2px 8px}}
+.one-screen .member-picker:is(.tight-2,.tight-3) button small{font-size:12px;margin-top:1px}
 .one-screen .context-check:is(.tight-2,.tight-3){width:min(640px,94vw)}
 .one-screen dialog.tight-3{zoom:.8;max-height:calc((100dvh - 24px)/.8)}
 .one-screen .dev-insp-body{display:block}
@@ -3836,7 +3840,7 @@ async function selectFolder(path, runId='', transferDraft=false) {
   const cameFrom = state.scope === 'general' ? '__general__' : state.repoPath;
   toggleRail(false);
   if (dest === currentFolder() && !runId && !folderLoading && state.review && !transferDraft) {
-    state.view = 'review';
+    Object.assign(state, { view: 'review', ...(typeof opensOn === 'function' && opensOn(state.review)) });
     state.chamberReady = false;
     renderAll();
     return;
@@ -3895,7 +3899,7 @@ async function selectFolder(path, runId='', transferDraft=false) {
     if (runId || !saved || (!saved.review && !saved.objective && !saved.attachDiff)) {
       Object.assign(state,{review:data.review,view:data.review?'review':'start',...(typeof opensOn === 'function' && opensOn(data.review)),chamberReady:false,
         directive:null,verification:null,proseMode:false,proseMarkdown:'',parentRunId:'',parentRunTitle:'',activeGoalId:data.review && typeof goalOfRun === 'function' ? goalOfRun(data.review.runId) : ''});
-      if (!saved || !saved.objective || saved.objective === saved.review?.question) state.objective = data.review?.question || data.savedObjective || '';
+      if (!saved || !saved.objective || saved.objective === saved.review?.question) state.objective = data.review ? '' : data.savedObjective || '';
     }
     if (transferDraft) Object.assign(state,{objective:draft,view:'start',attachDiff:false,diffManifest:null,
       parentRunId:'',parentRunTitle:'',activeGoalId:'',chamberReady:false,proseMode:false});
@@ -5605,7 +5609,7 @@ document.getElementById('railNewBtn').onclick = () => {
 document.getElementById('openReadyReviewBtn').onclick = () => {
   state.chamberReady = false;
   state.unreadReview = false;
-  state.view = 'review';
+  Object.assign(state, { view: 'review', ...(typeof opensOn === 'function' && opensOn(state.review)) });
   renderAll();
 };
 document.getElementById('dismissChamberBtn').onclick = () => {
@@ -6314,10 +6318,14 @@ document.getElementById('copyPrompt').onclick = async () => {
   }
   if (mcpHostReady) {
     let context = {};
-    if (typeof holdOn === 'function' && !(await holdOn())) return;
+    const waits = typeof holdOn === 'function' && forEveryMember();
+    const before = () => JSON.stringify([folderRevision, state.scope, state.repoPath, state.objective, state.parentRunId, state.seats, state.attachDiff]);
+    const original = before();
     if (standaloneCfg && state.scope === 'repo') {
-      const before = () => JSON.stringify([folderRevision, state.scope, state.repoPath, state.objective, state.parentRunId, state.seats, state.attachDiff]);
-      const original = before();
+      if (waits) {
+        Object.assign(state, { holding: { looking: true }, view: 'start' });
+        renderAll();
+      }
       checkingContext = true;
       document.getElementById('askBtnText').textContent = 'Checking…';
       try {
@@ -6328,12 +6336,14 @@ document.getElementById('copyPrompt').onclick = async () => {
       }
       state.pickFiles = false;
       if (!context || state.paused) return renderAll();
-      if (before() !== original) {
-        renderAll();
-        return setToast('Context changed. Check your draft and try again.');
-      }
     }
+    // The window with the files was the moment to go back, and its Send sends. Without that window the question waits three seconds.
+    if (waits && !context.preview_key && !(await holdOn())) return;
     state.holding = null;
+    if (standaloneCfg && state.scope === 'repo' && before() !== original) {
+      renderAll();
+      return setToast('Context changed. Check your draft and try again.');
+    }
     await doJob({ kind: 'review', submitted: state.objective, parent: state.parentRunId }, 'council_ask', {
       question: q,
       repo_path: state.scope === 'general' ? undefined : state.repoPath || undefined,
@@ -6394,6 +6404,11 @@ function syncPulseGridVisibility() {
     pill.classList.toggle('warn', alertCount === 0 && warnCount > 0);
     const issueN = alertCount + warnCount;
     pillLbl.textContent = issueN > 0 ? String(issueN) : '';
+    const menu = document.getElementById('phoneMenuBtn'); // closed, it still says how many members need something
+    if (menu) {
+      if (issueN) menu.dataset.needs = issueN; else delete menu.dataset.needs;
+      menu.setAttribute('aria-label', 'Menu' + (issueN ? ', ' + issueN + (issueN === 1 ? ' member needs you' : ' members need you') : ''));
+    }
     const unknown = !issueN && (!state.seats.length || state.seats.some(s => typeof provs[String(s.provider).toLowerCase()]?.ready !== 'boolean'));
     pill.classList.toggle('unknown', unknown);
     if (appLook) {
@@ -6761,6 +6776,7 @@ function chooseChair(index, openAt, whenReady) {
     const leave = (...more) => (!mine ? foot(back, ...more) : foot(
       ['Done', () => dialog.close(), !dialog.querySelector('.pick-next .main')],
       ![...dialog.querySelectorAll('.pick-next button')].some((b) => b.textContent === other[0]) && other, ...more,
+      standaloneCfg && own && info.cliSignedIn && ['plan', 'credits'].includes(paidBy(current)) && ['Use another account', () => { dialog.close(); pressSignIn(key, memberHealth(current).details); }],
       index > 0 && [say('Make orchestrator', 'Make this the Lead'), () => { dialog.close(); swapTableChairs(index, 0); }]));
     if (mine && canRemove(index)) {
       const out = document.createElement('button');
@@ -9150,7 +9166,7 @@ document.getElementById('mobAskBtn')?.addEventListener('click', () => {
 document.getElementById('mobReviewBtn')?.addEventListener('click', () => {
   if (!state.review) { setToast('No review open yet.'); return; }
   state.proseMode = false;
-  state.view = 'review';
+  Object.assign(state, { view: 'review', ...(typeof opensOn === 'function' && opensOn(state.review)) });
   state.unreadReview = false;
   renderAll();
 });
@@ -9665,7 +9681,7 @@ async function restoreTabState() {
       state.directive = data.directive || saved.directive;
       state.view = 'direct';
     } else if (saved.view === 'review' && data.review) {
-      state.view = 'review';
+      Object.assign(state, { view: 'review', ...(typeof opensOn === 'function' && opensOn(state.review)) });
     } else if (saved.view === 'ship' && data.verification) {
       state.view = 'ship';
     } else if (saved.view === 'prompts' || saved.view === 'shiplist' || saved.view === 'needed' || (saved.view === 'idea' && state.ideaOpen) || (saved.view === 'ideas' && state.ideaBoard)) {
@@ -10422,18 +10438,19 @@ function renderGuidedGovernance(r, isDev, cert) {
     planBox.appendChild(blk);
     authBtn.classList.add('hidden');
   } else {
-    const head = document.createElement('div');
+    // Who does it is one line. How it goes is there for who wants to know, and it has no checkmarks: none of it has happened yet
+    const fold = document.createElement('details'), head = document.createElement('summary');
     head.className = 'guided-plan-head';
-    head.textContent = action.type === 'your_step' ? 'When it is done' : 'What happens when you say yes';
+    head.textContent = action.type === 'your_step' ? 'When it is done' : 'How it goes';
     if (action.worker) {
       const who = document.createElement('div');
-      who.className = 'work-line';
-      const label = document.createElement('strong');
-      label.textContent = 'Who will do it';
-      who.append(label, action.worker.name + '. ' + action.worker.reason);
+      who.className = 'guided-plan-who';
+      who.textContent = action.worker.name + ' does it on a separate copy. You decide whether to keep it.';
+      who.title = action.worker.reason || '';
       planBox.appendChild(who);
     }
-    planBox.appendChild(head);
+    fold.appendChild(head);
+    planBox.appendChild(fold);
 
     const ul = document.createElement('ul');
     ul.className = 'guided-plan-steps';
@@ -10442,13 +10459,13 @@ function renderGuidedGovernance(r, isDev, cert) {
       li.textContent = s;
       ul.appendChild(li);
     });
-    planBox.appendChild(ul);
+    fold.appendChild(ul);
 
     if (action.safetyNote) {
       const safe = document.createElement('div');
       safe.className = 'guided-plan-safety';
       safe.textContent = action.safetyNote;
-      planBox.appendChild(safe);
+      fold.appendChild(safe);
     }
     authBtn.classList.remove('hidden');
     const isBusy = !state.paused && state.activity && state.activity !== 'idle';
@@ -10585,6 +10602,10 @@ function watchWork(runId) {
     const res = await callMcpTool('council_work_status', { run_id: runId, look: true });
     const out = res.ok ? res.result?.structuredContent : null, w = out?.work;
     if (w) copySeen(runId, out);
+    if (w?.status === 'working' && state.review?.runId === runId && JSON.stringify([w.trying, w.testing, w.copy]) !== JSON.stringify([state.review.work?.trying, state.review.work?.testing, state.review.work?.copy])) {
+      state.review.work = w; // from the work to the check, and which tests run
+      renderAll();
+    }
     if (!w || w.status === 'working') return setTimeout(check, w ? 1500 : 3000);
     watchedWork.delete(runId);
     seeFolder();
@@ -10682,7 +10703,7 @@ async function takeTheStep(r, btn) {
         ? say('Reconvening reviewers on Round-1 disagreements…')
         : say('Preparing authorized directive…'));
   } catch (err) {
-    state.view = 'review';
+    Object.assign(state, { view: 'review', ...(typeof opensOn === 'function' && opensOn(state.review)) });
     setToast(say('Action failed: ' + (err?.message || 'unexpected error'), "That step couldn't be done. Try again."));
     renderAll();
   } finally {
@@ -10720,7 +10741,7 @@ function showStep(res, { message, args, folder }, here) {
     return setToast(res.error || data.blocker || 'Could not execute authorized action.');
   }
   if (!res.ok || data.blocked) {
-    state.view = 'review';
+    Object.assign(state, { view: 'review', ...(typeof opensOn === 'function' && opensOn(state.review)) });
     if (data.nextAction && state.review?.runId === args.run_id && state.review.decisionBrief) state.review.decisionBrief.nextAction = data.nextAction;
     renderAll();
     if (!args.allow_redact && /BLOCKED BY SECRET GATE/i.test(String(res.error || ''))) {

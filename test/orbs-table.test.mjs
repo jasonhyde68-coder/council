@@ -288,7 +288,7 @@ test('a thin line leads from each label to its seat, and leaves vacant seats cli
 test('a narrow window keeps its first screen readable, its + menu whole and what is left per plan in sight', () => {
   assert.match(page, /\.no-table #viewStart\.orbs\.sidebar-table #leadRow \.work-start\{width:min\(330px,calc\(100% - 130px\)\)\}/);
   assert.match(page, /\.sidebar-table #councilTableStage #composerCard #contextMenu\{left:0;right:auto;max-width:none\}/, 'the menu is not as narrow as its button');
-  assert.match(page, /\.plan-chip :is\(\.word,\.more\),\.plan-row\[data-count="4"\] \.plan-chip \.name/, 'the row with the numbers gets shorter, and stays');
+  assert.match(page, /\.plan-chip :is\(\.word,\.more\)\{display:none\}/, 'the row with the numbers gets shorter, and stays');
 });
 
 test('a side pane keeps its height for what is said: the switches are in the menu, and the box has the same few tools in a chat', () => {

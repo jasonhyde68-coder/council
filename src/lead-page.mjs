@@ -561,8 +561,9 @@ async function openHere(item) {
   if (revision !== folderRevision || folder !== currentFolder()) return;
   const review = res.result?.structuredContent?.review;
   if (!review) return setToast(res.error || 'That answer could not be opened.');
+  // What is half typed stays. The question of this answer was asked already, so it does not go back into the box
   const typed = state.objective && state.objective !== state.review?.question ? state.objective : '';
-  Object.assign(state, { review, view: 'review', objective: typed || review.question || '', activeGoalId: item.ideaId || goalOfRun(review.runId), tablePlayback: false, saidBy: null, ...opensOn(review), chamberReady: false,
+  Object.assign(state, { review, view: 'review', objective: typed, activeGoalId: item.ideaId || goalOfRun(review.runId), tablePlayback: false, saidBy: null, ...opensOn(review), chamberReady: false,
     directive: null, verification: null, proseMode: false, proseMarkdown: '', parentRunId: '', parentRunTitle: '' });
   document.getElementById('northStar').value = state.objective;
   persistTabState();
@@ -1306,6 +1307,9 @@ function lookOver(s, open, done) {
   document.getElementById('northStar').focus();
 }
 let seenThere = null; // what was on the left side when someone last had it open
+/** Work that stopped or did not pass its check. Everything else that waits has time. */
+const workNeeds = () => (state.left?.waiting || []).filter((w) => w.state === 'stuck').length;
+const needsWords = (n) => (n ? ', ' + n + ' did not finish' : '');
 /** The button at the far left of the header. It opens this side and closes it again, always in the same place. While it is closed, it lights up for what waits there, and moves once for something new. */
 function wordRailButton() {
   const button = document.getElementById('railToggleBtn');
@@ -1315,10 +1319,11 @@ function wordRailButton() {
   const count = state.left?.waiting?.length || 0;
   word.textContent = open ? 'Close' : say('Sidebar', 'Your work');
   button.title = open ? say('Close sidebar', 'Close your work') : say('Open sidebar', 'Open your work');
-  button.setAttribute('aria-label', button.title + (!open && count ? ' (' + count + ' waiting)' : ''));
+  button.setAttribute('aria-label', button.title + (!open && count ? ' (' + count + ' waiting' + needsWords(workNeeds()) + ')' : ''));
   const badge = document.getElementById('railCount');
   badge.textContent = count;
   badge.classList.toggle('hidden', open || !count);
+  badge.classList.toggle('needs', workNeeds() > 0);
   if (!state.left) return;
   const last = state.left.sessions?.[0];
   const there = [...(state.left.waiting || []).map((w) => w.runId), ...allOpen().map((p) => p.key), ...(typeof dueCheckIn === 'function' && dueCheckIn() ? ['asks'] : []), ...(last ? doneIn(last).map((d) => d.hash || d.text) : [])];

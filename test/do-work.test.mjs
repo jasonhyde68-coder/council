@@ -28,9 +28,9 @@ test('the next step does the work, unless the advice itself is to look again', (
 
 test('one worker is recommended: cheap for a clear job, strong for a risky one, and never one the review could not use', () => {
   const noisy = { synthesis: { only_one: Array(6).fill({ point: 'Security tokens in a.js b.js c.js could leak payments', severity: 'high' }), conflicts: [{ topic: 'x' }] } };
-  assert.equal(recommendWorker(review('Fix the label on the button.', noisy)).name, 'Sonnet', 'side remarks do not make the job bigger');
+  assert.equal(recommendWorker(review('Fix the label on the button.', noisy)).name, 'Claude Sonnet', 'side remarks do not make the job bigger');
   const risky = recommendWorker(review('Fix how refunds reach the payment provider.'));
-  assert.equal(risky.name, 'Opus');
+  assert.equal(risky.name, 'Claude Opus');
   assert.equal(risky.reason, 'Worth the stronger model: it touches payments.');
   assert.equal(recommendWorker(review('Fix it.'), { ready: (p) => p === 'codex' }).name, 'Codex');
   assert.equal(recommendWorker(review('Fix it.', { allowedProviders: ['claude'] }), { ready: (p) => p === 'codex' }), null);

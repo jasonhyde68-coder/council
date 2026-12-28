@@ -37,11 +37,11 @@ test('a small change the Lead suggests is done with one press, and what comes of
   const { call, ask } = await appWith(t, { repo, home: path.join(own, 'press-home'), say });
   const { chat } = await call('council_lead', { question: 'Are my notes right?', seats, diff_mode: 'none', files: ['HANDOFF.md'] });
   const turn = chat.turns.at(-1);
-  assert.equal(turn.worker.name, 'Sonnet', 'who does it is known before saying yes');
+  assert.equal(turn.worker.name, 'Claude Sonnet', 'who does it is known before saying yes');
   const { item } = await call('council_shiplist', { op: 'upsert', title: turn.next, originalIntent: turn.ask, chat_id: chat.id });
 
   const wrong = await call('council_lead', { op: 'do', chat_id: chat.id, at: turn.at, worker_id: 'opus', goal_id: item.id });
-  assert.match(wrong.blocker, /^Sonnet is the one who can do this now/, 'nobody else takes over unseen');
+  assert.match(wrong.blocker, /^Claude Sonnet is the one who can do this now/, 'nobody else takes over unseen');
   const go = await call('council_lead', { op: 'do', chat_id: chat.id, at: turn.at, worker_id: 'sonnet', goal_id: item.id });
   assert.equal(go.chat.turns.at(-1).workRunId, go.runId);
   const again = await call('council_lead', { op: 'do', chat_id: chat.id, at: turn.at, worker_id: 'sonnet' });

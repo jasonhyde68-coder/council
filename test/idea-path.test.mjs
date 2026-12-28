@@ -343,7 +343,7 @@ test('a phone has one header row, and everything that left it is in the menu und
   assert.match(setUp, /inside\.prepend\(\.\.\.where\)/, 'the project choice is in there');
   assert.match(setUp, /if \(wide\.matches\) menu\.before\(byId\('planRow'\)\); else byId\('pageBar'\)\.append/, 'what is left stays in sight, in the header or right under it');
   assert.match(setUp, /'Escape'\) show\(false\)/);
-  assert.match(phone, /:has\(:is\(#healthTogglePill:is\(\.alert,\.warn\),#activityBadge:not\(\.hidden\)\)\) #phoneMenuBtn::before/, 'what needs attention still shows on the closed menu');
+  assert.match(phone, /#phoneMenuBtn\[data-needs\]::before\{content:attr\(data-needs\)/, 'what needs attention still shows on the closed menu');
 });
 
 test('a visit survives a refresh, and ends with the window or after four quiet hours', () => {

@@ -31,7 +31,7 @@ test('standalone restores drafts and alerts per folder and ignores a late folder
     }
   });
   await select('/s');
-  assert.equal(field.value,'saved /s');
+  assert.equal(field.value,'','the question of the answer that opens was asked already');
   assert.equal(state.view,'review');
   assert.equal(state.driftAlerts.length,0);
   assert.equal(state.parentRunId,'');

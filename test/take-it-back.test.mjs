@@ -27,7 +27,7 @@ test('nobody gets a question for everyone until the three seconds are over', asy
   assert.equal(sent, null);
   t.mock.timers.tick(100);
   await asked;
-  assert.deepEqual([sent, w.state.holding], [true, { looking: true }]);
+  assert.deepEqual([sent, w.state.holding], [true, null]);
   w.takeBack();
   assert.equal(w.field.on, undefined, 'too late: it is on its way');
 });
@@ -71,10 +71,10 @@ test('one member, or a page without the Weave, does not wait', async () => {
   assert.equal(await table({ on: false }).holdOn(), true);
 });
 
-test('the wait starts at the press, and counts as busy', () => {
+test('what the screen says is what happens: the files first, and three seconds only when no window asked for a press', () => {
   const page = renderInteractiveFlightCard();
   const ask = cut(page, "document.getElementById('copyPrompt').onclick = async", 'function syncPulseGridVisibility');
-  const at = ['await holdOn()', 'await checkReviewContext(', 'state.holding = null;\n    await doJob('].map((s) => ask.indexOf(s));
-  assert.ok(at[0] > 0 && at[0] < at[1] && at[1] < at[2], 'the wait comes first, right at the press, then the files, then the members');
+  const at = ['holding: { looking: true }', 'await checkReviewContext(', 'if (waits && !context.preview_key && !(await holdOn())) return;', 'await doJob('].map((s) => ask.indexOf(s));
+  assert.ok(at[0] > 0 && at.every((n, i) => !i || n > at[i - 1]), 'busy from the press on, then the files, then the wait, then the members');
   assert.match(cut(LEAD_JS, 'const isIdle = ', '\n'), /!state\.holding/);
 });

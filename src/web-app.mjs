@@ -44,7 +44,7 @@ import { outsideDoor } from './outside.mjs';
 import { askAgain, isGeneral as isGeneralRun, rememberAsk } from './ask-again.mjs';
 import { askForIdeas, ideaCast } from './ideas.mjs';
 import { addToStep, alonePoints, findsForPage, lookUpFinds, whoLooks, withAdded } from './finds.mjs';
-import { attachWork, canCopy, checkPoints, commitChanges, copyNow, copyToOpen, discardWork, keepWork, showWork, startApprovedWork, readWork, workChanges, workerFor, workerReady } from './do-work.mjs';
+import { attachWork, canCopy, WORK_LIMIT_MIN, checkPoints, commitChanges, copyNow, copyToOpen, discardWork, keepWork, showWork, startApprovedWork, readWork, workChanges, workerFor, workerReady } from './do-work.mjs';
 import { changeNotes, putAway, putBack } from './sessions.mjs';
 import { splitPoint } from './still-needed.mjs';
 
@@ -98,6 +98,7 @@ import { appIcon } from './flow-page.mjs';
 import { askLead, leadFor, leadSeat } from './how-to.mjs';
 import { addToChat, changeYou, dropWant, letRead, loadChats, loadWants, loadYou, markTurn, rememberRead, saidBefore, talkToLead, WANTS_HEAD } from './lead-chat.mjs';
 import { leftToDo } from './left-to-do.mjs';
+import { whatWent } from './journey.mjs';
 import { checkRounds, prepareProjectCheck, runProjectCheck, whoChecks } from './project-check.mjs';
 import { aboutMyFiles, filesRead } from './your-work.mjs';
 import { openBrowserUrl } from './open-table.mjs';
@@ -389,6 +390,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
   /** What the page needs next to an answer: the work so far, who could do the step, and what is known about what one member saw. */
   const attachAll = (review, run) => {
     attachWork(review, withAdded(run), canWork);
+    if (run.judgeModel && run.judgeModel !== 'deterministic') review.comparedBy = String(run.judgeModel).split(' ')[0].toLowerCase();
     review.finds = findsForPage(run, { ...canWork, canRead: Boolean(run.workspacePath) && run.workspacePath !== '__general__' && canCopy(run.workspacePath) });
     if (review.finds.added.length) review.doFirst = review.finds.step;
     const alone = new Set(alonePoints(run).map((p) => p.i));
@@ -908,7 +910,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           callers,
           activeSeats,
           args.quorum ?? null,
-          (prog) => publishLive({ owner: args.session_id || null, workspacePath: repo, activity: 'reviewing', liveProgress: prog }),
+          (prog) => publishLive({ owner: args.session_id || null, workspacePath: repo, activity: 'reviewing', liveProgress: { ...prog, sent: whatWent(packet.manifest) } }),
           validImages
         );
         if (fan.results.length === 0) {
@@ -920,6 +922,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           liveProgress: liveUiState.liveProgress ? { ...liveUiState.liveProgress, phase: 'synthesizing' } : { phase: 'synthesizing', seats: [] },
         });
         saved = await synthesizeAndSave({
+          onCompare: (compare) => publishLive({ owner: args.session_id || null, workspacePath: repo, activity: 'synthesizing', liveProgress: { ...liveUiState.liveProgress, phase: 'synthesizing', compare } }),
           sentCode: packet.sentCode,
           safeQuestion: packet.safeQuestion,
           manifest: packet.manifest,
@@ -1074,7 +1077,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       const run = loadSavedRun(args.run_id);
       if (run.workspacePath && run.workspacePath !== '__general__') resolveRepo(run.workspacePath);
       const work = showWork(run, canWork);
-      return { structuredContent: { work, folder: run.workspacePath || '', ...(args.look ? { now: await copyNow(work) } : {}) } };
+      return { structuredContent: { work, folder: run.workspacePath || '', ...(args.look ? { now: await copyNow(work), limit: WORK_LIMIT_MIN } : {}) } };
     }
 
     if (name === 'council_finds') {

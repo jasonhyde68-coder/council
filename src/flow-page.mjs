@@ -90,7 +90,7 @@ body.one-screen.flow-on main.workspace>#flow{display:flex;flex:1 1 0;min-height:
 .flow-who{min-width:0}
 .flow-out{display:none;vertical-align:middle;width:24px;height:24px;margin:-4px 5px -4px 0;border-radius:50%;color:var(--muted);font:400 17px/22px sans-serif;text-align:center}
 @media (hover:hover){.flow-seat:is(:hover,:focus-visible) .flow-out{display:inline-block}.flow-out:hover{background:color-mix(in srgb,var(--rose) 22%,transparent);color:var(--rose)}}
-#flow.tall .flow-out{position:absolute;z-index:2;right:calc(50% - 38px);bottom:28px;margin:0;background:var(--card)}
+#flow.tall .flow-out{position:absolute;z-index:2;right:calc(50% - 38px);top:20px;margin:0;background:var(--card)}
 .flow-seat.free.undo{color:var(--accent);--tone:var(--accent)}
 .flow-seat.free.undo .flow-who b{display:block;font-weight:600}
 .flow-seat.free.undo:not(.soon) .flow-sign::after{content:'↶'}
@@ -98,9 +98,16 @@ body.one-screen.flow-on main.workspace>#flow{display:flex;flex:1 1 0;min-height:
 .flow-name{font-size:15.5px;font-weight:600;line-height:21px;letter-spacing:-.02em}
 .flow-name i{margin-right:7px;color:var(--muted);font-size:12px;font-style:normal;font-weight:500;letter-spacing:0}
 .flow-name em{margin-left:6px;padding:0 5px;border:1px solid var(--line);border-radius:6px;color:var(--muted);font-size:10.5px;font-style:normal;font-weight:600;letter-spacing:0}
+.flow-left{margin-left:8px;color:var(--muted);font-size:13px;font-weight:600;letter-spacing:0;font-variant-numeric:tabular-nums}
+#flow:not([data-mode="answer"],[data-mode="behind"]) .flow-left.warn{color:var(--amber)}
+#flow:not([data-mode="answer"],[data-mode="behind"]) .flow-left.low{color:var(--spent,var(--rose))}
+/* Each AI stands on the page once. Where the members can be seen, what is left stands at them, and the row in the header is not needed */
+.one-screen.flow-on:has(#flow .flow-seat[data-seat]) #planRow{display:none}
+.one-screen.flow-on:has(#flow .flow-seat[data-seat]) header.topbar>#planRow~:is(#panelSize,#phoneMenuBtn:not(#panelSize~*)){margin-left:auto}
 .flow-model{color:var(--muted);font-size:13px;line-height:18px}
 .flow-is{font-size:12.5px;font-weight:600;line-height:17px;color:var(--muted)}
 .flow-is:empty{display:none}
+.flow-is.warn{color:var(--amber)}
 .flow-is.low{color:var(--rose)}
 .flow-sign{position:relative;display:block;width:var(--sign,44px);height:var(--sign,44px);color:var(--tone);line-height:0;transition:transform .24s cubic-bezier(.23,1,.32,1)}
 .flow-sign svg{display:block;width:100%;height:100%;overflow:visible}
@@ -155,6 +162,7 @@ body.one-screen.flow-on main.workspace>#flow{display:flex;flex:1 1 0;min-height:
 .flow-thread[data-state="off"]{opacity:0}
 .flow-thread[data-state="free"]{color:var(--muted);opacity:.75}
 .flow-thread[data-state="silent"]{color:var(--muted);opacity:.35}
+.flow-light{opacity:0}
 .flow-thread .run{stroke-width:2.6;stroke-linecap:round;stroke-dasharray:11 89;opacity:0;transition:opacity .4s}
 .flow-thread[data-state="working"] .run{opacity:1;animation:flowRun 1.9s linear infinite;animation-delay:calc(var(--n)*-.31s)}
 @keyframes flowRun{from{stroke-dashoffset:11}to{stroke-dashoffset:-89}}
@@ -272,7 +280,7 @@ body.one-screen.flow-on main.workspace>#flow{display:flex;flex:1 1 0;min-height:
 #flow:is([data-mode="behind"],[data-mode="work"]) #flowSay{gap:16px}
 #flow[data-mode="behind"] #flowSay{max-width:760px}
 #flow[data-mode="behind"] :is(#flowHead,#flowSub){display:none}
-#flow:not([data-mode="behind"]) #flowPane,#flowPane:empty{display:none}
+#flow:not([data-mode="behind"],[data-mode="work"]) #flowPane,#flowPane:empty{display:none}
 /* The Lead has answered: what it found, the step and its button. The Weave stays above and the box below, only the words change */
 #flowPane :is(.talk-next,.talk-council){display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:0;padding:0;border:0;background:none}
 #flowPane .talk-council{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);border-radius:0}
@@ -288,21 +296,31 @@ body.one-screen.flow-on main.workspace>#flow{display:flex;flex:1 1 0;min-height:
 #flow.tall #flowStage{display:flex;flex-direction:column;width:auto;flex:1 1 0;min-width:0;margin:0;padding:8px 14px 12px}
 #flow.tall #flowStage::before{inset:0 0 auto;height:230px}
 #flow.tall #flowSeats{display:flex;flex:none;justify-content:center;gap:2px;height:auto}
-#flow.tall .flow-seat{flex:1 1 0;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;align-content:end;justify-items:center;gap:5px;max-width:112px;height:auto;padding:2px 0 0;text-align:center}
+#flow.tall .flow-seat{flex:1 1 0;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;align-content:start;justify-items:center;gap:4px;max-width:112px;height:auto;padding:2px 0 0;text-align:center}
 #flow.tall .flow-who{width:100%}
+/* The icon on top, who it is under it, and from there the thread runs down */
+#flow.tall .flow-sign{order:-1}
+#flow.tall .flow-name{display:flex;flex-wrap:wrap;justify-content:center;gap:0 4px}
+#flow.tall .flow-ai{flex:0 0 100%}
+#flow.tall .flow-left .word{display:none}
+#flow.tall .flow-left{margin:0;font-size:12px;line-height:15px}
+#flow.tall:is([data-mode="answer"],[data-mode="behind"]) .flow-left{display:none}
 #flow.tall .flow-name{font-size:12.5px;line-height:16px}
 #flow.tall.snug .flow-name{font-size:11px;letter-spacing:-.045em}
-#flow.tall .flow-name i{display:block;margin:0;font-size:10.5px;line-height:13px}
+#flow.tall .flow-name i{position:absolute;top:-13px;left:0;right:0;margin:0;font-size:12px;line-height:15px;text-align:center} /* over its icon, so all names stand on one line */
 #flow.tall .flow-name em{margin-left:3px;padding:0 3px;font-size:9px}
-#flow.tall .flow-model{font-size:11px;line-height:14px;white-space:normal;text-wrap:balance}
+#flow.tall .flow-model{font-size:11px;line-height:14px;letter-spacing:-.02em;white-space:normal;text-wrap:balance}
 #flow.tall .flow-is{font-size:11px;line-height:14px;white-space:normal}
 #flow.tall .flow-sign{--sign:44px}
 #flow.tall.many .flow-seat.free:not(.soon){display:none} /* the menu has it under Members */
-#flow.tall.many.bare .flow-name{font-size:0}#flow.tall.many.bare .alone-mark{display:none}#flow.tall.many.bare .flow-name i{font-size:10.5px} /* every name or none: a name cut in half says nothing. The bubble has it */
 #flow.tall .flow-seat.free{height:auto;font-size:11px;line-height:14px}
 #flow.tall.many .flow-model{display:none}
-#flow.tall.many .flow-name{font-size:10.5px;letter-spacing:-.045em;text-overflow:clip}
+#flow.tall.many .flow-name{font-size:12px;letter-spacing:-.02em;text-overflow:clip}
+#flow.tall.many .flow-name em{display:block;width:max-content;margin:1px auto 0}#flow.tall.many .flow-name:has(.flow-left) em{display:none} /* what is left in money says it as well */
 #flow.tall.many .flow-sign{--sign:36px}
+/* A name that does not fit: neighbors stand on two heights, so each has the room of two and stays whole */
+#flow.tall.many.stair .flow-seat[data-low] .flow-who{margin-top:32px}
+#flow.tall.many.stair .flow-name{overflow:visible;margin-inline:-18px}
 /* No room for words: the same answer as a mark */
 #flow.tall.many .flow-seat[data-verdict] .flow-is{font-size:0;line-height:15px}
 #flow.tall.many .flow-seat[data-verdict] .flow-is:not(:empty)::before{content:'●';font-size:13px}
@@ -323,14 +341,15 @@ body.one-screen.flow-on main.workspace>#flow{display:flex;flex:1 1 0;min-height:
 #flow.tall .flow-who{text-shadow:0 0 2px var(--paper),0 0 6px var(--paper)}
 #flow.tall.docks #flowTop .folder-note{flex:1 0 100%;max-width:none;margin:0;text-align:center}
 #flow.tall #flowSay{flex:0 1 auto;justify-content:flex-start;gap:11px;width:100%;max-width:640px;height:auto;margin:0 auto;padding:8px 0 0}
-#flow.tall:not([data-mode="chat"],[data-mode="behind"]) #flowStage{justify-content:safe center}
+#flow.tall #flowStage{padding-top:19px}
+#flow.tall:is([data-mode="ask"],[data-mode="ideas"]) #flowGap{flex:1 0 var(--gap,clamp(26px,9dvh,84px));height:auto;max-height:clamp(26px,15dvh,130px)} /* what is over makes the threads longer */
 #flow.tall #flowHead{--head:clamp(24px,7.4vw,34px)}
 #flow.tall #flowSub{font-size:14px;line-height:20px}
 #flow.tall #flowDoubt{font-size:13px;line-height:18px}
 #flow.tall:is([data-mode="chat"],[data-mode="behind"]) #flowGap{height:26px}
 #flow.tall:is([data-mode="chat"],[data-mode="behind"]) #flowSay{flex:1 1 0}
 #flow.tall[data-mode="chat"] :is(.flow-model,.flow-is){display:none}
-#flow.tall[data-mode="chat"] #flowSeats{width:100%} /* or a name is cut although there is room */
+#flow.tall #flowSeats{width:100%} /* or a name is cut although there is room */
 #flow.tall #flowPane .talk-next>span{font-size:15.5px;line-height:21px}
 #flow.tall #flowPane :is(.talk-next,.talk-council) .btn{min-height:38px;padding:7px 14px;font-size:13.5px}
 #flow.tall #northStar{min-height:72px;font-size:15px;line-height:22px}
@@ -408,7 +427,8 @@ function answerOnLines() {
   renderAll();
 }
 /** An earlier answer opens where it stands: at its step, or at the work that came of it. Words someone searched for are on the page with everything. */
-const opensOn = (review) => (flow.on && review && !state.activeSearchMatch ? { view: 'start', tablePlayback: true, playbackStep: 0 } : null);
+const hasFlow = () => Boolean(appLook && flowEl('flow') && !flowEl('advancedPanel')?.open); // also from a page beside it, like the changes of a commit
+const opensOn = (review) => (hasFlow() && review && !state.activeSearchMatch ? { view: 'start', tablePlayback: true, playbackStep: 0 } : null);
 /** The chat beside the panel asked Council, and here is the answer. It waits for someone who is typing or reading something else. */
 function answeredInChat() {
   if (state.view === 'start' && !state.objective.trim()) return answerOnLines();
@@ -479,7 +499,7 @@ const flowEl = (id) => document.getElementById(id);
 /** It is the start page, from the very first visit on. Models and everything else keep their own page. */
 function flowShows() {
   const start = document.getElementById('viewStart');
-  return Boolean(appLook && flowEl('flow') && start && !start.classList.contains('hidden') && !flowEl('advancedPanel')?.open);
+  return Boolean(hasFlow() && start && !start.classList.contains('hidden'));
 }
 function flowMode() {
   if (document.body.classList.contains('no-table')) return 'setup';
@@ -493,9 +513,10 @@ function flowMode() {
  * costs nothing: back to the box with the words still in it, or to the Lead alone. Resolves to whether the members get it.
  */
 const HOLD_MS = 3000;
+const forEveryMember = () => flow.on && whoIsAsked().length > 1;
 let letGo = null; // ends the wait: true sends it, false does not
 function holdOn() {
-  if (!flow.on || whoIsAsked().length < 2) return Promise.resolve(true);
+  if (!forEveryMember()) return Promise.resolve(true);
   const folder = currentFolder(), revision = folderRevision, words = state.objective;
   const same = () => folder === currentFolder() && revision === folderRevision && words === state.objective && !state.paused;
   return new Promise((done) => {
@@ -505,7 +526,7 @@ function holdOn() {
       clearInterval(watch);
       clearTimeout(send);
       letGo = null;
-      state.holding = go ? { looking: true } : null; // whoever asked goes on from here: first the files that fit, then the members
+      state.holding = null;
       done(go);
       renderAll();
     };
@@ -543,11 +564,21 @@ function flowSeat(seat, i, mode, only, at) {
   const cast = only ? only.findIndex((m) => m.chair === i) : i;
   if (cast < 0) return { state: 'off' };
   if (mode === 'work' && state.holding) return { state: 'rest' }; // the threads run once it is really on its way
-  if (mode !== 'work') return left.signIn ? { state: 'yours', words, low: left.parts[0][2] === 'low' } : left.needs ? { state: 'needs', words, low: left.parts[0][2] === 'low' } : { state: 'rest' };
+  if (mode !== 'work') return left.signIn ? { state: 'yours', words, low: left.parts[0][2] === 'low' } : left.needs ? { state: 'needs', words, low: left.parts[0][2] === 'low' } : { state: 'rest', words: left.parts[0][1] === 'Near its limit' ? 'Near its limit' : '' };
   const live = (state.liveProgress?.seats || [])[cast]?.status;
   if (live === 'complete') return { state: 'done', words: 'Answered' };
   if (live === 'failed' || live === 'cooldown') return { state: 'silent', words: live === 'failed' ? 'Did not answer' : 'At its limit', low: true };
   return { state: state.liveProgress?.phase === 'synthesizing' || state.activity === 'synthesizing' ? 'done' : 'working' };
+}
+/** What is left with a member, in one number at its name. More of it is in its bubble. */
+function leftHere(seat) {
+  const { needs, parts } = leftNow(seat), part = !needs && parts.find((p) => !p[4] && /^[~$]?\d/.test(p[1] || ''));
+  return part ? [part[1], part[2] || ''] : null;
+}
+function leftWord([number, tone]) {
+  const n = el('span', 'flow-left ' + tone, number);
+  n.append(el('span', 'word', ' left'));
+  return n;
 }
 /** The signature of an AI: one oval, turned round and round. The same one for the same AI, wherever it stands. */
 const SIGNS = { claude: [16, 5.6, 17, -13.5, 23, -12], codex: [16, 14.4, 21.6, -8.6, 54, -12], gemini: [16, 8.6, 20, -10, 0, 0], openrouter: [9, 4.2, 27, 0, 0, 0], cursor: [14, 11.5, 11.5, -17, 0, 0], other: [12, 7, 26, -3, 30, 0] };
@@ -615,7 +646,7 @@ function drawFlowSeats(mode) {
     box.style.setProperty('--rows', rows);
     box.dataset.gap = Math.min(...row) > 1 ? 'start' : Math.max(...row) < rows ? 'end' : '';
     box.toggleAttribute('data-even', seats.length > 0 && seats.length % 2 === 0);
-    [...box.children].forEach((b, i) => b.style.setProperty('--at', row[i]));
+    [...box.children].forEach((b, i) => { b.style.setProperty('--at', row[i]); b.toggleAttribute('data-low', row[i] % 2 === 0); });
   }
   const now = [];
   seats.forEach((seat, i) => {
@@ -626,16 +657,19 @@ function drawFlowSeats(mode) {
     const [name, model, says] = b.firstChild.children;
     const extra = pays === 'credits' ? 'Credits' : pays === 'plan' || seat.provider === 'cursor' ? '' : 'API';
     const out = canRemove(i) && (mode === 'ask' || mode === 'ideas');
-    const key = [providerLabel, lead, extra, out].join();
+    const left = leftHere(seat), key = [providerLabel, lead, extra, out, left].join();
     if (name.dataset.key !== key) {
       name.dataset.key = key;
       const x = out && el('span', 'flow-out', '×');
       if (x) { x.title = 'Remove ' + providerLabel; x.setAttribute('aria-hidden', 'true'); }
-      name.replaceChildren(...(x ? [x] : []), ...(lead ? [el('i', '', say('Orchestrator', 'Lead'))] : []), providerLabel, ...(extra ? [el('em', '', extra)] : []));
+      const ai_ = el('span', 'flow-ai', providerLabel);
+      if (extra) ai_.append(el('em', '', extra));
+      name.replaceChildren(...(x ? [x] : []), ...(lead ? [el('i', '', say('Orchestrator', 'Lead'))] : []), ai_, ...(left ? [leftWord(left)] : []));
     }
-    if (model.textContent !== modelLabel) model.textContent = model.title = modelLabel;
+    if (model.title !== modelLabel) { model.title = modelLabel; model.textContent = modelLabel.replace('unconfirmed', 'un\u00ADconfirmed'); } // may break there in a narrow window, and is never cut
     if (says.textContent !== (is.words || '')) says.textContent = is.words || '';
     says.classList.toggle('low', Boolean(is.low));
+    says.classList.toggle('warn', is.words === 'Near its limit');
     b.dataset.seat = String(i);
     b.dataset.chair = String(numbers[i]);
     b.dataset.state = is.state;
@@ -660,8 +694,8 @@ function drawFlowSeats(mode) {
     }
     b.onkeydown = out ? (e) => { if (e.key === 'Delete') { e.preventDefault(); removeMember(i); } } : null;
     if (out) b.setAttribute('aria-keyshortcuts', 'Delete'); else b.removeAttribute('aria-keyshortcuts');
-    b.setAttribute('aria-label', (lead ? say('Orchestrator: ', 'Your Lead: ') : '') + providerLabel + ', ' + modelLabel + (is.words ? '. ' + is.words : '') + (find.words ? '. Only it saw: ' + find.words : '') + (at?.[i] ? '. Read its answer' : leftNow(seat).signIn ? '' : '. Choose who sits here'));
-    now.push({ el: b, state: is.state, tone: is.tone });
+    b.setAttribute('aria-label', (lead ? say('Orchestrator: ', 'Your Lead: ') : '') + providerLabel + ', ' + modelLabel + (left ? ', ' + left[0] + ' left' : '') + (is.words ? '. ' + is.words : '') + (find.words ? '. Only it saw: ' + find.words : '') + (at?.[i] ? '. Read its answer' : leftNow(seat).signIn ? '' : '. Choose who sits here'));
+    now.push({ el: b, state: is.state, tone: is.tone, came: is.words === 'Answered' });
   });
   for (let i = 0; i < free; i++) now.push({ el: box.children[seats.length + i], state: 'free' });
   return now;
@@ -777,7 +811,7 @@ function drawFlowWords(mode) {
   page.classList.toggle('joining', Boolean(w.joining));
   if (mode === 'answer') tellChat();
   const secs = mode === 'work' && !state.holding ? document.getElementById('chamberElapsed').textContent.match(/^\d+/)?.[0] : '';
-  const line = (w.sub || '') + (secs ? ' · ' + secs + 's' : '');
+  const line = (w.sub || '') + (secs ? ' · ' + secs + 's · Nothing needed from you' : '');
   if (sub.textContent !== line) sub.textContent = line;
   drawDoubt(mode);
   if (standaloneCfg && mode !== 'ask' && mode !== 'ideas' && folderNote?.kind === 'no') folderNote = null; // they went on without it
@@ -812,6 +846,8 @@ function drawFlowWords(mode) {
 /** A step that needs nothing more than a yes, in the words of its button. Anything else first shows what will be sent. */
 const straightOn = (r) => (standaloneCfg && nextOf(r).executable && !r.work && !extractReviewDeliverable(r) ? { do_work: 'Do it \u2192', reconvene: 'Let them respond to each other \u2192', your_step: 'I\u2019ve done this \u2192' }[nextOf(r).type] || '' : '');
 const flowDid = (id) => () => document.getElementById(id).click();
+/** What is asked for is every word of the answer, so that part opens and not the step a second time. */
+const wholeAnswer = () => { flowDid('playbackToBriefBtn')(); openReviewPage('raw'); };
 function drawFlowButtons(mode) {
   const box = flowEl('flowDo'), r = state.review;
   const copy = (b) => copyReviewText(String(extractReviewDeliverable(r) || r.doFirst || '').trim()).then(() => flashCopiedBtn(b, '✓ Copied'));
@@ -826,7 +862,7 @@ function drawFlowButtons(mode) {
     ['Details', () => showDetails(!state.details), 'plain more'],
   ].filter(Array.isArray) : mode === 'behind' ? [
     ['← ' + (readsOf(r) && flow.behind === r.runId ? 'Everyone' : r.work ? 'Back to the work' : 'The next step'), () => { if (readsOf(r)) return readSeat(''); openStage(r.work ? journeyOf({ work: r.work }).at : 'next'); }],
-    [say('Full report', 'Full answer'), flowDid('playbackToBriefBtn'), 'plain'],
+    [say('Full report', 'Full answer'), wholeAnswer, 'plain'],
   ] : (flowWords(mode).buttons || []).map(([label, go, look]) => [label, go, look === 'ghost' ? 'plain' : look === 'primary' && mode === 'ask' && state.objective.trim() ? '' : look]);
   const key = JSON.stringify([mode, r?.runId, find?.i, r?.work?.status, list.map((b) => [b[0], b[2]])]);
   box.querySelector('.more')?.setAttribute('aria-expanded', String(state.details));
@@ -850,7 +886,7 @@ function drawFlowDetails(mode) {
   if (!open) return box.replaceChildren();
   drawDetails(box, r);
   const row = el('div', 'details-do');
-  [['Full answer', flowDid('playbackToBriefBtn')], ['Every raw answer', () => { inspecting = true; selectDevInspectorTab('seats'); renderDevInspector(); }], ['Save as a file', flowDid('exportReviewBtn')]].forEach(([label, go]) => {
+  [['Full answer', wholeAnswer], ['Every raw answer', () => { inspecting = true; selectDevInspectorTab('seats'); renderDevInspector(); }], ['Save as a file', flowDid('exportReviewBtn')]].forEach(([label, go]) => {
     const b = el('button', 'btn', label);
     b.type = 'button';
     b.onclick = go;
@@ -859,6 +895,7 @@ function drawFlowDetails(mode) {
   box.append(row);
 }
 function drawFlowPane(mode) {
+  if (mode === 'work') return livePane();
   if (mode !== 'behind') return;
   const r = state.review, at = answersAtSeats(r), i = at.findIndex((a) => a && a.name === readsOf(r));
   const find = i < 0 ? null : openFind(r), stage = flow.journey ? stageOpen(r) : 'answers';
@@ -881,8 +918,8 @@ function fitFlow() {
   page.classList.toggle('close', room > 760 && room < 1060);
   const cut = () => page.matches('.tall') && [...page.querySelectorAll('.flow-name')].some((name) => name.scrollWidth > name.clientWidth + 1);
   page.classList.toggle('many', room / Math.max(1, count) < 64);
-  page.classList.remove('bare', 'snug', 'low', 'lower', 'lowest');
-  if (cut()) page.classList.add(page.matches('.many') ? 'bare' : 'snug'); // smaller letters first, so every name stays whole
+  page.classList.remove('stair', 'snug', 'low', 'lower', 'lowest');
+  if (cut()) page.classList.add(page.matches('.many') ? 'stair' : 'snug'); // every name stays whole
   const pitch = Math.max(46, Math.min(88, Math.floor((stage.clientHeight - 40) / rows)));
   stage.style.setProperty('--pitch', pitch + 'px');
   stage.style.setProperty('--sign', Math.min(56, Math.round(pitch * .74)) + 'px');
@@ -973,11 +1010,12 @@ function drawThreads(now) {
       return '<g class="flow-thread" data-state="' + n.state + '" style="--n:' + i + ';--own:' + own + ';--tone:' + own + '">' + d + '</g>';
     }).join('') + '<path id="flowBack"/><path id="flowHold"/><circle id="flowEnd" r="5.5"/>';
   }
+  const row = boxOf(flowEl('flowSeats')), seatsEnd = row.y - zero.y + row.h + 3; // on a narrow page they all start under the names
   now.forEach((n, i) => {
     const g = svg.children[i], sign = boxOf(n.el.lastChild);
     g.toggleAttribute('hidden', !sign.w); // a place that is not shown has no thread
     // The signature is a drawing in a square. A thread starts at the edge of the drawing
-    const from = tall ? [sign.x - zero.x + sign.w / 2, sign.y - zero.y + sign.h * (n.state === 'free' ? .87 : 1)] : [sign.x - zero.x + sign.w * (n.state === 'free' ? .87 : 1), sign.y - zero.y + sign.h / 2];
+    const from = tall ? [sign.x - zero.x + sign.w / 2, seatsEnd] : [sign.x - zero.x + sign.w * (n.state === 'free' ? .87 : 1), sign.y - zero.y + sign.h / 2];
     const [x, y] = from, [ex, ey] = journey && n.state !== 'free' ? docks2[dockOf(i, journey)] || docks2.next : end, w = ex - x, h = ey - y, spread = Math.min(tall ? 3.4 : 3.6, (tall ? h : w) / (tall ? 18 : 60));
     for (const path of g.querySelectorAll('path')) {
       const a = Number(path.dataset.j) * spread;
@@ -1007,6 +1045,24 @@ function drawThreads(now) {
   dot.setAttribute('cy', end[1]);
   drawBack(zero);
   lightThread();
+}
+/** An answer is in: its light runs down the thread of that member, once, and the stage takes it up. Nothing waits for it. */
+function sendLight(i) {
+  const svg = flowEl('flowLines'), thread = svg.children[i], way = thread?.querySelector('.core'), dot = flowEl('flowPath').querySelector('[data-stage="answers"] .flow-dot');
+  if (!way || !dot || restsNow() || document.hidden) return;
+  const own = thread.style.getPropertyValue('--own'), long = way.getTotalLength(), zero = boxOf(flowEl('flowStage')), at = boxOf(dot);
+  const light = (r, frames, timing) => {
+    const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    c.setAttribute('class', 'flow-light');
+    c.setAttribute('r', r);
+    c.style.fill = own;
+    svg.append(c);
+    return c.animate(frames, { fill: 'both', ...timing }).finished.then(() => c.remove(), () => c.remove());
+  };
+  const steps = Array.from({ length: 25 }, (_, k) => { const p = way.getPointAtLength(long * k / 24); return { transform: 'translate(' + p.x + 'px,' + p.y + 'px)', opacity: k ? 1 : 0 }; });
+  const to = 'translate(' + (at.x - zero.x + at.w / 2) + 'px,' + (at.y - zero.y + at.h / 2) + 'px)';
+  light(4.5, steps, { duration: 760, easing: 'cubic-bezier(.45,0,.4,1)' });
+  light(11, [{ transform: to + ' scale(1)', opacity: .75 }, { transform: to + ' scale(2.3)', opacity: 0 }], { delay: 720, duration: 520, easing: 'cubic-bezier(.23,1,.32,1)', fill: 'none' });
 }
 function holdPath({ x, y, top, bottom, left, right }) {
   if (left !== undefined) return 'M' + left + ' ' + y + 'H' + right;
@@ -1058,6 +1114,7 @@ function drawFlow() {
     document.body.classList.toggle('flow-open', ['answer', 'behind', 'chat'].includes(mode));
   }
   if (mode === 'answer' || mode === 'behind') keepLooking(state.review);
+  const before = was ? null : flow.now;
   flow.now = drawFlowSeats(mode);
   drawPath(mode);
   if (state.review?.work?.status === 'working' && (mode === 'answer' || mode === 'behind')) watchWork(state.review.runId);
@@ -1071,6 +1128,9 @@ function drawFlow() {
   fitFlow();
   if (standaloneCfg) freshList();
   drawThreads(flow.now);
+  if (was) flowEl('flowLines').querySelectorAll('.flow-light').forEach((n) => n.remove());
+  else if (mode === 'work') flow.now.forEach((n, i) => { if (n.came && before?.[i] && !before[i].came) sendLight(i); });
+  placeSignIn();
   if (was) unfoldFlow(was, mode);
   else if (mode === 'chat' && flow.waits && !state.chatAsk && !restsNow()) {
     // What the Lead says opens below the question, one part shortly after the other

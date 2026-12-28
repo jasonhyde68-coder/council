@@ -11,6 +11,7 @@ import { endAll } from './plan-usage.mjs';
 import { createTaskWorktree, gitSigner, matchesPathRule, writeJsonAtomic } from './workspace.mjs';
 
 const WORK_TIME_MS = 15 * 60_000;
+export const WORK_LIMIT_MIN = WORK_TIME_MS / 60_000;
 const TEST_TIME_MS = 10 * 60_000;
 const BUSY = 'Council is still busy with this work. Give it a moment, then try again.';
 const TEST_FILE_RE = /(?:^|\/)(?:tests?|__tests__|spec)\/|\.(?:test|spec)\.[a-z]+$/i;
@@ -137,7 +138,7 @@ const testScript = (json) => {
 };
 
 /** Runs the project's own tests in the copy. Council does this itself and never takes the worker's word for it. */
-async function runTests(dir, baseManifest) {
+async function runTests(dir, baseManifest, tell = () => {}) {
   const file = path.join(dir, 'package.json');
   const manifest = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
   const script = testScript(manifest);
@@ -146,9 +147,11 @@ async function runTests(dir, baseManifest) {
   const pkg = JSON.parse(manifest);
   if (Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).length > 0) {
     if (!fs.existsSync(path.join(dir, 'package-lock.json'))) return { state: 'none' };
+    tell('setup');
     const setup = await runProgram('npm', ['ci', '--no-audit', '--no-fund'], { cwd: dir, timeoutMs: TEST_TIME_MS });
     if (setup.code !== 0) return { state: 'setup', output: (setup.err || setup.out).slice(-3000) };
   }
+  tell('tests');
   const res = await runProgram('npm', ['test'], { cwd: dir, timeoutMs: TEST_TIME_MS });
   return { state: res.code === 0 ? 'passed' : 'failed', output: `${res.out}\n${res.err}`.slice(-3000) };
 }
@@ -340,15 +343,16 @@ export function startApprovedWork({
         if (!saved) reason = `The work is in the folder but could not be saved on the branch: ${scanSecrets(commit.err || commit.out, true).text.trim().slice(-400)}`;
         let baseManifest = null;
         try { baseManifest = git(dir, 'show', `${base}:./package.json`); } catch { /* the project had none */ }
-        tests = await runTests(dir, baseManifest);
+        tests = await runTests(dir, baseManifest, (testing) => save({ testing }));
         if (tests.state === 'failed' && saved) {
           // Only blame the change if the same tests passed without it
           git(top, 'checkout', '-q', '--force', '--detach', base);
-          const before = await runTests(dir, null);
+          const before = await runTests(dir, null, () => save({ testing: 'without' }));
           git(top, 'checkout', '-q', '--force', branch);
           if (before.state !== 'passed') tests.state = 'already_failing';
         }
       }
+      delete work.testing; // only while it runs
       const brokeRule = changedFiles.some((f) => protectedPaths.some((rule) => matchesPathRule(f, rule)));
       const editedTests = changes.some((c) => c.removed !== '0' && TEST_FILE_RE.test(c.file));
       const already = (run.fixes || []).filter((f, i) => [reply.already].flat().map(Number).includes(i + 1)).map((f) => f.key);
@@ -382,6 +386,7 @@ export function startApprovedWork({
       });
       if (changedFiles.length === 0 && await removeUnused(repoPath, copy)) save({ copies: work.copies.filter((c) => c !== mine) });
     } catch (err) {
+      delete work.testing;
       const kept = await removeUnused(repoPath, copy) ? '' : copy?.worktreePath || '';
       save({
         status: 'failed',

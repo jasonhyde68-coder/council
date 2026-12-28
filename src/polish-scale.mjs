@@ -144,7 +144,9 @@ body.one-screen header.topbar{position:relative;align-items:flex-start;gap:0 var
 .one-screen.flow-on #headerProject{display:none}
 /* Everything that is not needed at every moment is behind one button, each thing under its own name */
 .one-screen:not(.no-table) #phoneMenuBtn{display:inline-flex;flex:none;width:38px;height:36px;border-color:var(--line);border-radius:12px;background:none;color:var(--ink)}
-.one-screen header.topbar:has(:is(#healthTogglePill:is(.alert,.warn),#activityBadge:not(.hidden))) #phoneMenuBtn::before{content:'';position:absolute;top:-3px;right:-3px;width:9px;height:9px;border-radius:50%;background:var(--blaze)}
+.one-screen #phoneMenuBtn[data-needs]::before{content:attr(data-needs);position:absolute;top:-6px;right:-6px;box-sizing:border-box;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#ffc44d;color:#221600;font-size:12px;font-weight:700;line-height:18px;text-align:center}
+/* Something in "Your work" went wrong: its number says so, and there is no second mark */
+.one-screen :is(#railToggleBtn,#tabWork) b.needs{background:#ffc44d;color:#221600}
 .one-screen:not(.no-table) header.topbar .top-right{display:none;position:absolute;top:calc(100% + 6px);right:12px;z-index:40;box-sizing:border-box;width:410px;margin:0;flex-wrap:wrap;gap:var(--s-2);padding:var(--s-3);background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--sh-2)}
 .one-screen:not(.no-table) header.topbar:is(.menu-open,:has(#prefsMenu:not(.hidden))) .top-right{display:flex}
 .one-screen .top-right>:is(.segmented,#repoSelectorWrap,.app-pill){flex:1 1 100%;margin:0;justify-content:center;text-align:center}
@@ -182,6 +184,7 @@ body.one-screen header.topbar{position:relative;align-items:flex-start;gap:0 var
 .one-screen #viewReview .certainty-reason{margin:0 0 var(--s-2);font-size:var(--t-base);line-height:1.45}
 .one-screen #viewReview .guided-auth-row{margin:var(--s-2) 0 var(--s-3);gap:var(--s-2)}
 .one-screen #viewReview .guided-plan-box{margin:var(--s-2) 0;padding:var(--s-2) var(--s-3);gap:var(--s-1)}
+.one-screen #viewReview #guidedPlanBox{padding:0;border:0;background:none}
 .one-screen #viewReview .guided-plan-steps{margin:2px 0;padding-left:18px;font-size:var(--t-sm);line-height:1.4}
 .one-screen #viewReview .vibe-row{gap:var(--s-2);margin-top:var(--s-2)}
 .one-screen #viewReview .vibe-btn{border-radius:var(--r-sm);font-size:var(--t-xs);padding:4px var(--s-3)}

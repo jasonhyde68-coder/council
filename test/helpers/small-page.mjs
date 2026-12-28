@@ -24,7 +24,7 @@ export function smallPage() {
   class El {
     constructor(tag) {
       Object.assign(this, { tag, children: [], attrs: {}, words: '', className: '', style: { setProperty() {} }, parentElement: null, open: false });
-      this.dataset = new Proxy({}, { set: (_, key, value) => { this.attrs['data-' + key] = String(value); return true; }, get: (_, key) => this.attrs['data-' + key] });
+      this.dataset = new Proxy({}, { set: (_, key, value) => { this.attrs['data-' + key] = String(value); return true; }, get: (_, key) => this.attrs['data-' + key], deleteProperty: (_, key) => delete this.attrs['data-' + key] });
       this.classList = {
         contains: (name) => this.className.split(' ').includes(name),
         add: (name) => this.classList.toggle(name, true),
@@ -53,6 +53,10 @@ export function smallPage() {
     get lastChild() { return this.children.at(-1); }
     get childElementCount() { return this.children.length; }
     get isConnected() { return true; }
+    closest(selector) { let at = this; while (at && !matches(at, selector)) at = at.parentElement; return at; }
+    getClientRects() { return []; }
+    addEventListener() {}
+    contains(el) { return el === this || all(this).includes(el); }
     append(...more) { for (let c of more) { if (typeof c === 'string') c = Object.assign(new El('#text'), { words: c }); c.parentElement = this; this.children.push(c); } }
     appendChild(c) { this.append(c); return c; }
     prepend(c) { c.parentElement = this; this.children.unshift(c); }
@@ -81,6 +85,7 @@ export function smallPage() {
     getElementById: (id) => (byId[id] ??= Object.assign(new El('div'), { id })),
     querySelector: (selector) => body.querySelector(selector),
     querySelectorAll: (selector) => body.querySelectorAll(selector),
+    addEventListener() {},
   };
   return page;
 }

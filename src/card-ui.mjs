@@ -10,6 +10,7 @@ import { defaultModels } from './providers.mjs';
 import { aboutCouncil, findHowTo, HOW_TO, howWords, leadFor, leadSeat } from './how-to.mjs';
 import { LEAD_CSS, LEAD_HTML, LEAD_JS } from './lead-page.mjs';
 import { CONNECT_CSS, CONNECT_HTML, CONNECT_JS } from './connect-page.mjs';
+import { SIGN_IN_CSS, SIGN_IN_JS } from './sign-in-page.mjs';
 import { CHAT_MESSAGE } from './setup.mjs';
 import { POLISH_SCALE_CSS } from './polish-scale.mjs';
 import { BADGE_CSS, ORBS_TABLE_CSS, ORBS_TABLE_JS, PANEL_SEATS_CSS } from './orbs-table.mjs';
@@ -511,7 +512,6 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
 
   body:not(.dark) :is(.team-pill.active, .vibe-btn.active, .plan-signin-btn, .btn.copied-flash) { color: var(--ink) !important; }
 
-  body:not(.dark) #cliSignInStatus { color: var(--green) !important; }
   body:not(.dark) .btn.emerald { color: #fff; }
   body:not(.dark) .guided-blocker-box { --muted: var(--ink); }
   body:not(.dark) .exec-rec-supervision, body:not(.dark) .composer textarea::placeholder, body:not(.dark) .table-chair:is(.cooldown, .needs-signin) { opacity: 1; }
@@ -2047,6 +2047,7 @@ ${styleCss()}
 .one-screen .dev-insp-body .dev-insp-card{margin-bottom:10px}
 ${LEAD_CSS}
 ${CONNECT_CSS}
+${SIGN_IN_CSS}
 .one-screen .to-connect #appPill{display:none}
 ${POLISH_SCALE_CSS}
 ${ORBS_TABLE_CSS}}
@@ -5387,85 +5388,16 @@ function renderAll() {
           ? say(c.label, 'Sign in to ' + plainName) + ' ↗'
           : say('Install ' + c.cmd, 'Set up ' + plainName);
       b.title = isSignedIn
-        ? say(c.short + ' is signed in — click anytime to switch accounts', 'You are signed in. Use a different account')
+        ? say(c.short + ' is signed in — click anytime to switch accounts', 'You are signed in. Use another account')
         : pInfo.cliAvailable
-          ? say('Opens the official ' + c.cmd + ' sign-in window on your computer', 'Opens the ' + plainName + ' sign-in window on your computer')
+          ? 'Opens the sign-in page for ' + plainName
           : say('Copy install command for ' + c.cmd, 'Copies what you need to set up ' + plainName);
       b.onclick = async () => {
-        if (!pInfo.cliAvailable) {
-          const pkg = c.id === 'claude' ? '@anthropic-ai/claude-code' : c.id === 'gemini' ? '@google/gemini-cli' : '@openai/codex';
-          if (typeof copyReviewText === 'function') await copyReviewText('npm install -g ' + pkg);
-          if (typeof setToast === 'function') setToast(say('Copied install command for ' + c.cmd + '.', 'Copied. This command, in a terminal window, sets up ' + plainName + '.'));
-          return;
-        }
-        const statusEl = document.getElementById('cliSignInStatus') || (() => {
-          const s = document.createElement('div');
-          s.id = 'cliSignInStatus';
-          s.style.cssText = 'font-size:11.5px;color:#a7f3d0;margin-top:8px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;';
-          if (bannerEl) bannerEl.appendChild(s);
-          return s;
-        })();
-        if (standaloneCfg && typeof callMcpTool === 'function') {
-          const prevLabel = b.textContent;
-          b.textContent = say('Opening ' + c.short + '…', 'Opening ' + plainName + '…');
-          try {
-            const res = await callMcpTool('council_cli_login', { provider: c.id });
-            const msg = say(res?.result?.structuredContent?.message || res?.error || ('Opened ' + c.short + ' sign-in window.'), res?.result?.structuredContent?.launched === false ? plainName + ' is not set up on this computer yet.' : res?.error || 'Finish signing in to ' + plainName + ' in the window that opened. Council notices when you are done.');
-            if (typeof setToast === 'function') setToast(msg);
-            statusEl.innerHTML = '';
-            const txt = document.createElement('span');
-            txt.textContent = msg;
-            const refreshBtn = document.createElement('button');
-            refreshBtn.type = 'button';
-            refreshBtn.className = 'btn';
-            refreshBtn.style.cssText = 'font-size:11px;padding:3px 9px;';
-            refreshBtn.textContent = say('Refresh status');
-            refreshBtn.onclick = async () => {
-              const chk = await callMcpTool('council_cli_login', { check_only: true }).catch(() => null);
-              if (chk?.result?.structuredContent?.providers) {
-                state.providers = chk.result.structuredContent.providers;
-                renderAll();
-              }
-            };
-            const copyBtn = document.createElement('button');
-            copyBtn.type = 'button';
-            copyBtn.className = 'btn';
-            copyBtn.style.cssText = 'font-size:11px;padding:3px 9px;';
-            copyBtn.textContent = say('Copy "' + c.cmd + '"', 'No window opened? Copy the command');
-            copyBtn.onclick = async () => {
-              if (typeof copyReviewText === 'function') await copyReviewText(c.cmd);
-              if (typeof setToast === 'function') setToast(say('Copied "' + c.cmd + '" — paste in any terminal to sign in.', 'Copied. This command, in a terminal window, signs you in.'));
-            };
-            statusEl.appendChild(txt);
-            statusEl.appendChild(refreshBtn);
-            statusEl.appendChild(copyBtn);
-            // Auto-detect when the user finishes signing in (polls every 3s for 90s)
-            if (window.__councilSignInPoll) clearInterval(window.__councilSignInPoll);
-            let polls = 0;
-            window.__councilSignInPoll = setInterval(async () => {
-              polls += 1;
-              if (polls > 30) { clearInterval(window.__councilSignInPoll); return; }
-              const chk = await callMcpTool('council_cli_login', { check_only: true }).catch(() => null);
-              const nextProviders = chk?.result?.structuredContent?.providers;
-              if (nextProviders && nextProviders[c.id]?.cliSignedIn) {
-                clearInterval(window.__councilSignInPoll);
-                state.providers = nextProviders;
-                renderAll();
-                if (typeof setToast === 'function') setToast(say('✓ ' + c.short + ' is now signed in and ready.', '✓ You are signed in. ' + plainName + ' is ready.'));
-              }
-            }, 3000);
-          } catch (err) {
-            if (typeof setToast === 'function') setToast(say('Could not open sign-in window: ' + (err?.message || 'unknown error'), "The sign-in window couldn't be opened. Try again."));
-          } finally {
-            b.textContent = prevLabel;
-          }
-        } else {
-          if (typeof copyReviewText === 'function') await copyReviewText(c.cmd);
-          if (typeof setToast === 'function') setToast(say('Copied "' + c.cmd + '" — run it in your terminal to sign in.', 'Copied. This command, in a terminal window, signs you in.'));
-        }
+        if (!pInfo.cliAvailable || (await signInTo(c.id, { another: isSignedIn, inBar: true })) === 'missing') copySetUp(c.id);
       };
       signInBtns.appendChild(b);
     });
+    homeSignIns();
   }
   const plansBtn = document.getElementById('useMyPlansBtn');
   const cliMap = { claude: 'claude-cli', codex: 'codex-cli', gemini: 'gemini-cli' };
@@ -6530,6 +6462,7 @@ function chooseChair(index, openAt, whenReady) {
   document.body.appendChild(dialog);
   dialog.onclose = () => {
     dialog.remove();
+    homeSignIns();
     if (whenReady || document.activeElement !== document.body) return;
     const at = '[data-chair="' + number + '"]';
     (document.querySelector('#advancedPanel[open] .seat-card' + at) || document.querySelector((flow.on ? '.flow-seat' : '.table-chair') + at))?.focus({ preventScroll: true });
@@ -6542,6 +6475,7 @@ function chooseChair(index, openAt, whenReady) {
   };
   function start(title, key) {
     dialog.replaceChildren();
+    delete dialog.dataset.signing;
     if (key) {
       const face = line('span', '');
       face.className = 'pick-face';
@@ -6694,6 +6628,7 @@ function chooseChair(index, openAt, whenReady) {
   }
   function done() {
     ['[aria-current]', '.pick-next .main', 'section button', 'input', 'button'].map((what) => dialog.querySelector(what)).find(Boolean)?.focus();
+    homeSignIns();
     if (typeof layoutScreen === 'function') layoutScreen();
   }
   const isOn = (key, item) => current?.provider === key && [item.value, item.also].filter(Boolean).includes(current.model || key + '-cli');
@@ -6712,23 +6647,15 @@ function chooseChair(index, openAt, whenReady) {
     if (dialog.isConnected) (key ? models(key, label) : keys());
   }
   async function signIn(key, label) {
-    const res = await callMcpTool('council_cli_login', { provider: key });
-    const login = res.result?.structuredContent;
-    if (!login?.launched) return setUp(key, label);
+    const over = signInTo(key);
     models(key, label, 'signing');
-    for (let i = 0; i < 40 && dialog.isConnected; i++) {
-      await new Promise((r) => setTimeout(r, 3000));
-      const seen = (await callMcpTool('council_cli_login', { check_only: true })).result?.structuredContent?.providers;
-      if (seen?.[key]?.cliSignedIn) {
-        state.providers = seen;
-        setToast('You are signed in. ' + label + ' is ready.');
-        return checkAgain(key, label);
-      }
+    const how = await over;
+    if (how === 'missing') copySetUp(key);
+    if (how === 'done' && whenReady) {
+      if (dialog.isConnected) dialog.close();
+      return whenReady();
     }
-  }
-  async function setUp(key, label) {
-    await copyReviewText('npm install -g ' + { claude: '@anthropic-ai/claude-code', codex: '@openai/codex', gemini: '@google/gemini-cli' }[key]);
-    setToast(say('Copied the install command for ' + label + '.', 'Copied. This command, in a terminal window, sets up ' + label + '.'));
+    if (how !== 'replaced' && dialog.isConnected && dialog.dataset.signing === key) models(key, label);
   }
   /** Where a key goes. Council reads it from a file, so nobody has to paste one into a page. */
   function keys() {
@@ -6759,8 +6686,9 @@ function chooseChair(index, openAt, whenReady) {
       index > 0 && state.seats.length > 2 && [say('Remove member'), () => commit(null)]));
 
     if (page === 'signing') {
-      nextStep('Finish signing in to ' + label + ' in the window that opened. This screen moves on by itself.', [again]);
-      leave();
+      dialog.dataset.signing = key;
+      if (signing.has(key)) dialog.appendChild(signing.get(key).box);
+      if (!whenReady) foot(back);
       return done();
     }
     if (own && info.limitNote) {
@@ -6769,7 +6697,7 @@ function chooseChair(index, openAt, whenReady) {
       return done();
     }
     if (own && !info.cliAvailable && !info.apiAvailable) {
-      nextStep(say('The ' + label + ' CLI is not installed.', 'Council works with the ' + label + ' app on this computer, and it is not here yet.'), [['Copy the setup command', () => setUp(key, label)], again]);
+      nextStep(say('The ' + label + ' CLI is not installed.', 'Council works with the ' + label + ' app on this computer, and it is not here yet.'), [['Copy the setup command', () => copySetUp(key)], again]);
       leave();
       return done();
     }
@@ -8757,6 +8685,7 @@ ${CARRY_ORBS_JS}
 ${FLOW_JS}
 const CHAT_MESSAGE = ${JSON.stringify(CHAT_MESSAGE)};
 ${CONNECT_JS}
+${SIGN_IN_JS}
 // ---- Ideas: say what you want ideas for, see a few side by side, save the one you like ----
 const ideaFolder = () => ({ scope: state.scope, repo_path: state.scope === 'general' ? undefined : (state.repoPath || undefined), session_id: sessionForFolder() });
 const castForIdeas = (want, more) => ideaCast({
@@ -10711,14 +10640,11 @@ async function fixMiss(r, m, other) {
     return askNext();
   }
   if (m.fix === 'signin') {
-    const res = await callMcpTool('council_cli_login', { provider: m.provider });
-    const login = res.result?.structuredContent;
-    if (!login?.launched) {
-      openModelsConfigurator(m.provider, { forceOpen: true });
-      return setToast(login?.message || res.error || 'Connect ' + memberName(m) + ' here first.');
-    }
-    setToast('Finish signing in there, then ask ' + memberName(m) + ' again here.');
-    return askNext();
+    const how = ['claude', 'codex', 'gemini'].includes(m.provider) ? await signInTo(m.provider, state.providers?.[m.provider]?.cliSignedIn ? { another: true, again: true } : {}) : 'missing';
+    if (how === 'done') askNext();
+    if (how !== 'missing') return;
+    openModelsConfigurator(m.provider, { forceOpen: true });
+    return setToast('Connect ' + memberName(m) + ' here first.');
   }
   if (m.fix === 'whole') {
     const box = document.getElementById('northStar');

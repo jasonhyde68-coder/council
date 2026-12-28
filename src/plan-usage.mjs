@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFile, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 
 const ASK_AGAIN_MS = 60_000;
 const NOT_FRESH_MS = 10 * 60_000;
@@ -158,6 +158,17 @@ export function getUsualModels() {
 export function letGo(child) {
   child.unref();
   for (const pipe of [child.stdin, child.stdout, child.stderr]) pipe?.unref?.();
+}
+/** Ends a program and everything it started. `now` is for when Council itself is closing and cannot wait. */
+export function endAll(child, { now = false } = {}) {
+  if (!child.pid || child.exitCode !== null) return;
+  try {
+    if (process.platform !== 'win32') process.kill(-child.pid, 'SIGKILL'); // needs a program that was started detached
+    else if (now) execFileSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+    else execFile('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }, () => {});
+  } catch {
+    child.kill('SIGKILL');
+  }
 }
 /** How to start an app: on Windows some are small scripts that need a command window. */
 export function starting(exe) {

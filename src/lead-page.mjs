@@ -1359,7 +1359,7 @@ function tableSays() {
   if (payingFor || now === 'none') {
     const open = ['claude', 'codex', 'gemini'].filter((id) => table.how[id] !== 'plan');
     return [say('Connect a provider', 'Which of these do you already pay for?'),
-      now === 'none' ? say('No signed-in CLI or key found on this machine.', 'Nothing is signed in on this computer yet. You sign in once, in its own window.') : say('Sign in to its CLI, or add a key.', 'You sign in once, in its own window.'),
+      now === 'none' ? say('No signed-in CLI or key found on this machine.', 'Nothing is signed in on this computer yet. You sign in once, on its own page.') : say('Sign in to its CLI, or add a key.', 'You sign in once, on its own page.'),
       [...open.map((id) => [id === 'codex' ? 'ChatGPT' : AIS[id], signInFor(id)]), ['I have a key', signInFor('key')],
         ...(now === 'none' ? [] : [['Not now', () => { payingFor = false; renderAll(); }, 'ghost']])]];
   }

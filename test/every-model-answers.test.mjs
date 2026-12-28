@@ -11,10 +11,10 @@ const ANSWER = JSON.stringify({ verdict: 'ok', bugs_or_risks: [] });
 const PROVIDERS = ['claude', 'codex', 'gemini'];
 const flush = () => new Promise((r) => setImmediate(r));
 
-/** Real callers against a pretend internet: no key, no cost, nothing sent. */
+/** Real callers against a pretend internet: no key, no cost, nothing sent. All on "api", or the apps on this computer would answer. */
 function pretendInternet(t, reply) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'council-answers-'));
-  const env = { COUNCIL_HOME: home, COUNCIL_CODEX_MODE: 'api', OPENROUTER_API_KEY: 'test', OPENAI_API_KEY: 'test', GEMINI_API_KEY: 'test', ANTHROPIC_API_KEY: 'test' };
+  const env = { COUNCIL_HOME: home, COUNCIL_CLAUDE_MODE: 'api', COUNCIL_CODEX_MODE: 'api', COUNCIL_GEMINI_MODE: 'api', OPENROUTER_API_KEY: 'test', OPENAI_API_KEY: 'test', GEMINI_API_KEY: 'test', ANTHROPIC_API_KEY: 'test' };
   const before = Object.fromEntries(Object.keys(env).map((k) => [k, process.env[k]]));
   Object.assign(process.env, env);
   const sent = [];

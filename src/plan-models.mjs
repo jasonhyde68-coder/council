@@ -215,6 +215,15 @@ export function openRouterPrices(ids = null) {
 
 const asking = new Map();
 const askedAt = {};
+/** Another account may have another plan, so what the last one could use says nothing any more. */
+export function forgetPlanModels(id) {
+  const all = readSaved();
+  delete all[id];
+  delete askedAt[id];
+  try {
+    fs.writeFileSync(file(), JSON.stringify(all));
+  } catch { /* there was nothing saved */ }
+}
 /** Asks again what has grown old: names of models after an hour, OpenRouter's price list after a day, a balance after a minute. */
 export function refreshPlanModels({ claude, codex, gemini, openrouterKey } = {}, { background = false, afterAnswer = false, fetchImpl = fetch } = {}) {
   const saved = readSaved();

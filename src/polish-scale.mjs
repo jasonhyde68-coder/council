@@ -57,9 +57,8 @@ export const POLISH_SCALE_CSS = String.raw`
 
 /* ---- FRONT PAGE POLISH (Step 3) ---- */
 /* 1. Distinct green/teal Download app pill — obvious until installed, never competing with --blaze */
-.one-screen #appPill{background:var(--green);color:#ffffff;border:1px solid transparent;font-size:var(--t-xs);font-weight:650;padding:5px var(--s-3);text-decoration:none}
-.one-screen.dark #appPill{color:var(--paper)}
-.one-screen #appPill:hover{filter:brightness(1.06)}
+.one-screen #appPill{background:none;color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 55%,transparent);font-size:var(--t-xs);font-weight:650;padding:5px var(--s-3);text-decoration:none}
+.one-screen #appPill:hover{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
 
 /* 2. Neutral Review | Ideas segmented control and refined ★ Lead badge (never filled --blaze) */
 .one-screen .ask-modes{background:var(--side);border:1px solid var(--line);padding:2px;gap:2px}

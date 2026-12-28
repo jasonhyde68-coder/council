@@ -105,10 +105,10 @@ test('the first visit has one thing to do, and every result has its next step', 
   const three = { ...findTable({ claude, codex, gemini: plan('gemini') }) };
   const [title, who] = says(three).tableSays();
   assert.deepEqual([title, who], ['Your Council is ready', 'Claude, Codex and Gemini can answer now, all on plans you already have.']);
-  assert.deepEqual([...labels(says(three, { scope: 'repo', readable: 5 }).tableSays())], ['Check my project']);
+  assert.deepEqual([...labels(says(three, { scope: 'repo', readable: 5 }).tableSays())], [], 'having a folder checked is at the folder');
   assert.match(says(findTable({ claude })).tableSays()[1], /^Claude answers with three different models/);
   assert.match(says(findTable({ codex })).tableSays()[1], /^Codex gives three separate answers/, 'the same model three times is not called three models');
-  assert.deepEqual([...labels(says(findTable({ claude })).tableSays())], ['Add your project', 'Think of something to build', 'I pay for another one']);
+  assert.deepEqual([...labels(says(findTable({ claude })).tableSays())], ['Think of something to build', 'I pay for another one']);
   const keys = says(findTable({ openrouter: key })).tableSays();
   assert.match(keys[1], /a question costs about \$0\.03/);
   assert.deepEqual([...labels(keys)], ['Use my key', 'I pay for a plan']);
@@ -117,7 +117,7 @@ test('the first visit has one thing to do, and every result has its next step', 
   assert.equal(says(three, { objective: 'Is this safe?' }).tableSays(), null, 'it makes room for a question');
   assert.equal(says(null, { tableSet: true }).tableSays(), null, 'someone who has a table is not asked to set one');
   const here = { tableSet: true, left: { sessions: [{ asked: [], commits: [{}] }] }, scope: 'repo', readable: 5 };
-  assert.deepEqual([...labels(says(null, here).tableSays())], ['Check my project'], 'closing the window does not take the first step away');
+  assert.equal(says(null, here).tableSays()[0], 'Your Council is ready', 'closing the window does not take the first step away');
   for (const over of [{ recentRuns: [{}] }, { left: { sessions: [{ asked: [{}] }] } }, { left: { earlier: [{}] } }, { objective: 'Is this safe?' }, { left: null }]) assert.equal(says(null, { ...here, ...over }).tableSays(), null, 'it opens clean for who asked before: ' + JSON.stringify(over));
   assert.match(LEAD_CSS, /\.no-table :is\([^)]*#composerCard/, 'nothing else asks for attention');
 });
@@ -137,6 +137,10 @@ test('/council on its own opens the table: the one that is running, a new one, n
   assert.deepEqual(await openTable({ places: [other], spare: council, open, start: (port) => { started.push(port); return port === other ? free : null; } }), { url: `http://127.0.0.1:${council}`, started: true });
   assert.deepEqual(started, [other, council]);
   assert.equal(opened.length, 2);
+  assert.equal((await openTable({ places: [council], open, lead: 'codex' })).url, `http://127.0.0.1:${council}`);
+  assert.equal(opened.pop(), `http://127.0.0.1:${council}/?lead=codex`, 'opened from Codex, it says so');
+  await openTable({ places: [council], open, lead: 'claude', run: 'r-1' });
+  assert.equal(opened.pop(), `http://127.0.0.1:${council}/?lead=claude&run=r-1`, 'and which answer was open');
   await assert.rejects(openTable({ places: [other], spare: other, open, start: () => free }), /did not open/);
   assert.match(COUNCIL_SKILL_MD, /`\/council` with nothing after it opens Council:\*\* Call `council_open_table`/);
 });

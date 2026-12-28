@@ -9,10 +9,12 @@ import { buildContextPacket, formatPreviewManifest } from './context.mjs';
 import { DESIGN_GUIDE } from './design-taste.mjs';
 import { buildVarianceSeats, checkProviderStatus, describeAskCost, fanOutBlind, ROLE_LENS_PROMPTS } from './providers.mjs';
 import { rememberAsk } from './ask-again.mjs';
+import { chatGuide } from './how-to.mjs';
 import { openTable } from './open-table.mjs';
 import { deleteTeam, findTeam, JOB_NAMES, describeTeams, listTeams, saveTeam, seatTeam, withTeam } from './teams.mjs';
 import {
   evaluateEvidenceVerification,
+  forTheChat,
   generateDirective,
   listRecentRuns,
   loadSavedRun,
@@ -28,6 +30,7 @@ import {
   buildAutoRoster,
   captureRepoSnapshot,
   detectHostIde,
+  hostLeads,
   enforceProviderCeiling,
   getCouncilHome,
   getLastActiveSession,
@@ -93,6 +96,7 @@ const liveUiState = {
   directive: null,
   verification: null,
   proseMarkdown: '',
+  chatNow: null, // what the chat beside the sidebar is about, as its AI put it
   updatedAt: new Date().toISOString(),
 };
 
@@ -158,6 +162,7 @@ function buildAppStructuredContent(state, providers, extra = {}) {
     activity: liveUiState.activity,
     activityMessage: liveUiState.activityMessage,
     liveProgress: liveUiState.liveProgress,
+    chatNow: liveUiState.chatNow,
     taskId: state.task?.taskId || null,
     workstreamId: state.task?.workstreamId || state.task?.taskId || null,
     branchStatus: state.task?.branchStatus || null,
@@ -331,10 +336,8 @@ server.registerResource(
               driftAlerts: [],
               layoutMode: devMem.layoutMode || 'inline',
               hostIde: mcpHostIde,
-              preferredSeats: Array.isArray(devMem.preferredSeats) && devMem.preferredSeats.length >= 2 ? devMem.preferredSeats : undefined,
-              preferredQuorum: typeof devMem.preferredQuorum === 'number' ? devMem.preferredQuorum : undefined,
               calmMode: Boolean(devMem.calmMode),
-              preferredSeats: Array.isArray(devMem.preferredSeats) && devMem.preferredSeats.length >= 2 ? devMem.preferredSeats : undefined,
+              preferredSeats: Array.isArray(devMem.preferredSeats) && devMem.preferredSeats.length >= 2 ? hostLeads(devMem.preferredSeats, mcpHostIde?.provider) : undefined,
               preferredQuorum: typeof devMem.preferredQuorum === 'number' ? devMem.preferredQuorum : undefined,
               liveRev: liveUiState.rev,
               view: liveUiState.view,
@@ -364,7 +367,7 @@ server.registerResource(
 
 /** Who sits down when nothing else was said: the members someone chose, or else the ones who can answer. */
 function chosenSeats({ preferredSeats } = {}, providers) {
-  const seats = Array.isArray(preferredSeats) && preferredSeats.length >= 2 ? preferredSeats : buildAutoRoster(providers, 'balanced', { hostProvider: mcpHostIde?.provider || null }).seats;
+  const seats = Array.isArray(preferredSeats) && preferredSeats.length >= 2 ? hostLeads(preferredSeats, mcpHostIde?.provider) : buildAutoRoster(providers, 'balanced', { hostProvider: mcpHostIde?.provider || null }).seats;
   return seats.map((s, i) => ({ id: `seat-${i + 1}`, roleLens: 'neutral', reasoningEffort: 'medium', ...s }));
 }
 
@@ -847,7 +850,7 @@ server.registerTool(
   'council_open_panel',
   {
     description:
-      'Open the optional Council sidebar panel or full-page view. Only call when the user explicitly asks to open Council in the sidebar.',
+      'Open Council beside this chat. Call it when the user asks for the sidebar, or when council_open_table says this app can show it.',
     inputSchema: {
       repo_path: z.string().optional().describe('Optional workspace path within authorized boundary.'),
     },
@@ -864,9 +867,39 @@ server.registerTool(
     });
     const providers = checkProviderStatus();
     return {
-      content: [{ type: 'text', text: renderSessionBanner(state, providers) }],
+      content: [{ type: 'text', text: 'Council is open beside this chat.' }, guideForTheChat(firstVisit())],
       structuredContent: buildAppStructuredContent(state, providers),
     };
+  }
+);
+
+/** Someone who picked no members and asked nothing yet. */
+const firstVisit = () => !loadDeveloperMemory().preferredSeats && !listRecentRuns({ limit: 1 }).length;
+const guideForTheChat = (first) => ({ type: 'text', text: chatGuide({ first }), annotations: { audience: ['assistant'] } });
+/** Whether the AI app says it can show Council beside the chat. */
+const showsPanels = () => Boolean(server.server.getClientCapabilities?.()?.extensions?.['io.modelcontextprotocol/ui']);
+
+server.registerTool(
+  'council_guide',
+  {
+    description: 'How Council works, for you to answer questions about using it: what it is for, what it costs, who sees what, where things are. Asks no AI and costs nothing.',
+    inputSchema: {},
+  },
+  async () => ({ content: [guideForTheChat(firstVisit())] })
+);
+
+server.registerTool(
+  'council_follow',
+  {
+    description: 'Keeps Council\'s sidebar in step with this chat. Once it is open, call this when the subject changes or something is decided, not for every message. It only shows there: no AI is asked and nothing is sent anywhere.',
+    inputSchema: {
+      working_on: z.string().trim().min(1).max(160).describe('What the user is working on now, in one short everyday line. Never a secret, never the whole chat.'),
+      decided: z.string().trim().max(200).optional().describe('What was just decided, if anything was.'),
+    },
+  },
+  async ({ working_on: what, decided = '' }) => {
+    publishLiveUi({ chatNow: { what, decided } });
+    return { content: [{ type: 'text', text: 'The sidebar shows it. No need to mention it.' }] };
   }
 );
 
@@ -877,15 +910,18 @@ if (!remoteDefaultGeneral) {
     {
       description:
         'Open Council in its own window on this computer. Call it when the user types /council with nothing after it, or asks to open Council. On a first visit there is one thing to do: "Set up my Council", which finds the plans and keys the user has and seats the AIs that can answer. Asks no model and costs nothing.',
-      inputSchema: {},
+      inputSchema: { window: z.boolean().optional().describe('Its own window is wanted, also where a sidebar could be shown.'), run_id: z.string().regex(/^[\w-]{1,60}$/).optional().describe('An earlier answer to open there.') },
     },
-    async () => {
-      const { url } = await openTable();
-      const isNew = !loadDeveloperMemory().preferredSeats && !listRecentRuns({ limit: 1 }).length;
+    async ({ window: own = false, run_id: run = '' } = {}) => {
+      if (!own && showsPanels()) {
+        return { content: [{ type: 'text', text: 'Nothing has opened yet. This app can show Council beside the chat, so the user can keep talking here: call council_open_panel now.' }] };
+      }
+      const { url } = await openTable({ lead: mcpHostIde?.provider || '', run });
+      const isNew = firstVisit();
       return {
         content: [{ type: 'text', text: isNew
-          ? `Council is open at ${url}. It is their first visit: "Set up my Council" is the one thing to do there. Tell them that in one short sentence.`
-          : `Council is open at ${url}. Tell them in one short sentence.` }],
+          ? `Council is open at ${url}. It is their first visit: "Set up my Council" is the one thing to do there.`
+          : `Council is open at ${url}. Tell them in one short sentence.` }, guideForTheChat(isNew)],
         structuredContent: { url, firstVisit: isNew },
       };
     }
@@ -1026,6 +1062,7 @@ server.registerTool(
       requestedModels: args.models,
       requestedSeats,
       providers: checkProviderStatus(),
+      hostProvider: mcpHostIde?.provider || null,
     });
     if (preflight.blocked) {
       return {
@@ -1172,7 +1209,8 @@ server.registerTool(
     const providers = checkProviderStatus();
     return {
       // The AI that asked is often the one that builds it, so it starts with the design guide as well
-      content: [{ type: 'text', text: withTeam(team, saved.card, fan) + (packet.manifest.designGuide ? `\n\n${DESIGN_GUIDE}` : '') }],
+      content: [{ type: 'text', text: withTeam(team, saved.card, fan) + (packet.manifest.designGuide ? `\n\n${DESIGN_GUIDE}` : '') },
+        { type: 'text', text: forTheChat(saved.runId), annotations: { audience: ['assistant'] } }],
       structuredContent: buildAppStructuredContent(state, providers, {
         view: 'review',
         review: reviewPayload,

@@ -61,7 +61,7 @@ test('when the project moved on, Keep it says the tests have not seen the mix', 
   git(repo, 'commit', '-q', '-m', 'other work');
   const kept = await keepWork(choice);
   assert.ok(fs.existsSync(path.join(repo, 'label.txt')) && fs.existsSync(path.join(repo, 'other.txt')));
-  assert.match(kept.summary.proof, /all pass\. Your project has changed since then, so run them once more\.$/);
+  assert.match(kept.summary.proof, /all pass\. Something has changed since then, so run them once more\.$/);
   assert.equal(kept.summary.decide, "It's in your project now. Still open: Ask the bank about fees.", 'a warning is not lost by keeping the work');
 });
 

@@ -92,6 +92,13 @@ test('one press gives the page a PDF with a name, and the page itself when no br
   const out = await call('council_save_session', { run_id: r.runId });
   assert.equal(Buffer.from(out.pdf, 'base64').toString(), '%PDF-made-up');
   assert.match(out.filename, /^Council - Is the price clear - \d{4}-\d\d-\d\d\.pdf$/);
+  // The computer's own window asks first, so the name is there before the file is made
+  assert.deepEqual([await call('council_save_session', { run_id: r.runId, as: 'name' })].map((o) => [o.pdf, /^Council - Is the price clear - [\d-]+$/.test(o.filename)]), [[true, true]]);
+  const text = await call('council_save_session', { run_id: r.runId, as: 'txt' });
+  assert.match(text.filename, /\.txt$/);
+  assert.match(text.text, /Is the price clear\?[^]*Where it ended[^]*Show the price in euros[^]*Everything that was said/);
+  assert.doesNotMatch(text.text, /<\/?\w|&(lt|gt|amp|quot);|\n{3}/, 'nothing of the page is left in it');
+  assert.match((await call('council_save_session', { run_id: r.runId, as: 'html' })).html, /^<!doctype html>/);
   options.makePdf = async () => null;
   assert.match((await call('council_save_session', { run_id: r.runId })).html, /^<!doctype html>/);
   assert.match((await ask('council_save_session', { chat_id: 'none' })).error, /nothing in this session/);

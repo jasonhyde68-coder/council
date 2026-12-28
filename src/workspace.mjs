@@ -52,6 +52,10 @@ export function isAppInstallDir(dirPath, app = process.versions.electron ? path.
   );
 }
 
+/** The folder Council itself runs from. Someone who just installed it stands in there, and it is not their project. */
+const OWN_FOLDER = canonicalPath(path.resolve(import.meta.dirname, '..'));
+export const isCouncilsOwn = (dirPath) => Boolean(dirPath) && isPathWithinRoot(dirPath, OWN_FOLDER);
+
 export function isOverbroadRoot(dirPath) {
   if (!dirPath) return true;
   const norm = canonicalPath(dirPath);
@@ -119,7 +123,7 @@ export function isPathWithinRoot(targetPath, rootPath) {
  * Uses explicit startup allowlist (COUNCIL_ALLOWED_WORKSPACES or passed allowedWorkspaces),
  * or combines MCP host roots + human-only ~/.council/config.json trustedWorkspaces + safe cwd.
  * With none of those, there is no project ('__general__'): a start folder that is a whole drive, a whole user folder or
- * an app's own folder never counts as one, and nothing inside it can be asked for.
+ * an app's own folder, Council's included, never counts as one, and nothing inside it can be asked for.
  * Never silently disables isolation when repo_path is omitted.
  */
 export function resolveAuthorizedWorkspace(
@@ -139,7 +143,9 @@ export function resolveAuthorizedWorkspace(
     const trusted = loadTrustedWorkspaces(councilHome);
     const cwd = process.cwd();
     const combined = [...validMcpRoots, ...trusted];
-    if (!isAppInstallDir(cwd) && !isOverbroadRoot(cwd)) {
+    // Who works on Council itself adds its folder once, like any other project
+    const own = isCouncilsOwn(cwd) && !trusted.some((p) => isPathWithinRoot(cwd, p));
+    if (!own && !isAppInstallDir(cwd) && !isOverbroadRoot(cwd)) {
       combined.unshift(cwd);
     }
     if (combined.length === 0) {
@@ -751,40 +757,29 @@ const SINGLE_ACCOUNT_SEATS = {
  */
 export function detectHostIde(clientInfo = null, env = process.env) {
   const rawName = String(clientInfo?.name || '').trim();
-  const lower = rawName.toLowerCase();
-  if (lower.includes('antigravity') || lower.includes('gemini') || env.ANTIGRAVITY_LS_ADDRESS || env.ANTIGRAVITY_CSRF_TOKEN) {
-    return { name: rawName || 'Antigravity', provider: 'gemini', label: 'Host IDE (Antigravity)' };
-  }
-  if (lower.includes('claude') || env.CLAUDECODE || env.CLAUDE_CODE) {
-    return { name: rawName || 'Claude Code', provider: 'claude', label: 'Host IDE (Claude Code)' };
-  }
-  if (lower.includes('codex') || lower.includes('openai') || env.CODEX_CLI || env.CODEX_SANDBOX) {
-    return { name: rawName || 'Codex', provider: 'codex', label: 'Host IDE (Codex)' };
-  }
-  if (lower.includes('cursor') || env.CURSOR_TRACE_ID) {
-    return { name: rawName || 'Cursor', provider: null, label: 'Host IDE (Cursor)' };
-  }
-  if (lower.includes('windsurf') || env.WINDSURF_SESSION) {
-    return { name: rawName || 'Windsurf', provider: null, label: 'Host IDE (Windsurf)' };
-  }
-  if (rawName) {
-    return { name: rawName, provider: null, label: `Host IDE (${rawName})` };
-  }
-  return { name: 'Host IDE', provider: null, label: 'Host IDE' };
+  const known = [
+    ['Antigravity', 'gemini', /antigravity|gemini/i, env.ANTIGRAVITY_LS_ADDRESS || env.ANTIGRAVITY_CSRF_TOKEN],
+    ['Claude Code', 'claude', /claude/i, env.CLAUDECODE || env.CLAUDE_CODE],
+    ['Codex', 'codex', /codex|openai/i, env.CODEX_CLI || env.CODEX_SANDBOX],
+    ['Cursor', null, /cursor/i, env.CURSOR_TRACE_ID],
+    ['Windsurf', null, /windsurf/i, env.WINDSURF_SESSION],
+  ];
+  // What an app says about itself counts first: Claude Code can run in Antigravity's terminal, and then has its marks too
+  const host = known.find(([, , says]) => says.test(rawName)) || known.find(([, , , mark]) => mark);
+  if (host) return { name: rawName || host[0], provider: host[1], label: `Host IDE (${host[0]})` };
+  return { name: rawName || 'Host IDE', provider: null, label: rawName ? `Host IDE (${rawName})` : 'Host IDE' };
+}
+
+/** The AI app someone calls Council from leads. It takes the first place if it is a member; nobody is added, as each member costs a call. */
+export function hostLeads(seats, hostProvider) {
+  if (!hostProvider || !Array.isArray(seats) || seats.length < 2) return seats;
+  const host = seats.find((s) => s.provider === hostProvider);
+  return host ? [{ ...host, isHostIde: true }, ...seats.filter((s) => s !== host)] : seats;
 }
 
 export function buildAutoRoster(providers = {}, tier = 'balanced', options = {}) {
   const hostProvider = options?.hostProvider || null;
-  const promoteHostOrchestrator = (list) => {
-    if (!hostProvider || !Array.isArray(list) || list.length < 2) return list;
-    const idx = list.findIndex((s) => s.provider === hostProvider);
-    if (idx < 0) return list;
-    if (idx === 0) return list.map((s, i) => (i === 0 ? { ...s, isHostIde: true } : s));
-    const next = list.slice();
-    const [hostSeat] = next.splice(idx, 1);
-    next.unshift({ ...hostSeat, isHostIde: true });
-    return next;
-  };
+  const promoteHostOrchestrator = (list) => hostLeads(list, hostProvider);
   // What a plan covers comes first. Keys are charged per question, so they only sit down when there is no plan to use.
   const core = ['claude', 'codex', 'gemini', 'openrouter'];
   const how = accessTo(providers);
@@ -851,10 +846,10 @@ export function buildAutoRoster(providers = {}, tier = 'balanced', options = {})
  * The table someone gets without choosing anything. 'set' means it can answer now. Keys cost money per question, so with
  * nothing else to use it says 'keys' first, and only sits them down once their owner says so.
  */
-export function findTable(providers = {}, { useKeys = false } = {}) {
+export function findTable(providers = {}, { useKeys = false, hostProvider = null } = {}) {
   const how = accessTo(providers);
   const kinds = Object.values(how);
-  const roster = buildAutoRoster(providers);
+  const roster = buildAutoRoster(providers, 'balanced', { hostProvider });
   const state = kinds.includes('plan') ? 'set' : roster.connected.length ? (useKeys ? 'set' : 'keys') : kinds.includes('resting') ? 'resting' : 'none';
   return { state, how, by: roster.connected, seats: roster.connected.length ? roster.seats : [] };
 }
@@ -870,6 +865,7 @@ export function resolveAskPreflight({
   requestedModels = null,
   requestedSeats = null,
   providers = null,
+  hostProvider = null,
 }) {
   if (state?.paused || state?.task?.paused) {
     return {
@@ -910,7 +906,7 @@ export function resolveAskPreflight({
   } else if (Array.isArray(state?.task?.seats) && state.task.seats.length > 0) {
     candidateSeats = state.task.seats;
   } else if (!normalizedModels && !state?.task && providers) {
-    const auto = buildAutoRoster(providers);
+    const auto = buildAutoRoster(providers, 'balanced', { hostProvider });
     if (auto.connected.length > 0) candidateSeats = auto.seats;
   }
 

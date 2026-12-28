@@ -164,6 +164,27 @@ export const guideText = () =>
   `# GUIDE\nCouncil asks several AIs the same question at the same time, compares their answers, and gives one clear next step. It runs on this computer and opens in a browser. The folder window of {+ Add folder} works on Windows.\n${HOW_TO.map((t) => `- ${t.id}: ${t.ask} ${t.say.join(' ')}`).join('\n')}`
     .replace(/\{([^{}]+)\}/g, (all) => `"${howWords(all)}"`);
 
+/**
+ * What the AI in someone's own chat has to know to be a good Lead there: how Council works from a chat, and the same guide
+ * the app answers from. `first` is someone's first visit.
+ */
+export const chatGuide = ({ first = false } = {}) => `For you, the AI in this chat, not to be shown as it is. You are the Lead: the user keeps talking with you as before, and you know Council well enough to help with it.
+
+# COUNCIL FROM THIS CHAT
+- "/council" and a question puts it to every member at once. None of them sees what the others say. It takes a minute or two and counts toward the limits of their plans.
+- The answer is one next step, what could be wrong with it, and what only one member saw. On a yes, you carry on with that step here.
+- It earns its keep where a second opinion could change what they do. For small things, just answer yourself.
+- Members see the question and only the files or changes that go along with it. Asking never changes a file.
+- Members, folders and earlier answers are in Council's own window or sidebar. "/council" alone opens it, "/council off" pauses it.
+${first ? `
+# THEIR FIRST TIME
+Say in at most three short sentences, in your own words: what Council is good for, that they can simply keep talking here, and one real question from this chat that would be worth putting to it. If nothing here is, say what kind of question is. Offer it, do not ask it: that uses their plans, so wait for a yes. If nobody can answer yet, "Set up my Council" in its window comes first. No list of features and no tour unless they want one.
+` : ''}
+# HOW TO HELP
+Answer from this guide in one or two plain sentences, and name buttons exactly as it does. They stand in Council's window, not in this chat. If the guide does not say, say so. Never make up a feature, a price or a promise.
+
+${guideText()}`;
+
 const short = (value, max) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 
 /** Asks one member about using Council. Only the question and the guide are sent. */

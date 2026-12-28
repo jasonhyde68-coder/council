@@ -126,6 +126,10 @@ body.one-screen.flow-on main.workspace>#flow{display:flex;flex:1 1 0;min-height:
 .flow-seat[data-verdict="partly"]{--verdict:var(--amber)}
 .flow-seat[data-verdict="against"]{--verdict:var(--rose)}
 .flow-seat[data-verdict] .flow-is{color:var(--verdict,var(--muted))}
+/* A sign as well as a color: the green of "agrees" is close to the color of Codex */
+.flow-seat[data-verdict="agrees"] .flow-is:not(:empty)::before{content:'✓ '}
+.flow-seat[data-verdict="partly"] .flow-is:not(:empty)::before{content:'≈ '}
+.flow-seat[data-verdict="against"] .flow-is:not(:empty)::before{content:'✕ '}
 .flow-seat[data-state="working"] .flow-sign .sign{animation:flowThink 9s linear infinite}
 @keyframes flowThink{to{transform:rotate(360deg)}}
 .flow-seat:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -180,6 +184,8 @@ body.one-screen.flow-on main.workspace>#flow{display:flex;flex:1 1 0;min-height:
 #flowTop button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #flowHead{color:var(--ink);font:400 var(--head,clamp(30px,3.1vw,44px))/1.12 var(--serif);letter-spacing:-.032em;text-wrap:balance;overflow-wrap:anywhere;white-space:pre-line;outline:none}
 #flowHead.scrolls{text-wrap:wrap}
+#flow .flow-ghost{color:var(--ink);font:400 1px/1.12 var(--serif);letter-spacing:-.032em;text-wrap:balance;overflow-wrap:anywhere;white-space:pre-line}
+#flow[data-mode="work"] #flowHead{position:relative;z-index:1} /* on its way out of the box it is in front */
 #flowHead.scrolls:not([data-more]){overflow:visible!important} /* a part of a pixel is not worth a scroll bar */
 #flowHead.long{font-family:inherit;font-size:16px;line-height:1.55;letter-spacing:0;text-wrap:wrap}
 #flowSub{max-width:56ch;color:var(--muted);font-size:15.5px;line-height:23px;text-wrap:pretty}
@@ -208,6 +214,13 @@ body.one-screen.flow-on main.workspace>#flow{display:flex;flex:1 1 0;min-height:
 #flowFoot{display:flex;flex-direction:column;gap:4px;color:var(--muted);font-size:12.5px;line-height:18px}
 #flowFoot>*{margin:0!important;padding:0!important;text-align:left}
 #flowFoot :is(#estMeta,#availNote){font-size:12.5px}
+#flowFoot{position:relative}
+#flowFoot #devSwitch{position:absolute;right:0;top:-7px;display:flex;align-items:center;gap:6px;box-sizing:border-box;min-height:32px;padding:0 12px 0 9px!important;border:1px solid var(--line);border-radius:16px;background:none;color:var(--muted);font:inherit;font-weight:600;cursor:pointer;transition:color .16s,border-color .16s,background-color .16s}
+#flowFoot #devSwitch .ico{width:16px;height:16px}
+#flowFoot #devSwitch[aria-checked="true"]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent)}
+@media (hover:hover){#flowFoot #devSwitch:hover{border-color:var(--accent);color:var(--ink)}}
+#flow.tall #flowFoot #devSwitch{position:static}
+#flow.tall[data-mode="chat"] #flowFoot #devSwitch,#flow[data-mode="setup"] #flowFoot #devSwitch{display:none}
 #flowFoot .idea-cast:not(.hidden){justify-content:flex-start;text-align:left}
 
 /* The question box */
@@ -219,9 +232,12 @@ body.one-screen.flow-on main.workspace>#flow{display:flex;flex:1 1 0;min-height:
 #flow #northStar{field-sizing:content;box-sizing:border-box;width:100%;min-height:76px;max-height:min(232px,30dvh);margin:0;padding:0 2px;resize:none;color:var(--ink);font-size:16px;line-height:24px}
 #flow #northStar:focus-visible{outline:none} /* the whole box shows it */
 #flow #composerCard :is(#trackSessionBtn,.composer-bar .spacer){display:none} /* it is behind the plus as well */
-#flow .depth-trigger{position:relative;display:flex;align-items:center;gap:7px;height:40px;padding:0 10px;border-radius:999px;color:var(--muted)}
-#flow .depth-trigger:hover{color:var(--ink)}
-#flow .depth-trigger #depthSelect{height:100%;margin:0;padding:0;border:0;background:none;color:inherit!important;font-size:13px;appearance:none;cursor:pointer}
+/* How hard members think: only the arrow. Pointing at it says what is chosen, and anything but Normal gives it color */
+#flow .depth-trigger{position:relative;display:flex;align-items:center;justify-content:center;width:36px;height:40px;border:1px solid transparent;border-radius:999px;color:var(--muted)}
+#flow .depth-trigger:hover{border-color:var(--line);color:var(--ink)}
+#flow .depth-trigger.set{color:var(--accent)}
+#flow .depth-trigger:focus-within:has(:focus-visible){outline:2px solid var(--accent);outline-offset:1px}
+#flow .depth-trigger #depthSelect{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;opacity:0;font-size:13px;cursor:pointer}
 #flow .depth-trigger::after{content:'';flex:none;width:6px;height:6px;border-right:1.6px solid;border-bottom:1.6px solid;transform:translateY(-2px) rotate(45deg);pointer-events:none}
 #flow #composerCard>.composer-bar{grid-column:1;display:flex;flex-wrap:nowrap;align-items:center;gap:6px;margin:8px 0 0;padding:0;border:0}
 #flow #composerCard>.ask-pair{grid-column:2!important;grid-row:auto;align-self:end;display:flex;flex-direction:row;align-items:center;justify-content:flex-end;gap:6px;margin:8px 0 0}
@@ -250,12 +266,17 @@ body.one-screen.flow-on main.workspace>#flow{display:flex;flex:1 1 0;min-height:
 #flow:is([data-mode="behind"],[data-mode="work"]) #flowSay{gap:16px}
 #flow[data-mode="behind"] #flowSay{max-width:760px}
 #flow[data-mode="behind"] :is(#flowHead,#flowSub){display:none}
-#flow:not([data-mode="behind"]) #flowPane{display:none}
+#flow:not([data-mode="behind"]) #flowPane,#flowPane:empty{display:none}
+/* The Lead has answered: what it found, the step and its button. The Weave stays above and the box below, only the words change */
+#flowPane :is(.talk-next,.talk-council){display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:0;padding:0;border:0;background:none}
+#flowPane .talk-council{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);border-radius:0}
+#flowPane :is(.talk-next,.talk-council)>span{flex:1 1 100%}
+#flowPane .talk-next>span{font-size:17px;font-weight:600;line-height:24px}
+#flowPane :is(.talk-next,.talk-council) small{font-size:12.5px;line-height:18px}
+#flowPane small.talk-who{color:var(--muted);font-weight:400}
+#flowPane :is(.talk-next,.talk-council) .btn{min-height:42px;padding:9px 18px;border-radius:999px;font-size:14.5px;font-weight:600}
+#flowPane .talk-by{margin-top:14px;font-size:12.5px;line-height:18px}
 
-/* The words that change come in quietly */
-@keyframes flowIn{from{opacity:0;transform:translateY(6px)}}
-#flow.comes :is(#flowTop,#flowHead,#flowSub,#flowDoubt,#flowPane,#flowDo){animation:flowIn .42s cubic-bezier(.23,1,.32,1) backwards}
-#flow.comes #flowHead{animation-delay:.04s}#flow.comes :is(#flowSub,#flowDoubt){animation-delay:.08s}#flow.comes :is(#flowPane,#flowDo){animation-delay:.12s}
 
 /* A side pane or a small window: everyone in a row on top, the threads run down into the step */
 #flow.tall #flowStage{display:flex;flex-direction:column;width:auto;flex:1 1 0;min-width:0;margin:0;padding:8px 14px 12px}
@@ -283,6 +304,18 @@ body.one-screen.flow-on main.workspace>#flow{display:flex;flex:1 1 0;min-height:
 #flow.tall.many .flow-seat[data-verdict="against"] .flow-is:not(:empty)::before{content:'✕'}
 #flow.tall.many .flow-is{font-size:10px;line-height:12px}
 #flow.tall #flowGap{flex:none;height:var(--gap,clamp(26px,9dvh,84px))}
+#flow.tall #flowLines{z-index:1}
+#flow.tall.docks #flowTop{flex-wrap:wrap}
+/* Before a question everything hangs under the point where the threads meet */
+#flow.tall:is([data-mode="ask"],[data-mode="ideas"]) #flowTop{justify-content:center}
+#flow.tall:is([data-mode="ask"],[data-mode="ideas"]) #flowTop .copy-box{flex:0 1 auto}
+#flow.tall:is([data-mode="ask"],[data-mode="ideas"]) :is(#flowHead,#flowSub){text-align:center;text-wrap:balance}
+#flow.tall:is([data-mode="ask"],[data-mode="ideas"]) #flowDo{justify-content:center}
+#flow.tall:is([data-mode="ask"],[data-mode="ideas"]) #flowFoot{align-items:center;text-align:center}
+/* The page's own color behind the names: with a picture as the sky they stay readable, without one nobody sees it */
+#flow.tall #flowSeats{background:radial-gradient(closest-side,color-mix(in srgb,var(--paper) 86%,transparent) 55%,transparent)}
+#flow.tall .flow-who{text-shadow:0 0 2px var(--paper),0 0 6px var(--paper)}
+#flow.tall.docks #flowTop .folder-note{flex:1 0 100%;max-width:none;margin:0;text-align:center}
 #flow.tall #flowSay{flex:0 1 auto;justify-content:flex-start;gap:11px;width:100%;max-width:640px;height:auto;margin:0 auto;padding:8px 0 0}
 #flow.tall:not([data-mode="chat"],[data-mode="behind"]) #flowStage{justify-content:safe center}
 #flow.tall #flowHead{--head:clamp(24px,7.4vw,34px)}
@@ -291,7 +324,16 @@ body.one-screen.flow-on main.workspace>#flow{display:flex;flex:1 1 0;min-height:
 #flow.tall:is([data-mode="chat"],[data-mode="behind"]) #flowGap{height:26px}
 #flow.tall:is([data-mode="chat"],[data-mode="behind"]) #flowSay{flex:1 1 0}
 #flow.tall[data-mode="chat"] :is(.flow-model,.flow-is){display:none}
+#flow.tall #flowPane .talk-next>span{font-size:15.5px;line-height:21px}
+#flow.tall #flowPane :is(.talk-next,.talk-council) .btn{min-height:38px;padding:7px 14px;font-size:13.5px}
 #flow.tall #northStar{min-height:72px;font-size:15px;line-height:22px}
+#flow.tall[data-mode="chat"] #northStar{min-height:24px}
+#flow.tall :is(#flowTop,#flowHead,#flowPane){text-shadow:0 0 2px var(--paper),0 0 8px var(--paper)}
+#flow.tall #flowPane .btn{text-shadow:none}
+#flow.tall.low #flowSay{gap:8px}
+#flow.tall.low #northStar{min-height:46px}
+#flow.tall.lower #flowSub{display:none}
+#flow.tall.lowest .flow-model{display:none}
 #flow.tall #leadTalk{font-size:14px;line-height:1.5}
 #flow.tall #flowDo .btn{min-height:38px;padding:7px 14px;font-size:13.5px}
 #flow.tall #flowDo .btn.plain{padding-inline:7px}
@@ -307,12 +349,8 @@ body.one-screen.flow-on main.workspace>#flow{display:flex;flex:1 1 0;min-height:
 @container flowbox (max-width:400px){
 #flow #copyPrompt .ico{display:none}
 }
-@container flowbox (min-width:331px) and (max-width:400px){
-#flow .depth-trigger{width:26px;height:36px;padding:0;justify-content:center}
-#flow .depth-trigger #depthSelect{position:absolute;inset:0;width:100%;opacity:0}
-}
 @container flowbox (max-width:400px){
-#flow .depth-trigger{height:34px;padding:0 6px}
+#flow .depth-trigger{width:28px;height:36px}
 #flowPane .said-head{flex-wrap:wrap}
 #flowPane .said-head h3{font-size:21px;overflow-wrap:normal}
 #flowPane .said-head>svg{width:34px;height:34px}
@@ -342,6 +380,8 @@ body.one-screen[data-surface="companion"] :is(#companionOverview,#mobileActionDo
 [data-surface="companion"] .panel-recent button{min-width:0;padding:7px 0;border:0;border-radius:0;background:none;transform:none}
 [data-surface="companion"] .panel-recent button>:first-child{min-width:0}
 [data-surface="companion"] .companion-recent{gap:0;margin-top:4px}
+.one-screen[data-surface="companion"] header.topbar>#panelSize{display:inline-flex;align-items:center;justify-content:center;flex:none;box-sizing:border-box;width:38px;height:36px;margin-left:auto;border:1px solid var(--line);border-radius:12px;background:none;color:var(--ink)}
+.one-screen[data-surface="companion"] header.topbar>.plan-row:not(:empty)~#panelSize,.one-screen[data-surface="companion"] header.topbar>#panelSize~#phoneMenuBtn{margin-left:0}
 `;
 
 export const FLOW_JS = String.raw`
@@ -374,8 +414,38 @@ function panelSetUp() {
   if (setsUp) return ['Go on in the window that just opened', 'This follows by itself as soon as someone can answer.', [['Open it again', openSetUp]]];
   return ['Several AIs, one next step', 'Council finds the ones you already have, on a plan or with a key, and gives each a place. Looking is free.', [['Set up my Council', openSetUp, 'primary']]];
 }
+const panelIsFull = () => hostContext.displayMode === 'fullscreen';
+/** Only an editor that says so can give the panel the whole space. Anywhere else, Council's own window is the big one. */
+const canFill = () => (hostContext.availableDisplayModes || []).includes('fullscreen');
+function drawPanelSize() {
+  const b = flowEl('panelSize'), full = panelIsFull();
+  if (!b) return;
+  b.title = full ? 'Back beside the chat' : canFill() ? 'Full screen' : 'Open in its own window';
+  b.setAttribute('aria-label', b.title);
+  b.innerHTML = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="' + (full ? 'M10 4v6H4M14 20v-6h6M10 10 4 4M14 14l6 6' : canFill() ? 'M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7' : 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5') + '"/></svg>';
+  tellEditor();
+}
+async function growPanel() {
+  if (panelIsFull() || canFill()) {
+    const res = await askHost('ui/request-display-mode', { mode: panelIsFull() ? 'inline' : 'fullscreen' });
+    if (res.ok && res.result?.mode) { hostContext.displayMode = res.result.mode; return drawPanelSize(); }
+  }
+  // What stands here goes along: the answer that is open opens there too
+  const res = await callMcpTool('council_open_table', { window: true, ...(state.review?.runId ? { run_id: state.review.runId } : {}) });
+  if (!res?.ok || res.result?.isError) setToast('Council could not open a window from here.');
+}
+/** An answer to a question asked here is news to the chat beside it. An editor that takes it lets its AI know, without a new message. */
+let toldChat = state.review?.runId || '';
+function tellChat() {
+  const r = state.review;
+  if (!inEditor || !r?.runId || !isIdle() || toldChat === r.runId || !hostCapabilities?.updateModelContext) return;
+  toldChat = r.runId;
+  const against = r.decisionBrief?.caseAgainst;
+  askHost('ui/update-model-context', { content: [{ type: 'text', text: 'Council\'s sidebar now shows this answer.\nQuestion: ' + (r.question || '') + '\nNext step: ' + String(r.doFirst || '').slice(0, 1200)
+    + (against?.point ? '\nWhat could be wrong, says ' + against.reviewer + ': ' + against.point : '') + '\nThe user may talk about it here. For the details, call council_inspect with run_id "' + r.runId + '".' }] });
+}
 async function openSetUp() {
-  const res = await callMcpTool('council_open_table', {});
+  const res = await callMcpTool('council_open_table', { window: true });
   if (!res?.ok || res.result?.isError) return chooseChair(0); // an editor somewhere else cannot open a window here
   setsUp = true;
   renderAll();
@@ -386,6 +456,12 @@ function setUpPanel() {
   const recent = document.querySelector('.companion-recent-toggle');
   recent.classList.add('panel-recent');
   document.querySelector('header.topbar .top-right').prepend(recent);
+  const size = el('button', 'icon-btn panel-size');
+  size.type = 'button';
+  size.id = 'panelSize';
+  size.onclick = growPanel;
+  document.getElementById('phoneMenuBtn').before(size);
+  drawPanelSize();
   recent.addEventListener('click', (e) => { if (e.target.closest('button')) { recent.open = false; document.querySelector('header.topbar').classList.remove('menu-open'); } });
 }
 /* ---- The main screen: a thread from every member to the one next step ---- */
@@ -509,6 +585,8 @@ function drawFlowSeats(mode) {
     b.dataset.chair = String(numbers[i]);
     b.dataset.state = is.state;
     if (is.tone) b.dataset.verdict = is.tone; else delete b.dataset.verdict;
+    const told = mode === 'chat' && i === 0 && leadBrief(); // its icon has something to say
+    if (told) b.dataset.told = told.at; else delete b.dataset.told;
     b.disabled = mode === 'work' || Boolean(state.chatAsk);
     drawRing(b.lastChild, seat);
     const find = drawFind(b, at?.[i]), alone = find.n, sign = b.lastChild;
@@ -583,6 +661,15 @@ function flowFree(soon) {
   b.onclick = () => chooseChair(state.seats.length);
   return b;
 }
+/** Beside a chat: what that is about right now. The first time, that nothing changes there and what this is for. */
+function besideChat() {
+  const now = inEditor && state.chatNow;
+  if (now?.what) return 'In your chat: ' + now.what.replace(/[.\s]+$/, '') + '.' + (now.decided ? ' Decided: ' + now.decided.replace(/[.\s]+$/, '') + '.' : '');
+  if (!inEditor || state.recentRuns?.length) return '';
+  const host = state.hostIde?.provider, name = { claude: 'Claude', codex: 'Codex', gemini: 'Antigravity' }[host];
+  return (name && state.seats[0]?.provider === host ? 'Keep talking with ' + name + ' in your chat. It is your Lead here too. ' : 'Your chat goes on as before. ')
+    + 'When something matters, ask everyone: each member answers on its own, and you get one next step.';
+}
 /** What stands where the threads meet, for each moment. */
 function flowWords(mode) {
   const r = state.review;
@@ -604,8 +691,9 @@ function flowWords(mode) {
   if (mode === 'ideas') return { head: 'What do you want ideas for?' };
   if (state.parentRunId) return { head: 'What do you want to ask about it?' };
   // Right after the table was set: who can answer, and what could come first
-  if (table) return { head: 'What are you trying to decide?', sub: table[1], buttons: table[2] };
-  return { head: 'What are you trying to decide?', sub: say('Every member answers blind. You get one next step.', 'Each member answers on its own. You get one next step.') };
+  const alone = slimNow() && askTo() === 'lead' && leadNow().name + ' answers here. For what matters, ask Council.';
+  if (table) return { head: 'What are you trying to decide?', sub: alone || table[1], buttons: table[2] };
+  return { head: 'What are you trying to decide?', sub: alone || besideChat() || say('Every member answers blind. You get one next step.', 'Each member answers on its own. You get one next step.') };
 }
 /** What speaks against the step stands right under it, in the words of a member. An answer without it looks surer than it is. */
 function drawDoubt(mode) {
@@ -624,12 +712,13 @@ function drawFlowWords(mode) {
   const page = flowEl('flow'), top = flowEl('flowTop'), head = flowEl('flowHead'), sub = flowEl('flowSub'), r = state.review;
   const w = flowWords(mode), project = state.scope === 'repo' ? state.repoName || 'Your project' : 'No project';
   page.classList.toggle('joining', Boolean(w.joining));
+  if (mode === 'answer') tellChat();
   const secs = mode === 'work' ? document.getElementById('chamberElapsed').textContent.match(/^\d+/)?.[0] : '';
   const line = (w.sub || '') + (secs ? ' · ' + secs + 's' : '');
   if (sub.textContent !== line) sub.textContent = line;
   drawDoubt(mode);
   if (standaloneCfg && mode !== 'ask' && mode !== 'ideas' && folderNote?.kind === 'no') folderNote = null; // they went on without it
-  const key = JSON.stringify([mode, w.head, w.sure, w.asked, project, standaloneCfg && [folderWords(), folderNote, folderLoading, isIdle(), Boolean(copyHere())]]);
+  const key = JSON.stringify([mode, w.head, w.sure, w.asked, Boolean(leadBrief()), project, standaloneCfg && [folderWords(), folderNote, folderLoading, isIdle(), Boolean(copyHere())]]);
   if (key === flow.words) return standaloneCfg && copyHere() ? drawCopy() : undefined;
   flow.words = key;
   if (w.sure) {
@@ -637,7 +726,7 @@ function drawFlowWords(mode) {
     const against = (r.decisionBrief?.againstStep || []).length;
     sure.style.setProperty('--sure', !(r.rawSeats || []).length || (r.rawSeats || []).length === 1 ? 'var(--muted)' : against ? 'var(--rose)' : (r.conflicts || []).length ? 'var(--amber)' : SURE_TONE[r.decisionBrief?.certainty?.band] || 'var(--green)');
     top.replaceChildren(sure, ...(w.asked ? [Object.assign(el('span', 'asked', w.asked), { title: w.asked })] : []));
-  } else if (standaloneCfg && (mode === 'ask' || mode === 'ideas' || (copyHere() && (mode === 'work' || mode === 'chat')))) {
+  } else if (standaloneCfg && (mode === 'ask' || mode === 'ideas' || (copyHere() && ['work', 'chat'].includes(mode)))) {
     const had = document.activeElement?.id === 'folderSpot';
     top.replaceChildren(...[folderSpot(), copyHere() && copyBox, folderSays()].filter(Boolean));
     folderRuns();
@@ -651,7 +740,7 @@ function drawFlowWords(mode) {
     b.append(el('span', '', project));
     b.onclick = (e) => { e.stopPropagation(); document.getElementById('phoneMenuBtn').click(); };
     top.replaceChildren(b);
-  } else top.replaceChildren();
+  } else top.replaceChildren(...(w.asked ? [Object.assign(el('span', 'asked', w.asked), { title: w.asked })] : []));
   const text = w.head || '';
   head.classList.toggle('long', (mode === 'answer' && (text.length > 460 || (text.match(/\n/g) || []).length > 3)));
   head.textContent = text;
@@ -667,7 +756,7 @@ function drawFlowButtons(mode) {
     ['What is behind it', () => { flow.behind = r.runId; renderAll(); flowEl('flowPane').focus({ preventScroll: true }); }],
     ['Ask a follow-up', flowDid('playbackFollowUpBtn')],
     byHand || ['Copy', copy, 'plain'],
-    standaloneCfg && ['Save as PDF', (b) => saveSession(b, r.runId), 'plain', 'The whole session in one PDF: where it ended first, then everything that was said'],
+    standaloneCfg && ['Save as…', (b) => saveSession(b, r.runId), 'plain', SAVES],
     ['Details', () => showDetails(!state.details), 'plain more'],
   ].filter(Array.isArray) : mode === 'behind' ? [
     ['← ' + (readsOf(r) && flow.behind === r.runId ? 'Everyone' : 'The next step'), () => { if (readsOf(r)) return readSeat(''); flow.behind = ''; renderAll(); }],
@@ -682,7 +771,6 @@ function drawFlowButtons(mode) {
     b.type = 'button';
     b.onclick = () => go(b);
     if (why) b.title = why;
-    b.disabled = look.includes('soon'); // in its place already, ready when the folder is
     if (look.includes('more')) { b.setAttribute('aria-expanded', String(state.details)); b.setAttribute('aria-controls', 'flowDetails'); }
     return b;
   }));
@@ -721,10 +809,11 @@ function fitFlow() {
   const page = flowEl('flow'), stage = flowEl('flowStage'), say = flowEl('flowSay'), head = flowEl('flowHead'), mode = flow.mode;
   const room = page.parentElement.clientWidth, n = state.seats.length, count = flowEl('flowSeats').childElementCount, rows = Number(flowEl('flowSeats').style.getPropertyValue('--rows')) || 1;
   page.classList.toggle('tall', room <= 760);
+  drawSlimBar();
   page.classList.toggle('close', room > 760 && room < 1060);
   const cut = () => page.matches('.tall') && [...page.querySelectorAll('.flow-name')].some((name) => name.scrollWidth > name.clientWidth + 1);
   page.classList.toggle('many', room / Math.max(1, count) < 64);
-  page.classList.remove('bare', 'snug');
+  page.classList.remove('bare', 'snug', 'low', 'lower', 'lowest');
   if (cut()) page.classList.add(page.matches('.many') ? 'bare' : 'snug'); // smaller letters first, so every name stays whole
   const pitch = Math.max(46, Math.min(88, Math.floor((stage.clientHeight - 40) / rows)));
   stage.style.setProperty('--pitch', pitch + 'px');
@@ -743,6 +832,14 @@ function fitFlow() {
   if (mode !== 'answer' && mode !== 'work') {
     // With little height the threads get shorter first
     for (const gap of [44, 30, 22]) if (tall && over() > 0) stage.style.setProperty('--gap', gap + 'px');
+    // Then the empty box and the headline, so the button is there without scrolling. The sentence goes last
+    if (tall && (mode === 'ask' || mode === 'ideas')) {
+      if (over() > 0) page.classList.add('low');
+      for (const size of [22, 20]) if (over() > 0) head.style.setProperty('--head', size + 'px');
+      if (over() > 0) page.classList.add('lower');
+      const first = flowEl('flowDo').firstElementChild; // still cut off: the bubble has the exact models as well
+      if (page.matches('.slim') ? over() > 0 : first && first.getBoundingClientRect().bottom > say.getBoundingClientRect().bottom - 12) page.classList.add('lowest');
+    }
     return;
   }
   const long = head.classList.contains('long'), text = head.textContent.length;
@@ -788,7 +885,9 @@ function drawThreads(now) {
   const svg = flowEl('flowLines'), stage = flowEl('flowStage'), page = flowEl('flow');
   if (!stage.clientWidth) return;
   const meet = alignFlow(stage), tall = page.classList.contains('tall'), zero = boxOf(stage), gap = boxOf(flowEl('flowGap')), words = boxOf(flowEl('flowSay'));
-  const end = tall ? [zero.w / 2, gap.y - zero.y + gap.h - 7] : [words.x - zero.x + 14, meet];
+  // On a narrow page the threads run right into the folder, because that is what everyone looks at
+  const docks = tall && page.classList.contains('docks');
+  const end = tall ? [zero.w / 2, gap.y - zero.y + gap.h + (docks ? parseFloat(getComputedStyle(flowEl('flowSay')).paddingTop) : -7)] : [words.x - zero.x + 14, meet];
   const wide = tall ? 5 : 10;
   const built = now.map((n) => n.state === 'free').join() + tall;
   if (svg.dataset.built !== built) {
@@ -800,7 +899,9 @@ function drawThreads(now) {
         for (let j = -wide; j <= wide; j++) d += '<path data-j="' + j + '" class="' + (j ? 'fine' : 'core') + '" pathLength="100" stroke-dasharray="100 0" stroke-opacity="' + (j ? (.34 - Math.abs(j) * (.24 / wide)).toFixed(3) : .92) + '" stroke-width="' + (j ? .75 : 1.35) + '"/>';
         d += '<path data-j="0" class="run" pathLength="100"/>';
       }
-      return '<g class="flow-thread" style="--n:' + i + '">' + d + '</g>';
+      // Its color from the start, or it would come in dark and change in sight
+      const own = getComputedStyle(n.el).getPropertyValue('--tone') || 'var(--muted)';
+      return '<g class="flow-thread" data-state="' + n.state + '" style="--n:' + i + ';--own:' + own + ';--tone:' + own + '">' + d + '</g>';
     }).join('') + '<path id="flowHold"/><circle id="flowEnd" r="5.5"/>';
   }
   now.forEach((n, i) => {
@@ -866,22 +967,85 @@ function drawFlow() {
   if (carry.on) return drawThreads(flow.now); // a member in someone's hand takes its thread along
   const mode = flowMode();
   if (mode !== 'answer' && mode !== 'behind') flow.behind = '';
+  const at = (id) => document.getElementById(id).getBoundingClientRect();
+  const was = flow.mode && mode !== flow.mode ? { flowSeats: at('flowSeats'), composerCard: at('composerCard'), typed: at('northStar').width ? at('northStar') : null, head: at('flowHead'), size: parseFloat(getComputedStyle(flowEl('flowHead')).fontSize), waited: flow.mode === 'work', ghost: flowEl('flowHead').cloneNode(true) } : null;
+  if (was) { was.ghost.removeAttribute('id'); was.ghost.setAttribute('aria-hidden', 'true'); was.ghost.className = 'flow-ghost'; was.ghost.style.fontSize = was.size + 'px'; }
   if (mode !== flow.mode) {
-    const had = flow.mode;
     flow.mode = mode;
     page.dataset.mode = mode;
     document.body.classList.toggle('flow-open', ['answer', 'behind', 'chat'].includes(mode));
-    page.classList.remove('comes');
-    if (had) { void page.offsetWidth; page.classList.add('comes'); }
   }
   if (mode === 'answer' || mode === 'behind') keepLooking(state.review);
   flow.now = drawFlowSeats(mode);
+  drawSlimBar();
   drawFlowWords(mode);
+  page.classList.toggle('docks', flowEl('flowTop').firstElementChild?.id === 'folderSpot' && !flowEl('flowTop').querySelector('.copy-box'));
   drawFlowButtons(mode);
   drawFlowPane(mode);
   drawFlowDetails(mode);
+  flowEl('devSwitch')?.setAttribute('aria-checked', String(state.details));
   fitFlow();
+  if (standaloneCfg) freshList();
   drawThreads(flow.now);
+  if (was) unfoldFlow(was, mode);
+  else if (mode === 'chat' && flow.waits && !state.chatAsk && !restsNow()) {
+    // What the Lead says opens below the question, one part shortly after the other
+    [...document.querySelectorAll('#leadTalk .talk-turn:last-child>:not(.talk-me)')].forEach((n, i) => n.animate([{ transform: 'translateY(6px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 240, delay: Math.min(i, 4) * 50, easing: 'cubic-bezier(.23,1,.32,1)', fill: 'backwards' }));
+  }
+  flow.waits = Boolean(state.chatAsk);
+}
+/** Someone who wants less movement gets none. */
+const restsNow = () => document.body.classList.contains('calm-mode') || matchMedia('(prefers-reduced-motion:reduce)').matches;
+/**
+ * From one screen to the next, everything comes from where it was. What someone typed rises out of the box and becomes the
+ * headline. When the answer is there it goes up into the small line, and the answer opens from the point where the threads meet.
+ * Only what changed moves, and nothing waits for it.
+ */
+function unfoldFlow(was, mode) {
+  if (restsNow()) return;
+  const page = flowEl('flow'), head = flowEl('flowHead'), tall = page.classList.contains('tall'), out = 'cubic-bezier(.23,1,.32,1)', runs = [];
+  let moved = false;
+  const play = (n, from, ms, delay = 0, easing = out) => { if (n?.animate && n.getClientRects().length) runs.push(n.animate([from, { transform: 'none', opacity: 1 }], { duration: ms, delay, easing, fill: 'backwards' })); };
+  /** From an older place and size to where it stands now. */
+  const come = (n, old, size, ms) => {
+    const now = n.getBoundingClientRect();
+    if (!now.width || !old?.width) return;
+    const scale = size ? size / parseFloat(getComputedStyle(n).fontSize) : 1;
+    n.style.transformOrigin = '0 0';
+    play(n, { transform: 'translate(' + (old.left - now.left) + 'px,' + (old.top - now.top) + 'px) scale(' + scale + ')', opacity: size ? .7 : 1 }, ms);
+  };
+  for (const id of ['flowSeats', 'composerCard']) {
+    const n = document.getElementById(id), now = n.getBoundingClientRect(), old = was[id];
+    if (now.width && old.width && Math.abs(old.left - now.left) + Math.abs(old.top - now.top) > 2) { come(n, old, 0, 380); moved = moved || id === 'flowSeats'; }
+  }
+  const short = head.textContent.length < 160, top = flowEl('flowTop');
+  if (mode === 'work') {
+    if (was.typed && short) come(head, was.typed, 16, 420); else play(head, { transform: 'translateY(8px)', opacity: 0 }, 300);
+    play(flowEl('flowSub'), { opacity: 0 }, 200, 260);
+  } else if (was.waited && mode === 'answer') {
+    const line = top.querySelector('.asked');
+    if (line && was.ghost.textContent.length < 160) {
+      // What was asked goes up into its line. This copy is only there for the way
+      const now = line.getBoundingClientRect(), g = was.ghost;
+      Object.assign(g.style, { position: 'fixed', left: was.head.left + 'px', top: was.head.top + 'px', width: was.head.width + 'px', margin: 0, zIndex: 2, transformOrigin: '0 0', pointerEvents: 'none' });
+      page.append(g);
+      const goes = g.animate([{ transform: 'none', opacity: 1 }, { opacity: .5, offset: .6 }, { transform: 'translate(' + (now.left - was.head.left) + 'px,' + (now.top - was.head.top) + 'px) scale(' + 13.5 / was.size + ')', opacity: 0 }], { duration: 320, easing: out });
+      goes.finished.catch(() => {}).then(() => g.remove());
+    }
+    play(top, { opacity: 0 }, 220, 140);
+    // Out of the point: from the left, or on a narrow page from above
+    const from = { transform: tall ? 'translateY(-10px) scale(.97)' : 'translateX(-16px) scale(.97)', opacity: 0 };
+    ['flowHead', 'flowDoubt', 'flowPane', 'flowDo'].forEach((id, i) => { const n = flowEl(id); n.style.transformOrigin = tall ? '50% 0' : '0 50%'; play(n, from, 360, 120 + Math.min(i, 2) * 60); });
+  } else {
+    // Into the talk, what someone typed goes from the box to where it stands from now on
+    const mine = mode === 'chat' && was.typed && state.chatAsk && [...document.querySelectorAll('#leadTalk .talk-me')].at(-1);
+    if (mine) come(mine, was.typed, 16, 380);
+    const rest = mode === 'chat' ? document.querySelectorAll('#leadTalk>*,#leadTalk .talk-turn>*') : [top, head, flowEl('flowSub'), flowEl('flowDoubt'), ...flowEl('flowPane').children, flowEl('flowDo')];
+    for (const n of rest) if (n !== mine && !n.contains(mine || null)) play(n, { transform: 'translateY(6px)', opacity: 0 }, 220);
+  }
+  // A thread stays with its member on the way
+  const until = performance.now() + 400, along = () => { if (!flow.on || !flow.now) return; drawThreads(flow.now); if (performance.now() < until) requestAnimationFrame(along); };
+  if (runs.length && moved) requestAnimationFrame(along);
 }
 function setUpFlow() {
   const fresh = el('button', 'icon-btn');
@@ -896,6 +1060,15 @@ function setUpFlow() {
   flowEl('flowBox').append(document.querySelector('.lead-talk-box'));
   move('composerCard', 'flowBox');
   ['ideaCastLine', 'estMeta', 'availNote'].forEach((id) => move(id, 'flowFoot'));
+  const dev = el('button', 'dev-switch');
+  dev.id = 'devSwitch';
+  dev.type = 'button';
+  dev.setAttribute('role', 'switch');
+  dev.title = 'Branch and commits, files and lines, exact models, time and cost';
+  dev.innerHTML = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8-4 4 4 4M16 8l4 4-4 4"/></svg><span>Dev</span>';
+  dev.onclick = () => showDetails(!state.details);
+  flowEl('flowFoot').append(dev);
+  setUpSlimBar();
   scrollArea(flowEl('flowHead'), () => flow.words);
   scrollArea(flowEl('flowPane'), () => flow.shown);
   scrollArea(flowEl('flowDetails'), () => flow.details);

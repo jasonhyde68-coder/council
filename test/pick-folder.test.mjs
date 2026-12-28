@@ -95,7 +95,7 @@ test('a whole drive, a whole user folder and everything above it are refused', a
 });
 
 test('the window is only offered on this computer, and never by a Council kept to certain folders', async () => {
-  const offers = async (c, more) => /"?browse"?: true/.test((await c.send('/', more)).slice(0, 400_000).match(/__COUNCIL_STANDALONE__ = [^;]*/)?.[0] || '');
+  const offers = async (c, more) => /"?browse"?: true/.test((await c.send('/', more)).match(/__COUNCIL_STANDALONE__ = [^;]*/)?.[0] || '');
   const c = await council([recipes]);
   const kept = await council([recipes], { allowedWorkspaces: [recipes] });
   const none = await council([], { chooseFolder: null });

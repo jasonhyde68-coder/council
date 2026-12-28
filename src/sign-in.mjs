@@ -85,7 +85,7 @@ export function signInDesk({ find, signedIn = () => {}, giveUpMs = GIVE_UP_MS, l
     const timer = setTimeout(() => { late = true; endAll(child); }, answerMs);
     const code = await child.over;
     clearTimeout(timer);
-    return { yes: late || child.stopped || code === null || code < 0 ? null : code === 0, who: code === 0 ? APPS[id].who(said) : '' };
+    return { yes: late || child.stopped || code === null || code < 0 ? null : code === 0, who: code === 0 ? APPS[id].who(said) : '', saysNo: /not (?:signed|logged) in|"loggedIn":\s*false/i.test(said) };
   }
 
   const view = (job) => ({ state: job.state, rev: job.rev, page: job.page, code: job.code, wrongCode: job.wrongCode });
@@ -115,7 +115,7 @@ export function signInDesk({ find, signedIn = () => {}, giveUpMs = GIVE_UP_MS, l
     if (!isOpen(job) || check || (!another && APPS[id].signsOut && was.yes !== false)) {
       clearTimeout(timer);
       if (!isOpen(job)) return;
-      if (was.yes !== null) signedIn(id, was.yes, { sameAccount: false });
+      if (was.yes !== null) signedIn(id, was.yes, { sameAccount: false, saysNo: was.saysNo });
       return tell(job, { state: was.yes === null ? 'unsure' : was.yes ? 'done' : 'failed' });
     }
     let code = 0;
@@ -193,4 +193,16 @@ export function signInDesk({ find, signedIn = () => {}, giveUpMs = GIVE_UP_MS, l
     },
     close: () => Promise.all([...jobs.values()].map((job) => stop(job, 'cancelled'))),
   };
+}
+
+/**
+ * Asks each app itself whether someone is signed in, never a model. Its files don't always say: Antigravity makes the same
+ * ones for someone who never signed in. A no only counts in words, since an older app may not know the question.
+ */
+export async function askWhoIsSignedIn({ find, signedIn, ids = Object.keys(APPS) }) {
+  const desk = signInDesk({ find, signedIn: (id, yes, { saysNo }) => { if (yes || saysNo) signedIn(id, yes); } });
+  await Promise.all(ids.map(async (id) => {
+    const { state, rev } = await desk.start(id, { check: true });
+    if (state === 'waiting') await desk.look(id, rev);
+  }));
 }

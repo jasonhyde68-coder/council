@@ -1,8 +1,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { checkProviderStatus } from './providers.mjs';
-import { addTrustedWorkspace, isAppInstallDir, isOverbroadRoot } from './workspace.mjs';
+import { appToSignIn, checkProviderStatus, noteSignedIn } from './providers.mjs';
+import { askWhoIsSignedIn } from './sign-in.mjs';
+import { accessTo } from './my-table.mjs';
+import { addTrustedWorkspace, isAppInstallDir, isCouncilsOwn, isOverbroadRoot } from './workspace.mjs';
 
 const SERVER_PATH = path.resolve(import.meta.dirname, 'server.mjs').replaceAll('\\', '/');
 
@@ -19,11 +21,13 @@ argument-hint: your question, "start <objective>", "off", "on", or nothing to op
 Coordinate in the current conversation (inline by default, with optional Sidebar or Full-screen layout in Preferences). Respect selected providers and sharing permissions. Offline/local tasks (\`preset: "local"\` or empty \`allowedProviders\`) never call external providers and use only local checks and handoffs.
 
 ## 1. One-Shot by Default, Opt-In Session Mode & Instant On/Off
-- **\`/council\` with nothing after it opens Council:** Call \`council_open_table\` on your first move and do nothing else. Council opens in its own window. On a first visit it has one thing to do, **Set up my Council**: it finds the plans and keys the user already has and adds the AIs that can answer. Say in one short sentence that Council is open (and, on a first visit, that this button is the place to start). No status report, no list of providers, no questions.
+- **\`/council\` with nothing after it opens Council:** Call \`council_open_table\` on your first move and do nothing else. Council opens beside the chat where the app can show it (the tool then tells you to call \`council_open_panel\`), and otherwise in its own window. On a first visit it has one thing to do, **Set up my Council**: it finds the plans and keys the user already has and adds the AIs that can answer. Say in one short sentence that Council is open. On a first visit, help them start the way the guide in the tool's answer says. They stay in this chat, with you. No status report, no list of providers, no questions.
+- **You are the Lead:** The AI app someone calls Council from leads. Pass their question on word for word, show what came back, and carry on from it with them. You never decide which member was right, and your own view never takes the place of an answer.
+- **Keep the sidebar in step:** Once Council is open beside the chat, call \`council_follow\` when the subject changes or something is decided: one short line, never the whole chat. Do not mention that you did.
 - **Layout Preference (\`layoutMode\`):** Default is \`inline\` (stays right in chat without popping open the sidebar). Only call \`council_open_panel\` if \`layoutMode === "sidebar"\` or the user explicitly asks to open the sidebar. If \`layoutMode === "fullscreen"\`, remind them they can open the full-page Council view from the left rail (or standalone app from any IDE). Users can switch anytime via the gear menu or by saying *"keep council inline"*, *"open council in sidebar"*, or *"go fullscreen"*.
 - **Invoke Council IMMEDIATELY (never hijack with host subagents):** When the user types \`/council <question>\`, call \`council_ask\` directly on your first move (attaching \`files\` or \`diff_mode\` if asking about code: \`"head"\` for uncommitted changes, \`"branch"\` for a finished branch or "is this safe to merge?"). Do **NOT** spawn host subagents, run multi-step solo code audits, or spend turns researching on your own before calling Council — the whole point of \`/council\` is to let the seated Council experts (Claude, Codex, Gemini) perform the blind multi-model review directly.
 - **One-shot consult (default for \`/council <question>\`):** When the user is in an outside workflow and asks \`/council <question>\`, call \`council_ask\` directly **without** \`council_start\` or creating a git branch. Do **not** hijack the rest of the session — after answering, the user is back in their normal solo workflow unless they invoke \`/council\` again or opt into a tracked session. Always attach \`files\` or \`diff_mode\` when asking about code.
-- **Questions about Council itself:** If the user asks how to use Council, what it costs, or what a word on its screen means, answer it yourself in one or two plain sentences. Do not call \`council_ask\` for it: one voice is enough, and it costs them nothing.
+- **Questions about Council itself:** If the user asks how to use Council, what it costs, or what a word on its screen means, call \`council_guide\` (free, asks no AI) and answer from it in one or two plain sentences. Do not call \`council_ask\` for it: one voice is enough, and it costs them nothing.
 - **Opt-in tracked session (\`/council start <objective>\` or \`/council on\`):** Only when the user asks to track a build/refactor/fix across turns or hosts, call \`council_start\` with \`auto_branch: true\` so work is isolated on \`council/<slug>\` and \`main\` stays untouched. For non-git folders or brainstorming, use \`scope: "general"\`.
 - **Instant On/Off toggle (works with or without an active task):**
   - On \`/council off\` or "pause council": call \`council_resume(paused: true)\`, print \`[COUNCIL ⏸ PAUSED — Solo Mode]\` once, and operate solo with zero Council interruptions until they type \`/council\` or \`/council on\`.
@@ -277,36 +281,51 @@ I paste that into Council, and the other AIs check it.
 
 For now, reply with one line: whether you have a tool called council_ask.`;
 
-export async function runInit() {
-  const { apps, failed } = await connectAndTry({ again: true });
+/** What the setup says at the end. An app that is there but signed out can't answer yet, so it gets no tick. */
+export function setupWords({ providers = {}, apps = [], failed = [], added = '', start = 'npm run app' } = {}) {
+  const how = accessTo(providers);
+  const words = {
+    plan: ['✓', 'ready, on your plan'],
+    key: ['✓', 'ready, with your key. Each question costs a little'],
+    signin: ['○', 'installed, not signed in yet'],
+    none: ['○', 'not found on this computer'],
+  };
+  const line = ([mark, text], name) => `  ${mark} ${name.padEnd(12)} ${text}`;
+  const own = Object.entries({ claude: 'Claude', codex: 'Codex', gemini: 'Antigravity', openrouter: 'OpenRouter' })
+    .filter(([id]) => id !== 'openrouter' || how[id] !== 'none')
+    .map(([id, name]) => line(how[id] === 'resting' ? ['○', `signed in, at its limit${providers[id]?.cooldownUntil ? ` until ${providers[id].cooldownUntil}` : ''}`] : words[how[id]], name));
+  const inside = apps.map((app) => {
+    const problem = failed.find((f) => f.id === app.id);
+    if (!problem && app.state === 'works') return line(['✓', 'connected'], app.name);
+    return line(['✗', problem ? `not changed (${problem.why})` : `Council does not start there (${app.why})`], app.name);
+  });
+  const canAnswer = Object.values(how).some((h) => h === 'plan' || h === 'key');
+  return [
+    '', 'Council is installed.', '',
+    'Your AIs', ...own, '',
+    '/council in your AI apps', ...(inside.length ? inside : ['  None found (Claude Code, Codex, Antigravity, Cursor)']), '',
+    ...(added ? ['Your project', `  ${added}`, ''] : []),
+    `Next:  ${start}`,
+    canAnswer ? 'That opens Council.' : 'That opens Council, where you sign in to one of them.',
+    ...(inside.some((l) => l.startsWith('  ✓')) ? ['To use /council in an AI app that is open now, restart that app first.'] : []),
+    '',
+  ].join('\n');
+}
 
-  // Auto-trust current working directory when invoked from a real project folder
-  let trustedCwd = '';
+export async function runInit() {
+  console.log('\nLooking at the AIs and apps on this computer. This takes a few seconds.');
+  const [{ apps, failed }] = await Promise.all([connectAndTry({ again: true }), askWhoIsSignedIn({ find: appToSignIn, signedIn: noteSignedIn })]);
+
+  // Started inside a project, that project is added. Council's own folder is not one.
+  let added = '';
   const cwd = process.cwd();
-  if (!isAppInstallDir(cwd) && !isOverbroadRoot(cwd)) {
+  if (!isCouncilsOwn(cwd) && !isAppInstallDir(cwd) && !isOverbroadRoot(cwd)) {
     try {
-      trustedCwd = addTrustedWorkspace(cwd);
+      added = addTrustedWorkspace(cwd);
     } catch {
       // ignore
     }
   }
-
-  const providers = checkProviderStatus();
-
-  console.log('\n=== Council 1-Command Setup ===\n');
-  console.log('Brains:');
-  for (const [name, info] of Object.entries(providers)) {
-    console.log(`  ${info.ready ? '✓' : '✗'} ${name.padEnd(7)} ${info.transport} (${info.model})`);
-  }
-  console.log('\nAI apps with /council:');
-  for (const app of apps) {
-    const problem = failed.find((f) => f.id === app.id);
-    const works = !problem && app.state === 'works';
-    console.log(`  ${works ? '✓' : '✗'} ${app.name.padEnd(12)} ${works ? 'connected' : problem ? `not changed (${problem.why})` : `Council does not start there (${app.why})`}`);
-  }
-  if (!apps.length) console.log('  None found (Claude Code, Codex, Antigravity, Cursor)');
-  if (trustedCwd) {
-    console.log(`\nTrusted Workspace:\n  • ${trustedCwd}`);
-  }
-  console.log('\nDone. Restart any AI app that is open, then type `/council <your question>` in any project.\n');
+  const start = isCouncilsOwn(cwd) ? 'npm run app' : `node "${path.resolve(import.meta.dirname, 'cli.mjs')}" ui`;
+  console.log(setupWords({ providers: checkProviderStatus(), apps, failed, added, start }));
 }

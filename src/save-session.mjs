@@ -136,14 +136,19 @@ ${last ? `<div class="end"><small>Where it ended</small>${prose(stepOf(last))}${
 ${done.length ? `<h2>What was done</h2>${list(done.map((e) => `${inline(stepOf(e))}${workDone(e.work)}`))}` : ''}
 ${stands.length ? `<h2>What was found</h2>${list(stands.slice(0, 6).map((p) => `${inline(p.what)} <i>${t(p.by)} only. ${checked(p.find, p.lookedBy)}.</i>`))}${found.length > Math.min(6, stands.length) ? `<p class="about">${found.length - Math.min(6, stands.length)} more with the answers below, also what turned out not to be so.</p>` : ''}` : ''}
 ${session.open.length ? `<h2>Still needed</h2>${list(session.open.map((o) => inline(o.what || o)))}` : ''}
-<h2>Who answered</h2><p>${t(who.join(', '))}. Agreement is not proof: they can share a blind spot.</p>
+<h2>Who answered</h2><p>${t(who.join(', '))}.${said.some((e) => e.run) ? ' Agreement is not proof: they can share a blind spot.' : ''}</p>
 <h2 class="all">Everything that was said</h2>${everything}`;
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>${t(title)}</title><style>${CSS}</style></head><body>${body}
 <p class="about end-note">Saved from Council on ${day(now)} at ${hour(now)}.${hidden ? ` ${hidden} ${hidden === 1 ? 'thing that looked like a key or password is' : 'things that looked like keys or passwords are'} hidden.` : ''}</p></body></html>`;
   const name = scanSecrets(oneLine, true).text.replace(/<REDACTED_SECRET>/g, '').normalize('NFC').replace(/[^\p{L}\p{N} '-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60).replace(/\s+\S*$/, (cut) => (oneLine.length > 60 ? '' : cut)).trim();
   const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  return { html, hidden, filename: `Council - ${name || 'session'} - ${date}.pdf` };
+  return { html, text: asText(html), hidden, filename: `Council - ${name || 'session'} - ${date}.pdf` };
 }
+
+/** The same page as plain text, to paste or to open anywhere. */
+const asText = (html) => html.replace(/^[^]*?<body>/, '').replace(/<li>/g, '\n- ').replace(/<br>/g, '\n').replace(/<\/td><td>/g, ' | ')
+  .replace(/<h[12][^>]*>/g, '\n\n\n').replace(/<(h[34]|header|section|div|pre|table)[^>]*>/g, '\n\n').replace(/<(p|tr|ul|ol)[^>]*>|<\/(small|header|h\d|div|section|pre|ul|ol)>/g, '\n').replace(/<[^>]+>/g, '')
+  .replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&amp;', '&').replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim() + '\n';
 
 const CSS = `@page{size:auto;margin:18mm 17mm 20mm;@bottom-right{content:counter(page) " of " counter(pages);font:9pt "Segoe UI",system-ui,sans-serif;color:#667}}
 body{font:10.5pt/1.5 "Segoe UI",system-ui,sans-serif;color:#1b1d22;margin:0;overflow-wrap:anywhere}

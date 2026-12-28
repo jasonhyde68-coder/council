@@ -40,10 +40,13 @@ function startCouncil(port) {
 }
 
 /** Shows the table in a window of its own: the one that is running, or a new one. */
-export async function openTable({ places = PLACES, spare = SPARE, start = startCouncil, open = openBrowserUrl, waitMs = 12_000 } = {}) {
+/** `lead` is the AI app it was called from: Council then opens with that one as the Lead. `run` is an answer to open there. */
+export async function openTable({ lead = '', run = '', places = PLACES, spare = SPARE, start = startCouncil, open = openBrowserUrl, waitMs = 12_000 } = {}) {
+  const asks = Object.entries({ lead, run }).filter(([, value]) => value).map((one) => one.join('=')).join('&');
+  const from = asks ? `/?${asks}` : '';
   for (const port of places) {
     if (await isCouncil(port)) {
-      open(`http://127.0.0.1:${port}`);
+      open(`http://127.0.0.1:${port}${from}`);
       return { url: `http://127.0.0.1:${port}`, started: false };
     }
   }
@@ -52,7 +55,7 @@ export async function openTable({ places = PLACES, spare = SPARE, start = startC
     start(port)?.on?.('exit', () => { gone = true; }); // the port is taken by something else
     for (const end = Date.now() + waitMs; Date.now() < end && !gone;) {
       if (await isCouncil(port)) {
-        open(`http://127.0.0.1:${port}`);
+        open(`http://127.0.0.1:${port}${from}`);
         return { url: `http://127.0.0.1:${port}`, started: true };
       }
       await new Promise((r) => setTimeout(r, 250));

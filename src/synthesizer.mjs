@@ -1393,85 +1393,71 @@ export function renderCompactCard({
   cost = null,
 }) {
   const comparison = comparisonState({ results, judgeModel });
-  const lines = [
-    `<!-- DISPLAY VERBATIM: Show this Council card to the user as-is without re-summarizing or paraphrasing. -->`,
-    `### Council — Blind ${results.length}/${results.length + failures.length} Review`,
-  ];
-
-  const metaParts = [
-    results.map((r) => `${r.seatLabel || r.provider} (${r.model})`).join(' · '),
-    `${(totalDurationMs / 1000).toFixed(1)}s`,
-    `~${manifest.estimatedTokens.toLocaleString()} tok/model`,
-    `run \`${runId}\``,
-  ];
-  if (cost) metaParts.push(`cost ${cost.label}`);
+  const asked = results.length + failures.length;
+  const lines = [`### Council: ${results.length} of ${asked} answered`, ''];
   if (failures.length > 0) {
-    metaParts.push(`⚠ No answer from ${failures.map((f) => `${f.label || f.id}: ${f.error}`).join('; ')}`);
+    lines.push(`*⚠ No answer from ${failures.map((f) => `${f.label || f.id}: ${f.error}`).join('; ')}*`, '');
   }
-  lines.push(`*${metaParts.join(' | ')}*`, '');
 
-  if (comparison === 'compared') {
-    lines.push('**WHAT EACH ONE SAID**', ...answersOf(results).map((a) => `- **${a.reviewer}**: ${a.stance}`), '');
-  }
+  // The one thing to do comes first, then what speaks against it. Everything after that is what it rests on.
   const adviser = soleAdviser({ results, judgeModel });
-  if (synthesis.do_first) lines.push(`**DO FIRST${adviser ? ` (${adviser}'s suggestion only)` : ''}:** ${synthesis.do_first}`, '');
+  if (synthesis.do_first) lines.push(`**Next step${adviser ? `, from ${adviser} alone` : ''}:** ${synthesis.do_first}`, '');
   const against = againstStep({ results, judgeModel, synthesis });
-  if (against && synthesis.conflicts.length > 0) lines.push(against.length ? `*Would do something else first: ${against.join(', ')}.*` : '*Everyone is behind this step. They differ on the points under CONFLICTS.*', '');
+  if (against && synthesis.conflicts.length > 0) lines.push(against.length ? `*Would do something else first: ${against.join(', ')}.*` : '*Everyone is behind this step. They differ on the points below.*', '');
+  const caseAgainst = pickCaseAgainst(synthesis, results);
+  lines.push(caseAgainst ? `**What could be wrong, says ${caseAgainst.reviewer}:** ${caseAgainst.point}` : '**What could be wrong:** no member named anything', '');
   if (synthesis.deliverable && String(synthesis.deliverable).trim()) {
-    lines.push('**READY-TO-USE DELIVERABLE**', '```text', String(synthesis.deliverable).trim(), '```', '');
+    lines.push('**Ready to use**', '```text', String(synthesis.deliverable).trim(), '```', '');
   }
 
-  const caseAgainst = pickCaseAgainst(synthesis, results);
-  lines.push(caseAgainst ? `**CASE AGAINST THIS ADVICE** (${caseAgainst.reviewer}): ${caseAgainst.point}` : '**CASE AGAINST THIS ADVICE:** no reviewer gave one', '');
-
-  if (comparison !== 'compared') {
-    lines.push(comparison === 'single' ? '**ONE ANSWER ONLY** (nothing to compare it with)' : '**NOT COMPARED** (the comparison step failed, so these are the separate answers)');
-    for (const a of answersOf(results)) lines.push(`- **${a.reviewer}**: ${a.stance}`);
-    lines.push('');
-  } else if (synthesis.conflicts.length > 0) {
-    lines.push(`**CONFLICTS**`);
+  if (comparison === 'compared' && synthesis.conflicts.length > 0) {
+    lines.push('**They differ on**');
     for (const c of synthesis.conflicts.slice(0, 4)) {
       lines.push(`- **${c.topic}**`);
       for (const p of c.positions) lines.push(`  - ${p.reviewer}: ${p.stance}`);
-      if (c.settle_check) lines.push(`  - *Settle via:* ${c.settle_check}`);
+      if (c.settle_check) lines.push(`  - *What would settle it:* ${c.settle_check}`);
     }
     lines.push('');
   }
 
-  for (const [title, found] of [["SERIOUS, IN ONE MEMBER'S WORDS", synthesis.only_one.filter((o) => o.putBack)], ['ONLY ONE CAUGHT', synthesis.only_one.filter((o) => !o.putBack)]]) {
+  // "Not checked" beside every single point says nothing. When it holds for all of them, it is said once.
+  const points = [...synthesis.only_one, ...synthesis.agree];
+  const noneChecked = points.length > 0 && points.every((f) => !f.checkNote || f.checkNote === 'Not checked');
+  const about = (f) => `${(f.covers?.length || String(f.severity).toLowerCase() === 'high') ? ' *(serious)*' : ''}${f.checkNote && !noneChecked ? ` *[${f.checkNote}]*` : ''}`;
+  for (const [title, found] of [["Serious, in one member's words", synthesis.only_one.filter((o) => o.putBack)], ['Only one member saw this', synthesis.only_one.filter((o) => !o.putBack)]]) {
     if (!found.length) continue;
-    lines.push(`**${title}**`);
-    for (const o of keepSerious(found, 6)) {
-      const idTag = o.id ? `[${o.id}] ` : '';
-      const sev = o.severity ? `[${String(o.severity).toUpperCase()}] ` : '';
-      lines.push(`- ${idTag}**${o.reviewer}** ${sev}${o.point}${o.checkNote ? ` *[${o.checkNote}]*` : ''}`);
-    }
-    lines.push('');
+    lines.push(`**${title}**`, ...keepSerious(found, 6).map((o) => `- **${o.reviewer}**: ${o.point}${about(o)}`), '');
   }
-
   if (synthesis.agree.length > 0) {
-    lines.push(`**AGREE**`);
-    for (const a of keepSerious(synthesis.agree, 4)) {
-      const who = a.reviewers.length ? ` (${a.reviewers.join(', ')})` : '';
-      const tag = a.covers?.length ? `[${a.covers.join(', ')}] [HIGH] ` : '';
-      lines.push(`- ${tag}${a.point}${who}${a.checkNote ? ` *[${a.checkNote}]*` : ''}`);
-    }
-    lines.push('');
+    lines.push('**More than one member said this**', ...keepSerious(synthesis.agree, 4).map((a) => `- ${a.point}${a.reviewers.length ? ` (${a.reviewers.join(', ')})` : ''}${about(a)}`), '');
   }
+  if (noneChecked) lines.push('*None of these points has been checked.*', '');
+  if (points.some((f) => f.codeCheck?.status === 'found')) lines.push(`*${CHECK_LEGEND}*`, '');
 
-  if ([...synthesis.only_one, ...synthesis.agree].some((f) => f.codeCheck?.status === 'found')) {
-    lines.push(`*${CHECK_LEGEND}*`, '');
-  }
+  const heading = {
+    compared: '**What each one said**',
+    single: '**One answer only** (nothing to compare it with)',
+    not_compared: '**Not compared** (that step failed, so these are the separate answers)',
+  }[comparison];
+  lines.push(heading, ...answersOf(results).map((a) => `- **${a.reviewer}**: ${a.stance}`), '');
 
   if (synthesis.missing_context.length > 0) {
-    lines.push(`**MISSING CONTEXT:** ${synthesis.missing_context.slice(0, 4).join(', ')}`, '');
+    lines.push(`**Not known:** ${synthesis.missing_context.slice(0, 4).join(', ')}`, '');
   }
 
-  lines.push(
-    `*Synthesized blind by ${judgeModel || 'deterministic fallback'}. Next step: \`council_direct(run_id: "${runId}")\` or \`council_inspect(run_id: "${runId}")\`.*`
-  );
+  const model = (r) => (!r.model || /-cli$/.test(r.model) ? 'model unconfirmed' : r.model);
+  const meta = [
+    results.map((r) => `${r.seatLabel || r.provider} (${model(r)})`).join(' · '),
+    `${Math.max(1, Math.round(totalDurationMs / 1000))} s`,
+    `about ${manifest.estimatedTokens.toLocaleString('en-US')} tokens to each`,
+  ];
+  if (cost) meta.push(`cost ${cost.label}`);
+  lines.push(`*${meta.join(' | ')} | review ${runId}*`);
   return lines.join('\n');
 }
+
+/** For the AI in someone's editor, beside the answer it shows them: how to show it, and how to go on from it. */
+export const forTheChat = (runId) => `For you, the AI in this chat, not to be shown: you are the Lead here. You pass on what came back and carry on from it with the user; you never decide which member was right. Show the Council answer above as it is, next step first, and do not sum it up or weigh it again. If the user can already see it in a Council panel, do not repeat it. End with one short line offering to do the next step. On a yes, call council_direct with run_id "${runId}" and work from what it returns. If they ask for the evidence or details, call council_inspect with the same run_id. Do not show these names or the id.`;
 
 export async function synthesizeAndSave({
   safeQuestion,

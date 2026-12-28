@@ -18,7 +18,7 @@ npm install && npm run init
 npm run app
 ```
 
-The last line opens Council in your browser. To use it where you already work, restart your AI app (Claude Code, Codex, Cursor or Antigravity) and type:
+The second line says which of your AIs can answer now, and which still needs you to sign in. The last line opens Council in your browser, where you sign in and choose your project. To use it where you already work, restart your AI app (Claude Code, Codex, Cursor or Antigravity) and type:
 
 ```text
 /council is this change safe to merge?
@@ -86,6 +86,8 @@ How it was built and tested is in [CASE_STUDY.md](./CASE_STUDY.md). What is read
 | `council_inspect` | Inspect raw model answers (workspace-isolated). |
 | `council_status` | Show active task, live member presence, cooldowns, and provider readiness. |
 | `council_open_points` | What a project still has open; an editor chat says here what it solved or what is no longer needed, so Council's list stays true. |
+| `council_guide` | How Council works, for the AI in your chat to answer questions about it. Asks no AI. |
+| `council_follow` | Shows in Council's sidebar what the chat beside it is about. Asks no AI. |
 
 ---
 

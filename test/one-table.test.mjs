@@ -18,7 +18,7 @@ const guided = (dev, plain) => plain ?? dev;
 test('one of the two ask buttons is the main one: the Lead, or the Council where the question is for everyone', () => {
   const show = (over = {}) => {
     const { document } = smallPage();
-    const here = { standaloneCfg: {}, state: { askMode: 'review', objective: 'Euros?', chat: null }, forTheCouncil: () => false, inChat: () => false, isIdle: () => true, hasQuestion: () => true, chatQuestion: () => '', leadNow: () => ({}), lastSaid: () => null, say: guided, document, ...over };
+    const here = { drawSlimBar() {}, standaloneCfg: {}, state: { askMode: 'review', objective: 'Euros?', chat: null }, forTheCouncil: () => false, inChat: () => false, isIdle: () => true, hasQuestion: () => true, chatQuestion: () => '', leadNow: () => ({}), lastSaid: () => null, say: guided, document, ...over };
     new Function(...Object.keys(here), part('function renderAskPair() {', '/** What one message to the Lead costs') + ';renderAskPair()')(...Object.values(here));
     return ['askLeadBtn', 'copyPrompt'].filter((id) => document.getElementById(id).classList.contains('primary'));
   };

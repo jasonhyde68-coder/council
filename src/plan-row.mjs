@@ -95,6 +95,15 @@ body.one-screen:has(#viewStart.hidden) header .top-right #askModes#askModes,body
 #orbBubble :is(.pulse-metric,.pulse-sub):empty{display:none}
 #orbBubble .pulse-sub{text-wrap:balance}
 #orbBubble .about{color:var(--muted)}
+/* The Lead has answered: what it found and its step. This one can be pointed into, as its button works */
+#orbBubble.brief{width:min(290px,calc(100vw - 16px));max-width:none;padding:14px 16px;font-size:14px;line-height:20px}
+#orbBubble.brief.open{pointer-events:auto}
+#orbBubble.brief :is(.who,.about,.label){font-size:12.5px;line-height:17px}
+#orbBubble.brief .who{margin-bottom:6px;color:var(--muted);font-weight:500}
+#orbBubble.brief .label{margin-top:10px;color:var(--accent);font-weight:650}
+#orbBubble.brief .step{font-weight:650}
+#orbBubble.brief .btn{margin-top:9px}
+#orbBubble.brief .about{margin-top:10px}
 @media (prefers-reduced-motion:reduce){#orbBubble{scale:1}}
 @media (prefers-reduced-transparency:reduce){#orbBubble{background:var(--card);backdrop-filter:none}}
 `;
@@ -240,12 +249,28 @@ function nameless(at) {
   const words = at.querySelector?.('.chair-model,.flow-model,.name');
   return words?.getClientRects?.().length === 0;
 }
+/** What the Lead just said, at its icon. How it stands on its plan is in the row at the top. */
+function fillBrief(el, seat, brief) {
+  const line = (name, words) => Object.assign(document.createElement('span'), { className: name, textContent: words });
+  const chair = formatChairLabels(seat), does = document.querySelector('#leadTalk .talk-turn:last-child .talk-next .btn');
+  const list = [line('who', chair.providerLabel + ' · ' + chair.modelLabel)];
+  if (brief.said) list.push(line('said', brief.said));
+  if (brief.next) list.push(line('label', 'Next step'), line('step', brief.next));
+  // The same button as in the talk, so there is one way it works
+  if (brief.next && does) list.push(Object.assign(document.createElement('button'), { type: 'button', className: 'btn primary', tabIndex: -1, textContent: does.textContent, onclick: () => { shutBubble(); does.click(); } }));
+  if (brief.read) list.push(line('about', brief.read));
+  el.className = 'brief open';
+  el.style.setProperty('--orb-tint', ORB_COLORS.lead);
+  el.replaceChildren(...list);
+}
 function fillBubble() {
   const { el, at } = bubble;
   const whole = at.dataset.plan !== undefined; // the plan itself, not one member on it
   const index = Number(whole ? at.dataset.plan : at.dataset.seat);
   const seat = state.seats[index] || { provider: at.dataset.plan }; // or an AI that is not a member yet
   const health = memberHealth(seat);
+  const brief = at.dataset.told && leadBrief();
+  if (brief) return fillBrief(el, seat, brief);
   const line = (name, words) => { const s = document.createElement('span'); s.className = name; s.textContent = words; return s; };
   const effort = seat.reasoningEffort || 'medium';
   const about = whole
@@ -265,6 +290,8 @@ function openBubble(at) {
     bubble.el = document.createElement('div');
     bubble.el.id = 'orbBubble';
     bubble.el.setAttribute('role', 'tooltip');
+    bubble.el.addEventListener('pointerenter', () => clearTimeout(bubble.timer));
+    bubble.el.addEventListener('pointerleave', () => { bubble.timer = setTimeout(shutBubble, 200); });
     document.body.append(bubble.el);
   }
   bubble.at = at;
@@ -306,10 +333,10 @@ function setUpBubble() {
     const at = from(e);
     if (!at || e.pointerType === 'touch' || at.contains(e.relatedTarget)) return;
     clearTimeout(bubble.timer);
-    bubble.timer = setTimeout(shutBubble, 60);
+    bubble.timer = setTimeout(shutBubble, bubble.at?.dataset.told ? 320 : 60); // time to move into it
   });
-  document.addEventListener('pointerdown', (e) => { if (from(e) !== bubble.at || !bubble.at?.matches('.plan-chip')) shutBubble(); }, true);
-  document.addEventListener('focusin', (e) => { const at = from(e); if (at?.matches(':focus-visible')) openBubble(at); else if (!e.target.closest?.('.plan-chip')) shutBubble(); });
+  document.addEventListener('pointerdown', (e) => { if (bubble.el?.contains(e.target)) return; if (from(e) !== bubble.at || !bubble.at?.matches('.plan-chip')) shutBubble(); }, true);
+  document.addEventListener('focusin', (e) => { if (bubble.el?.contains(e.target)) return; const at = from(e); if (at?.matches(':focus-visible')) openBubble(at); else if (!e.target.closest?.('.plan-chip')) shutBubble(); });
   document.addEventListener('focusout', (e) => { if (from(e) === bubble.at) shutBubble(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') shutBubble(); });
   document.addEventListener('scroll', () => shutBubble(), true);

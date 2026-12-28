@@ -164,7 +164,7 @@ test('no screen of the picker ends without a button', () => {
   assert.ok(ways.length >= 7); // the line of a sign-in brings its own buttons: test/sign-in.test.mjs
   for (const way of ways) assert.match(way.slice(0, 900), /\[/, way.slice(0, 80));
   const ends = js.split(/\n\s+(?:return )?done\(\);/).slice(0, -1);
-  assert.ok(ends.length >= 9);
+  assert.ok(ends.length >= 8);
   for (const end of ends) assert.match(end.split('\n').slice(-1)[0], /(leave|foot)\(/, 'and every one can go back');
 });
 

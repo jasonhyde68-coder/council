@@ -33,14 +33,15 @@ test('one of the two ask buttons is the main one: the Lead, or the Council where
 
 const quota = (now, week, more) => ({ fiveHourPct: now, weeklyPct: week, lowLimit: week !== null && week <= 5 ? 'week' : now !== null && now <= 20 ? 'session' : null, ...more });
 /** The page's own code for what is left, with these members and AIs. */
-function whatIsLeft(seats, providers, { say = guided, today = {} } = {}) {
+function whatIsLeft(seats, providers, { say = guided, today = {}, signs = {} } = {}) {
   const small = smallPage();
   const opened = [];
   const state = { activity: 'idle', seats: seats.map((s) => (typeof s === 'string' ? { provider: s } : s)), providers, usage: { today: { byProvider: today } } };
   const plan = (s) => providers[s.provider]?.cliSignedIn !== undefined && !s.key;
   const here = { document: small.document, window: { addEventListener() {} }, state, say, isGuided: () => say === guided, standaloneCfg: {}, carry: { on: false, done: 0 }, innerWidth: 1280, innerHeight: 720, chooseChair: (...at) => opened.push(at), memberFace: () => '<svg></svg>', formatChairLabels: (s) => ({ providerLabel: s.provider }),
     paidBy: (s) => (s.credits ? 'credits' : plan(s) ? 'plan' : 'key'), onPlan: (s) => plan(s) && !s.credits, planLeft: (s) => (plan(s) && !s.credits ? providers[s.provider].planQuota || null : null), creditLeft: (s) => providers[s.provider]?.balance || null,
-    jobWords: (job) => (job === 'red_team' ? 'Checks risks' : ''), effortWords: () => 'Thinks hard', ORB_COLORS: { lead: 'gold', codex: 'green' }, orbKind: (p) => p, boxOf: () => ({ x: 0, y: 0, w: 10, h: 10 }) };
+    jobWords: (job) => (job === 'red_team' ? 'Checks risks' : ''), effortWords: () => 'Thinks hard', ORB_COLORS: { lead: 'gold', codex: 'green' }, orbKind: (p) => p, boxOf: () => ({ x: 0, y: 0, w: 10, h: 10 }),
+    signing: new Map(), signWord: (id) => signs[id] || null, signChip: () => null, placeSignIn() {}, firstSignIn() {}, pressSignIn: (...at) => opened.push(['sign in', ...at]) };
   small.document.addEventListener = () => {};
   const js = part('function fuelTone(', '/** Members at the table that are nearly out') + part('function seatFuel(', 'function renderCouncilTable() {') + part('function memberHealth(', 'function renderMemberPulseGrid() {') + part('/** What is left with one AI in as few words', '/* ---- Picking up an orb');
   const page = new Function(...Object.keys(here), js + ';return { drawPlanRow, leftTag, memberHealth, bubble, openBubble, shutBubble }')(...Object.values(here));
@@ -66,6 +67,19 @@ test('one row says what is left: one number per plan, of this session, always in
   assert.deepEqual(chips(row), [], 'before there is a table there is nothing to say');
 });
 
+test('a sign-in shows at the name of its AI, and whoever is signed in finds another account there', () => {
+  const signs = { claude: ['', 'Signing in…', 'warn'] };
+  const { drawPlanRow, row, opened } = whatIsLeft(['claude', 'codex', { provider: 'gemini', key: true }], { claude: app(null, { cliSignedIn: false }), codex: app(quota(24, 63)), gemini: { apiAvailable: true } }, { signs });
+  drawPlanRow(true);
+  assert.deepEqual(chips(row), ['claudeSigning in…', 'codex24% left', 'geminiAPI']);
+  row.children[0].onclick();
+  row.children[1].onclick();
+  assert.deepEqual(opened.map((o) => o.slice(0, 2)), [['sign in', 'claude'], ['sign in', 'codex']]);
+  assert.match(opened[1][2].map((line) => line.textContent).join(' '), /24% left.*63% left this week/, 'with what is left of the plan');
+  Object.assign(row.children[2], { matches: () => true, closest: () => null }).onclick();
+  assert.equal(opened.length, 2, 'a key has no account to change here');
+});
+
 test('the week only takes the place of the session when it is what stops you, or all there is to know', () => {
   const look = (pq, say) => { const { drawPlanRow, row, memberHealth } = whatIsLeft(['claude'], { claude: app(pq) }, { say }); drawPlanRow(true); const h = memberHealth({ provider: 'claude' }); return [row.children[0].textContent, row.children[0].querySelector('b').className, h.words, h.details.map((d) => d.textContent).filter(Boolean).join(' | ')]; };
   assert.deepEqual(look(quota(74, 18, { fiveHourResetLabel: '8:50 PM', weeklyResetLabel: 'Tuesday' })), ['claude74% left', '', 'Ready', 'Session74% left | Starts fresh 8:50 PM | 18% left this week, until Tuesday']);
@@ -76,14 +90,14 @@ test('the week only takes the place of the session when it is what stops you, or
   assert.equal(look(quota(100, 90, { seenLabel: '7:47 AM' }))[0], 'claude100% left', 'from when it is stands in the bubble');
 });
 
-test('the row never makes up a number, and someone who cannot answer leads to the seat', () => {
+test('the row never makes up a number, and someone who cannot answer leads to what helps', () => {
   const { drawPlanRow, row, opened, leftTag } = whatIsLeft(['claude', 'codex', { provider: 'openrouter' }, { provider: 'gemini', key: true }, { provider: 'claude', credits: true }], {
     claude: app(null), codex: app(null, { cliSignedIn: false }), openrouter: { apiAvailable: true, balance: { left: 4, low: 1 } }, gemini: { apiAvailable: true, cooldownUntil: '5:00 PM' } });
   drawPlanRow(true);
   assert.deepEqual(chips(row), ['claudePlan', 'claudeCredits', 'codexSign in', 'geminiBack at 5:00 PM', 'openrouter$4.00 left']);
   row.children[2].onclick();
   row.children[3].onclick();
-  assert.deepEqual(opened, [[1], [3]]);
+  assert.deepEqual(opened, [['sign in', 'codex'], [3]], 'signing in is done right there');
   const tag = (seat) => { const t = leftTag(seat); return [t.textContent, t.className.trim()]; };
   assert.deepEqual([tag({ provider: 'claude' }), tag({ provider: 'claude', credits: true }), tag({ provider: 'openrouter' }), tag({ provider: 'gemini', key: true })], [['Plan', 'chair-left'], ['Credits', 'chair-left'], ['$4.00', 'chair-left warn'], ['Back at 5:00 PM', 'chair-left low worded']]);
 });
@@ -111,7 +125,7 @@ test('no member carries a gauge: the rest is in a bubble at the orb, and in Heal
   drawPlanRow(true);
   row.children[0].closest = () => null;
   row.children[0].matches = () => true;
-  row.children[0].onclick();
+  openBubble(row.children[0]);
   assert.match(bubble.el.textContent, /^Running low.*2 members use it$/, 'at the plan it is about everyone who uses it');
   assert.match(page, /#orbBubble\{[^}]*pointer-events:none/, 'it is never in the way of what is under it');
 });
@@ -199,7 +213,7 @@ function seatWindow(index, { say = guided, limitNote = null, more = {} } = {}) {
     providers: { claude: { cliAvailable: true, cliSignedIn: true }, codex: { cliAvailable: true, cliSignedIn: true, limitNote }, gemini: { cliAvailable: true, cliSignedIn: true } },
     lenses: [{ value: 'neutral', label: 'Neutral' }, { value: 'red_team', label: 'Red-Team' }] };
   const here = { document: small.document, state, say, isGuided: () => say === guided, standaloneCfg: {}, renderAll() {}, setToast: (words) => saved.push(words), questionPrice: () => '',
-    planLeft: () => null, planLeftWords: () => '', whoPays: () => 'plan', planReady: () => '', copyReviewText() {}, homeSignIns() {}, copySetUp() {}, signing: new Map(), signInTo() {}, flow: {}, ...more, buildOrbSvg: () => '<svg></svg>', buildMascotSvg: () => '<svg></svg>',
+    planLeft: () => null, planLeftWords: () => '', whoPays: () => 'plan', planReady: () => '', copyReviewText() {}, copySetUp() {}, signInTo() {}, flow: {}, ...more, buildOrbSvg: () => '<svg></svg>', buildMascotSvg: () => '<svg></svg>',
     memberChoices: (key) => ({ plan: 'Pro', covered: CATALOG.filter((c) => c.provider === key).map((c) => ({ value: c.value, name: c.label.split(' · ')[1] })), extra: [], more: [] }),
     callMcpTool: async (tool, input) => { saved.push([tool, structuredClone(input.seats || input.preferred_seats)]); return { ok: true }; }, formatChairLabels: (s) => ({ providerLabel: s.provider, modelLabel: s.model }) };
   const js = part('function swapTableChairs(', '/** "claude-opus-5-6" as people say it') + part('function memberFace(', '/** The table seen from above');
@@ -259,36 +273,27 @@ test('a member at its limit has one next step, and any model can be typed by its
   assert.ok(more.querySelector('input'), 'for everyone, also when the list has all of them');
 });
 
-test('signing in happens in the window of that member, and it goes on by itself', async () => {
-  const signing = new Map();
+test('signing in is done in the header: the window makes room, and whoever was adding an AI comes back for its model', async () => {
+  const asked = [];
   let finish;
-  const win = seatWindow(1, { more: { signing, signInTo: (id) => new Promise((done) => {
-    const box = win.document.createElement('div');
-    box.className = 'sign-box';
-    signing.set(id, { box });
-    finish = (how) => { signing.delete(id); win.state.providers.codex.cliSignedIn = how === 'done'; box.remove(); done(how); };
-  }) } });
+  const signInTo = (id) => { asked.push(id); return new Promise((done) => { finish = done; }); };
   const soon = () => new Promise((r) => setTimeout(r, 0));
-  const open = (signedIn) => {
-    win.state.providers.codex.cliSignedIn = signedIn;
-    win.dialog.press(win.dialog.querySelector('.pick-foot button').textContent.startsWith('←') ? '← ' : 'Choose another AI');
-    win.dialog.press('✓ Codex');
+  const press = async (index, how) => {
+    const win = seatWindow(index, { more: { signInTo } });
+    win.state.providers.codex.cliSignedIn = false;
+    if (index < 3) win.dialog.press('Choose another AI');
+    win.dialog.press(index < 3 ? '✓ Codex' : 'Codex');
+    win.dialog.press('Sign in to Codex');
+    assert.equal(win.dialog.open, false);
+    win.state.providers.codex.cliSignedIn = how === 'done';
+    finish(how);
+    await soon();
+    return win.dialogs.filter((d) => d.open).length;
   };
-  open(false);
-  win.dialog.press('Sign in to Codex');
-  assert.ok(win.dialog.querySelector('.sign-box'), 'the line stands in this window');
-  assert.equal(win.dialog.querySelectorAll('.main').length, 0, 'nothing here has to be pressed');
-  finish('done');
-  await soon();
-  assert.equal(win.dialog.querySelector('.sign-box'), null);
-  assert.ok(win.dialog.querySelector('.pick-habits'), 'and the models are there');
-
-  open(false);
-  win.dialog.press('Sign in to Codex');
-  win.dialog.press(win.dialog.querySelector('.pick-foot button').textContent.startsWith('←') ? '← ' : 'Choose another AI');
-  finish('done');
-  await soon();
-  assert.equal(win.dialog.querySelector('.pick-habits'), null, 'whoever went on to look at something else is not pulled back');
+  assert.equal(await press(1, 'done'), 0, 'who already sits here is ready');
+  assert.equal(await press(3, 'done'), 1);
+  assert.equal(await press(3, 'cancelled'), 0);
+  assert.deepEqual(asked, ['codex', 'codex', 'codex']);
 });
 
 test('the page of who answers has every member, each a press away, and one free place', () => {
@@ -313,7 +318,7 @@ test('the page of who answers has every member, each a press away, and one free 
   assert.match(page, /\.one-screen #seatList \.vacant-slot~\.vacant-slot\{display:none\}/);
   const screen = part('<details id="advancedPanel"', '<!-- VIEW 2');
   assert.equal(screen.split('btn primary').length - 1, 1, 'one main button');
-  for (const id of ['variancePresetBtn', 'refreshModelsBtn', 'tempSelect', 'quorumSelect', 'cliSignInBtns', 'newBoundary', 'copyCmd']) assert.ok(screen.includes(`id="${id}"`), `${id} is still there`);
+  for (const id of ['variancePresetBtn', 'refreshModelsBtn', 'tempSelect', 'quorumSelect', 'newBoundary', 'copyCmd']) assert.ok(screen.includes(`id="${id}"`), `${id} is still there`);
 });
 
 test('Health opens as a small panel under its button, with one card per plan', () => {

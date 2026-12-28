@@ -117,7 +117,6 @@ test('UI renders 7-chair Council Table, consensus-first hero, clickable Send, an
     assert.ok(html.includes('id="sendNextActionBtn"'));
     assert.ok(html.includes('id="guidedSecondaryDetails"'));
     assert.ok(html.includes('chair-billing'));
-    assert.ok(html.includes('id="cliSignInBar"'));
     assert.ok(html.includes('id="planBurnNotice"'));
   }
   assert.ok(MODEL_CATALOG.some((m) => m.value === 'claude-cli'));

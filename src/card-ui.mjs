@@ -510,7 +510,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   body:not(.dark) :is(.chair-billing.signin, .playback-why-strip, .plan-burn-notice.high) { color: var(--rose); }
 
 
-  body:not(.dark) :is(.team-pill.active, .vibe-btn.active, .plan-signin-btn, .btn.copied-flash) { color: var(--ink) !important; }
+  body:not(.dark) :is(.team-pill.active, .vibe-btn.active, .btn.copied-flash) { color: var(--ink) !important; }
 
   body:not(.dark) .btn.emerald { color: #fff; }
   body:not(.dark) .guided-blocker-box { --muted: var(--ink); }
@@ -1231,19 +1231,10 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .chair-billing.api { color:#ffc44d; background:rgba(255,196,77,.12); border:1px solid rgba(255,196,77,.3); }
   .chair-billing.signin { color:#fecdd3; background:rgba(255,95,115,.16); border:1px solid rgba(255,95,115,.5); animation:actionRadiateRose 2.1s ease-in-out infinite; }
   .table-chair.needs-signin { border-color:rgba(255,95,115,.55) !important; opacity:.88; }
-  .plan-banner { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:12px; padding:10px 12px; border-radius:11px; background:linear-gradient(90deg, rgba(95,227,184,.14), rgba(95,227,184,.04)); border:1.5px solid rgba(95,227,184,.48); box-shadow:0 0 18px rgba(95,227,184,.12); }
-  .plan-banner-title { font-size:12.5px; font-weight:600; color:var(--fg); display:flex; align-items:center; gap:7px; }
-  .plan-banner-badge { font-size:10.5px; font-weight:700; color:var(--green); background:rgba(95,227,184,.16); border:1px solid rgba(95,227,184,.4); border-radius:999px; padding:1px 7px; }
-  .plan-signin-btn { border:1px solid rgba(95,227,184,.55) !important; background:rgba(95,227,184,.14) !important; color:#ecfdf5 !important; font-weight:600 !important; animation:actionRadiateGreen 2.2s ease-in-out infinite; }
-  .plan-signin-btn:hover { background:rgba(95,227,184,.26) !important; border-color:var(--green) !important; }
   /* LIVING ATTENTION BEACONS: radiate calmly whenever an action is waiting on the user */
   @keyframes actionRadiateAmber {
     0%, 100% { box-shadow: 0 0 0 0 rgb(var(--glow) / .55), 0 0 12px rgb(var(--glow) / .22); }
     55% { box-shadow: 0 0 0 7px rgb(var(--glow) / 0), 0 0 22px rgb(var(--glow) / .42); }
-  }
-  @keyframes actionRadiateGreen {
-    0%, 100% { box-shadow: 0 0 0 0 rgba(95,227,184,.52), 0 0 10px rgba(95,227,184,.2); }
-    55% { box-shadow: 0 0 0 6px rgba(95,227,184,0), 0 0 18px rgba(95,227,184,.38); }
   }
   @keyframes actionRadiateRose {
     0%, 100% { box-shadow: 0 0 0 0 rgba(255,95,115,.52), 0 0 10px rgba(255,95,115,.2); }
@@ -1260,9 +1251,6 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .chamber-progress-sweep { position:absolute; top:0; left:-40%; width:42%; height:100%; border-radius:999px; background:linear-gradient(90deg, transparent, var(--accent), #ffc44d, transparent); animation:chamberSweep 1.5s ease-in-out infinite; }
   .chamber.reviewing .chamber-progress-sweep { background:linear-gradient(90deg, transparent, var(--green), var(--green), transparent); }
   @keyframes chamberSweep { 0% { left:-42%; } 100% { left:102%; } }
-  .plan-signedin-btn { border:1px solid var(--line) !important; background:var(--side) !important; color:var(--muted) !important; font-weight:500 !important; }
-  .plan-signedin-btn:hover { color:var(--fg) !important; border-color:var(--muted) !important; }
-  .plan-banner.all-signed-in { background:var(--side); border:1px solid var(--line); box-shadow:none; }
   .plan-burn-notice { margin-top:8px; padding:8px 11px; border-radius:9px; font-size:12px; line-height:1.45; background:rgba(255,196,77,.1); border:1px solid rgba(255,196,77,.4); color:#fde68a; }
   .plan-burn-notice.high { background:rgba(255,95,115,.11); border-color:rgba(255,95,115,.45); color:#fecdd3; }
   .table-chair.vacant { cursor:pointer; background:color-mix(in srgb, var(--side) 55%, transparent); border-style:dashed; border-color:rgba(145,206,217,.34); color:var(--muted); box-shadow:none; width:88px; padding:6px 6px; }
@@ -2535,11 +2523,6 @@ ${FLOW_HTML}    <!-- VIEW 1: CALM OPENING COMPOSER -->
             <label><span class="sub">Quorum:</span>
               <select id="quorumSelect"></select></label>
           </div>
-          <div id="cliSignInBar" class="plan-banner">
-            <span class="plan-banner-title"><span class="plan-banner-badge">PLAN · \$0</span><span>Sign in &amp; use your existing subscriptions</span></span>
-            <div id="cliSignInBtns" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"></div>
-          </div>
-
           <div style="margin-top:12px;">
             <div class="sub" style="font-weight:600;margin-bottom:4px;">Boundaries</div>
             <div id="boundaryChips" class="chips"></div>
@@ -5360,45 +5343,6 @@ function renderAll() {
     }
   }
 
-  const signInBtns = document.getElementById('cliSignInBtns');
-  if (signInBtns) {
-    signInBtns.innerHTML = '';
-    const cliDefs = [
-      { id: 'claude', short: 'Claude Plan', label: 'Sign in: Claude Plan', cmd: 'claude' },
-      { id: 'gemini', short: 'Antigravity Plan', label: 'Sign in: Antigravity Plan', cmd: 'agy login' },
-      { id: 'codex', short: 'Codex Plan', label: 'Sign in: Codex Plan', cmd: 'codex' },
-    ];
-    const bannerEl = document.getElementById('cliSignInBar');
-    const needsAnySignIn = cliDefs.some((c) => {
-      const pi = (state.providers || {})[c.id] || {};
-      return pi.cliAvailable && !pi.cliSignedIn;
-    });
-    if (bannerEl) bannerEl.classList.toggle('all-signed-in', !needsAnySignIn);
-    cliDefs.forEach((c) => {
-      const pInfo = (state.providers || {})[c.id] || {};
-      const b = document.createElement('button');
-      b.type = 'button';
-      const isSignedIn = Boolean(pInfo.cliAvailable && pInfo.cliSignedIn);
-      const plainName = memberName({ seat: c.id });
-      b.className = isSignedIn ? 'btn plan-signedin-btn' : pInfo.cliAvailable ? 'btn plan-signin-btn' : 'btn';
-      b.style.cssText = 'font-size:11.5px;padding:5px 10px;';
-      b.textContent = isSignedIn
-        ? say('✓ ' + c.short + ' · Signed in', '✓ ' + plainName + ' · Signed in')
-        : pInfo.cliAvailable
-          ? say(c.label, 'Sign in to ' + plainName) + ' ↗'
-          : say('Install ' + c.cmd, 'Set up ' + plainName);
-      b.title = isSignedIn
-        ? say(c.short + ' is signed in — click anytime to switch accounts', 'You are signed in. Use another account')
-        : pInfo.cliAvailable
-          ? 'Opens the sign-in page for ' + plainName
-          : say('Copy install command for ' + c.cmd, 'Copies what you need to set up ' + plainName);
-      b.onclick = async () => {
-        if (!pInfo.cliAvailable || (await signInTo(c.id, { another: isSignedIn, inBar: true })) === 'missing') copySetUp(c.id);
-      };
-      signInBtns.appendChild(b);
-    });
-    homeSignIns();
-  }
   const plansBtn = document.getElementById('useMyPlansBtn');
   const cliMap = { claude: 'claude-cli', codex: 'codex-cli', gemini: 'gemini-cli' };
   const ownPlan = (s) => { const p = String(s.provider || '').toLowerCase(); return cliMap[p] && state.providers?.[p]?.cliAvailable && paidBy(s) !== 'plan' ? cliMap[p] : ''; };
@@ -6462,7 +6406,6 @@ function chooseChair(index, openAt, whenReady) {
   document.body.appendChild(dialog);
   dialog.onclose = () => {
     dialog.remove();
-    homeSignIns();
     if (whenReady || document.activeElement !== document.body) return;
     const at = '[data-chair="' + number + '"]';
     (document.querySelector('#advancedPanel[open] .seat-card' + at) || document.querySelector((flow.on ? '.flow-seat' : '.table-chair') + at))?.focus({ preventScroll: true });
@@ -6475,7 +6418,6 @@ function chooseChair(index, openAt, whenReady) {
   };
   function start(title, key) {
     dialog.replaceChildren();
-    delete dialog.dataset.signing;
     if (key) {
       const face = line('span', '');
       face.className = 'pick-face';
@@ -6628,7 +6570,6 @@ function chooseChair(index, openAt, whenReady) {
   }
   function done() {
     ['[aria-current]', '.pick-next .main', 'section button', 'input', 'button'].map((what) => dialog.querySelector(what)).find(Boolean)?.focus();
-    homeSignIns();
     if (typeof layoutScreen === 'function') layoutScreen();
   }
   const isOn = (key, item) => current?.provider === key && [item.value, item.also].filter(Boolean).includes(current.model || key + '-cli');
@@ -6646,16 +6587,15 @@ function chooseChair(index, openAt, whenReady) {
     renderAll();
     if (dialog.isConnected) (key ? models(key, label) : keys());
   }
-  async function signIn(key, label) {
-    const over = signInTo(key);
-    models(key, label, 'signing');
-    const how = await over;
+  /** Signing in is done in the header. Whoever was adding this AI comes back here for its model. */
+  async function signIn(key) {
+    const adding = current?.provider !== key;
+    dialog.close();
+    const how = await signInTo(key);
     if (how === 'missing') copySetUp(key);
-    if (how === 'done' && whenReady) {
-      if (dialog.isConnected) dialog.close();
-      return whenReady();
-    }
-    if (how !== 'replaced' && dialog.isConnected && dialog.dataset.signing === key) models(key, label);
+    if (how !== 'done') return;
+    if (whenReady) return whenReady();
+    if (adding && !document.querySelector('dialog[open]')) chooseChair(index, key);
   }
   /** Where a key goes. Council reads it from a file, so nobody has to paste one into a page. */
   function keys() {
@@ -6685,12 +6625,6 @@ function chooseChair(index, openAt, whenReady) {
       index > 0 && [say('Make orchestrator', 'Make this the Lead'), () => { dialog.close(); swapTableChairs(index, 0); }],
       index > 0 && state.seats.length > 2 && [say('Remove member'), () => commit(null)]));
 
-    if (page === 'signing') {
-      dialog.dataset.signing = key;
-      if (signing.has(key)) dialog.appendChild(signing.get(key).box);
-      if (!whenReady) foot(back);
-      return done();
-    }
     if (own && info.limitNote) {
       nextStep(info.limitNote + '.', [other]);
       leave();
@@ -6722,7 +6656,7 @@ function chooseChair(index, openAt, whenReady) {
     }
 
     if (own && info.cliAvailable && !info.cliSignedIn) {
-      nextStep('Sign in, and the ' + label + ' plan you already pay for covers its models.', [['Sign in to ' + label + ' ↗', () => signIn(key, label)]]);
+      nextStep('Sign in, and the ' + label + ' plan you already pay for covers its models.', [['Sign in to ' + label + ' ↗', () => signIn(key)]]);
       if (whenReady) {
         leave();
         return done();

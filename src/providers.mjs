@@ -5,7 +5,7 @@ import { execFile, execFileSync, spawn } from 'node:child_process';
 import { z } from 'zod';
 import { describePlan, formatResetTime, getPlanUsage, getUsualModels, planIsOpenSince, readClaudeUsage, refreshPlanUsage, savePlanUsage } from './plan-usage.mjs';
 import { asksIn, designGuideFor, withGuide } from './design-taste.mjs';
-import { getPlanModels, openRouterPrices, refreshPlanModels } from './plan-models.mjs';
+import { forgetPlanModels, getPlanModels, openRouterPrices, refreshPlanModels } from './plan-models.mjs';
 import { currentPricing, estimateAskCost, normalizeUsage, planPays, recordProviderUsage, whoPays } from './usage.mjs';
 
 export { formatResetTime };
@@ -560,9 +560,30 @@ export function askCost({ seats = null, selectedModels = [], providers = checkPr
 }
 export const describeAskCost = (options) => askCost(options).label;
 
+/** What an app said itself after a sign-in from Council. It counts for more than the files it leaves behind. */
+const appSaid = new Map();
+export function noteSignedIn(provider, yes) {
+  appSaid.set(provider, yes);
+}
+/** Someone else signed in: the limits, warnings and models of the last account are not theirs. */
+export function forgetAccount(provider) {
+  savePlanUsage(provider, null);
+  forgetPlanModels(provider);
+  const map = readCooldowns();
+  if (!map[provider] && !map._warnings?.[provider]) return;
+  delete map[provider];
+  delete map._warnings?.[provider];
+  writeCooldowns(map);
+}
 export function checkCliSignedIn(provider) {
-  const home = os.homedir();
   const p = String(provider || '').toLowerCase();
+  if (appSaid.get(p) === false) return false;
+  const seen = filesSaySignedIn(p);
+  if (seen) appSaid.delete(p); // from here on its files tell, also when someone signs out elsewhere
+  return seen || appSaid.has(p);
+}
+function filesSaySignedIn(p) {
+  const home = os.homedir();
   try {
     if (p === 'claude') {
       const credPath = path.join(home, '.claude', '.credentials.json');

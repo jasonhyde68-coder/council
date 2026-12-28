@@ -1,10 +1,9 @@
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import http from 'node:http';
 import { pipeline } from 'node:stream';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { MODEL_CATALOG, renderInteractiveFlightCard } from './card-ui.mjs';
 import { buildContextPacket, filterGitDiff, formatPreviewManifest, filesForCouncil, filesForLead, findBase, findWork, isExcludedPath, listProjectFiles, loadCouncilIgnore, otherFiles, readNamed, scanSecrets, suggestFiles } from './context.mjs';
 import {
@@ -16,7 +15,9 @@ import {
   findLocalClaudeExe,
   findLocalCodexExe,
   lookForCodexApp,
-  findLocalGeminiExe,
+  findLocalAgyExe,
+  forgetAccount,
+  noteSignedIn,
   askPlansWhatIsLeft,
   validateImages,
 } from './providers.mjs';
@@ -93,6 +94,7 @@ import { leftToDo } from './left-to-do.mjs';
 import { checkRounds, prepareProjectCheck, runProjectCheck, whoChecks } from './project-check.mjs';
 import { aboutMyFiles, filesRead } from './your-work.mjs';
 import { openBrowserUrl } from './open-table.mjs';
+import { signInDesk } from './sign-in.mjs';
 import { getOpenRouterModels, openRouterPrices } from './plan-models.mjs';
 import {
   addTrustedWorkspace,
@@ -138,11 +140,21 @@ export function startStandaloneWebApp({
   appsHome, // where the other AI apps keep their settings; this person's own folder unless a test says otherwise
   chooseFolder = canPickFolder() ? pickFolder : null, // tests stand in for the person here
   outside = {}, // where the door for chats such as ChatGPT stands, and who answers there; tests bring their own
-  standIns = null, // tests put made-up members and a made-up worker here: { callers, providers, doWork }. No request can reach it.
+  standIns = null, // tests put made-up members, a made-up worker and made-up sign-ins here: { callers, providers, doWork, signIn }. No request can reach it.
 } = {}) {
   const callers = standIns?.callers || null;
   const door = outsideDoor({ councilHome, ...outside });
   const checkProviderStatus = () => standIns?.providers || readProviderStatus();
+  const signIns = signInDesk(standIns ? standIns.signIn || { find: () => null } : {
+    find: (id) => {
+      const exe = { claude: findLocalClaudeExe, codex: findLocalCodexExe, gemini: findLocalAgyExe }[id]();
+      return exe ? { exe } : null;
+    },
+    signedIn: (id, yes, { sameAccount }) => {
+      noteSignedIn(id, yes);
+      if (!sameAccount) forgetAccount(id);
+    },
+  });
   const canWork = standIns?.doWork ? { ready: () => true } : {};
   const atThisComputer = (req) => /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(req.headers.host || '');
   // The folder window opens on this computer, so only a page on this computer offers it. A Council that was started for
@@ -668,70 +680,12 @@ document.getElementById('pairForm').onsubmit = async (e) => {
     }
 
     if (name === 'council_cli_login') {
-      if (args.check_only === true) {
-        return {
-          structuredContent: {
-            providers: checkProviderStatus(),
-          },
-        };
-      }
-      const provider = String(args.provider || '').toLowerCase();
-      const lookup = {
-        claude: { find: findLocalClaudeExe, label: 'Claude Plan', cmd: 'claude' },
-        gemini: { find: findLocalGeminiExe, label: 'Gemini Account', cmd: 'gemini' },
-        codex: { find: findLocalCodexExe, label: 'Codex Plan', cmd: 'codex' },
-      };
-      const target = lookup[provider];
-      if (!target) {
-        throw new Error('Unsupported CLI provider. Allowed: claude, gemini, codex.');
-      }
-      const exe = target.find();
-      if (!exe) {
-        return {
-          structuredContent: {
-            launched: false,
-            provider,
-            message: `${target.label} is not installed yet on this computer.`,
-            providers: checkProviderStatus(),
-          },
-        };
-      }
-      if (process.platform === 'win32') {
-        const launcherPath = path.join(os.tmpdir(), `council-signin-${provider}.cmd`);
-        const safeExe = String(exe).replace(/"/g, '');
-        const isAgy = /\bagy(\.exe|\.cmd)?$/i.test(path.basename(safeExe));
-        const bat = [
-          '@echo off',
-          'cd /d "%USERPROFILE%"',
-          `title Council - Sign in to ${isAgy ? 'Antigravity Plan' : target.label}`,
-          'echo.',
-          `echo   Council is launching ${isAgy ? 'Antigravity Plan' : target.label} sign-in...`,
-          'echo   Complete sign-in in your browser, then close this window and return to Council.',
-          'echo.',
-          isAgy ? `"${safeExe}" login` : `call "${safeExe}"`,
-          'echo.',
-          'pause',
-          '',
-        ].join('\r\n');
-        fs.writeFileSync(launcherPath, bat, 'utf8');
-        spawn('explorer.exe', [launcherPath], {
-          detached: true,
-          stdio: 'ignore',
-        }).unref();
-      } else if (process.platform === 'darwin') {
-        spawn('open', ['-a', 'Terminal', exe], { detached: true, stdio: 'ignore' }).unref();
-      } else {
-        spawn(exe, [], { detached: true, stdio: 'ignore' }).unref();
-      }
-      return {
-        structuredContent: {
-          launched: true,
-          provider,
-          command: target.cmd,
-          message: `Opened ${target.label} sign-in window. Finish signing in there — Council will detect it automatically.`,
-          providers: checkProviderStatus(),
-        },
-      };
+      const id = String(args.provider || '').toLowerCase();
+      const now = args.step === 'look' ? await signIns.look(id, args.rev)
+        : args.step === 'code' ? signIns.code(id, args.code)
+        : args.step === 'cancel' ? await signIns.cancel(id)
+        : await signIns.start(id, { another: args.another === true });
+      return { structuredContent: { ...now, ...(now.state === 'waiting' ? {} : { providers: checkProviderStatus() }) } };
     }
 
     if (name === 'council_set_prefs') {
@@ -2307,6 +2261,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         const call = JSON.parse(body || '{}');
         if (call.name === 'council_browse_folder' && !canBrowse(req)) throw new Error('The folder window only opens on the computer Council runs on.');
         if (['council_connect_apps', 'council_try_apps', 'council_door'].includes(call.name) && !atThisComputer(req)) throw new Error('Apps can only be connected from the computer Council runs on.');
+        if (call.name === 'council_cli_login' && !atThisComputer(req)) throw new Error('You can only sign in on the computer Council runs on.');
         const answer = await answerCall(call);
         res.writeHead(answer.ok ? 200 : 400, { 'content-type': 'application/json' });
         res.end(JSON.stringify(answer));
@@ -2321,7 +2276,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
     res.end('Not found');
   });
 
-  server.on('close', () => door.stop());
+  server.on('close', () => { door.stop(); signIns.close(); });
   return new Promise((resolve, reject) => {
     server.on('error', reject);
     server.listen(port, '127.0.0.1', () => {

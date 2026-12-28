@@ -191,7 +191,7 @@ test('no name is used twice in the page: the second one would silently replace t
 
 const CATALOG = [{ provider: 'codex', value: 'codex-cli:gpt-6.3-astra', label: 'Codex Plan · GPT-6.3 Astra' }, { provider: 'codex', value: 'codex-cli:gpt-6.2-sol', label: 'Codex Plan · GPT-6.2 Sol' }];
 /** The window of one seat, with three members at the table. */
-function seatWindow(index, { say = guided, limitNote = null } = {}) {
+function seatWindow(index, { say = guided, limitNote = null, more = {} } = {}) {
   const small = smallPage();
   const saved = [];
   const state = { repoPath: '', scope: 'general', activity: 'idle', quorum: 2, temperature: 0.2, catalog: CATALOG, seats: [
@@ -199,12 +199,12 @@ function seatWindow(index, { say = guided, limitNote = null } = {}) {
     providers: { claude: { cliAvailable: true, cliSignedIn: true }, codex: { cliAvailable: true, cliSignedIn: true, limitNote }, gemini: { cliAvailable: true, cliSignedIn: true } },
     lenses: [{ value: 'neutral', label: 'Neutral' }, { value: 'red_team', label: 'Red-Team' }] };
   const here = { document: small.document, state, say, isGuided: () => say === guided, standaloneCfg: {}, renderAll() {}, setToast: (words) => saved.push(words), questionPrice: () => '',
-    planLeft: () => null, planLeftWords: () => '', whoPays: () => 'plan', planReady: () => '', copyReviewText() {}, buildOrbSvg: () => '<svg></svg>', buildMascotSvg: () => '<svg></svg>',
+    planLeft: () => null, planLeftWords: () => '', whoPays: () => 'plan', planReady: () => '', copyReviewText() {}, homeSignIns() {}, copySetUp() {}, signing: new Map(), signInTo() {}, flow: {}, ...more, buildOrbSvg: () => '<svg></svg>', buildMascotSvg: () => '<svg></svg>',
     memberChoices: (key) => ({ plan: 'Pro', covered: CATALOG.filter((c) => c.provider === key).map((c) => ({ value: c.value, name: c.label.split(' · ')[1] })), extra: [], more: [] }),
     callMcpTool: async (tool, input) => { saved.push([tool, structuredClone(input.seats || input.preferred_seats)]); return { ok: true }; }, formatChairLabels: (s) => ({ providerLabel: s.provider, modelLabel: s.model }) };
   const js = part('function swapTableChairs(', '/** "claude-opus-5-6" as people say it') + part('function memberFace(', '/** The table seen from above');
   new Function(...Object.keys(here), js + ';chooseChair(' + index + ')')(...Object.values(here));
-  return { state, saved, dialog: small.dialogs[0], ...small };
+  return { state, saved, dialog: small.dialogs[0], ...small, ...here };
 }
 
 test("a seat's window has the model, the job and the thinking, and each choice counts at once", () => {
@@ -257,6 +257,38 @@ test('a member at its limit has one next step, and any model can be typed by its
   const more = seatWindow(1).dialog;
   more.press('More models');
   assert.ok(more.querySelector('input'), 'for everyone, also when the list has all of them');
+});
+
+test('signing in happens in the window of that member, and it goes on by itself', async () => {
+  const signing = new Map();
+  let finish;
+  const win = seatWindow(1, { more: { signing, signInTo: (id) => new Promise((done) => {
+    const box = win.document.createElement('div');
+    box.className = 'sign-box';
+    signing.set(id, { box });
+    finish = (how) => { signing.delete(id); win.state.providers.codex.cliSignedIn = how === 'done'; box.remove(); done(how); };
+  }) } });
+  const soon = () => new Promise((r) => setTimeout(r, 0));
+  const open = (signedIn) => {
+    win.state.providers.codex.cliSignedIn = signedIn;
+    win.dialog.press(win.dialog.querySelector('.pick-foot button').textContent.startsWith('←') ? '← ' : 'Choose another AI');
+    win.dialog.press('✓ Codex');
+  };
+  open(false);
+  win.dialog.press('Sign in to Codex');
+  assert.ok(win.dialog.querySelector('.sign-box'), 'the line stands in this window');
+  assert.equal(win.dialog.querySelectorAll('.main').length, 0, 'nothing here has to be pressed');
+  finish('done');
+  await soon();
+  assert.equal(win.dialog.querySelector('.sign-box'), null);
+  assert.ok(win.dialog.querySelector('.pick-habits'), 'and the models are there');
+
+  open(false);
+  win.dialog.press('Sign in to Codex');
+  win.dialog.press(win.dialog.querySelector('.pick-foot button').textContent.startsWith('←') ? '← ' : 'Choose another AI');
+  finish('done');
+  await soon();
+  assert.equal(win.dialog.querySelector('.pick-habits'), null, 'whoever went on to look at something else is not pulled back');
 });
 
 test('the page of who answers has every member, each a press away, and one free place', () => {

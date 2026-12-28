@@ -170,7 +170,6 @@ export const PLAIN_WORDS = {
   'Sign in & use your existing subscriptions': 'Sign in to the AI plans you already pay for',
   'Use Plans for All Chairs ($0)': 'Use my plans for everyone ($0)',
   'Switch every eligible chair on the table to its local CLI subscription plan': 'No member will cost extra',
-  'Refresh status': 'Check again',
   'My answer came back garbled': 'My answer came back mixed up',
   'Neutral': 'No set job',
   'Architect': 'Big picture',

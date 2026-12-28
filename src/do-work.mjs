@@ -1,12 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { execFile, execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { scanSecrets } from './context.mjs';
 import { designGuideFor } from './design-taste.mjs';
 import { eachJson, findLocalClaudeExe, findLocalCodexExe, getActiveCooldown, noteClaudeUsage, parseJsonLoose } from './providers.mjs';
 import { deriveAuthorizationPolicy, getDefaultRunsDir, recommendWorker } from './synthesizer.mjs';
 import { splitPoint } from './still-needed.mjs';
+import { endAll } from './plan-usage.mjs';
 import { createTaskWorktree, gitSigner, matchesPathRule, writeJsonAtomic } from './workspace.mjs';
 
 const WORK_TIME_MS = 15 * 60_000;
@@ -36,8 +37,7 @@ function runProgram(exe, args, { cwd, input = '', timeoutMs }) {
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = true;
-      if (windows) execFile('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }, () => {});
-      else try { process.kill(-child.pid, 'SIGKILL'); } catch { child.kill('SIGKILL'); }
+      endAll(child);
     }, timeoutMs);
     child.stdout.on('data', (d) => { out = (out + d).slice(-200_000); });
     child.stderr.on('data', (d) => { err = (err + d).slice(-20_000); });

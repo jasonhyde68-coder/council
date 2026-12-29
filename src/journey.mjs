@@ -26,7 +26,7 @@ export const STAGES = ['ask', 'answers', 'next', 'work', 'check', 'done'];
 /** What went to the members, by name only, for the stage "Ask". Taken from what was really sent. */
 export function whatWent(manifest = {}) {
   const names = manifest.includedFiles || [];
-  return { files: names.slice(0, 30), count: names.length, changes: Number(manifest.diffHunks) > 0, hidden: Boolean(manifest.redacted), held: Boolean(manifest.heldBack) };
+  return { files: names.slice(0, 30), count: names.length, changes: Number(manifest.diffHunks) > 0, hidden: Boolean(manifest.redacted), held: Boolean(manifest.heldBack), ...(manifest.lens ? { lens: String(manifest.lens) } : {}) };
 }
 
 export function journeyOf({ asking = '', next = '', differ = false, work = null }) {

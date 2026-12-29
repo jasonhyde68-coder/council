@@ -38,7 +38,7 @@ The last two may be empty. An empty one is a good answer when there is nothing, 
 | A side road that keeps the goal | Half: a follow-up knows its earlier answer | A way back in one press, to the same stage |
 | Save, line up, or change course | Half: ideas and "Still open" | Line up behind the work that runs |
 | Help with the question beforehand | Half: the Lead words one when it suggests a Council, and what the person said goes along in their own words | Show what was changed, next to their own words |
-| Lenses | Seven roles in the code, for code only. None was measured | See the backlog |
+| Lenses | There: six ready-made ones and your own, picked at the question box (`src/lenses.mjs`). None was measured | Measure them, see the backlog |
 | A lens of your own that learns | Not there | Last of all |
 | Every find has a stage, a name and an outcome | There with the stages and the brief (`src/journey.mjs`) | |
 
@@ -81,8 +81,8 @@ Each piece is one change of its own, and the next one waits until the one before
 | D4 | At most one fork in the line of stages, with one sentence and "Explore" | Someone finds it, looks, and is back at the same stage in one press. With nothing exceptional there is no fork |
 | D5 | Side roads: a thought lines up behind the work that runs | The goal and its stage are the same after three side roads |
 | D6 | What was made of a question, next to the person's own words | They can send their own words with one press |
-| D7 | Lenses: Review, Explore, Challenge, Refine, Combine, Socratic | One gets in only when it beats the same question without it, judged blind. Always a choice |
-| D8 | Lenses of your own, with versions and a way back | After D7, and never for all members at once |
+| D7 | Measure the ready-made lenses | The owner wanted to use them before they were measured, so they are in, and the window says nobody measured them. One stays only when it beats the same question without it, judged blind. Always a choice |
+| D8 | A lens of your own that learns, with a way back to an earlier version | After D7, and never for all members at once. Writing your own is there |
 
 **The fork** is a fine strand that grows out of the line of stages once, at the stage where the idea came up, and ends in a small light
 in the color of the member who had it. So it says where and who without a word. Then it stands still, because nobody is at work. It is not

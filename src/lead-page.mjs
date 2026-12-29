@@ -266,7 +266,7 @@ async function askLead(text = state.objective.trim(), more = {}) {
   }
   const job = { kind: 'lead', question: text, chatId: state.chat?.id || '', members: [{ chair: lead.chair, model: lead.model, name: lead.name }] };
   const args = {
-    question: text, chat_id: job.chatId || undefined, goal_id: state.activeGoalId || undefined, seats: state.seats, ...ideaFolder(),
+    question: text, chat_id: job.chatId || undefined, goal_id: state.activeGoalId || undefined, seats: state.seats, ...ideaFolder(), ...(standaloneCfg ? { lens_id: lensId() } : {}),
     parent_run_id: state.parentRunId || undefined, context_summary: previousRecommendation() || undefined,
     images: state.attachedImages?.length ? state.attachedImages : undefined, diff_mode: along.diff_mode, files: along.files, kept_back: along.kept_back, ...more,
   };
@@ -306,6 +306,7 @@ async function openChat(id, quiet = false, goalId = '') {
   if (!chat) return quiet || setToast('That chat could not be opened.');
   // Coming back after a refresh changes nothing. Opening another chat leaves the idea the last one was about.
   Object.assign(state, { chat, chatAsk: '', askMode: 'review', tablePlayback: false, ...(quiet ? {} : { parentRunId: '', parentRunTitle: '', activeGoalId: goalId || goalOfChat(id) }) });
+  takeLens(chat.turns?.filter((t) => !t.runId).at(-1)?.lens);
   if (!quiet) {
     // An answer that was open puts its question in the box. That one was asked already.
     if (state.objective && state.objective.trim() === String(state.review?.question || '').trim()) state.objective = document.getElementById('northStar').value = '';

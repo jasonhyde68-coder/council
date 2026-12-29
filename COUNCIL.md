@@ -29,6 +29,7 @@ It works with the AI plans or keys someone already has, even with just one. It i
 | Review | One question put to all members at the same time, apart from each other |
 | The Weave | The members on the left, a thread from each, and the point where they meet. It says the same as the written answer: one at a glance, one by reading. If they differ, that is a mistake |
 | Second round | Members see each other's points, without names, and keep or change their view. At most one |
+| Lens | A way of looking that someone picks to go along with a question. Never chosen for them |
 | Plan / credits | Covered by a subscription, or paid for each question |
 | Table, orb, badge, chamber, Guided, Developer | Old names. They live on in the code. Do not use them for anything new |
 
@@ -68,7 +69,7 @@ It works with the AI plans or keys someone already has, even with just one. It i
 Never write or show these as if they work today:
 
 - Eight members. It is seven.
-- Lenses: ready-made ways of looking at a question. An idea in progress. They will be a choice, never forced.
+- Proof that a ready-made lens makes answers better. They can be used, but none was measured.
 - The next question worth asking, and the fork in the line of stages that shows it. In COUNCIL-DIRECTION.md.
 - Installers to download.
 

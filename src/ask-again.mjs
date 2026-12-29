@@ -75,11 +75,12 @@ export async function askAgain({
   asking.add(run.runId);
   try {
     const mode = run.asked?.mode || 'quick';
-    const fan = await fanOutBlind(packet.text, [provider], mode, callers, [seat], 1, onProgress);
+    const fan = await fanOutBlind(packet.text, [provider], mode, callers, [seat], 1, onProgress, [], null, run.lens);
     if (!fan.results.length) {
       return { miss: { ...explainMiss({ ...fan.failures[0], label: seat.label }), seatKey, useInstead } };
     }
     const saved = await synthesizeAndSave({
+      lens: run.lens,
       safeQuestion: run.question,
       manifest: run.manifest,
       sentCode: packet.sentCode,

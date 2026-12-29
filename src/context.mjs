@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile, execFileSync } from 'node:child_process';
-import { asksIn, designGuideFor } from './design-taste.mjs';
+import { asksIn, designGuideFor, withGuide } from './design-taste.mjs';
 import { isExcludedPath, loadCouncilIgnore, scanSecrets } from './hold-back.mjs';
 
 export { isExcludedPath, loadCouncilIgnore, scanSecrets };
@@ -613,6 +613,7 @@ function bestPart({ file, text }, wanted, size = 120) {
  * sent identically to Claude, Codex, and Gemini.
  */
 export function buildContextPacket({
+  lens = null,
   question,
   contextSummary = '',
   repoPath = process.cwd(),
@@ -728,6 +729,7 @@ export function buildContextPacket({
 
   return {
     text: secretScan.text,
+    ...(lens ? { lens } : {}),
     safeQuestion: redactedQuestion,
     // The same code the reviewers get, kept in pieces so their quotes can be checked against it
     sentCode: sentCode.map((c) => ({ ...c, text: scanSecrets(c.text, allowRedact).text })),
@@ -743,8 +745,9 @@ export function buildContextPacket({
       excludedFiles,
       droppedFiles,
       truncated,
-      estimatedTokens: estimateTokens(secretScan.text) + estimateTokens(guide),
+      estimatedTokens: estimateTokens(secretScan.text) + estimateTokens(guide) + (lens ? estimateTokens(withGuide('', '', lens)) : 0),
       ...(guide ? { designGuide: true } : {}),
+      ...(lens ? { lens: lens.name } : {}),
       maxTokens,
       secretFindings: secretScan.findings,
       redacted: allowRedact && secretScan.findings.length > 0,

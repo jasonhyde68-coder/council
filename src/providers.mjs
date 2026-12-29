@@ -5,6 +5,7 @@ import { execFile, execFileSync, spawn } from 'node:child_process';
 import { z } from 'zod';
 import { describePlan, formatResetTime, getPlanUsage, getUsualModels, planIsOpenSince, readClaudeUsage, refreshPlanUsage, savePlanUsage } from './plan-usage.mjs';
 import { asksIn, designGuideFor, withGuide } from './design-taste.mjs';
+import { keyFile } from './key-file.mjs';
 import { forgetPlanModels, getPlanModels, openRouterPrices, refreshPlanModels } from './plan-models.mjs';
 import { currentPricing, estimateAskCost, normalizeUsage, planPays, recordProviderUsage, whoPays } from './usage.mjs';
 
@@ -101,7 +102,7 @@ export function resolveSecretKey(names) {
   for (const n of names) if (process.env[n]?.trim()) return process.env[n].trim();
   const here = path.resolve(import.meta.dirname, '..');
   const homeEnv = path.join(os.homedir(), '.council', '.env');
-  const candidates = [path.join(here, '.env'), homeEnv];
+  const candidates = [path.join(here, '.env'), keyFile(), homeEnv];
   // Optional explicit env file list (colon or semicolon separated)
   if (process.env.COUNCIL_ENV_FILES) {
     for (const p of process.env.COUNCIL_ENV_FILES.split(path.delimiter)) {
@@ -1617,7 +1618,8 @@ export async function fanOutBlind(
   onProgress = null,
   images = [],
   promptFor = null, // other work than a review: gives each seat its own instructions
-  readPlain = null // reads an answer in ordinary sentences, or returns null when it is not one
+  readPlain = null, // reads an answer in ordinary sentences, or returns null when it is not one
+  lens = null // a way of looking somebody chose, the same for every seat
 ) {
   const validImages = validateImages(images);
   if (process.env.COUNCIL_ACTIVE === '1') {
@@ -1753,7 +1755,7 @@ export async function fanOutBlind(
       const ctrl = new AbortController();
       const hardTimer = setTimeout(() => ctrl.abort(), REVIEW_TIME_MS);
       const t0 = Date.now();
-      const systemPrompt = withGuide(promptFor ? promptFor(seat) : buildSeatSystemPrompt(REVIEWER_SYSTEM_PROMPT, seat.roleLens), guide);
+      const systemPrompt = withGuide(promptFor ? promptFor(seat) : buildSeatSystemPrompt(REVIEWER_SYSTEM_PROMPT, seat.roleLens), guide, lens);
       try {
         const res = await baseCallers[seat.providerKey](packetText, {
           signal: ctrl.signal,

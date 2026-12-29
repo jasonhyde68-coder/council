@@ -262,7 +262,12 @@ body.one-screen.flow-on main.workspace>#flow{display:flex;flex:1 1 0;min-height:
 #flow #attachDiffBtn:hover{border-color:var(--line);color:var(--ink)}
 #flow #attachDiffBtn:not(.attached) #attachDiffLabel{display:none}
 #flow #attachDiffBtn.attached{display:inline-flex;width:auto;padding:0 12px;border-radius:999px}
-#flow #contextMenu{z-index:8}
+#flow #contextMenu{z-index:8;overflow:auto;overscroll-behavior:contain}
+#flow #contextMenu>*{flex:none}
+#flow #contextMenu :is(#craftPromptBtn,#clearDraftBtn){position:static;justify-content:flex-start;width:100%;padding:8px 10px;font-size:14px;font-weight:400;text-align:left}
+#flow #contextMenu>#startLine{margin:0;padding:6px 10px 8px;font-size:12px}
+#flow:not(.slim) #composerCard>#northStar{order:-2}
+#flow:not(.slim) #composerCard>#contextChipsBar{order:-1} /* what goes along stands with the words, and the buttons stay on one line */
 #flow :is(#imageCompatNotice,#diffManifestChip,#contextChipsBar,#startLine){margin-top:8px}
 #flow[data-mode="work"] :is(#composerCard,#followUpPill,#priorContext),#flow:is([data-mode="answer"],[data-mode="behind"]) :is(#flowBox,#flowFoot){display:none!important}
 #flow[data-mode="ideas"] :is(.ctx-wrap,#depthSelect,.depth-trigger,#craftPromptBtn,#trackSessionBtn,#diffManifestChip,#contextChipsBar,#imageCompatNotice,#followUpPill,#priorContext,#availNote){display:none!important}

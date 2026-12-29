@@ -198,7 +198,7 @@ function liveStage(id, at) {
   if (id === 'ask') {
     if (state.holding) return { says: state.holding.looking ? 'Council looks on this computer for files that fit. Nobody has your question yet.' : 'Nobody has your question yet.', rows: [] };
     return { says: 'The same question went to all of them at the same moment' + (sent ? (sent.count ? ', with ' + fileCount(sent.count) : ', without files') : '') + '.',
-      rows: sent ? [...(sent.held ? [['', 'Your Lead already suggested a step', 'nobody gets it before all have answered']] : []), ...sent.files.map((f) => ['', f]), ...(sent.count > sent.files.length ? [['', 'and ' + (sent.count - sent.files.length) + ' more']] : []), ...(sent.changes ? [['', 'Your latest changes']] : []), ...(sent.hidden ? [['', 'What looked like a password or key was taken out']] : [])] : [] };
+      rows: sent ? [...(sent.lens ? [['', 'The lens \u201C' + sent.lens + '\u201D']] : []), ...(sent.held ? [['', 'Your Lead already suggested a step', 'nobody gets it before all have answered']] : []), ...sent.files.map((f) => ['', f]), ...(sent.count > sent.files.length ? [['', 'and ' + (sent.count - sent.files.length) + ' more']] : []), ...(sent.changes ? [['', 'Your latest changes']] : []), ...(sent.hidden ? [['', 'What looked like a password or key was taken out']] : [])] : [] };
   }
   if (id === 'answers') return { says: at === 'later' ? 'Starts when your question is sent. Each member then works on its own.' : 'Each member works on its own. None of them sees what another says.',
     rows: at === 'later' ? [] : seats.map((s) => s.status === 'complete' ? ['\u25CF', s.name, 'answered after ' + tookTime(s.durationMs)] : s.status === 'cooldown' ? ['\u2013', s.name, 'is at its limit'] : s.status === 'failed' ? ['\u2013', s.name, 'did not answer'] : ['\u25CB', s.name, 'is still at it']) };
@@ -237,7 +237,7 @@ function stageRows(id, at, r) {
   const w = r.work, d = w?.details || {}, cut = (t, n = 90) => (t.length > n ? t.slice(0, n).replace(/\s+\S*$/, '') + '\u2026' : t);
   if (id === 'ask') {
     const files = (r.sentCode || []).map((c) => c?.file || c?.path || c?.name).filter(Boolean), went = [...new Set([...files, ...(r.manifest?.includedFiles || [])])];
-    return [['', cut(r.question || '')], ['', inWords(everyoneAsked(r).map((a) => ownName(a.name))) + ' got it'], ['', went.length ? went.slice(0, 2).join(', ') + (went.length > 2 ? ' and ' + (went.length - 2) + ' more' : '') + ' went along' : 'No files went along']].filter((x) => x[1]);
+    return [['', cut(r.question || '')], ['', inWords(everyoneAsked(r).map((a) => ownName(a.name))) + ' got it'], ['', went.length ? went.slice(0, 2).join(', ') + (went.length > 2 ? ' and ' + (went.length - 2) + ' more' : '') + ' went along' : 'No files went along'], ['', r.lens ? 'The lens \u201C' + r.lens.name + '\u201D went along' : '']].filter((x) => x[1]);
   }
   if (id === 'answers') return everyoneAsked(r).slice(0, 7).map((a) => { const v = verdictOf(a, r); return [{ agrees: '\u25CF', partly: '\u25D0', against: '\u2260', silent: '\u2013' }[v?.tone] || '\u25CB', ownName(a.name), (v?.words || 'answered').replace(/^\S+ (?=[A-Z])/, '').toLowerCase()]; });
   if (id === 'next') {

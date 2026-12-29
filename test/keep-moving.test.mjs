@@ -189,7 +189,7 @@ test('an answer for another project waits there, and a dropped line is not an an
 test('a follow-up after Ideas is a review, and knows how the approved work went', () => {
   const state = { askMode: 'ideas', review: { runId: 'r', doFirst: 'Check the price.', work: { summary: { changed: 'Nothing yet.', proof: 'It looked.', decide: 'Go ahead?' } } } };
   const f = runInNewContext(slice('function previousRecommendation()', "document.getElementById('reviewCodeBtn').onclick") + ';({ beginFollowUp, previousRecommendation })', {
-    state, standaloneCfg: {}, renderAll() {}, document: { getElementById: () => ({ focus() {} }) },
+    state, standaloneCfg: {}, renderAll() {}, takeLens() {}, document: { getElementById: () => ({ focus() {} }) },
   });
   f.beginFollowUp();
   assert.deepEqual([state.askMode, state.view], ['review', 'start']);

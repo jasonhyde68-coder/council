@@ -1,29 +1,20 @@
 /**
- * Opens Council in a window of its own, and starts it first when it is not running. The desktop shortcut runs this through
+ * Opens Council in a window of its own, and starts it first when it is not running, or when an older one is. The desktop shortcut runs this through
  * launch-council-app.vbs. Keep that script down to this one step: a script that asks the network for something and starts
  * hidden PowerShell is taken for a virus, and McAfee removed one that did.
  */
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
-import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { bringUp } from '../src/newest.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const port = Number(process.argv[2]) || 4173;
 const start = (program, args) => spawn(program, args, { cwd: root, detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
 const wait = (ms) => new Promise((next) => setTimeout(next, ms));
 
-const running = () => new Promise((done) => {
-  const door = net.connect(port, '127.0.0.1', () => { door.destroy(); done(true); }).on('error', () => done(false));
-});
-
-if (!(await running())) {
-  spawn(process.execPath, ['--no-warnings', path.join(root, 'src', 'cli.mjs'), 'ui', '--port', String(port), '--no-open'], {
-    cwd: root, detached: true, stdio: 'ignore', windowsHide: true,
-  }).unref();
-  for (const from = Date.now(); Date.now() - from < 15_000 && !(await running()); ) await wait(40);
-}
+await bringUp(port);
 
 const { ProgramFiles, 'ProgramFiles(x86)': ProgramFiles86, LOCALAPPDATA } = process.env;
 const browser = [

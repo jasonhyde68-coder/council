@@ -191,6 +191,7 @@ export function signInDesk({ find, signedIn = () => {}, giveUpMs = GIVE_UP_MS, l
       if (job) await stop(job, 'cancelled');
       return { state: 'cancelled', rev: job?.rev || 0, stuck: Boolean(job?.stuck) };
     },
+    busy: () => [...jobs.values()].some(isOpen),
     close: () => Promise.all([...jobs.values()].map((job) => stop(job, 'cancelled'))),
   };
 }

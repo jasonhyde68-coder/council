@@ -45,7 +45,7 @@ import { outsideDoor } from './outside.mjs';
 import { askAgain, isGeneral as isGeneralRun, rememberAsk } from './ask-again.mjs';
 import { askForIdeas, ideaCast } from './ideas.mjs';
 import { addToStep, alonePoints, findsForPage, lookUpFinds, whoLooks, withAdded } from './finds.mjs';
-import { attachWork, canCopy, WORK_LIMIT_MIN, checkPoints, commitChanges, copyNow, copyToOpen, discardWork, keepWork, showWork, startApprovedWork, readWork, workChanges, workerFor, workerReady } from './do-work.mjs';
+import { attachWork, canCopy, WORK_LIMIT_MIN, checkPoints, commitChanges, copyNow, copyToOpen, discardWork, keepWork, showWork, someoneWorks, startApprovedWork, readWork, workChanges, workerFor, workerReady } from './do-work.mjs';
 import { changeNotes, putAway, putBack } from './sessions.mjs';
 import { splitPoint } from './still-needed.mjs';
 
@@ -96,6 +96,7 @@ import { currentPricing, formatUsageOneLiner, getUsageSummary } from './usage.mj
 import { findDropped } from './find-folder.mjs';
 import { canPickFolder, pickFolder } from './pick-folder.mjs';
 import { appIcon } from './flow-page.mjs';
+import { filesNow } from './newest.mjs';
 import { askLead, leadFor, leadSeat } from './how-to.mjs';
 import { addToChat, changeYou, dropWant, letRead, loadChats, loadWants, loadYou, markTurn, rememberRead, saidBefore, talkToLead, WANTS_HEAD } from './lead-chat.mjs';
 import { leftToDo } from './left-to-do.mjs';
@@ -137,6 +138,8 @@ import {
 /** How long the opening screen waits for what is left of each plan. */
 const PLANS_FIRST_MS = 4000;
 
+const FILES = filesNow(); // what this Council was started from
+
 /** What someone sees who came by another address: why, and the way to the right one. Holds nothing of theirs. */
 const renderWrongAddressHtml = (port) => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Council</title>
@@ -157,6 +160,8 @@ export function startStandaloneWebApp({
   appsHome, // where the other AI apps keep their settings; this person's own folder unless a test says otherwise
   chooseFolder = canPickFolder() ? pickFolder : null, // tests stand in for the person here
   outside = {}, // where the door for chats such as ChatGPT stands, and who answers there; tests bring their own
+  makeRoom = null, // ends this Council, so that a newer one can take its place. Only the app that a shortcut opens has it
+  changed = () => filesNow() !== FILES, // whether Council was updated since this one started
   standIns = null, // tests put made-up members, a made-up worker, made-up sign-ins and made-up plans here: { callers, providers, doWork, signIn, whatIsLeft, makePdf }. No request can reach it.
 } = {}) {
   const callers = standIns?.callers || null;
@@ -2133,11 +2138,14 @@ document.getElementById('pairForm').onsubmit = async (e) => {
 
   // A long request brings a ticket. Its answer waits here, so a page that was reloaded can still collect it.
   const tickets = new Map();
+  let inHand = 0;
+  const nothingInHand = () => !inHand && !someoneWorks() && !signIns.busy() && ![...checks.values()].some((c) => c.busy);
   const answerCall = async ({ name, arguments: args, ticket }) => {
     if (name === 'council_collect') {
       return tickets.get(ticket) || { ok: false, error: 'Council was closed before this was finished, so there is no answer. Your question is still here.' };
     }
-    const answer = dispatchTool(name, args || {}).then((result) => ({ ok: true, result }), (err) => ({ ok: false, error: err?.message || String(err) }));
+    inHand += 1;
+    const answer = dispatchTool(name, args || {}).then((result) => ({ ok: true, result }), (err) => ({ ok: false, error: err?.message || String(err) })).finally(() => { inHand -= 1; });
     if (ticket) {
       tickets.set(ticket, answer);
       if (tickets.size > 20) tickets.delete(tickets.keys().next().value);
@@ -2186,6 +2194,20 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       const iconSvg = appIcon();
       res.writeHead(200, { 'content-type': 'image/svg+xml; charset=utf-8', 'cache-control': 'public, max-age=3600' });
       res.end(iconSvg);
+      return;
+    }
+
+    // Asked by whoever opens Council on this computer. A website cannot send that header here without being asked first, and
+    // nobody answers it. Nothing is ever stopped for it: with work in hand this Council stays.
+    if (req.method === 'POST' && urlPath === '/api/newest') {
+      const may = Boolean(makeRoom) && !remoteAuth && req.headers['x-council-opening'] === '1';
+      const leaving = may && changed() && nothingInHand();
+      res.writeHead(may ? 200 : 403, { 'content-type': 'application/json', 'cache-control': 'no-store', connection: 'close' });
+      res.end(JSON.stringify({ leaving }), () => {
+        if (!leaving || !nothingInHand()) return;
+        server.close(() => makeRoom());
+        server.closeAllConnections();
+      });
       return;
     }
 

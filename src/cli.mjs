@@ -95,7 +95,7 @@ if (cmd === 'ui') {
   const port = Number(getFlag(args, '--port', '4173')) || 4173;
   const openBrowser = !args.includes('--no-open');
   const remoteAuth = args.includes('--remote-auth');
-  const { url, pairingCode } = await startStandaloneWebApp({ port, openBrowser, remoteAuth });
+  const { url, pairingCode } = await startStandaloneWebApp({ port, openBrowser, remoteAuth, makeRoom: () => process.exit(0) });
   console.log(`\nCouncil Standalone App running at ${url}`);
   if (remoteAuth && pairingCode) {
     console.log(`Remote pairing enabled · One-time device pairing code: ${pairingCode}`);

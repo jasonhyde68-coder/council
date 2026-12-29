@@ -26,14 +26,14 @@ The last two may be empty. An empty one is a good answer when there is nothing, 
 
 | Part of the direction | Today | What it still needs |
 | --- | --- | --- |
-| Members answer apart | There (`src/providers.mjs`) | See "the Lead's step" below |
+| Members answer apart | There (`src/providers.mjs`). A step the Lead suggested stays back, and stands beside the outcome | |
 | What a member takes for granted | There: up to three things, each with where it checked them | Shown per member. Not compared with the others |
 | The strongest case against its own answer | There | |
 | What might be missing | Half: a small touch, and facts it was not given. No place for a missed chance or another way | One field |
 | The next question worth asking | Not there | One field, and one place on the screen |
 | What only one saw is kept, with its name | There: marked, looked up in the project, put back when the comparison left it out | |
 | Agreement, disagreement, evidence | There, each apart from the others | |
-| Unanswered questions | Half: they lose the name of who asked in the comparison (`missing_context` is a plain list) | Keep the name |
+| Unanswered questions | There, in the member's own words with everyone who asked (`openQuestions` in `src/put-together.mjs`) | |
 | Look into one find | There for what can be read in the project | For anything else: ask one member, or everyone |
 | A side road that keeps the goal | Half: a follow-up knows its earlier answer | A way back in one press, to the same stage |
 | Save, line up, or change course | Half: ideas and "Still open" | Line up behind the work that runs |
@@ -52,9 +52,8 @@ These are open. Each one has to be answered before the part it is about gets bui
 2. **Asking for a surprise gets you one.** With a field for it, a model fills it, also when it may stay empty. Before it goes in, count
    on the same questions how often it is empty, how often it is useful, and whether the answer itself got worse.
 3. **The Lead cannot be the one who picks.** It organizes and never judges. The comparison picks, without names.
-4. **The Lead's step already goes along.** When someone goes from the talk to the Council, every member gets "a step someone suggested".
-   It is marked as possibly wrong, but all of them start from the same thought. That works against the blindness everything here
-   rests on. Better: compare it afterwards.
+4. **The Lead can still lean in the wording.** Its step no longer goes along, but when it words the question for the Council it could
+   show which way it leans. It is told not to, and the person reads the question before it goes. Nothing checks it.
 5. **One improved question gives everyone the same blind spot.** The person's own words always go first and unchanged. What was made of
    them comes second and can be seen.
 6. **Five scores are five guesses.** Impact, relevance, evidence, feasibility and cost, all judged by one model, look exact and are not.
@@ -77,7 +76,7 @@ Each piece is one change of its own, and the next one waits until the one before
 | | Piece | How we know it works |
 | --- | --- | --- |
 | D1 | The stages and the closing brief | The five cases: finished, failed check, disagreement, stopped, taken up again |
-| D2 | Keep the name on what is missing. Hold the Lead's step back from the first answers | Every open question on the screen says who asked. No member gets the Lead's step before it has answered |
+| D2 (built) | Keep the name on what is missing. Hold the Lead's step back from the first answers | Every open question on the screen says who asked. No member gets the Lead's step before it has answered |
 | D3 | A small trial of the two fields, on questions the owner really has | At least half of what comes up is worth reading to them, and the answers are no worse. Real AI, so only on their word |
 | D4 | At most one fork in the line of stages, with one sentence and "Explore" | Someone finds it, looks, and is back at the same stage in one press. With nothing exceptional there is no fork |
 | D5 | Side roads: a thought lines up behind the work that runs | The goal and its stage are the same after three side roads |

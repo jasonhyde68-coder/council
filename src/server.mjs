@@ -50,6 +50,7 @@ import {
 import { formatUsageOneLiner, getUsageSummary } from './usage.mjs';
 import { leftToDo } from './left-to-do.mjs';
 import { whatWent } from './journey.mjs';
+import { heldStep } from './put-together.mjs';
 import { markDone } from './journal.mjs';
 import { putAway, putBack } from './sessions.mjs';
 import { weight } from './still-needed.mjs';
@@ -984,7 +985,8 @@ server.registerTool(
       'One-shot blind review across 2-7 seats (multi-vendor, multi-lens, or same-model blind variance) without hijacking the session. Members cannot open the project themselves, so when the question is about code, attach it: diff_mode "head" for unsaved changes, "branch" for a whole branch, or specific files.',
     inputSchema: {
       question: z.string().min(3).describe('The exact question or decision for the models to evaluate blind.'),
-      context_summary: z.string().optional().describe('Optional 2-4 sentence summary of active context.'),
+      context_summary: z.string().optional().describe('Optional 2-4 sentences of facts, and what the user said in their own words. Never your own opinion or the step you would take: every member has to come to its own answer.'),
+      lead_step: z.string().optional().describe('The step you already suggested to the user about this, if any. No member gets it. It is shown beside the outcome, so the user can compare.'),
       repo_path: z.string().optional().describe('Target repository path (must be within authorized workspace boundary).'),
       workstream_id: z.string().optional().describe('Optional explicit workstream/task ID to attach this review to.'),
       session_id: z.string().optional().describe('Optional client session ID for isolated per-session routing.'),
@@ -1114,6 +1116,8 @@ server.registerTool(
       };
     }
     if (team) packet.manifest.team = { ...team.team, notes: team.notes };
+    const leadStep = heldStep(args.lead_step);
+    if (leadStep) packet.manifest.heldBack = true;
 
     publishLiveUi({
       activity: 'reviewing',
@@ -1157,6 +1161,7 @@ server.registerTool(
       workstreamId: args.workstream_id || state.task?.taskId || '',
       sessionId: args.session_id || '',
       parentRunId: args.parent_run_id || '',
+      leadStep,
       asked: rememberAsk(packet, { contextSummary: args.context_summary, diffMode: isGeneral ? 'none' : args.diff_mode, files: isGeneral ? [] : args.files, mode: args.mode }),
       detailLevel: loadDeveloperMemory().detailLevel || 'plain',
     });

@@ -99,6 +99,7 @@ import { askLead, leadFor, leadSeat } from './how-to.mjs';
 import { addToChat, changeYou, dropWant, letRead, loadChats, loadWants, loadYou, markTurn, rememberRead, saidBefore, talkToLead, WANTS_HEAD } from './lead-chat.mjs';
 import { leftToDo } from './left-to-do.mjs';
 import { whatWent } from './journey.mjs';
+import { heldStep } from './put-together.mjs';
 import { checkRounds, prepareProjectCheck, runProjectCheck, whoChecks } from './project-check.mjs';
 import { aboutMyFiles, filesRead } from './your-work.mjs';
 import { openBrowserUrl } from './open-table.mjs';
@@ -899,6 +900,8 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       if (validImages.length > 0) {
         packet.manifest.images = validImages.map((img) => ({ name: img.name, mimeType: img.mimeType, sizeBytes: img.sizeBytes }));
       }
+      const leadStep = heldStep(args.lead_step);
+      if (leadStep) packet.manifest.heldBack = true;
       publishLive({ owner: args.session_id || null, workspacePath: repo, activity: 'reviewing', activityMessage: `Consulting ${totalSeats} blind seats...` });
       let fan;
       let saved;
@@ -936,6 +939,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           sessionId: args.session_id || '',
           parentRunId: args.parent_run_id || '',
           customCallers: callers,
+          leadStep,
           asked: rememberAsk(packet, { contextSummary: args.context_summary, diffMode: isGeneral ? 'none' : args.diff_mode, files: isGeneral ? [] : args.files, mode: args.mode }),
           detailLevel: 'plain', // the same words for everyone; what a developer wants besides them is under Details
         });

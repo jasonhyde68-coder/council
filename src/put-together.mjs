@@ -5,6 +5,7 @@
  * because it is small. It also says itself where each part came from. Nothing here takes its word for that: every line below is
  * held against what the members really wrote.
  */
+import { scanSecrets } from './context.mjs';
 import { wordStems } from './synthesizer.mjs';
 
 const nameOf = (r) => r?.seatLabel || r?.provider || '';
@@ -59,6 +60,32 @@ export function notUsed({ synthesis = {}, results = [], refs = {} }) {
     for (const point of r.parsed?.key_points || []) add('point', point);
     return own;
   });
+}
+
+const said = (text) => plain(text).replace(/[^\p{L}\p{N}./_-]+/gu, ' ').trim();
+/**
+ * What members needed to know and were not given, each with everyone who asked. Taken from their own answers and in their own words,
+ * so the one who compares cannot lose a name or a question. Only the same words count as the same question.
+ */
+export function openQuestions(results = []) {
+  const all = new Map();
+  for (const r of results || []) {
+    const list = r?.parsed?.missing_context;
+    for (const item of Array.isArray(list) ? list : []) {
+      const what = String(item || '').trim(), key = said(what);
+      if (!key || /^(?:none|n\/a|null|nothing|empty)$/.test(key)) continue;
+      const known = all.get(key) || { what, by: [] };
+      if (!known.by.includes(nameOf(r))) known.by.push(nameOf(r));
+      all.set(key, known);
+    }
+  }
+  return [...all.values()].sort((a, b) => b.by.length - a.by.length);
+}
+
+/** The step the Lead had before the others were asked. Kept beside the answer, and never part of what members or the comparison get. */
+export function heldStep(step) {
+  const text = String((typeof step === 'string' ? step : step?.text) || '').replace(/\s+/g, ' ').trim().slice(0, 400);
+  return text ? { text: scanSecrets(text, true).text, by: String(step?.by || '').slice(0, 60) } : null;
 }
 
 /** Small ideas are not put to a vote: the one who compares never sees them, and everyone's is kept in its own words. */

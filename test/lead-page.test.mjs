@@ -10,7 +10,7 @@ const page = renderInteractiveFlightCard();
 function lead(over = {}) {
   const state = { askMode: 'review', activity: 'idle', objective: '', detailLevel: 'plain', left: { waiting: [], earlier: [], needed: [], wants: [] }, seats: [], ...over };
   const opened = [];
-  const page = runInNewContext(`${LEAD_JS}\n({ inChat, chatQuestion, chatNotes, askContext, costOfBoth, boxHint, countNeeded, WORK_WORDS, POINT_WORDS, goalOfChat, isSaved, saveStep, openChat, askLead })`, {
+  const page = runInNewContext(`${LEAD_JS}\n({ inChat, chatQuestion, chatNotes, leadStep, askContext, costOfBoth, boxHint, countNeeded, WORK_WORDS, POINT_WORDS, goalOfChat, isSaved, saveStep, openChat, askLead })`, {
     state, standaloneCfg: {}, ownName: (name) => name, say: (words, plain) => plain ?? words,
     previousRecommendation: () => '', leadSeat: () => over.lead ?? { provider: 'claude', name: 'Claude' }, onPlan: (s) => !s.paid, sayCost: () => 'about $0.01', estimateAskCost: () => ({ usd: 0.01, unknown: [] }),
     selectFolder: (...a) => opened.push(a), openHistoricalRun: (id) => opened.push([id]), ...over.page,
@@ -23,11 +23,13 @@ const chat = { id: 'c', turns: [
 ] };
 
 test('the Council gets what someone said, never what the Lead thinks of it', () => {
-  const { askContext, chatQuestion } = lead({ chat, left: { wants: [{ what: 'never a chain' }] } });
+  const { askContext, chatQuestion, leadStep } = lead({ chat, left: { wants: [{ what: 'never a chain' }] } });
   assert.equal(chatQuestion(), 'Lease now, or test first?', 'an empty box sends the question the Lead worded');
   const sent = askContext();
   assert.match(sent, /- I want to open a second shop\n- Profit is 9%/);
-  assert.match(sent, /It may be wrong, so judge it on its merits: Test the demand at a market/);
+  assert.doesNotMatch(sent, /Test the demand|Wait|suggested/, 'no step of the Lead goes along, not the last one and no earlier one');
+  assert.equal(leadStep().text, 'Test the demand at a market', 'it is kept apart, to show beside the outcome');
+  assert.equal(lead().leadStep(), undefined);
   assert.match(sent, /in their own words:\n- never a chain$/);
   assert.doesNotMatch(sent, /SECRET VIEW/);
   assert.equal(lead().askContext(), '');

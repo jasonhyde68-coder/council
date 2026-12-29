@@ -242,6 +242,8 @@ function togetherPane(pane, r, at) {
   const { parts, whole } = brief.stepParts || {};
   saidPart(pane, 'Where the step came from', (parts || []).map((p) => saidLine(at, p.by, p.part,
     p.unsure.length ? 'Credited to ' + p.unsure.join(' and ') + ', but not found in its answer' : p.by.length ? '' : 'No member said this', !p.by.length)).concat(parts && !whole ? [el('small', 'said-foot', 'Part of the step could not be traced to a member.')] : []));
+  if (brief.heldStep) saidPart(pane, 'What your Lead suggested before', [saidLine(at, brief.heldStep.by ? [brief.heldStep.by] : [], brief.heldStep.text, 'No member was told')]);
+  saidPart(pane, 'What they still wanted to know', (brief.openQuestions || []).map((q) => saidLine(at, q.by, q.what)));
   saidPart(pane, casesTitle(r, cases.length), cases.map((a) => {
     const line = saidLine(at, [a.name], inRoom(madeCase(a)));
     line.classList.add('said-case');
@@ -278,6 +280,7 @@ function memberPane(pane, r, at, i) {
   saidPart(pane, 'Its case', list([[inRoom(madeCase(a))]]));
   if (madeCase(a)) saidPart(pane, 'The best case for the other side', list([[inRoom(p.case_against)]]));
   saidPart(pane, 'What it takes for granted', list(restsOn(a).map((x) => [x.what, x.seen ? 'It says it checked this: ' + x.seen : 'Not checked'])));
+  saidPart(pane, 'What it still wanted to know', list((r.decisionBrief?.openQuestions || []).filter((q) => q.by.includes(a.name)).map((q) => [q.what])));
   saidPart(pane, 'Its answer', list([[p.verdict]]));
   saidPart(pane, 'Where it differs', list(clashesOf(a, r).map((c) => [c.stance, c.topic])));
   saidPart(pane, 'Only this member saw', list(findsBy(a, r).map((o) => [o.point, findNote(o, r)])));

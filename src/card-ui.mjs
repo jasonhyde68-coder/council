@@ -182,7 +182,8 @@ async function checkReviewContext(q, lead = '', leadId = '') {
   }
   if (previousRecommendation()) add('p',say('Includes the previous recommendation and your new question.'));
   const told = typeof chatNotes === 'function' && !lead && [chatNotes() && 'what you told your Lead', wantsNote() && 'what you said this project has to be'].filter(Boolean).join(' and ');
-  if (told) add('p', 'Also goes along: ' + told + '.');
+  const back = told && leadStep() ? ' The step your Lead suggested stays back until everyone has answered.' : '';
+  if (told) add('p', 'Also goes along: ' + told + '.' + back);
   // What goes along at a glance, each file once. Ticking them one by one is behind a line that opens
   const body = add('div','');
   const about = add('p','',body);
@@ -6350,7 +6351,7 @@ document.getElementById('copyPrompt').onclick = async () => {
       session_id: sessionForFolder(),
       parent_run_id: state.parentRunId || undefined,
       goal_id: state.activeGoalId || undefined,
-      ...(standaloneCfg ? {context_summary:askContext(), chat_id:state.chat?.id} : {}),
+      ...(standaloneCfg ? {context_summary:askContext(), lead_step:leadStep(), chat_id:state.chat?.id} : {}),
       diff_mode: state.scope === 'repo' && state.attachDiff ? 'head' : 'none',
       images: Array.isArray(state.attachedImages) && state.attachedImages.length > 0 ? state.attachedImages : undefined,
       ...(standaloneCfg ? { scope: state.scope, ...context } : {}),

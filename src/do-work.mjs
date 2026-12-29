@@ -3,7 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync, spawn } from 'node:child_process';
 import { scanSecrets } from './context.mjs';
-import { designGuideFor } from './design-taste.mjs';
+import { designGuideFor, withGuide } from './design-taste.mjs';
 import { eachJson, findLocalClaudeExe, findLocalCodexExe, getActiveCooldown, noteClaudeUsage, parseJsonLoose } from './providers.mjs';
 import { deriveAuthorizationPolicy, getDefaultRunsDir, recommendWorker } from './synthesizer.mjs';
 import { splitPoint } from './still-needed.mjs';
@@ -88,7 +88,7 @@ async function runWorker(worker, { cwd, prompt, readOnly = false, timeoutMs = WO
  */
 export function buildWorkPrompt(run, constraints = [], { step = run.synthesis?.do_first, earlier = null, wants = [], history = '' } = {}) {
   const syn = run.synthesis || {};
-  const guide = designGuideFor(run.question, step);
+  const guide = withGuide(designGuideFor(run.question, step), '', run.lens, 'combining');
   const list = (items) => items.filter(Boolean).map((x) => `- ${x}`).join('\n') || '- (none)';
   return scanSecrets([
     'You are doing one approved step in the project in the current folder, which is a separate copy made for you.',

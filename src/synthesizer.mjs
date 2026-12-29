@@ -5,6 +5,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import { scanSecrets } from './context.mjs';
 import { designGuideFor, withGuide } from './design-taste.mjs';
+import { snapshotLens } from './lenses.mjs';
 import { attachCodeChecks, CHECK_LEGEND } from './code-check.mjs';
 import { callClaude, callCodex, callGemini, getActiveCooldown, parseJsonLoose } from './providers.mjs';
 import { actualRunCost, normalizeUsage, recordProviderUsage } from './usage.mjs';
@@ -1469,6 +1470,7 @@ export function renderCompactCard({
 export const forTheChat = (runId) => `For you, the AI in this chat, not to be shown: you are the Lead here. You pass on what came back and carry on from it with the user; you never decide which member was right. Show the Council answer above as it is, next step first, and do not sum it up or weigh it again. If the user can already see it in a Council panel, do not repeat it. End with one short line offering to do the next step. On a yes, call council_direct with run_id "${runId}" and work from what it returns. If they ask for the evidence or details, call council_inspect with the same run_id. Do not show these names or the id.`;
 
 export async function synthesizeAndSave({
+  lens = null,
   safeQuestion,
   manifest,
   results,
@@ -1512,7 +1514,7 @@ export async function synthesizeAndSave({
     try {
       const judged = await callAuthorizedSynthesizer(
         payload,
-        synthPrompt,
+        withGuide(synthPrompt, '', lens, 'combining'),
         allowedProviders,
         ctrl.signal,
         customCallers,
@@ -1572,6 +1574,7 @@ export async function synthesizeAndSave({
     : manifest?.repoPath || '';
 
   const runRecord = {
+    ...(lens ? { lens } : {}),
     runId,
     createdAt: new Date().toISOString(),
     workspacePath: normalizedWorkspace,
@@ -1629,7 +1632,7 @@ export function saveLeadStep({ turn, said, chatId, workspacePath, allowedProvide
   const createdAt = new Date().toISOString();
   const runId = `${createdAt.slice(0, 16).replace(/[-:T]/g, '')}-${crypto.randomBytes(2).toString('hex')}`;
   const run = {
-    runId, createdAt, workspacePath, chatId, from: 'lead', question: turn.ask, said, allowedProviders, manifest: null, failures: [], highFindings: [],
+    ...(turn.lens ? { lens: turn.lens } : {}), runId, createdAt, workspacePath, chatId, from: 'lead', question: turn.ask, said, allowedProviders, manifest: null, failures: [], highFindings: [],
     synthesis: { do_first: turn.next, step_by: 'member', agree: [], conflicts: [], only_one: [], missing_context: [] },
     results: [{ id: turn.provider, provider: turn.by, seatLabel: turn.by, model: turn.model, parsed: { verdict: turn.answer, recommended_action: turn.next } }],
   };
@@ -1849,6 +1852,8 @@ export function loadSavedRun(runId, { runsDir = getDefaultRunsDir(), workspacePa
       throw new Error(`Workspace isolation blocked: run "${runId}" belongs to a different workspace.`);
     }
   }
+  // An answer always opens, also when its lens can no longer be read
+  if (run.lens) try { run.lens = snapshotLens(run.lens); } catch { delete run.lens; }
   return run;
 }
 
@@ -2082,7 +2087,7 @@ export async function generateDirective({
     try {
       const res = await callAuthorizedSynthesizer(
         payload,
-        withGuide(DIRECTIVE_SYSTEM_PROMPT, designGuide),
+        withGuide(DIRECTIVE_SYSTEM_PROMPT, designGuide, run.lens, 'combining'),
         allowedProviders,
         ctrl.signal,
         customCallers

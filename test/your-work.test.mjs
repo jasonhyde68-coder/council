@@ -176,7 +176,7 @@ async function sendingWindow(t, repo, question, over = {}, lead = []) {
   const body = makeEl('body');
   const document = { body, createElement: makeEl, createTextNode: (t) => Object.assign(makeEl('#text'), { own: t }) };
   const { checkReviewContext } = runInNewContext(`${pageCheck}\n${slice('function reviewTarget(', '\nfunction presentAnswer(')}\n({ checkReviewContext })`, {
-    state, document, callMcpTool, askContext: () => '', previousRecommendation: () => '', askCostLabel: () => 'nothing extra', leadCostLabel: () => 'one plan', selectFolder() {}, ...pageWords(state), RegExp, String, Number, Math, Promise, Set, Object, Boolean,
+    state, document, callMcpTool, lensId: () => state.lens?.id || null, askContext: () => '', previousRecommendation: () => '', askCostLabel: () => 'nothing extra', leadCostLabel: () => 'one plan', selectFolder() {}, ...pageWords(state), RegExp, String, Number, Math, Promise, Set, Object, Boolean,
   });
   const answer = checkReviewContext(question, ...lead);
   let look;
@@ -202,6 +202,11 @@ test('your code goes along by itself, and you see it before it is sent', async (
   assert.equal(mine.button, 'Send with these files');
   const sent = await mine.send();
   assert.deepEqual([sent.diff_mode, [...sent.files], typeof sent.preview_key], ['head', ['notes.md', 'src/new.mjs'], 'string']);
+
+  const looked = await sendingWindow(t, repo, 'Review my changes', { lens: { id: 'find-blind-spots', name: 'Find blind spots' } });
+  assert.match(looked.words, /Also goes along: the lens “Find blind spots”\./, 'a lens is said before anything is sent');
+  assert.notEqual((await looked.send()).preview_key, sent.preview_key, 'what was seen is what goes out, the lens included');
+  assert.doesNotMatch(mine.words, /lens/i);
 
   const merge = await sendingWindow(t, repo, 'Is this safe to merge?', { detailLevel: 'plain' });
   assert.deepEqual(merge.rows, ['[ ] My latest changes · 1 file', '[x] All my work that is not in the main project yet · 1 file', '[x] notes.md', '[x] src/new.mjs · new']);

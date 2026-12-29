@@ -377,7 +377,7 @@ test('a new question, another chat, another answer or another project leaves the
   assert.match(slice('function presentAnswer(', 'state.parentRunTitle'), /activeGoalId = state\.chat \? goalOfChat\(state\.chat\.id\) : state\.activeGoalId && openGoals\(\)\.some/, 'what was saved in the open chat stays, or an idea that is still open');
   const { opened } = runInNewContext(`${slice('const openGoals =', 'function newChat(')}; ({ opened: openChat })`, Object.assign(globalThis.__page = {}, {
     state: globalThis.__state = { activeGoalId: 'ship-1' }, callMcpTool: async () => ({ result: { structuredContent: { chat: { id: 'chat-2' } } } }), ideaFolder: () => ({}),
-    setToast() {}, toggleRail() {}, renderAll() {}, document: { getElementById: () => ({ focus() {} }) },
+    setToast() {}, toggleRail() {}, renderAll() {}, takeLens() {}, document: { getElementById: () => ({ focus() {} }) },
   }));
   return opened('chat-2', true).then(() => { assert.equal(globalThis.__state.activeGoalId, 'ship-1', 'coming back after a refresh keeps it'); return opened('chat-2'); })
     .then(() => { assert.equal(globalThis.__state.activeGoalId, ''); return opened('chat-2', false, 'ship-1'); })

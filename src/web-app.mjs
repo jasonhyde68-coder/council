@@ -17,6 +17,7 @@ import {
   lookForCodexApp,
   findLocalAgyExe,
   forgetAccount,
+  resolveSecretKey,
   appToSignIn,
   noteSignedIn,
   askPlansWhatIsLeft,
@@ -100,10 +101,13 @@ import { addToChat, changeYou, dropWant, letRead, loadChats, loadWants, loadYou,
 import { leftToDo } from './left-to-do.mjs';
 import { whatWent } from './journey.mjs';
 import { heldStep } from './put-together.mjs';
+import { keyDesk } from './key-file.mjs';
 import { checkRounds, prepareProjectCheck, runProjectCheck, whoChecks } from './project-check.mjs';
 import { aboutMyFiles, filesRead } from './your-work.mjs';
 import { openBrowserUrl } from './open-table.mjs';
 import { askWhoIsSignedIn, signInDesk } from './sign-in.mjs';
+import { deleteLens, findLens, listLenses, saveLens, snapshotLens } from './lenses.mjs';
+import { OUR_LENSES } from './our-lenses.mjs';
 import { getOpenRouterModels, openRouterPrices } from './plan-models.mjs';
 import {
   addTrustedWorkspace,
@@ -156,6 +160,7 @@ export function startStandaloneWebApp({
   standIns = null, // tests put made-up members, a made-up worker, made-up sign-ins and made-up plans here: { callers, providers, doWork, signIn, whatIsLeft, makePdf }. No request can reach it.
 } = {}) {
   const callers = standIns?.callers || null;
+  const keyring = standIns ? standIns.keys || null : keyDesk({ using: (env) => resolveSecretKey([env]) });
   const door = outsideDoor({ councilHome, ...outside });
   const checkProviderStatus = () => standIns?.providers || readProviderStatus();
   const whatIsLeft = async (how) => (standIns ? standIns.whatIsLeft?.() : askPlansWhatIsLeft(how));
@@ -273,7 +278,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
     return { none, back, all: (names) => providers.length > 0 && providers.every((p) => letRead(repo, councilHome, p).all(names)) };
   };
   const previewKey = packet => crypto.createHash('sha256')
-    .update(JSON.stringify([packet.manifest.repoPath, packet.text])).digest('hex');
+    .update(JSON.stringify([packet.manifest.repoPath, packet.text, ...(packet.lens ? [packet.lens] : [])])).digest('hex');
   const hasChanges = (repo) => {
     try {
       return Boolean(execFileSync('git', ['status', '--porcelain', '--untracked-files=no', '--', '.'],
@@ -395,6 +400,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
     review.finds = findsForPage(run, { ...canWork, canRead: Boolean(run.workspacePath) && run.workspacePath !== '__general__' && canCopy(run.workspacePath) });
     if (review.finds.added.length) review.doFirst = review.finds.step;
     const alone = new Set(alonePoints(run).map((p) => p.i));
+    if (run.lens) review.lens = { id: run.lens.id, name: run.lens.name, form: run.lens.form || '' };
     if (review.onlyOne) review.onlyOne = review.onlyOne.map((o, i) => (alone.has(i) ? o : { ...o, putBack: true }));
     return review;
   };
@@ -503,7 +509,31 @@ document.getElementById('pairForm').onsubmit = async (e) => {
     };
   };
 
+  /** The lens somebody chose. One they removed since then still counts for the talk or answer it was chosen for. */
+  function selectedLens(args, repo, previous = null) {
+    let before = previous;
+    if (args.parent_run_id) {
+      const parent = loadSavedRun(args.parent_run_id);
+      if (parent.lens && sameFolder(repo, parent.workspacePath)) before = parent.lens;
+    }
+    if (!Object.hasOwn(args, 'lens_id')) return snapshotLens(before);
+    try {
+      return findLens(args.lens_id, councilHome);
+    } catch (err) {
+      const kept = [previous, before].find((l) => l?.id === args.lens_id);
+      if (kept) return snapshotLens(kept);
+      throw err;
+    }
+  }
+  const lensesForPage = () => [...OUR_LENSES, ...listLenses(councilHome).map((l) => ({ ...l, own: true }))];
   async function dispatchTool(name, args = {}) {
+    if (name === 'council_lenses') {
+      const { op = 'list', id, version, name: title, text } = args;
+      if (op === 'save') return { structuredContent: { lens: saveLens({ id, version, name: title, text }, councilHome) } };
+      if (op === 'delete') deleteLens(id, version, councilHome);
+      else if (op !== 'list') throw new Error('Unknown lens action.');
+      return { structuredContent: { lenses: lensesForPage() } };
+    }
     if (name === 'council_workspace_view') {
       const repo = args.scope === 'general' ? '__general__' : resolveRepo(args.repo_path);
       const scope = repo === '__general__' ? 'general' : 'repo';
@@ -670,6 +700,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       // "What is in this folder?" shares no word with any file, so the first few are offered
       if (suggested && !suggested.length && !work && aboutMyFiles(args.question)) suggested = suggestFiles(repo, listProjectFiles(repo).slice(0, 4).join('\n'));
       const packet = buildContextPacket({
+        lens: selectedLens(args, repo),
         question: args.question || 'Preview context',
         contextSummary: args.context_summary || '',
         repoPath: repo,
@@ -871,6 +902,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         enforceProviderCeiling(selectedModels, parent.allowedProviders);
       }
       const packet = buildContextPacket({
+        lens: selectedLens(args, repo),
         question: args.question,
         contextSummary: args.context_summary || '',
         repoPath: isGeneral ? process.cwd() : repo,
@@ -879,6 +911,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         mode: args.mode || 'quick',
         allowRedact: Boolean(args.allow_redact),
       });
+      if (packet.lens?.form === 'lead-chat') throw new Error(`“${packet.lens.name}” asks one question at a time, so it is for a talk with your Lead. Choose another lens, or ask without one.`);
       if (args.preview) { // only a look: nobody is asked, and nothing counts as seen
         const cost = describeAskCost({ seats: activeSeats, selectedModels, providers, packetTokens: packet.manifest.estimatedTokens });
         return { content: [{ type: 'text', text: formatPreviewManifest(packet.manifest, selectedModels, cost) }], structuredContent: { preview: true, manifest: packet.manifest, cost } };
@@ -914,7 +947,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           activeSeats,
           args.quorum ?? null,
           (prog) => publishLive({ owner: args.session_id || null, workspacePath: repo, activity: 'reviewing', liveProgress: { ...prog, sent: whatWent(packet.manifest) } }),
-          validImages
+          validImages, null, null, packet.lens
         );
         if (fan.results.length === 0) {
           throw new Error(`All Council models failed: ${fan.failures.map((f) => `${f.id}: ${f.error}`).join('; ')}`);
@@ -926,6 +959,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         });
         saved = await synthesizeAndSave({
           onCompare: (compare) => publishLive({ owner: args.session_id || null, workspacePath: repo, activity: 'synthesizing', liveProgress: { ...liveUiState.liveProgress, phase: 'synthesizing', compare } }),
+          lens: packet.lens,
           sentCode: packet.sentCode,
           safeQuestion: packet.safeQuestion,
           manifest: packet.manifest,
@@ -1020,6 +1054,12 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           left: whatIsWaiting(repo),
         },
       };
+    }
+
+    if (name === 'council_key') {
+      if (!keyring) throw new Error('This Council is for trying things out and keeps no keys.');
+      const key = args.op === 'remove' ? keyring.remove(String(args.kind || '')) : await keyring.save(args.key, String(args.kind || ''));
+      return { structuredContent: { key, providers: checkProviderStatus() } };
     }
 
     if (name === 'council_refresh_models') {
@@ -1874,6 +1914,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       const aboutText = [args.context_summary || '', goalCtx].filter(Boolean).join('\n\n');
       try {
         const { turn, open, wants, you } = await talkToLead({
+          lens: selectedLens(args, repo, chat?.turns.at(-1)?.lens),
           question: args.question, seat, turns: chat?.turns.filter((t) => !t.runId || saw(t.runId)), open: chat?.open, wants: now.wants, you: now.you, dropped, standing, about: aboutText, images, check,
           repoPath: isGeneral ? process.cwd() : repo, diffMode: context?.diffMode || 'none', files: context?.files || [], others: context?.files.length ? otherFiles(repo, [...context.files, ...letRead(repo, councilHome, seat.provider).back, ...(args.kept_back || [])]) : [], guided: args.guided !== false, callers,
           onProgress: (liveProgress) => live({ activity: 'reviewing', liveProgress }),
@@ -2346,9 +2387,11 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       }
       try {
         const call = JSON.parse(body || '{}');
+        if (call.name === 'council_lenses' && ['save', 'delete'].includes(call.arguments?.op) && !atThisComputer(req)) throw new Error('A lens can only be written or removed on the computer Council runs on.');
         if (call.name === 'council_browse_folder' && !canBrowse(req)) throw new Error('The folder window only opens on the computer Council runs on.');
         if (['council_connect_apps', 'council_try_apps', 'council_door'].includes(call.name) && !atThisComputer(req)) throw new Error('Apps can only be connected from the computer Council runs on.');
         if (call.name === 'council_cli_login' && !atThisComputer(req)) throw new Error('You can only sign in on the computer Council runs on.');
+        if (call.name === 'council_key' && !atThisComputer(req)) throw new Error('A key can only be added on the computer Council runs on.');
         if (call.name === 'council_open_copy' && !atThisComputer(req)) throw new Error('An editor only opens on the computer Council runs on.');
         const answer = await answerCall(call);
         res.writeHead(answer.ok ? 200 : 400, { 'content-type': 'application/json' });

@@ -34,6 +34,7 @@ import { CARRY_ORBS_CSS, CARRY_ORBS_JS } from './carry-orbs.mjs';
 import { SEAT_VERDICTS_CSS, SEAT_VERDICTS_JS } from './seat-verdicts.mjs';
 import { FINDS_CSS, FINDS_JS } from './finds-page.mjs';
 import { JOURNEY_CSS, JOURNEY_JS } from './journey-page.mjs';
+import { LENS_CSS, LENS_JS } from './lens-page.mjs';
 import { FLOW_CSS, FLOW_HTML, FLOW_JS, OFF_CSS, PANEL_CSS, strandsSvg } from './flow-page.mjs';
 import { aboutMyCode, checkInDue, CODE_WORDS, filesRead, workFor } from './your-work.mjs';
 
@@ -114,7 +115,7 @@ async function checkReviewContext(q, lead = '', leadId = '') {
   const repo = state.repoPath;
   const target = reviewTarget(q, state.knownWorkspaces || [], repo);
   const codeQuestion = Boolean(state.parentRunId) || aboutMyCode(q);
-  const preview = (more) => callMcpTool('council_preview', {repo_path:repo, question:q, context_summary:askContext(), check_context:true, ...more});
+  const preview = (more) => callMcpTool('council_preview', {repo_path:repo, question:q, context_summary:askContext(), check_context:true, lens_id:lensId(), ...more});
   const wanted = state.attachDiff || state.workAlong;
   /** Questions about the work take the work along: finished on this branch, not committed yet, or both. */
   const pickWork = (work, files = []) => {
@@ -181,8 +182,8 @@ async function checkReviewContext(q, lead = '', leadId = '') {
     }, true);
   }
   if (previousRecommendation()) add('p',say('Includes the previous recommendation and your new question.'));
-  const told = typeof chatNotes === 'function' && !lead && [chatNotes() && 'what you told your Lead', wantsNote() && 'what you said this project has to be'].filter(Boolean).join(' and ');
-  const back = told && leadStep() ? ' The step your Lead suggested stays back until everyone has answered.' : '';
+  const told = [state.lens && 'the lens \u201C' + state.lens.name + '\u201D', ...(typeof chatNotes === 'function' && !lead ? [chatNotes() && 'what you told your Lead', wantsNote() && 'what you said this project has to be'] : [])].filter(Boolean).join(' and ');
+  const back = told && !lead && typeof leadStep === 'function' && leadStep() ? ' The step your Lead suggested stays back until everyone has answered.' : '';
   if (told) add('p', 'Also goes along: ' + told + '.' + back);
   // What goes along at a glance, each file once. Ticking them one by one is behind a line that opens
   const body = add('div','');
@@ -1575,6 +1576,9 @@ linear-gradient(var(--blaze),var(--blaze)) right center/10px 1px;background-repe
 .member-picker .pick-next p{flex:1 1 100%;margin:0 0 2px;line-height:1.45}
 .member-picker :is(.pick-next,.pick-foot,.pick-typed) button{width:auto;margin:0;padding:8px 14px}
 .member-picker :is(.pick-next,.pick-foot) .main{background:var(--blaze);border-color:var(--blaze);color:var(--on-blaze);font-weight:600}
+.member-picker .pick-key input{flex:1 1 220px;width:auto;min-width:0}
+.member-picker .pick-key .pick-said{font-size:12.5px;color:var(--muted)}
+.member-picker .pick-key .pick-said.no{color:var(--ink)}
 .member-picker .pick-face{float:left;width:54px;height:54px;margin:2px 14px 12px 0}.member-picker .pick-face svg{width:54px;height:54px;margin:0}
 .member-picker .pick-face~h2{margin:3px 0 8px}
 .member-picker.card{width:min(480px,94vw)}
@@ -2093,6 +2097,7 @@ ${LONG_TABLE_CSS}
 ${FLOW_CSS}${SLIM_BAR_CSS}
 ${FINDS_CSS}
 ${JOURNEY_CSS}
+${LENS_CSS}
 ${PANEL_CSS}
 ${OFF_CSS}
 
@@ -2482,6 +2487,10 @@ ${FLOW_HTML}    <!-- VIEW 1: CALM OPENING COMPOSER -->
                     <button id="ctxFilesBtn" class="ctx-item hidden" role="menuitem">
                       <span>Files from this project</span>
                       <small>Council picks the ones your question is about, and you can change them</small>
+                    </button>
+                    <button id="ctxLensBtn" class="ctx-item hidden" role="menuitem">
+                      <span>Lens</span>
+                      <small>A way of looking that goes along with your question</small>
                     </button>
                     <button id="ctxAddScreenshotBtn" class="ctx-item" role="menuitem">
                       <span>Add screenshot</span>
@@ -5600,7 +5609,7 @@ document.getElementById('railNewBtn').onclick = () => {
   state.chat = null;
   const typed = state.objective.trim();
   const unsent = typed && typed !== String(state.review?.question || '').trim() ? state.objective : '';
-  Object.assign(state, { objective: '', attachDiff: false, workAlong: null });
+  Object.assign(state, { objective: '', attachDiff: false, workAlong: null, lens: null });
   document.getElementById('northStar').value = '';
   toggleRail(false);
   renderAll();
@@ -5635,6 +5644,7 @@ function beginFollowUp(withCode=false) {
     state.diffManifest = null;
   }
   state.parentRunId = state.review.runId;
+  takeLens(state.review.lens);
   state.onlyFor = null;
   state.tellLead = '';
   state.parentRunTitle = String(state.review.question || state.review.doFirst || state.review.runId).slice(0, 48);
@@ -5809,7 +5819,8 @@ function renderContextAttachments() {
   bar.innerHTML = '';
   const imgs = Array.isArray(state.attachedImages) ? state.attachedImages : [];
   const hasCode = state.scope === 'repo' && Boolean(state.attachDiff);
-  if (!hasCode && imgs.length === 0) {
+  const lens = typeof lensChip === 'function' && lensChip();
+  if (!hasCode && !lens && imgs.length === 0) {
     bar.classList.add('hidden');
     if (compatEl) compatEl.classList.add('hidden');
     return;
@@ -5835,6 +5846,7 @@ function renderContextAttachments() {
     chip.append(txt, rm);
     bar.appendChild(chip);
   }
+  if (lens) bar.appendChild(lens);
   imgs.forEach((img, idx) => {
     const chip = document.createElement('span');
     chip.className = 'ctx-chip';
@@ -6012,6 +6024,7 @@ document.getElementById('wakeCouncilBtn').onclick = () => toggleCouncilPaused(fa
 
 async function restartCouncilPanel() {
   state.paused = false;
+  state.lens = null;
   state.proseMode = false;
   state.chamberReady = false;
   state.parentRunId = '';
@@ -6124,6 +6137,7 @@ function presentAnswer(payload, submitted, parent) {
     state.objective = state.parkedDraft || '';
     state.parkedDraft = '';
     document.getElementById('northStar').value = state.objective;
+    state.lens = null; // a follow-up takes it along again
     state.attachDiff = false;
     state.workAlong = null;
     state.diffManifest = null;
@@ -6311,6 +6325,7 @@ document.getElementById('copyPrompt').onclick = async () => {
   const how = howToFor();
   if (how) return how === 'lead' ? askTheLead(state.objective.trim()) : showHowTo(how, { asked: state.objective.trim() });
   if (state.askMode === 'ideas') return getIdeas();
+  if (lensForTalk()) return setToast('\u201C' + state.lens.name + '\u201D asks one question at a time, so it is for a talk with your Lead.', ['Ask your Lead', () => askLead()]);
   const invokeCmd = buildInvokeCommand();
   const q = state.objective.trim() || (state.attachDiff ? say('Review my current git diff for bugs, risks, and improvements.') : '');
   if (q.length < 3) {
@@ -6320,7 +6335,7 @@ document.getElementById('copyPrompt').onclick = async () => {
   if (mcpHostReady) {
     let context = {};
     const waits = typeof holdOn === 'function' && forEveryMember();
-    const before = () => JSON.stringify([folderRevision, state.scope, state.repoPath, state.objective, state.parentRunId, state.seats, state.attachDiff]);
+    const before = () => JSON.stringify([folderRevision, state.scope, state.repoPath, state.objective, state.parentRunId, state.seats, state.attachDiff, lensId()]);
     const original = before();
     if (standaloneCfg && state.scope === 'repo') {
       if (waits) {
@@ -6351,7 +6366,7 @@ document.getElementById('copyPrompt').onclick = async () => {
       session_id: sessionForFolder(),
       parent_run_id: state.parentRunId || undefined,
       goal_id: state.activeGoalId || undefined,
-      ...(standaloneCfg ? {context_summary:askContext(), lead_step:leadStep(), chat_id:state.chat?.id} : {}),
+      ...(standaloneCfg ? {context_summary:askContext(), lead_step:leadStep(), chat_id:state.chat?.id, lens_id:lensId()} : {}),
       diff_mode: state.scope === 'repo' && state.attachDiff ? 'head' : 'none',
       images: Array.isArray(state.attachedImages) && state.attachedImages.length > 0 ? state.attachedImages : undefined,
       ...(standaloneCfg ? { scope: state.scope, ...context } : {}),
@@ -6751,15 +6766,82 @@ function chooseChair(index, openAt, whenReady) {
     if (whenReady) return whenReady();
     if (adding && !document.querySelector('dialog[open]')) chooseChair(index, key);
   }
-  /** Where a key goes. Council reads it from a file, so nobody has to paste one into a page. */
+  /** Where a key goes: into this space, and from here into Council's own file on this computer. It never comes back to the page. */
+  function keySpace(words, kind, places, had) {
+    const box = document.createElement('form'), p = document.createElement('p'), input = document.createElement('input'), save = document.createElement('button'), said = document.createElement('p');
+    box.className = 'pick-next pick-key';
+    p.textContent = words;
+    Object.assign(input, { type: 'password', autocomplete: 'off', spellcheck: false, maxLength: 500, placeholder: 'Paste your key here' });
+    input.setAttribute('aria-label', 'Your key');
+    input.setAttribute('data-1p-ignore', '');
+    input.setAttribute('data-lpignore', 'true');
+    save.className = 'main';
+    save.textContent = 'Save';
+    said.className = 'pick-said';
+    said.setAttribute('role', 'status');
+    const stays = 'It stays in a file on this computer. Only the company it belongs to gets it.';
+    said.textContent = stays;
+    const tell = (text) => { said.textContent = text; said.classList.toggle('no', text !== stays); };
+    input.oninput = () => tell(stays);
+    const busy = (on, word) => { for (const b of box.querySelectorAll('button')) b.disabled = on; input.readOnly = on; save.textContent = on ? word : 'Save'; };
+    const send = async (args, word) => {
+      busy(true, word);
+      const res = await callMcpTool('council_key', args);
+      if (!dialog.isConnected) return null;
+      busy(false);
+      if (!res.ok) { tell(res.error || 'That did not work. Try it once more.'); input.focus(); input.select(); return null; }
+      input.value = '';
+      const out = res.result.structuredContent;
+      state.providers = out.providers;
+      return out.key;
+    };
+    box.onsubmit = async (e) => {
+      e.preventDefault();
+      if (save.disabled) return;
+      if (!input.value.trim()) return input.focus();
+      const key = await send({ op: 'save', kind, key: input.value }, 'Checking…');
+      if (!key) return;
+      setToast(key.other ? 'Saved, but another ' + key.name + ' key is set on this computer, and that one goes first.' : key.checked ? key.name + ' accepts your key.' : 'Saved. ' + key.name + ' could not be asked about it just now.');
+      return whenReady ? checkAgain('', '') : checkAgain(key.id, key.name === 'ChatGPT' ? 'Codex' : key.name);
+    };
+    box.append(p, input, save, said);
+    for (const [name, url] of places) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = name + ' ↗';
+      b.onclick = () => { window.open(url, '_blank', 'noopener'); input.focus(); };
+      box.append(b);
+    }
+    if (had) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = 'Remove this key';
+      b.onclick = async () => {
+        const key = await send({ op: 'remove', kind }, 'Save');
+        if (!key) return;
+        setToast(key.other ? 'This key is set somewhere else on this computer, so Council still finds it.' : 'Your ' + key.name + ' key is gone from this computer.');
+        checkAgain(kind, key.name);
+      };
+      box.append(b);
+    }
+    dialog.appendChild(box);
+    return input;
+  }
   function keys() {
     start('Use a key');
-    const copy = (name) => async () => { await copyReviewText(name + '=your-key-here'); setToast('Copied. This line goes into the file .env in the folder .council, with your own key in it.'); };
-    nextStep(say('Set a key in ~/.council/.env, one per line, then check again. Calls are billed per use.', 'Council reads your key from the file .env, in the folder .council of your user folder. These copy the line for each kind of key. You pay per question.'), [
-      ['OpenRouter', copy('OPENROUTER_API_KEY')], ['Claude', copy('ANTHROPIC_API_KEY')], ['ChatGPT', copy('OPENAI_API_KEY')], ['Gemini', copy('GEMINI_API_KEY')],
-      ['Check again', () => checkAgain('', '')]], 4);
+    const input = keySpace('One space for a key from OpenRouter, Claude, ChatGPT or Gemini. Council sees whose it is. You pay per question.', '', [
+      ['OpenRouter', KEY_PLACE], ['Claude', 'https://platform.claude.com/settings/keys'], ['ChatGPT', 'https://platform.openai.com/api-keys'], ['Gemini', 'https://aistudio.google.com/apikey']]);
     foot(['Cancel', () => dialog.close()]);
     done();
+    input.focus();
+  }
+  const KEY_PLACE = 'https://openrouter.ai/settings/keys';
+  function otherKey() {
+    start('OpenRouter', 'openrouter');
+    const input = keySpace('A new key takes the place of the one Council has now.', 'openrouter', [['Get a key', KEY_PLACE]], true);
+    foot(['← Back to OpenRouter', () => models('openrouter', 'OpenRouter')]);
+    done();
+    input.focus();
   }
   function models(key, label, page) {
     start(label, key);
@@ -6799,12 +6881,10 @@ function chooseChair(index, openAt, whenReady) {
       return done();
     }
     if (key === 'openrouter' && !info.ready) {
-      nextStep(say('Set OPENROUTER_API_KEY in ~/.council/.env, then check again.', 'OpenRouter sells models from many makers, and you pay per question. Council reads your key from the file .env, in the folder .council of your user folder.'), [
-        ['1. Get a key ↗', () => window.open('https://openrouter.ai/settings/keys', '_blank', 'noopener')],
-        ['2. Copy the line', async () => { await copyReviewText('OPENROUTER_API_KEY=your-key-here'); setToast('Copied. This line goes into the file .env in the folder .council, with your own key in it.'); }],
-        ['3. ' + again[0], again[1]]]);
+      const input = keySpace('OpenRouter sells models from many makers, and you pay per question.', 'openrouter', [['Get a key', KEY_PLACE]]);
       leave();
-      return done();
+      done();
+      return input.focus();
     }
     if (key === 'cursor' && !info.cliAvailable) {
       nextStep(say('Install Cursor Agent, sign in with cursor-agent login, then restart Council. The Cursor editor alone does not provide a reviewer.'), [other,
@@ -6867,7 +6947,7 @@ function chooseChair(index, openAt, whenReady) {
       b.onclick = others[1];
       list.appendChild(b);
     }
-    leave(!list && others);
+    leave(!list && others, key === 'openrouter' && standaloneCfg && ['Change the key', otherKey]);
     done();
   }
   /** Any other model, by its exact name. */
@@ -8791,6 +8871,7 @@ ${CARRY_ORBS_JS}
 ${FINDS_JS}
 ${FLOW_JS}
 ${JOURNEY_JS}
+${LENS_JS}
 ${SLIM_BAR_JS}
 const CHAT_MESSAGE = ${JSON.stringify(CHAT_MESSAGE)};
 ${CONNECT_JS}
@@ -9415,6 +9496,7 @@ document.addEventListener('keydown', (e) => {
     state.activeGoalId = '';
     state.chamberReady = false;
     state.chat = null;
+    state.lens = null;
     state.view = 'start';
     renderAll();
     document.getElementById('northStar').focus();
@@ -9828,6 +9910,7 @@ document.getElementById('sessionAuditBtn')?.addEventListener('click', () => {
 
 document.getElementById('sessionWrapUpBtn')?.addEventListener('click', () => {
   closeSessionBriefDialog();
+  state.lens = null;
   state.activeGoalId = '';
   state.parentRunId = '';
   state.parentRunTitle = '';
@@ -11141,7 +11224,13 @@ if (appLook) {
   plus.title = 'Add files, prompt help and more';
   plus.setAttribute('aria-label',plus.title);
   plus.setAttribute('aria-controls','contextMenu');
-  const showExpanded = () => plus.setAttribute('aria-expanded',String(!toolsMenu.classList.contains('hidden')));
+  const showExpanded = () => {
+    const open = !toolsMenu.classList.contains('hidden');
+    plus.setAttribute('aria-expanded',String(open));
+    // It opens upwards and never under the header. With little height it scrolls
+    if (open && flow.on && !document.getElementById('flow').classList.contains('slim')) toolsMenu.style.maxHeight = Math.max(160, plus.getBoundingClientRect().top - document.querySelector('header.topbar').getBoundingClientRect().bottom - 14) + 'px';
+    else toolsMenu.style.removeProperty('max-height');
+  };
   new MutationObserver(showExpanded).observe(toolsMenu,{attributes:true,attributeFilter:['class']});
   showExpanded();
   toolsMenu.addEventListener('click',e => {

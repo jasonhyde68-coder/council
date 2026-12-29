@@ -316,7 +316,8 @@ export function prepareReconvenePreview({ runId, runsDir = undefined }) {
     ...(r.reasoningEffort ? { reasoningEffort: r.reasoningEffort } : {}),
     ...(typeof r.temperature === 'number' ? { temperature: r.temperature } : {}),
   }));
-  const est = askCost({ seats, packetTokens: blackboard.tokenStats?.blackboardTokens || 0 });
+  const lensTokens = run.lens ? Math.ceil(withGuide('', '', run.lens).length / 4) : 0;
+  const est = askCost({ seats, packetTokens: (blackboard.tokenStats?.blackboardTokens || 0) + lensTokens });
 
   return {
     eligible: true,
@@ -364,7 +365,7 @@ function askSecondRound({ preview, parent, seats, customCallers, onProgress = nu
     [],
     (seat) => {
       const me = own.get(seat.seatKey);
-      return `${withGuide(buildSeatSystemPrompt(undefined, seat.roleLens), designGuideFor(parent.question))}
+      return `${withGuide(buildSeatSystemPrompt(undefined, seat.roleLens), designGuideFor(parent.question), parent.lens)}
 
 SECOND ROUND: you now see the other reviewers' points, without their names. In Round 1 you were ${me.label}${me.said ? ` and your position was: "${me.said}"` : ''}.
 Change your position only if another point is better supported, never just to agree.`;
@@ -467,6 +468,7 @@ async function saveSecondRound({ parent, preview, results, failures, totalDurati
   ].join('\n');
 
   const saved = await synthesizeAndSave({
+    lens: parent.lens,
     safeQuestion: `Second round: ${parent.question || parent.runId}`,
     manifest: {
       includedFiles: [],

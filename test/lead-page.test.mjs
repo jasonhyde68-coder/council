@@ -55,7 +55,7 @@ test('what is asked after saving a step belongs to that step, also after coming 
   const step = (id, title, stage) => ({ id, title, stage, chatIds: ['c'] });
   const page = {
     callMcpTool: async (name, args) => { sent.push([name, args]); return { ok: true, result: { structuredContent: args.op === 'open' ? { chat } : { item: { id: 'ship-2' }, left: { goals: [step('ship-1', 'Wait', 'performed'), step('ship-2', 'Test the demand at a market', 'observed')] } } } }; },
-    ideaFolder: () => ({}), renderAll() {}, setToast() {}, toggleRail() {}, document: { getElementById: () => ({ focus() {} }) },
+    ideaFolder: () => ({}), renderAll() {}, takeLens() {}, setToast() {}, toggleRail() {}, document: { getElementById: () => ({ focus() {} }) },
   };
   const { state, saveStep, goalOfChat, isSaved, openChat } = lead({ chat, page });
   assert.equal(isSaved(chat.turns[1]), false);

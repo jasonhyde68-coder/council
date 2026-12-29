@@ -191,7 +191,7 @@ export function chatText(turns = [], room = CHAT_ROOM) {
  * One message to the Lead. Sends the message, the chat so far, what is waiting in this project, and only the files whose
  * names were seen. `standing` is a list of short lines about the project.
  */
-export async function talkToLead({ question, seat, turns = [], open = [], wants = [], you = [], dropped = [], standing = [], about = '', repoPath, diffMode = 'none', files = [], others = [], images = [], check = null, callers = null, onProgress = null }) {
+export async function talkToLead({ lens = null, question, seat, turns = [], open = [], wants = [], you = [], dropped = [], standing = [], about = '', repoPath, diffMode = 'none', files = [], others = [], images = [], check = null, callers = null, onProgress = null }) {
   const notes = [
     you.length && `How they like to work:\n${you.map((n, i) => `${i + 1}. ${n.what}`).join('\n')}`,
     turns.length && `The chat so far:\n${chatText(turns)}`,
@@ -202,14 +202,14 @@ export async function talkToLead({ question, seat, turns = [], open = [], wants 
     standing.length && `Where things stand in this project:\n${standing.map((s) => `- ${s}`).join('\n')}`,
     others.length && `Other files in this project, which you have not read:\n${others.map((f) => `- ${f}`).join('\n')}`,
   ].filter(Boolean).join('\n\n');
-  const packet = buildContextPacket({ question: String(question || ''), contextSummary: notes, repoPath, diffMode, files });
+  const packet = buildContextPacket({ lens, question: String(question || ''), contextSummary: notes, repoPath, diffMode, files });
   if (packet.blocked) throw new Error(`This seems to contain a secret (${packet.secretFindings.map((s) => s.type).join(', ')}). Take it out and try again.`);
   check?.(packet);
   const member = { ...seat, seatId: 'lead', label: seat.name };
   // "Yes, make it blue" is about a design too, when that is what the chat was about
   const guide = designGuideFor(question, ...turns.slice(-8).map((t) => t.ask));
   const how = aboutThisApp(question, Boolean(repoPath && repoPath !== '__general__'), turns.length > 0);
-  const fan = await fanOutBlind(packet.text, [seat.provider], 'quick', callers, [member], 1, onProgress, images, () => withGuide(`${LEAD_PROMPT}\n\n${VOICE}${how && ABOUT_THIS_APP}`, guide));
+  const fan = await fanOutBlind(packet.text, [seat.provider], 'quick', callers, [member], 1, onProgress, images, () => withGuide(`${LEAD_PROMPT}\n\n${VOICE}${how && ABOUT_THIS_APP}`, guide, how ? null : lens, 'combining'));
   const given = fan.results[0]?.parsed;
   const answer = prose(given?.answer, 12_000);
   if (!answer) {
@@ -243,7 +243,7 @@ export async function talkToLead({ question, seat, turns = [], open = [], wants 
       gone: at(you, given.not_true).map((n) => n.what),
     },
     turn: {
-      ask: packet.safeQuestion, answer, next, by: seat.name, provider: seat.provider, model: fan.results[0].model || seat.model || '',
+      ...(lens ? { lens } : {}), ask: packet.safeQuestion, answer, next, by: seat.name, provider: seat.provider, model: fan.results[0].model || seat.model || '',
       ...(next && given.can_do === true ? { canDo: true } : {}),
       ...(HOW_TO.some((t) => t.id === how) ? { how } : {}), // the page puts the button for it under the answer
       ...(read.length ? { read } : {}),

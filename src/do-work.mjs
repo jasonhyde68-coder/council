@@ -18,6 +18,8 @@ const TEST_FILE_RE = /(?:^|\/)(?:tests?|__tests__|spec)\/|\.(?:test|spec)\.[a-z]
 
 /** Work being done, kept or discarded in this process. A "working" record that isn't here was cut off when Council closed. */
 const active = new Set();
+/** Whether a member is working in a copy right now. */
+export const someoneWorks = () => active.size > 0;
 
 const workFile = (runId, runsDir) => path.join(runsDir, runId, 'work.json');
 const git = (cwd, ...args) =>

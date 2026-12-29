@@ -8196,7 +8196,13 @@ document.getElementById('copyDirectBtn').onclick = () => {
   navigator.clipboard?.writeText(document.getElementById('directBody').value || '');
   setToast('Copied directive.');
 };
-document.getElementById('backToStartBtn').onclick = () => { state.view = 'start'; renderAll(); };
+/** Back from any page beside the main screen: to the answer someone came from, as they left it. Only without one is it the question box. */
+function goBack() {
+  if (typeof underneath === 'function') Object.assign(state, underneath());
+  state.view = 'start';
+  renderAll();
+}
+document.getElementById('backToStartBtn').onclick = goBack;
 document.getElementById('shipBackBtn').onclick = () => { state.view = 'start'; renderAll(); };
 function flashCopiedBtn(btn, label) {
   if (!btn) return;
@@ -8548,13 +8554,11 @@ function openCraftPromptDialog() {
 document.getElementById('railPromptsBtn')?.addEventListener('click', () => {
   toggleRail(false);
   state.proseMode = false;
+  if (typeof underneath === 'function') Object.assign(state, underneath());
   state.view = 'prompts';
   renderAll();
 });
-document.getElementById('promptsBackBtn')?.addEventListener('click', () => {
-  state.view = 'start';
-  renderAll();
-});
+document.getElementById('promptsBackBtn')?.addEventListener('click', goBack);
 document.getElementById('craftPromptBtn')?.addEventListener('click', openCraftPromptDialog);
 document.getElementById('openCraftFromLibBtn')?.addEventListener('click', openCraftPromptDialog);
 document.getElementById('newPromptToggleBtn')?.addEventListener('click', () => {
@@ -9193,11 +9197,12 @@ function renderShiplistView() {
 document.getElementById('railShiplistBtn')?.addEventListener('click', () => {
   toggleRail(false);
   state.proseMode = false;
+  if (typeof underneath === 'function') Object.assign(state, underneath());
   state.view = 'shiplist';
   renderAll();
   loadShiplistAndIdeas();
 });
-document.getElementById('shiplistBackBtn')?.addEventListener('click', () => { state.view = 'start'; renderAll(); });
+document.getElementById('shiplistBackBtn')?.addEventListener('click', goBack);
 document.getElementById('tabShiplistBtn')?.addEventListener('click', () => { state.shiplistTab = 'shiplist'; renderShiplistView(); });
 document.getElementById('tabIdeasBtn')?.addEventListener('click', () => { state.shiplistTab = 'ideas'; renderShiplistView(); });
 document.getElementById('addShiplistToggleBtn')?.addEventListener('click', () => {
@@ -11011,8 +11016,11 @@ function renderReviewPages(r) {
     b.onclick = () => openReviewPage(id);
     return b;
   }));
+  // On the main screen Back leads to the answer, so nothing else has to
+  const onLines = Boolean(typeof opensOn === 'function' && hasFlow());
+  document.getElementById('backToStartBtn').textContent = onLines && isIdle() ? '\u2190 Back to the answer' : 'Back';
   // Back to the seats, where everyone's own answer is one press away
-  if (!r.fromLead && (r.rawSeats || []).length && isIdle()) {
+  if (!onLines && !r.fromLead && (r.rawSeats || []).length && isIdle()) {
     const table = document.createElement('button');
     table.type = 'button';
     table.className = 'btn';

@@ -29,7 +29,7 @@ function app(left = {}, { developer = false, state: more = {}, tool = async () =
   const nodes = {}, sent = [], opened = [];
   const lines = { on: false };
   const state = { view: 'start', askMode: 'review', activity: 'idle', objective: '', seats: [], left: { waiting: [], earlier: [], needed: [], wants: [], you: [], away: [], sessions: [], ...left }, ...more };
-  const api = runInNewContext(LEAD_JS + '\n({ renderYourWork, renderNeeded, renderSessionPage, drawSessions, bringUp, keptThing, pointRow, awayRow, pointNow, fixPoints, doneIn, nameFixButton, ticked, openWork, AWAY_WORDS, POINT_WORDS })', {
+  const api = runInNewContext(LEAD_JS + '\n({ renderYourWork, renderNeeded, renderSessionPage, drawSessions, bringUp, keptThing, pointRow, awayRow, pointNow, fixPoints, doneIn, nameFixButton, ticked, openWork, openNeeded, AWAY_WORDS, POINT_WORDS })', {
     flow: {}, miniPath: () => null, opensOn: () => (lines.on ? { view: 'start', tablePlayback: true } : null),
     state, standaloneCfg: {}, ownName: (name) => name, say: (words, plain) => (developer ? words : plain ?? words), document: { getElementById: (id) => (nodes[id] ??= makeEl()), createElement: makeEl },
     callMcpTool: async (name, args) => { sent.push([name, args]); return tool(name, args); }, setToast: (t) => sent.push(['toast', t]), renderAll() {}, toggleRail() {}, currentFolder: () => 'x', folderLoading: false, folderRevision: 0, persistTabState() {}, refreshWork() {}, ideaFolder: () => ({}), sessionForFolder: () => '',
@@ -152,8 +152,34 @@ test('a session shows what was asked, every saved version with its hash, and wha
   assert.equal(buttons(nodes.viewSession).filter((b) => /primary/.test(b.className)).length, 1);
   const list = makeEl();
   drawSessions(list);
-  assert.equal(list.children.length, 1, 'the running session is above the list already');
-  assert.match(list.textContent, /Question of one/);
+  assert.equal(list.children.length, 2, 'what was asked today, then the earlier session');
+  assert.match(list.textContent, /Question of today.*Question of one/);
+});
+
+test('every question of today is on the left, told apart, and opens its own answer', async () => {
+  const asked = [{ runId: 'a', at: ago(0.5), title: 'Which currency?' }, { runId: 'b', at: ago(0.4), title: 'Second round: Which currency?' }, { runId: 'c', at: ago(0.3), title: 'Which currency?', lens: 'Original thinking' },
+    { chatId: 'talk', at: ago(0.2), title: 'And the receipt?' }, { runId: 'f', at: ago(0.1), title: 'Fix it', fix: true }];
+  const a = app({ sessions: [session('today', 0, { now: true, asked })] }, { state: { tablePlayback: true, review: { runId: 'c' }, repoPath: 'C:/x' } }), list = makeEl();
+  a.drawSessions(list);
+  const rows = buttons(list);
+  assert.equal(rows.length, 4, 'a fix is not a question');
+  assert.match(rows[0].textContent, /And the receipt\?.*With your Lead/, 'newest first');
+  assert.match(rows[1].textContent, /Original thinking/);
+  assert.match(rows[2].textContent, /^ *Which currency\?.*Second round/);
+  assert.deepEqual(rows.map((r) => /active/.test(r.className)), [false, true, false, false], 'the open one stands out');
+  await rows[3].onclick();
+  assert.equal(a.sent[0][1].run_id, 'a');
+});
+
+test('a page opened over the full answer leaves that answer under it', () => {
+  const a = app({}, { state: { view: 'review', review: { runId: 'r' }, tablePlayback: false } });
+  a.lines.on = true;
+  a.openNeeded();
+  assert.deepEqual([a.state.view, a.state.tablePlayback], ['needed', true]);
+  const home = app({}, { state: { view: 'start', tablePlayback: false, review: { runId: 'r' } } });
+  home.lines.on = true;
+  home.openNeeded();
+  assert.equal(home.state.tablePlayback, false, 'from the question box Back leads to the question box');
 });
 
 test('an answer from the same project opens without leaving the page first, and what was typed stays', async () => {

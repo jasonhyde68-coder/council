@@ -123,7 +123,7 @@ export function sortWork({ runs = [], goals = [], chats = [], ideas = [], done =
     else open.push(item);
     const stepOpen = left && !work && next.type !== 'human_decision';
     sessions.push({ ...run, points, openStep: stepOpen ? left.step : '', canStart: stepOpen && next.type === 'do_work' });
-    events.push({ runId: run.runId, at: run.createdAt, title: (fixing ? run.title : firstLine(run.question) || run.title) || '', fix: Boolean(fixing), ...(work?.kept ? { hash: work.details?.commit || '' } : {}) });
+    events.push({ runId: run.runId, at: run.createdAt, title: (fixing ? run.title : firstLine(run.question) || run.title) || '', fix: Boolean(fixing), ...(run.lens ? { lens: run.lens } : {}), ...(work?.kept ? { hash: work.details?.commit || '' } : {}) });
   }
   // An answer or work that already waits for them is that goal's next step, so it is listed once
   const isNext = (g) => { const row = [...begun, ...open].find((r) => g.runIds?.includes(r.runId)); if (row) row.ideaId = g.id; return row; };
@@ -175,7 +175,7 @@ export function leftToDo({ repo, mine, councilHome, runsDir, toLookUp }) {
     try {
       const saved = loadSavedRun(r.runId, at);
       return {
-        ...r, parentRunId: saved.parentRunId || '', work: readWork(r.runId, at), next: saved.results?.length ? prepareNextAction(saved) : null,
+        ...r, parentRunId: saved.parentRunId || '', lens: saved.lens?.name || '', work: readWork(r.runId, at), next: saved.results?.length ? prepareNextAction(saved) : null,
         differ: (againstStep(saved) || saved.synthesis?.conflicts || []).length > 0,
         points: everyPointOf(saved, repo), allowedProviders: saved.allowedProviders || null, ...(saved.fixes ? { fixes: saved.fixes } : {}),
       };

@@ -13,7 +13,7 @@ export const LEAD_HTML = {
       <div id="workWaiting"></div>
       <div class="rail-section" id="doneHead">Done this session</div>
       <div id="workDone"></div>
-      <div class="rail-section" id="earlierHead">Earlier</div>
+      <div class="rail-section" id="earlierHead">Your questions</div>
     </div>`,
   railNeeded: `<button id="railNeededBtn" class="rail-btn hidden">
       <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
@@ -901,7 +901,7 @@ function renderYourWork() {
     });
     if (done.length > 3) { const row = more('All ' + done.length + ', with what is still open', () => openSession(last.id)); doneRows.push(row); }
     place('workDone', 'doneHead', !last || last.now ? 'Done this session' : 'Done last time · ' + dayOf(last.from), doneRows);
-    document.getElementById('earlierHead').textContent = say('Earlier sessions', 'Earlier');
+    document.getElementById('earlierHead').textContent = say('Your questions');
   }
   document.getElementById('railNeededCount').textContent = open.length;
   wordRailButton();
@@ -920,10 +920,23 @@ function sessionSays(s) {
   const asked = s.asked.filter((a) => !a.fix).length;
   return [asked && plural(asked, say('review', 'question')), s.commits.length && plural(s.commits.length, 'commit'), open && open + ' still open'].filter(Boolean).join(' · ');
 }
-/** Earlier sessions in the list on the left, each by the first thing that was asked in it, in their own words. */
+/** What was asked on the left: every question of this session by itself, newest first, then the earlier sessions by the first thing asked in them. */
 function drawSessions(list) {
-  const all = (state.left?.sessions || []).slice(1);
-  if (!all.length) return list.append(el('div', 'work-none', 'Your sessions are kept here, with what you asked and what was done.'));
+  const [last, ...all] = state.left?.sessions || [];
+  const asked = (last?.asked || []).filter((a) => !a.fix && a.title).reverse();
+  asked.forEach((a) => {
+    const here = state.view !== 'session' && (a.chatId ? state.chat?.id === a.chatId : state.tablePlayback && state.review?.runId === a.runId);
+    const row = el('button', 'rail-btn' + (here ? ' active' : ''));
+    row.type = 'button';
+    const words = a.title.replace(/^Second round: /, ''), again = words !== a.title && 'Second round';
+    const wrap = el('div', 'rail-run'), title = el('span', 'rail-run-title', words);
+    title.title = words;
+    wrap.append(title, el('span', 'rail-run-meta', [last.now ? '' : dayOf(a.at), hourOf(a.at), a.chatId ? 'With your Lead' : again || a.lens].filter(Boolean).join(' · ')));
+    row.append(wrap);
+    row.onclick = () => openWork(a);
+    list.append(row);
+  });
+  if (!all.length && !asked.length) return list.append(el('div', 'work-none', 'What you ask is kept here, with its answer.'));
   all.forEach((s) => {
     const row = el('button', 'rail-btn' + (state.view === 'session' && state.sessionId === s.id ? ' active' : ''));
     row.type = 'button';
@@ -954,20 +967,26 @@ const POINT_WORDS = {
   agreed: () => say('Serious, several members agree', 'Several members warned about this'),
   warned: (p) => say('Serious, from ' + p.by, (p.by || 'One member') + ' warned about this'),
 };
+/** The answer whose full page is open stays under the page that opens now, so Back finds it again. */
+function underneath() {
+  if (state.view !== 'review' || !isIdle()) return null;
+  state.activeSearchMatch = null;
+  return opensOn(state.review);
+}
 function openNeeded() {
   toggleRail(false);
-  Object.assign(state, { proseMode: false, view: 'needed', focusPoint: '' });
+  Object.assign(state, underneath(), { proseMode: false, view: 'needed', focusPoint: '' });
   renderAll();
   refreshLeft();
 }
 function openPoint(key) {
   toggleRail(false);
-  Object.assign(state, { proseMode: false, view: 'needed', focusPoint: key });
+  Object.assign(state, underneath(), { proseMode: false, view: 'needed', focusPoint: key });
   renderAll();
 }
 function openSession(id) {
   toggleRail(false);
-  Object.assign(state, { proseMode: false, view: 'session', sessionId: id });
+  Object.assign(state, underneath(), { proseMode: false, view: 'session', sessionId: id });
   renderAll();
 }
 /** One saved version, line by line, and back to where someone came from. */
@@ -978,7 +997,7 @@ async function openCommit(hash) {
   if (!c?.files) return setToast(res.error || 'That version could not be opened.');
   toggleRail(false);
   changesOf = { commit: c, files: c.files, back };
-  Object.assign(state, { proseMode: false, view: 'changes' });
+  Object.assign(state, underneath(), { proseMode: false, view: 'changes' });
   renderAll();
 }
 

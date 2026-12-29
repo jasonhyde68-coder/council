@@ -94,6 +94,19 @@ test('a stand-in answers under its own name, and a second failure says so withou
   assert.deepEqual(loadSavedRun(saved.runId, { runsDir }).results.map((r) => r.seatLabel).sort(), ['Claude', 'Claude #2', 'Codex']);
 });
 
+test('a member asked again looks through the same lens, and fails for its own reason', async () => {
+  fs.rmSync(path.join(process.env.COUNCIL_HOME, 'cooldowns.json'), { force: true }); // the limit from the test above
+  const { repo, runsDir, run } = await reviewed();
+  const lens = { id: 'our-lens', version: 1, name: 'Ours', text: 'Look at this as a shopkeeper would.' };
+  const again = (withLens, gemini) => askAgain({ run: { ...run, lens: withLens }, seatKey: 'gemini-3', repoPath: repo, runsDir, callers: { ...Object.fromEntries(['claude', 'codex'].map((p) => [p, member(p, 'Yes')])), gemini } });
+  const garbled = async () => { throw Object.assign(new Error('Model returned non-JSON output'), { answer: { rawText: 'Hm.' } }); };
+  const { miss } = await again(lens, garbled);
+  assert.equal(miss.detail, 'Model returned non-JSON output', 'a lens changes nothing about why an answer could not be read');
+  let told = '';
+  await again(lens, async (text, opts) => { if (!text.includes('# ANONYMOUS REVIEWS')) told = opts.systemPrompt; return member('Gemini', 'No')(text, opts); });
+  assert.ok(told.includes(lens.text), 'the lens goes along again');
+});
+
 test('no secret is kept with the question', () => {
   const key = `sk-ant-api03-${'a'.repeat(40)}`;
   const packet = buildContextPacket({ question: 'Safe?', contextSummary: `key ${key}`, repoPath: own, allowRedact: true });

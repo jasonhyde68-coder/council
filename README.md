@@ -98,3 +98,5 @@ npm install
 npm test          # Runs every test offline: no keys, no network, no plan used
 node src/cli.mjs init
 ```
+
+> **Faster local & shared test/build caching:** See companion project **[FlashCI](https://github.com/jasonhyde68-coder/flash-ci)** — a zero-config, zero-dependency local-first & shared-cache CI accelerator (Node, Vitest, Jest, Python, Go, plus generic build/lint task caching).

@@ -10,6 +10,7 @@ import { readWork } from './do-work.mjs';
 import { alonePoints, readFinds, withAdded } from './finds.mjs';
 import { loadChats } from './lead-chat.mjs';
 import { splitPoint } from './still-needed.mjs';
+import { openQuestions } from './put-together.mjs';
 import { getDefaultRunsDir, listRecentRuns, loadSavedRun } from './synthesizer.mjs';
 
 /** Every answer and every message that belong together, oldest first, from any one of them. */
@@ -115,7 +116,7 @@ ${part('What was asked for', prose(s.deliverable))}
 ${part('What they agree on', list((s.agree || []).map((a) => inline(splitPoint(a.point ?? a).what || a.point || a))))}
 ${part('Where they disagree', list((s.conflicts || []).map((c) => `<b>${inline(c.topic)}</b>${list((c.positions || []).map((p) => `${t(p.reviewer)}: ${inline(p.stance)}`))}${c.settle_check ? `<p>What would settle it: ${inline(c.settle_check)}</p>` : ''}`)))}
 ${part('What single members added', list((s.only_one || []).map((o, i) => `<b>${t(o.reviewer)}:</b> ${inline(splitPoint(o.point).what || o.point)}${alone.has(i) ? ` <i>${checked(finds.points[i], finds.by)}${finds.points[i]?.note ? `: ${t(finds.points[i].note)}` : ''}</i>` : ''}`)))}
-${part('What they could not check', list((s.missing_context || []).map(inline)))}
+${part('What they still wanted to know', list(openQuestions(run.results).map((q) => `<b>${t(q.by.join(', '))}:</b> ${inline(q.what)}`)))}
 </section>${(run.results || []).map((r) => {
     const p = r.parsed || {};
     return `<section class="member"><header><b>${t(nameOf(r))}</b> ${t(modelOf(r.model))}</header>${prose(p.verdict)}

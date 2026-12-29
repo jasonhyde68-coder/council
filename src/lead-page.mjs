@@ -231,9 +231,13 @@ function chatNotes() {
   const from = state.chat || (state.ideaChat?.goal && state.ideaChat.goal === state.activeGoalId ? state.ideaChat.chat : null);
   const said = (from?.turns || []).filter((t) => !t.runId).slice(-8);
   if (!standaloneCfg || !said.length) return '';
-  const step = said[said.length - 1].next;
-  return 'What they said while thinking it over:\n' + said.map((t) => '- ' + t.ask.slice(0, 600)).join('\n')
-    + (step ? '\n\nA step someone suggested. It may be wrong, so judge it on its merits: ' + step : '');
+  return 'What they said while thinking it over:\n' + said.map((t) => '- ' + t.ask.slice(0, 600)).join('\n');
+}
+/** The step the Lead came to before the Council was asked. No member gets it: a first answer that starts from it is not its own. */
+function leadStep() {
+  const from = state.chat || (state.ideaChat?.goal && state.ideaChat.goal === state.activeGoalId ? state.ideaChat.chat : null);
+  const last = standaloneCfg && (from?.turns || []).filter((t) => !t.runId).at(-1);
+  return last?.next ? { text: last.next, by: last.by || '' } : undefined;
 }
 /** What someone said this project has to be goes along with every question, so new ideas get held up against it. */
 function wantsNote() {

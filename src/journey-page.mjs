@@ -198,7 +198,7 @@ function liveStage(id, at) {
   if (id === 'ask') {
     if (state.holding) return { says: state.holding.looking ? 'Council looks on this computer for files that fit. Nobody has your question yet.' : 'Nobody has your question yet.', rows: [] };
     return { says: 'The same question went to all of them at the same moment' + (sent ? (sent.count ? ', with ' + fileCount(sent.count) : ', without files') : '') + '.',
-      rows: sent ? [...sent.files.map((f) => ['', f]), ...(sent.count > sent.files.length ? [['', 'and ' + (sent.count - sent.files.length) + ' more']] : []), ...(sent.changes ? [['', 'Your latest changes']] : []), ...(sent.hidden ? [['', 'What looked like a password or key was taken out']] : [])] : [] };
+      rows: sent ? [...(sent.held ? [['', 'Your Lead already suggested a step', 'nobody gets it before all have answered']] : []), ...sent.files.map((f) => ['', f]), ...(sent.count > sent.files.length ? [['', 'and ' + (sent.count - sent.files.length) + ' more']] : []), ...(sent.changes ? [['', 'Your latest changes']] : []), ...(sent.hidden ? [['', 'What looked like a password or key was taken out']] : [])] : [] };
   }
   if (id === 'answers') return { says: at === 'later' ? 'Starts when your question is sent. Each member then works on its own.' : 'Each member works on its own. None of them sees what another says.',
     rows: at === 'later' ? [] : seats.map((s) => s.status === 'complete' ? ['\u25CF', s.name, 'answered after ' + tookTime(s.durationMs)] : s.status === 'cooldown' ? ['\u2013', s.name, 'is at its limit'] : s.status === 'failed' ? ['\u2013', s.name, 'did not answer'] : ['\u25CB', s.name, 'is still at it']) };
@@ -241,8 +241,9 @@ function stageRows(id, at, r) {
   }
   if (id === 'answers') return everyoneAsked(r).slice(0, 7).map((a) => { const v = verdictOf(a, r); return [{ agrees: '\u25CF', partly: '\u25D0', against: '\u2260', silent: '\u2013' }[v?.tone] || '\u25CB', ownName(a.name), (v?.words || 'answered').replace(/^\S+ (?=[A-Z])/, '').toLowerCase()]; });
   if (id === 'next') {
-    const alone = (r.onlyOne || []).find((o) => !o.putBack), n = (r.rawSeats || []).length;
-    return [n > 1 && r.comparedBy && ['', aiName(r.comparedBy) + ' compared the ' + n + ' answers', 'without being told whose they were'], (r.conflicts || []).length && ['\u2260', (r.conflicts.length === 1 ? 'One point' : r.conflicts.length + ' points') + ' they see differently'], alone && ['!', 'Only ' + memberName({ seat: alone.reviewer }) + ' saw: ' + cut(cleanPoint(alone.point))]].filter(Boolean);
+    const alone = (r.onlyOne || []).find((o) => !o.putBack), n = (r.rawSeats || []).length, held = r.decisionBrief?.heldStep, open = r.decisionBrief?.openQuestions || [];
+    return [n > 1 && r.comparedBy && ['', aiName(r.comparedBy) + ' compared the ' + n + ' answers', 'without being told whose they were'], (r.conflicts || []).length && ['\u2260', (r.conflicts.length === 1 ? 'One point' : r.conflicts.length + ' points') + ' they see differently'], alone && ['!', 'Only ' + memberName({ seat: alone.reviewer }) + ' saw: ' + cut(cleanPoint(alone.point))],
+      open[0] && ['?', inWords(open[0].by.map((name) => memberName({ seat: name }))) + ' still wanted to know: ' + cut(cleanPoint(open[0].what)), open.length > 1 ? 'and ' + (open.length - 1) + ' more' : ''], held && ['', 'Your Lead suggested before: ' + cut(held.text), 'no member was told']].filter(Boolean);
   }
   if (id === 'work' && w) return [...(d.changedFiles || []).slice(0, 3).map((f) => ['', f]), (d.changedFiles || []).length > 3 && ['', 'and ' + (d.changedFiles.length - 3) + ' more'], w.status === 'working' && w.copy?.folder && ['', 'The copy is in ' + w.copy.folder.split(/[\\/]/).slice(-2).join('/')]].filter(Boolean);
   if (id === 'check' && at === 'now') return [['', testingNow(w)[1]]];

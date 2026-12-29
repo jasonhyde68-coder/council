@@ -10,7 +10,7 @@ import { callClaude, callCodex, callGemini, getActiveCooldown, parseJsonLoose } 
 import { actualRunCost, normalizeUsage, recordProviderUsage } from './usage.mjs';
 import { detectTaskTopic, pickTopicModels, TIER_MODELS_BY_PROVIDER } from './model-intel.mjs';
 import { getPlanModels } from './plan-models.mjs';
-import { forComparing, notUsed, stepParts, touchesOf } from './put-together.mjs';
+import { forComparing, heldStep, notUsed, openQuestions, stepParts, touchesOf } from './put-together.mjs';
 
 const DEFAULT_RUNS_DIR = path.join(os.homedir(), '.council', 'runs');
 
@@ -905,6 +905,7 @@ export function prepareNextAction(run, context = {}) {
       };
     }
 
+    const open = openQuestions(run?.results), wanted = open.find((q) => NEEDS_SOURCE_EVIDENCE_RE.test(q.what)) || open[0];
     const collectStep = commitSha
       ? `Show the members what was changed in version ${commitSha}.`
       : extractedFiles.length > 0
@@ -919,6 +920,7 @@ export function prepareNextAction(run, context = {}) {
       headline: doFirst || 'Let the members see your files, so they can be sure.',
       why: prov.summaryOnly
         ? `${responded} of ${total} members answered, but none of them has seen your files yet, so this is not checked.`
+        : wanted ? `${wanted.by.join(' and ')} ${wanted.by.length === 1 ? 'needs' : 'need'} to see more to be sure: ${wanted.what.replace(/\.$/, '')}.`
         : `Members need to see more before they can be sure: ${missing[0] || 'the files this is about'}.`,
       blocker: null,
       shortestPath: '',
@@ -1135,6 +1137,8 @@ export function renderDecisionBrief(run, audience = 'founder') {
     stepParts: comparison === 'compared' ? stepParts(run) : null,
     notUsed: run?.notUsed || [],
     touches: touchesOf(run?.results),
+    openQuestions: openQuestions(run?.results),
+    heldStep: run?.heldStep || null,
     leftOut: leftOutWords(run?.manifest),
     answers: answersOf(run?.results),
     caseAgainst: pickCaseAgainst(syn, run?.results || []),
@@ -1393,6 +1397,7 @@ export function renderCompactCard({
   totalDurationMs,
   judgeModel,
   cost = null,
+  held = null,
 }) {
   const comparison = comparisonState({ results, judgeModel });
   const asked = results.length + failures.length;
@@ -1404,6 +1409,7 @@ export function renderCompactCard({
   // The one thing to do comes first, then what speaks against it. Everything after that is what it rests on.
   const adviser = soleAdviser({ results, judgeModel });
   if (synthesis.do_first) lines.push(`**Next step${adviser ? `, from ${adviser} alone` : ''}:** ${synthesis.do_first}`, '');
+  if (held) lines.push(`**What ${held.by || 'the Lead'} suggested before:** ${held.text} *(no member was told)*`, '');
   const against = againstStep({ results, judgeModel, synthesis });
   if (against && synthesis.conflicts.length > 0) lines.push(against.length ? `*Would do something else first: ${against.join(', ')}.*` : '*Everyone is behind this step. They differ on the points below.*', '');
   const caseAgainst = pickCaseAgainst(synthesis, results);
@@ -1443,8 +1449,9 @@ export function renderCompactCard({
   }[comparison];
   lines.push(heading, ...answersOf(results).map((a) => `- **${a.reviewer}**: ${a.stance}`), '');
 
-  if (synthesis.missing_context.length > 0) {
-    lines.push(`**Not known:** ${synthesis.missing_context.slice(0, 4).join(', ')}`, '');
+  const open = openQuestions(results);
+  if (open.length > 0) {
+    lines.push('**What they still wanted to know**', ...open.slice(0, 6).map((q) => `- **${q.by.join(', ')}**: ${q.what}`), ...(open.length > 6 ? [`- and ${open.length - 6} more`] : []), '');
   }
 
   const model = (r) => (!r.model || /-cli$/.test(r.model) ? 'model unconfirmed' : r.model);
@@ -1479,6 +1486,7 @@ export async function synthesizeAndSave({
   sentCode = [],
   asked = null,
   replaces = '',
+  leadStep = null, // what the Lead suggested before anyone was asked: kept with the answer, never sent
   onCompare = null, // told who compares, how many answers, and how many serious warnings have to survive it
   secondRound = null, // { before, labelOf, names }: every reviewer keeps the label the others know it by
 }) {
@@ -1543,8 +1551,10 @@ export async function synthesizeAndSave({
     results = results.map((r) => ({ ...r, parsed: restoreLabels(r.parsed, secondRound.names) }));
   }
   const cost = actualRunCost([...results, ...failures.filter((f) => f.usage || f.timedOut)], judgeUse);
+  const held = heldStep(leadStep);
 
   const card = renderCompactCard({
+    held,
     runId,
     synthesis,
     results,
@@ -1572,6 +1582,7 @@ export async function synthesizeAndSave({
     replaces: replaces || undefined,
     influencedRound: secondRound ? 2 : undefined,
     asked: asked || undefined,
+    heldStep: held || undefined,
     question: safeQuestion,
     allowedProviders,
     highFindings,

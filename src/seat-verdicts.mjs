@@ -78,7 +78,7 @@ const VERDICT_LIGHT = { agrees: '#2fb574', partly: '#2fb574', against: '#e5484d'
 /** Everyone who was asked, also someone who has left the table since. */
 function everyoneAsked(r) {
   return [
-    ...(r?.rawSeats || []).map((a) => ({ name: a.provider || a.id, id: a.id, model: a.model, lens: a.roleLens, parsed: a.parsed || {} })),
+    ...(r?.rawSeats || []).map((a) => ({ name: a.provider || a.id, id: a.id, model: a.model, answeredBy: a.answeredBy, service: a.service, lens: a.roleLens, parsed: a.parsed || {} })),
     ...(r?.failures || []).map((f) => ({ name: f.seatLabel || f.label || f.provider || f.id, id: f.id || f.seatKey, model: f.model, lens: f.roleLens, parsed: {}, failed: f })),
   ];
 }
@@ -110,7 +110,7 @@ function answersAtSeats(r = state.review, seats = seatsOf(r)) {
 function seatsOf(r) {
   const now = state.seats || [], all = everyoneAsked(r);
   if (answersAtSeats(r, now).filter(Boolean).length === all.length) return now;
-  const known = (text) => { const ai = String(text || '').toLowerCase().split(/[ #(:/-]/)[0]; return ['claude', 'codex', 'gemini', 'openrouter', 'cursor'].includes(ai) ? ai : ''; };
+  const known = (text) => { const ai = String(text || '').toLowerCase().split(/[ #(:/-]/)[0]; return ['claude', 'codex', 'gemini', 'openrouter', 'cursor', 'custom'].includes(ai) ? ai : ''; };
   const own = all.sort((a, b) => String(a.name).localeCompare(String(b.name))).map((a) => ({ provider: known(a.id) || known(a.name) || String(a.name).toLowerCase(), model: a.model || '', roleLens: a.lens || 'neutral', then: true }));
   // The first one has the middle row, and the others come in turn above and below it
   const rows = own.map((_, i) => i), fromTop = [...rows.filter((i) => i % 2).reverse(), ...rows.filter((i) => i % 2 === 0)], seats = [];
@@ -157,7 +157,7 @@ function markVerdict(btn, i, at, r = state.review) {
   }
   return v;
 }
-const memberAt = (a, i) => { const seat = i >= 0 ? seatsOf(state.review)[i] : null; if (!seat) return a.name; if (seat.then && numbered(a)) return formatChairLabels(seat).providerLabel + numbered(a); const { providerLabel, modelLabel } = formatChairLabels(seat); return modelLabel.startsWith(providerLabel) ? modelLabel : providerLabel + ' ' + modelLabel; };
+const memberAt = (a, i) => { const seat = i >= 0 ? seatsOf(state.review)[i] : null; if (!seat) return a.name; if (seat.then && numbered(a)) return formatChairLabels(seat, a).providerLabel + numbered(a); const { providerLabel, modelLabel } = formatChairLabels(seat); return modelLabel.startsWith(providerLabel) ? modelLabel : providerLabel + ' ' + modelLabel; };
 
 // ---- Beside the answer: where the step came from, or what one member said ----
 const readsOf = (r) => (state.saidBy?.run === r?.runId ? state.saidBy.name : '');
@@ -264,10 +264,10 @@ function togetherPane(pane, r, at) {
   if (by) pane.append(el('p', 'said-foot', say(brief.putTogetherBy, by) + ' put this together without seeing who said what.' + (all.some((a) => !a.failed && a.name.toLowerCase().startsWith(by.toLowerCase())) ? ' It gave one of the answers too.' : '')));
 }
 function memberPane(pane, r, at, i) {
-  const a = at[i], p = a.parsed, seat = seatsOf(r)[i], v = verdictOf(a, r), { providerLabel, modelLabel } = formatChairLabels(seat);
+  const a = at[i], p = a.parsed, seat = seatsOf(r)[i], v = verdictOf(a, r), { providerLabel, modelLabel } = formatChairLabels(seat, a), other = whoAnswered(a)?.split(', asked for ')[1];
   const head = el('div', 'said-head'), who = el('span');
   head.innerHTML = memberFace(seat.provider, '', '', i);
-  who.append(el('h3', '', providerLabel + numbered(a)), el('small', '', modelLabel));
+  who.append(el('h3', '', providerLabel + numbered(a)), el('small', '', modelLabel + (other ? ', asked for ' + other : '')));
   const back = el('button', 'btn ghost', 'Back');
   back.type = 'button';
   back.onclick = () => readSeat('');

@@ -4,6 +4,7 @@ import { buildContextPacket, scanSecrets } from './context.mjs';
 import { designGuideFor, withGuide } from './design-taste.mjs';
 import { aboutCouncil, findHowTo, guideText, HOW_TO } from './how-to.mjs';
 import { fanOutBlind } from './providers.mjs';
+import { whoAnswered } from './own-service.mjs';
 import { samePoint } from './still-needed.mjs';
 import { getCouncilHome, getWorkspaceStateDir, readJsonSafe, writeJsonAtomic } from './workspace.mjs';
 
@@ -243,7 +244,7 @@ export async function talkToLead({ lens = null, question, seat, turns = [], open
       gone: at(you, given.not_true).map((n) => n.what),
     },
     turn: {
-      ...(lens ? { lens } : {}), ask: packet.safeQuestion, answer, next, by: seat.name, provider: seat.provider, model: fan.results[0].model || seat.model || '',
+      ...(lens ? { lens } : {}), ask: packet.safeQuestion, answer, next, by: seat.name, provider: seat.provider, model: whoAnswered(fan.results[0]) || seat.model || '',
       ...(next && given.can_do === true ? { canDo: true } : {}),
       ...(HOW_TO.some((t) => t.id === how) ? { how } : {}), // the page puts the button for it under the answer
       ...(read.length ? { read } : {}),

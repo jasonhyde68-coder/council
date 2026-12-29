@@ -657,7 +657,7 @@ function drawFlowSeats(mode) {
   seats.forEach((seat, i) => {
     const b = box.children[i], is = flowSeat(seat, i, mode, only, at), pays = paidBy(seat);
     const works = only?.find((m) => m.chair === i);
-    const { providerLabel: ai, modelLabel } = formatChairLabels(works?.model ? { ...seat, model: works.model } : seat), providerLabel = ai + numbered(at?.[i]);
+    const { providerLabel: ai, modelLabel } = formatChairLabels(works?.model ? { ...seat, model: works.model } : seat, at?.[i]), providerLabel = ai + numbered(at?.[i]);
     const lead = i === 0 && !seat.then;
     const [name, model, says] = b.firstChild.children;
     const extra = pays === 'credits' ? 'Credits' : pays === 'plan' || seat.provider === 'cursor' ? '' : 'API';

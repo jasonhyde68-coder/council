@@ -273,7 +273,7 @@ function fillBubble() {
   const effort = seat.reasoningEffort || 'medium';
   const about = whole
     ? [state.seats.filter((s) => samePlan(s, seat)).length].filter((n) => n > 1).map((n) => n + ' members use it').concat(planLeft(seat) ? ['Counts all you do on this plan, also outside Council'] : [])
-    : [{ plan: 'On your plan', credits: 'Costs extra, from your credits' }[paidBy(seat)] || (seat.provider === 'cursor' ? 'On your plan' : 'Costs extra, for each question'), jobWords(seat.roleLens), effort !== 'medium' && effortWords(effort), state.details && seat.model, state.details && formatChairLabels(seat).modelSource].filter(Boolean);
+    : [{ plan: 'On your plan', credits: 'Costs extra, from your credits' }[paidBy(seat)] || (seat.provider === 'cursor' ? 'On your plan' : seat.provider === 'custom' ? 'Council cannot see what this costs' : 'Costs extra, for each question'), jobWords(seat.roleLens), effort !== 'medium' && effortWords(effort), state.details && seat.model, state.details && formatChairLabels(seat).modelSource].filter(Boolean);
   el.className = (health.tone || '') + ' open';
   el.style.setProperty('--orb-tint', ORB_COLORS[index === 0 && !whole ? 'lead' : orbKind(seat.provider)]);
   const chair = formatChairLabels(seat);

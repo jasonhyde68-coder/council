@@ -10,6 +10,7 @@ import { attachCodeChecks, CHECK_LEGEND } from './code-check.mjs';
 import { callClaude, callCodex, callGemini, getActiveCooldown, parseJsonLoose } from './providers.mjs';
 import { actualRunCost, normalizeUsage, recordProviderUsage } from './usage.mjs';
 import { detectTaskTopic, pickTopicModels, TIER_MODELS_BY_PROVIDER } from './model-intel.mjs';
+import { whoAnswered, whoSaid } from './own-service.mjs';
 import { getPlanModels } from './plan-models.mjs';
 import { forComparing, heldStep, notUsed, openQuestions, stepParts, touchesOf } from './put-together.mjs';
 
@@ -700,6 +701,7 @@ export function explainMiss(f) {
     is(/\b402\b|credit|billing|prepayment|depleted|insufficient_quota|balance/i) ? ['Out of prepaid credits or billing balance', 'credit', billing]
     : f.isQuota || f.status === 'cooldown' || is(/usage limit|quota|rate.?limit|cooldown|\b429\b/i) ? ['Hit usage limit or cooldown', 'swap', billing]
     : f.timedOut || is(/timeout|timed out|out of time|abort/i) ? ['Timed out before finishing', 'ask']
+    : is(/ does not know /) ? [raw, 'swap']
     : is(/not logged in|log ?in\b|sign.?in|unauthori[sz]ed|authenticat|credential|api.?key|_KEY\b|\b40[13]\b/i) ? ['Needs sign-in or a valid API key', 'signin']
     : is(/JSON|couldn't read/i) ? ['My answer came back garbled', 'ask', { unread: true }]
     : is(/empty text/i) ? ['My answer came back garbled', 'ask']
@@ -1455,9 +1457,9 @@ export function renderCompactCard({
     lines.push('**What they still wanted to know**', ...open.slice(0, 6).map((q) => `- **${q.by.join(', ')}**: ${q.what}`), ...(open.length > 6 ? [`- and ${open.length - 6} more`] : []), '');
   }
 
-  const model = (r) => (!r.model || /-cli$/.test(r.model) ? 'model unconfirmed' : r.model);
+  const model = (r) => (!r.model || /-cli$/.test(r.model) ? 'model unconfirmed' : whoAnswered(r));
   const meta = [
-    results.map((r) => `${r.seatLabel || r.provider} (${model(r)})`).join(' · '),
+    results.map((r) => `${whoSaid(r)} (${model(r)})`).join(' · '),
     `${Math.max(1, Math.round(totalDurationMs / 1000))} s`,
     `about ${manifest.estimatedTokens.toLocaleString('en-US')} tokens to each`,
   ];

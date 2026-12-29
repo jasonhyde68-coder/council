@@ -21,6 +21,7 @@ import {
   renderDecisionBrief,
   synthesizeAndSave,
 } from './synthesizer.mjs';
+import { whoAnswered } from './own-service.mjs';
 import {
   computeNextAction,
   submitCompletionHandoff,
@@ -516,6 +517,8 @@ server.registerTool(
         id: r.seatKey || r.id,
         provider: r.seatLabel || r.provider,
         model: r.model,
+        answeredBy: r.answeredBy,
+        service: r.service,
         roleLens: r.roleLens || 'neutral',
         temperature: r.temperature,
         durationMs: r.durationMs || 0,
@@ -1199,6 +1202,8 @@ server.registerTool(
         id: r.seatKey || r.id,
         provider: r.seatLabel || r.provider,
         model: r.model,
+        answeredBy: r.answeredBy,
+        service: r.service,
         roleLens: r.roleLens || 'neutral',
         temperature: r.temperature,
         durationMs: r.durationMs || 0,
@@ -1448,7 +1453,7 @@ server.tool(
       '',
       ...selected.map(
         (r) =>
-          `#### ${r.provider} (${r.model}, ${(r.durationMs / 1000).toFixed(1)}s)\n\`\`\`json\n${JSON.stringify(r.parsed, null, 2)}\n\`\`\``
+          `#### ${r.provider} (${whoAnswered(r)}, ${(r.durationMs / 1000).toFixed(1)}s)\n\`\`\`json\n${JSON.stringify(r.parsed, null, 2)}\n\`\`\``
       ),
     ];
 

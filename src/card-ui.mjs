@@ -12,6 +12,12 @@ import { LEAD_CSS, LEAD_HTML, LEAD_JS } from './lead-page.mjs';
 import { CONNECT_CSS, CONNECT_HTML, CONNECT_JS } from './connect-page.mjs';
 import { BUSY_LINE_CSS, BUSY_LINE_JS } from './busy-line.mjs';
 import { SLIM_BAR_CSS, SLIM_BAR_JS } from './slim-bar.mjs';
+import { DEMO_CSS, DEMO_JS } from './folder-demo.mjs';
+import { ASKS_CSS, ASKS_JS } from './asks-page.mjs';
+import { BANDS_CSS, BANDS_JS } from './bands-page.mjs';
+import { GROW_JS } from './grow-page.mjs';
+import { CARDS_CSS, CARDS_JS } from './cards-page.mjs';
+import { TRAIL_JS } from './trail-page.mjs';
 import { FOLDER_SPOT_CSS, FOLDER_SPOT_JS } from './folder-spot.mjs';
 import { SIGN_IN_CSS, SIGN_IN_JS } from './sign-in-page.mjs';
 import { CHAT_MESSAGE } from './setup.mjs';
@@ -75,7 +81,7 @@ export const MODEL_CATALOG = [
   { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-4-carbon-medium', label: 'Antigravity Plan · Gemini 4 Carbon (Medium)', weight: 2.5 },
   { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-helium-high', label: 'Antigravity Plan · Gemini Helium (High)', weight: 2.5 },
   { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-4-hydrogen-high', label: 'Antigravity Plan · Gemini 4 Hydrogen (High)', weight: 1.5 },
-  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-pro-orchestrator-neon', label: 'Antigravity Plan · Orchestrator (Neon)', weight: 3 },
+  { group: 'Gemini', provider: 'gemini', value: 'gemini-cli:gemini-pro-orchestrator-neon', label: 'Antigravity Plan · Gemini Pro Orchestrator Neon', weight: 3 },
   { group: 'Gemini', provider: 'gemini', value: 'gemini-4-neon', label: 'Gemini 4 Neon (API · Flagship)', weight: 3 },
   { group: 'Gemini', provider: 'gemini', value: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (API · Balanced)', weight: 2 },
   { group: 'Gemini', provider: 'gemini', value: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (API · Fast)', weight: 1 },
@@ -434,6 +440,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
     tier,
     recommended,
     tableSet: state.tableSet !== false,
+    trail: Boolean(state.trail),
     autoRosterNote: autoRoster.note,
     autoRosterMode: autoRoster.mode,
     connectedProviders: autoRoster.connected,
@@ -1182,6 +1189,7 @@ export function renderInteractiveFlightCard(state = {}, providers = {}, knownWor
   .details-list { display:grid; grid-template-columns:auto minmax(0,1fr); gap:9px 18px; margin:0; font-size:13px; line-height:1.5; }
   .details-list dt { color:var(--muted); }
   .details-list dd { display:grid; gap:4px; min-width:0; margin:0; overflow-wrap:anywhere; }
+  .details-list dd.in-line { display:flex; flex-wrap:wrap; gap:0 22px; }
   .details-list dd > div { display:flex; flex-wrap:wrap; gap:0 9px; }
   .details-list code { font:12.5px/1.6 ui-monospace,Consolas,monospace; color:var(--ink); }
   .details-list small { color:var(--muted); font-size:12px; line-height:1.7; }
@@ -2093,7 +2101,7 @@ ${styleCss()}
 ${LEAD_CSS}
 ${CONNECT_CSS}
 ${SIGN_IN_CSS}
-${BUSY_LINE_CSS}${FOLDER_SPOT_CSS}
+${BUSY_LINE_CSS}${FOLDER_SPOT_CSS}${ASKS_CSS}${CARDS_CSS}${BANDS_CSS}
 .one-screen .to-connect #appPill{display:none}
 ${POLISH_SCALE_CSS}
 ${ORBS_TABLE_CSS}}
@@ -2103,7 +2111,7 @@ ${orbitCss}
 ${FLOATING_DESK_CSS}
 ${SMOOTH_CSS}
 ${LONG_TABLE_CSS}
-${FLOW_CSS}${SLIM_BAR_CSS}
+${FLOW_CSS}${SLIM_BAR_CSS}${DEMO_CSS}
 ${FINDS_CSS}
 ${JOURNEY_CSS}
 ${LENS_CSS}
@@ -2276,6 +2284,10 @@ ${OFF_CSS}
             <div id="appRow" class="prefs-row hidden">
               <span>Desktop app</span>
               <a class="btn" style="padding:3px 10px;font-size:11.5px;" download>Download app</a>
+            </div>
+            <div id="trailRow" class="prefs-row hidden" title="Notes what you open, what appears and whether something sits wrong. Only on this computer, and never what you type.">
+              <span>Keep a trail</span>
+              <button id="trailBtn" type="button" class="btn" style="padding:3px 10px;font-size:11.5px;">Off</button>
             </div>
             <div class="prefs-divider"></div>
             <div class="prefs-row">
@@ -3437,10 +3449,12 @@ function setToast(words, news = false) {
 function toggleRail(open) {
   const rail = document.getElementById('rail');
   const bd = document.getElementById('railBackdrop');
-  const next = typeof open === 'boolean' ? open : !rail.classList.contains('open');
+  const next = typeof open === 'boolean' ? open : !rail.classList.contains('open'), was = rail.classList.contains('open');
   rail.classList.toggle('open', next);
+  if (was !== next && !isWide() && typeof slideRail === 'function') slideRail(rail, next);
   bd.classList.toggle('open', next);
   if (open === true) document.body.classList.remove('rail-closed');
+  if (open === false && isWide()) document.body.classList.add('rail-closed'); // what was opened from it needs the room
   syncRailButton();
 }
 const isWide = () => !window.matchMedia || window.matchMedia('(min-width: 900px)').matches;
@@ -3667,6 +3681,7 @@ const guideGoesAlong = () => [state.objective || '', ...toldTheLead(typeof chatN
 function renderAskCost() {
   const el = document.getElementById('estMeta');
   if (!el) return;
+  delete el.dataset.fine;
   el.title = guideGoesAlong() ? 'Everyone who answers reads a short design guide first: layout, text, color, movement and what to avoid' : '';
   const withNote = (words) => words + (guideGoesAlong() ? ' · Design guide included' : '');
   if (typeof onlyThese === 'function' && JSON.stringify(onlyThese()) !== tableWho) renderCouncilTable();
@@ -3680,6 +3695,7 @@ function renderAskCost() {
   if ((state.seats || []).every(onPlan)) {
     el.textContent = withNote(say('All seats in your plan · Read-only'));
     el.style.color = 'var(--muted)';
+    if (state.seats?.length && !guideGoesAlong()) el.dataset.fine = '1';
     return;
   }
   const ensemble = computeEnsembleDepth();
@@ -4035,9 +4051,13 @@ function offerTicked(label, r, picked) {
   b.className = 'finding-act-btn fix-now fix-ticked';
   b.textContent = 'Fix these ' + able.length;
   const worker = who.find((w) => w.id === 'opus') || who[0];
-  b.title = worker.name + ' does them together, on a separate copy. You decide whether to keep it.';
+  b.title = doesIt(worker, true);
   b.onclick = () => fixPoints(able.map(keyOf), worker, b);
   label.after(b);
+}
+/** Who does it and who looks at it afterwards, before anyone says yes: both use some of a plan. */
+function doesIt(w, them) {
+  return w.name + (them ? ' does them together, on a separate copy' : ' does it on a separate copy') + (w.second ? '. ' + w.second + ' then looks it over, which uses one more answer from your plan' : '') + '. You decide whether to keep it.';
 }
 /** "Fix it" on one thing that was found, or what became of it since. False when nobody can fix it from here. */
 function addFix(bar, r, kind, i) {
@@ -4050,7 +4070,7 @@ function addFix(bar, r, kind, i) {
   b.type = 'button';
   b.className = 'finding-act-btn fix-now';
   b.textContent = now ? now.words + (now.hash ? ' · ' + now.hash : '') : 'Fix it';
-  b.title = now ? '' : who.name + ' does it on a separate copy. You decide whether to keep it.';
+  b.title = now ? '' : doesIt(who);
   b.disabled = Boolean(now && !now.runId && !now.hash);
   b.onclick = (e) => {
     e.preventDefault(); e.stopPropagation();
@@ -4118,10 +4138,11 @@ function renderRailAndRecent() {
   const mine = typeof standaloneCfg !== 'undefined' && standaloneCfg && state.left;
   if (mine) runs = isSearching ? [...state.left.earlier.filter((r) => r.chatId && r.question.toLowerCase().includes(q.toLowerCase())), ...runs] : state.left.earlier;
   const railHist = document.getElementById('railHistory');
-  if (railHist) {
+  if (railHist && mine && !isSearching) drawAsks(railHist);
+  else if (railHist) {
     railHist.innerHTML = '';
-    if (mine && !isSearching) drawSessions(railHist);
-    else if (runs.length === 0) {
+    delete railHist.dataset.asks;
+    if (runs.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'sub';
       empty.style.padding = '4px 9px';
@@ -4330,6 +4351,7 @@ function renderViewSwitch() {
   document.getElementById('railPromptsBtn')?.classList.toggle('active', state.view === 'prompts');
   document.getElementById('railShiplistBtn')?.classList.toggle('active', state.view === 'shiplist');
   document.getElementById('railNewBtn')?.classList.toggle('active', state.view === 'start');
+  document.getElementById('railNewBtn')?.classList.toggle('hidden', state.view === 'start' && !state.tablePlayback && !state.parentRunId && !state.chat && state.activity === 'idle' && !String(state.objective || '').trim()); // an empty box is a new question already
   document.getElementById('toggleProseBtn').textContent = proseOn ? say('Panel') : say('Prose');
   if (proseOn) {
     document.getElementById('proseBody').textContent =
@@ -4502,7 +4524,7 @@ function detailLines(r) {
       ...(raw.length && read.estimatedTokens ? [{ what: 'About ' + read.estimatedTokens.toLocaleString('en-US') + ' tokens of question and files to ' + (raw.length === 1 ? 'one member' : 'each of ' + raw.length + ' members') }] : [])]],
     ['Checked', state.verification ? [{ what: (state.verification.demonstrated_regressions || []).length ? 'Tests failed' : 'Tests passed' }] : []],
     ['Notes', (r.integrityNotes || []).map((what) => ({ what }))],
-    ['Folder', [{ where: r.workspacePath || state.repoPath || '', what: state.branch && !/^(?:general|no-git)$/.test(state.branch) ? 'on ' + state.branch : '' }].filter((f) => f.where)],
+    ['Folder', [{ where: (r.workspacePath || state.repoPath || '').split(/[\\\\/]/).filter(Boolean).pop() || '', full: r.workspacePath || state.repoPath || '', what: state.branch && !/^(?:general|no-git)$/.test(state.branch) ? 'on ' + state.branch : '' }].filter((f) => f.where)],
     ['Run', [{ where: r.runId || '' }].filter((f) => f.where)],
   ].filter(([, list]) => list.length);
 }
@@ -4512,9 +4534,10 @@ function drawDetails(box, r) {
   detailLines(r).forEach(([name, lines]) => {
     const dt = document.createElement('dt'), dd = document.createElement('dd');
     dt.textContent = name;
-    lines.forEach(({ where, what, by }) => {
+    if (lines.length < 4 && ['Models', 'Cost', 'Folder', 'Run'].includes(name)) dd.className = 'in-line';
+    lines.forEach(({ where, what, by, full }) => {
       const line = document.createElement('div');
-      if (where) line.append(Object.assign(document.createElement('code'), { textContent: where }));
+      if (where) line.append(Object.assign(document.createElement('code'), { textContent: where, title: full || '' }));
       if (what) line.append(Object.assign(document.createElement('span'), { textContent: what }));
       if (by) line.append(Object.assign(document.createElement('small'), { textContent: by }));
       dd.append(line);
@@ -5155,14 +5178,10 @@ function renderReviewView() {
     const lines = [
       ...say(['Model: ' + (whoAnswered(cur) || 'unknown') + '  (' + ((cur.durationMs || 0) / 1000).toFixed(1) + 's)'], []),
       say('Verdict: ', 'Answer: ') + (p.verdict || '(none)'),
-      '',
-      say('Key Points:', 'Why:'),
-      ...(Array.isArray(p.key_points) && p.key_points.length ? p.key_points.map((k) => '  - ' + k) : ['  (none)']),
-      '',
-      say('Bugs / Risks:', 'What could go wrong:'),
+      ...(Array.isArray(p.key_points) && p.key_points.length ? ['', say('Key Points:', 'Why:'), ...p.key_points.map((k) => '  - ' + k)] : []),
       ...(Array.isArray(p.bugs_or_risks) && p.bugs_or_risks.length
-        ? p.bugs_or_risks.map((b) => say('  - [' + String(b.severity || 'med').toUpperCase() + '] ' + (b.location ? b.location + ' — ' : '') + (b.issue || ''), '  - ' + (b.issue || '')))
-        : ['  (none)']),
+        ? ['', say('Bugs / Risks:', 'What could go wrong:'), ...p.bugs_or_risks.map((b) => say('  - [' + String(b.severity || 'med').toUpperCase() + '] ' + (b.location ? b.location + ' — ' : '') + (b.issue || ''), '  - ' + (b.issue || '')))]
+        : []),
     ];
     body.textContent = lines.join('\\n');
   }
@@ -5257,10 +5276,18 @@ function renderRepoSelector() {
   const fuPill = document.getElementById('followUpPill');
   if (fuPill) {
     const idea = !state.parentRunId && state.activeGoalId && (state.left?.goals || []).find((g) => g.id === state.activeGoalId);
-    fuPill.classList.toggle('hidden', !state.parentRunId && !idea);
-    if (state.parentRunId || idea) {
+    const from = !idea && !state.parentRunId && typeof chasedFrom === 'function' ? chasedFrom() : null;
+    fuPill.classList.toggle('hidden', !state.parentRunId && !idea && !from);
+    if (from) {
       const label = document.getElementById('followUpLabel');
-      label.textContent = idea ? 'About your idea: ' + idea.title : 'Following up on: ' + (state.parentRunTitle || state.parentRunId);
+      label.textContent = 'Came from: ' + from.title;
+      label.title = from.title;
+      label.onclick = () => openKey(from.key);
+    } else if (state.parentRunId || idea) {
+      const label = document.getElementById('followUpLabel');
+      const began = !idea && typeof askOf === 'function' && askOf({ runId: state.parentRunId });
+      label.textContent = idea ? 'About your idea: ' + idea.title : began ? 'Your ask: ' + began.title : 'Following up on: ' + (state.parentRunTitle || state.parentRunId);
+      label.title = began ? began.words || began.title : '';
       label.onclick = () => (idea ? openIdeaPath(idea.id) : selectFolder(state.scope === 'general' ? '__general__' : state.repoPath, state.parentRunId));
     }
   }
@@ -5325,6 +5352,7 @@ function renderAll() {
   if (typeof renderLead === 'function') renderLead();
   if (typeof renderSessionBrief === 'function') renderSessionBrief();
   if (typeof renderDevInspector === 'function') renderDevInspector();
+  if (typeof noteCard === 'function') noteCard();
   if (typeof persistTabState === 'function') persistTabState();
 
   const maxQ = Math.max(2, Math.min(7, state.seats.length));
@@ -5672,6 +5700,7 @@ function beginFollowUp(withCode=false) {
 document.getElementById('reviewCodeBtn').onclick = () => beginFollowUp(true);
 document.getElementById('followUpFromReviewBtn').onclick = () => beginFollowUp();
 document.getElementById('clearFollowUpBtn').onclick = () => {
+  state.cameFrom = null;
   state.activeGoalId = '';
   state.parentRunId = '';
   state.parentRunTitle = '';
@@ -5705,6 +5734,24 @@ function closeOpenPanels(clicked) {
     syncPulseGridVisibility();
   }
 }
+/**
+ * Beside a chat, a click anywhere else in the editor closes what is open as well. The panel cannot see that click, only that it is
+ * not in use any more. A window with something typed in it stays, and so does everything while a sign-in is on its way.
+ */
+function closeWhenLeft() {
+  if (document.hasFocus() || [...signing.values()].some((job) => job.state === 'waiting')) return;
+  closeOpenPanels(null);
+  document.querySelector('header.topbar').classList.remove('menu-open');
+  document.getElementById('phoneMenuBtn')?.setAttribute('aria-expanded', 'false');
+  if (folderList.matches(':popover-open')) folderList.hidePopover();
+  const typed = (box) => [...box.querySelectorAll('input:not([type="checkbox"],[type="radio"]),textarea')].some((field) => field.value !== field.defaultValue);
+  const open = [...document.querySelectorAll('dialog[open]')].filter((box) => !typed(box) && !box.querySelector('[aria-busy="true"]'));
+  open.reverse().forEach((box) => box.close());
+  const members = document.getElementById('advancedPanel');
+  if (members?.open && !document.querySelector('dialog[open]')) { members.open = false; syncPulseGridVisibility(); }
+  tellEditor();
+}
+if (inEditor) window.addEventListener('blur', () => setTimeout(closeWhenLeft, 0));
 // This runs before the button's own click, so a button that keeps its click to itself still closes the other panels.
 document.addEventListener('click', (e) => {
   const t = e.target;
@@ -6012,6 +6059,7 @@ document.getElementById('northStar').oninput = (e) => {
     askBtn.disabled = Boolean(state.paused) || !(hasQuestion() || (state.scope === 'repo' && state.attachDiff && state.askMode !== 'ideas'));
   }
   state.ideaProblem = '';
+  if (state.cameFrom && !state.parentRunId && !state.activeGoalId) document.getElementById('followUpPill')?.classList.toggle('hidden', !chasedFrom());
   if (!state.objective.trim()) state.workAlong = null;
   syncPrompt();
   renderAskCost();
@@ -6310,6 +6358,7 @@ function doJob(job, name, args) {
 async function followJob(ticket, job, answer) {
   showJob(job);
   persistTabState();
+  if (standaloneCfg && ['review', 'lead'].includes(job.kind) && typeof refreshLeft === 'function') setTimeout(refreshLeft, 700); // the ask is written down before it is answered
   const tick = setInterval(() => countUp(job), 1000);
   let res = await answer;
   // The line dropped (a laptop went to sleep, say) while Council may still be working on it
@@ -6377,6 +6426,7 @@ document.getElementById('copyPrompt').onclick = async () => {
       session_id: sessionForFolder(),
       parent_run_id: state.parentRunId || undefined,
       goal_id: state.activeGoalId || undefined,
+      ...(standaloneCfg && chasedFrom() ? { came_from: chasedFrom().key } : {}),
       ...(standaloneCfg ? {context_summary:askContext(), lead_step:leadStep(), chat_id:state.chat?.id, lens_id:lensId()} : {}),
       diff_mode: state.scope === 'repo' && state.attachDiff ? 'head' : 'none',
       images: Array.isArray(state.attachedImages) && state.attachedImages.length > 0 ? state.attachedImages : undefined,
@@ -6434,16 +6484,22 @@ function syncPulseGridVisibility() {
     const menu = document.getElementById('phoneMenuBtn'); // closed, it still says how many members need something
     if (menu) {
       if (issueN) menu.dataset.needs = issueN; else delete menu.dataset.needs;
-      menu.setAttribute('aria-label', 'Menu' + (issueN ? ', ' + issueN + (issueN === 1 ? ' member needs you' : ' members need you') : ''));
     }
     const unknown = !issueN && (!state.seats.length || state.seats.some(s => typeof provs[String(s.provider).toLowerCase()]?.ready !== 'boolean'));
+    // One dot for all of it: green when everyone can answer and nothing costs extra, a red number when someone cannot
+    const free = !issueN && !unknown && state.seats.every(onPlan);
+    if (menu) {
+      if (free) menu.dataset.fine = '1'; else delete menu.dataset.fine;
+      if (alertCount) menu.dataset.stopped = alertCount; else delete menu.dataset.stopped;
+      menu.setAttribute('aria-label', 'Menu' + (issueN ? ', ' + issueN + (issueN === 1 ? ' member needs you' : ' members need you') : free ? '. Everyone is ready, and your plans cover it' : ''));
+    }
     pill.classList.toggle('unknown', unknown);
     if (appLook) {
       const status = signInNeededCount === issueN && issueN ? 'Sign in needed'
         : alertCount ? issueN + (issueN === 1 ? ' needs attention' : ' need attention')
         : warnCount ? issueN + (issueN === 1 ? ' warning' : ' warnings')
         : unknown ? 'Unconfirmed' : 'All ready';
-      pillLbl.textContent = 'Health · ' + status;
+      pillLbl.textContent = free ? 'All ready, no extra charge' : 'Health · ' + status;
     }
     nameIcon(pill, unknown ? 'Health · Unconfirmed'
       : signInNeededCount > 0
@@ -6544,7 +6600,9 @@ function chooseChair(index, openAt, whenReady) {
   dialog.className = 'member-picker';
   dialog.setAttribute('aria-labelledby','memberTitle');
   document.body.appendChild(dialog);
+  const gone = new AbortController();
   dialog.onclose = () => {
+    gone.abort();
     dialog.remove();
     if (whenReady || document.activeElement !== document.body) return;
     const at = '[data-chair="' + number + '"]';
@@ -6606,9 +6664,12 @@ function chooseChair(index, openAt, whenReady) {
     now.className = 'pick-now';
     now.innerHTML = '<span></span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
     list.className = 'pick-list';
-    list.setAttribute('popover', 'auto');
+    list.setAttribute('popover', 'manual');
     list.setAttribute('role', 'group');
     list.setAttribute('aria-label', title);
+    let stays = false;
+    dialog.addEventListener('pointerdown', (e) => { if (shown && !list.contains(e.target) && !now.contains(e.target)) close(); }, { signal: gone.signal });
+    dialog.addEventListener('cancel', (e) => { if (shown) { e.preventDefault(); close(); } }, { signal: gone.signal });
     const says = (words, small) => {
       now.firstChild.textContent = words;
       if (small) { const s = document.createElement('small'); s.textContent = small; now.firstChild.appendChild(s); }
@@ -6623,15 +6684,17 @@ function chooseChair(index, openAt, whenReady) {
       const zoom = now.currentCSSZoom || 1, at = now.getBoundingClientRect(), under = innerHeight - at.bottom - 16, up = under < 240 && at.top > under;
       Object.assign(list.style, { left: at.left / zoom + 'px', width: at.width / zoom + 'px', maxHeight: (up ? at.top - 16 : under) / zoom + 'px',
         top: up ? 'auto' : (at.bottom + 4) / zoom + 'px', bottom: up ? (innerHeight - at.top + 4) / zoom + 'px' : 'auto' });
+      dialog.querySelectorAll('.pick-list:popover-open').forEach((other) => other.hidePopover());
       list.showPopover();
     };
     const close = () => { clearTimeout(timer); if (shown) list.hidePopover(); };
     list.addEventListener('toggle', (e) => {
       shown = e.newState === 'open';
+      if (!shown) stays = false;
       now.setAttribute('aria-expanded', String(shown));
       if (!shown && list.contains(document.activeElement)) now.focus({ preventScroll: true });
     });
-    now.onclick = () => { open(); setTimeout(() => (list.querySelector('[aria-current],[aria-pressed="true"]') || list.querySelector('button'))?.focus(), 0); };
+    now.onclick = () => { if (shown && stays) return close(); open(); stays = true; setTimeout(() => (list.querySelector('[aria-current],[aria-pressed="true"]') || list.querySelector('button'))?.focus(), 0); };
     let waits = false;
     const stop = () => { clearTimeout(timer); waits = false; };
     // Only a pointer that really moves here opens it, not a window that changed under one that lies still
@@ -6639,7 +6702,7 @@ function chooseChair(index, openAt, whenReady) {
     for (const el of [now, list]) {
       el.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') stop(); });
       // Someone who is typing or choosing with the keyboard in it keeps it open
-      el.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'mouse') return; stop(); timer = setTimeout(() => { if (!list.contains(document.activeElement)) close(); }, 220); });
+      el.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'mouse') return; stop(); timer = setTimeout(() => { if (!stays && !list.contains(document.activeElement)) close(); }, 220); });
     }
     part.append(h, now, list);
     box.appendChild(part);
@@ -6748,7 +6811,21 @@ function chooseChair(index, openAt, whenReady) {
     });
     dialog.appendChild(box);
   }
+  /** It keeps its upper edge and its width while it is open, so the next page of it is where the last one was. */
+  let topAt = 0;
+  function standStill() {
+    dialog.style.marginTop = '';
+    const zoom = dialog.currentCSSZoom || 1, b = dialog.getBoundingClientRect();
+    if (!b.width) return;
+    topAt = topAt || Math.min(b.top, innerHeight * .08);
+    dialog.style.width = b.width / zoom + 'px';
+    dialog.style.marginTop = topAt / zoom + 'px';
+    dialog.style.maxHeight = (innerHeight - topAt - 8) / zoom + 'px'; // what is longer scrolls inside
+    dialog.style.marginBottom = 'auto';
+  }
+  addEventListener('resize', () => { topAt = 0; dialog.style.width = ''; standStill(); }, { signal: gone.signal });
   function done() {
+    standStill();
     ['.pick-now', '[aria-current]', '.pick-next .main', 'section button', 'input', 'button'].map((what) => dialog.querySelector(what)).find(Boolean)?.focus();
     if (typeof layoutScreen === 'function') layoutScreen();
   }
@@ -7433,7 +7510,7 @@ function renderCouncilTable() {
         const canSend = !standaloneCfg && mcpHostReady && hostCapabilities && hostCapabilities.message;
         sendPlayBtn.textContent = yesIsNext(r) ? 'Continue →' : delivInTable
           ? (canSend ? say('Send consensus prompt →') : say('Use prompt in table →'))
-          : (canSend ? say('Send next step to chat →') : say('Use in table →'));
+          : (canSend ? say('Approve and send to my chat →') : say('Use in table →'));
       }
       if (typeof drawSaid === 'function') drawSaid();
       const rawSeats = Array.isArray(r.rawSeats) ? r.rawSeats : [];
@@ -8123,7 +8200,7 @@ function renderTrackingStatusStrip() {
   if (!strip) return;
   const hasTask = Boolean(state.taskId || state.workstreamId);
   const hasAmbiguity = Boolean(state.ambiguousOwnership);
-  if (!hasTask && !hasAmbiguity) {
+  if (!hasTask && !hasAmbiguity || hasTask && state.sessionOld) {
     strip.classList.add('hidden');
     strip.innerHTML = '';
     return;
@@ -8773,7 +8850,7 @@ const leadMember = () => { const lead = leadFor({ seats: state.seats, providers:
 /** What a question about Council needs: a topic in the guide, 'lead' when only a member can answer it, or '' for the table. */
 function howToFor(question = state.objective) {
   const q = String(question || '').trim();
-  if (!standaloneCfg || !q || q === everyone || state.parentRunId || state.workAlong || (state.chat && !/\\bcouncil\\b/i.test(q))) return '';
+  if (!standaloneCfg || !q || q === everyone || state.parentRunId || chasedFrom(q) || state.workAlong || (state.chat && !/\\bcouncil\\b/i.test(q))) return '';
   const attached = state.attachDiff || state.pickFiles || Boolean(state.attachedImages?.length);
   const topic = findHowTo(q, { attached, project: state.scope === 'repo' && Boolean(state.work) });
   if (state.askMode === 'ideas') return topic === 'ideas' ? '' : topic;
@@ -9023,14 +9100,20 @@ ${SEAT_VERDICTS_JS}
 ${CARRY_ORBS_JS}
 ${FINDS_JS}
 ${FLOW_JS}
+${BANDS_JS}
+${GROW_JS}
 ${JOURNEY_JS}
 ${LENS_JS}
 ${SLIM_BAR_JS}
+${DEMO_JS}
 const CHAT_MESSAGE = ${JSON.stringify(CHAT_MESSAGE)};
 ${CONNECT_JS}
 ${SIGN_IN_JS}
 ${BUSY_LINE_JS}
 ${FOLDER_SPOT_JS}
+${ASKS_JS}
+${CARDS_JS}
+${TRAIL_JS}
 // ---- Ideas: say what you want ideas for, see a few side by side, save the one you like ----
 const ideaFolder = () => ({ scope: state.scope, repo_path: state.scope === 'general' ? undefined : (state.repoPath || undefined), session_id: sessionForFolder() });
 const castForIdeas = (want, more) => ideaCast({
@@ -9687,6 +9770,8 @@ function applyStructuredPayload(payload, { autoSwitchView = false } = {}) {
   if (payload.repoName) state.repoName = payload.repoName;
   if (payload.branch) state.branch = payload.branch;
   if (payload.taskId !== undefined) state.taskId = payload.taskId;
+  if (payload.sessionOld !== undefined) state.sessionOld = payload.sessionOld;
+  if (payload.firstVisit !== undefined) state.firstVisit = payload.firstVisit;
   if (payload.workstreamId !== undefined) state.workstreamId = payload.workstreamId;
   if (payload.trackingMode !== undefined) state.trackingMode = payload.trackingMode;
   if (payload.worktreePath !== undefined) state.worktreePath = payload.worktreePath;
@@ -9865,6 +9950,7 @@ function persistTabState() {
       objective: state.objective || '',
       parentRunId: state.parentRunId || '',
       parentRunTitle: state.parentRunTitle || '',
+      cameFrom: chasedFrom(),
       activeGoalId: state.activeGoalId || '',
       ideaOpen: state.view === 'idea' ? state.ideaOpen : '',
       askMode: state.askMode,
@@ -9910,6 +9996,7 @@ async function restoreTabState() {
     Object.assign(state, data, mine);
     state.parentRunId = saved.parentRunId || '';
     state.parentRunTitle = saved.parentRunTitle || '';
+    state.cameFrom = saved.cameFrom || null;
     state.activeGoalId = saved.activeGoalId || '';
     state.ideaOpen = saved.ideaOpen || '';
     if (state.askMode === 'ideas' || saved.view === 'ideas') await loadIdeaBoard();
@@ -9929,6 +10016,7 @@ async function restoreTabState() {
     const field = document.getElementById('northStar');
     if (field) field.value = state.objective;
   } finally {
+    if (typeof cardsAgain === 'function') await cardsAgain();
     tabRestoring = false;
     renderAll();
     refreshWork();
@@ -10631,10 +10719,13 @@ function howSure(cert, r = state.review) {
   if (cert?.label === 'No response' || (r && !r.respondedCount && !(r.rawSeats || []).length)) return 'Nobody could answer';
   if (cert?.singleVoice) return 'Only one member answered';
   if (r?.decisionBrief?.comparison === 'not_compared') return 'Answers not compared';
-  if (!(r?.conflicts || []).length) return 'Council has an answer';
-  if (!behindStep(r)) return "They don't all agree";
-  return (r.failures || []).length ? 'The ' + (r.respondedCount || r.rawSeats.length) + ' who answered agree on this step' : 'They agree on this step';
+  const answered = Number(r?.respondedCount || (r?.rawSeats || []).length), against = r?.decisionBrief?.againstStep;
+  if (consensus(r)) return r.agreedStep ? 'Consensus decision, with your change' : 'Consensus decision \u00b7 ' + ((r.failures || []).length ? 'the ' + answered + ' who answered agree' : answered === 2 ? 'both agree' : 'all ' + answered + ' agree');
+  if (against?.length && against.length < answered) return 'Next step \u00b7 ' + (answered - against.length) + ' of ' + answered + ' would do this';
+  return (r?.conflicts || []).length || against?.length ? "They don't all agree" : 'Council has an answer';
 }
+/** Two or more answered and nobody would do something else. Nothing less is called a consensus. */
+function consensus(r) { return !r?.fromLead && behindStep(r) && Number(r.respondedCount || (r.rawSeats || []).length) > 1; }
 /** Everyone is behind the step, whatever else they differ on. Answers from before this was asked say nothing about it. */
 function behindStep(r) { return r?.decisionBrief?.againstStep?.length === 0; }
 
@@ -10683,7 +10774,7 @@ function renderGuidedGovernance(r, isDev, cert) {
     if (action.worker) {
       const who = document.createElement('div');
       who.className = 'guided-plan-who';
-      who.textContent = action.worker.name + ' does it on a separate copy. You decide whether to keep it.';
+      who.textContent = doesIt(action.worker);
       who.title = action.worker.reason || '';
       planBox.appendChild(who);
     }
@@ -10840,7 +10931,7 @@ function watchWork(runId) {
     const res = await callMcpTool('council_work_status', { run_id: runId, look: true });
     const out = res.ok ? res.result?.structuredContent : null, w = out?.work;
     if (w) copySeen(runId, out);
-    if (w?.status === 'working' && state.review?.runId === runId && JSON.stringify([w.trying, w.testing, w.copy]) !== JSON.stringify([state.review.work?.trying, state.review.work?.testing, state.review.work?.copy])) {
+    if (w?.status === 'working' && state.review?.runId === runId && JSON.stringify([w.trying, w.testing, w.copy, w.looking]) !== JSON.stringify([state.review.work?.trying, state.review.work?.testing, state.review.work?.copy, state.review.work?.looking])) {
       state.review.work = w; // from the work to the check, and which tests run
       renderAll();
     }
@@ -10874,7 +10965,7 @@ function workMessage(r, action) {
   ].join('\\n');
 }
 
-async function approveWork(r, action) {
+async function approveWork(r, action, repair = false) {
   if (!standaloneCfg) {
     const message = guideWith(workMessage(r, action), r);
     const sent = hostCapabilities && hostCapabilities.message ? await sendHostMessage(message) : { ok: false };
@@ -10887,6 +10978,7 @@ async function approveWork(r, action) {
     action_type: action.type,
     worker_id: (r.work?.next ? r.work.nextWorker : action.worker)?.id,
     go_on: Boolean(r.work?.next),
+    repair,
     scope: state.scope,
     repo_path: state.repoPath || undefined,
     session_id: sessionForFolder(currentFolder()),
@@ -11125,6 +11217,18 @@ const REVIEW_PAGES = [
 const someoneMissing = () => !document.getElementById('certaintyWhyBox').classList.contains('hidden');
 let reviewPage = 'decision';
 let reviewPageRun = '';
+/** Only what to do stands there. Everything else is behind one arrow, as on the main screen. */
+function calmPages(bar, pages) {
+  const words = (id, label) => say(label, { decision: 'What to do', findings: 'Everything they noticed' }[id]), here = pages.find(([id]) => id === reviewPage), more = el('button', 'btn more', 'More');
+  const rows = [...pages.filter(([id]) => id !== reviewPage).map(([id, label]) => [words(id, label), () => openReviewPage(id)]), ['Ask a follow-up', flowDid('challengeDecisionBtn')], ['Save as\u2026', flowDid('exportReviewBtn')], ['Save this prompt', flowDid('saveReviewPromptBtn')]];
+  const open = (peeks) => openList(more, () => { folderList.setAttribute('aria-label', 'More'); folderList.replaceChildren(...rows.map(([label, go]) => { const row = el('button', 'more-row', label); row.type = 'button'; row.onclick = () => { folderList.hidePopover(); go(); }; return row; })); }, peeks);
+  more.type = 'button';
+  more.setAttribute('aria-expanded', 'false');
+  more.setAttribute('aria-haspopup', 'true');
+  more.onclick = () => open(false);
+  more.peeks = () => open(true);
+  bar.replaceChildren(el('strong', '', here ? words(here[0], here[1]) : ''), more);
+}
 function openReviewPage(id) {
   reviewPage = id;
   renderReviewView();
@@ -11172,6 +11276,8 @@ function renderReviewPages(r) {
   }));
   // On the main screen Back leads to the answer, so nothing else has to
   const onLines = Boolean(typeof opensOn === 'function' && hasFlow());
+  view.classList.toggle('calm', onLines);
+  if (onLines) calmPages(bar, pages);
   document.getElementById('backToStartBtn').textContent = onLines && isIdle() ? '\u2190 Back to the answer' : 'Back';
   // Back to the seats, where everyone's own answer is one press away
   if (!onLines && !r.fromLead && (r.rawSeats || []).length && isIdle()) {
@@ -11340,6 +11446,20 @@ if (appLook) {
   const reviewDepth = document.getElementById('depthSelect');
   const depthTrigger = document.createElement('div');
   depthTrigger.className = 'depth-trigger';
+  const depths = (peeks) => openList(depthTrigger, () => {
+    folderList.setAttribute('aria-label', reviewDepth.getAttribute('aria-label') || 'How deep');
+    folderList.replaceChildren(...[...reviewDepth.options].map((o) => {
+      const row = el('button', 'more-row' + (o.selected ? ' here' : ''), o.textContent);
+      row.type = 'button';
+      row.setAttribute('aria-pressed', String(o.selected));
+      row.onclick = () => { folderList.hidePopover(); reviewDepth.value = o.value; reviewDepth.dispatchEvent(new Event('change', { bubbles: true })); };
+      return row;
+    }));
+  }, peeks);
+  // In a narrow window it is a line in the menu, with its choice next to it
+  const ownList = () => flow.on && !reviewDepth.disabled && !document.getElementById('flow').classList.contains('slim');
+  depthTrigger.peeks = () => { if (ownList()) depths(true); };
+  depthTrigger.addEventListener('click', (e) => { if (e.target === depthTrigger && ownList()) depths(false); });
   const shortcuts = ['startLine','craftPromptBtn','clearDraftBtn'].map(id => {
     const control = document.getElementById(id);
     const anchor = document.createComment(id);

@@ -26,7 +26,8 @@ test('an editor that shows panels keeps the chat, its AI leads, and the sidebar 
   };
   try {
     assert.match((await call('council_open_table')).content[0].text, /call council_open_panel now/, 'no window takes them away from their chat');
-    const [said, guide] = (await call('council_open_panel')).content;
+    const [said, guide] = (await call('council_open_panel', { working_on: 'The till' })).content;
+    assert.deepEqual((await call('council_live_state', { since_rev: -1 })).structuredContent.chatNow, { what: 'The till', decided: '' }, 'it opens where they are');
     assert.equal(said.text, 'Council is open beside this chat.');
     assert.deepEqual(guide.annotations, { audience: ['assistant'] });
     assert.match((await call('council_guide')).content[0].text, /You are the Lead/);
@@ -40,4 +41,22 @@ test('an editor that shows panels keeps the chat, its AI leads, and the sidebar 
   } finally {
     await client.close();
   }
+});
+
+test('a click anywhere else in the editor closes what is open in the sidebar, but nothing half written', async () => {
+  const { renderMcpAppHtml } = await import('../src/card-ui.mjs');
+  const page = renderMcpAppHtml(), from = page.indexOf('function closeWhenLeft() {'), code = page.slice(from, page.indexOf('\n}', from) + 2);
+  const leave = ({ focus = false, waiting = false, typed = false } = {}) => {
+    const did = [], field = { value: typed ? 'half a word' : '', defaultValue: '' };
+    const box = { querySelectorAll: () => [field], querySelector: () => null, close: () => did.push('window') };
+    const document = { hasFocus: () => focus, getElementById: () => null, querySelector: () => ({ classList: { remove: () => did.push('menu') } }), querySelectorAll: () => [box] };
+    new Function('document', 'signing', 'closeOpenPanels', 'folderList', 'syncPulseGridVisibility', 'tellEditor', code + 'closeWhenLeft()')(
+      document, new Map(waiting ? [['claude', { state: 'waiting' }]] : []), () => did.push('panels'), { matches: () => true, hidePopover: () => did.push('folders') }, () => {}, () => {});
+    return did.join();
+  };
+  assert.equal(leave(), 'panels,menu,folders,window');
+  assert.equal(leave({ typed: true }), 'panels,menu,folders', 'a window with something typed in it stays');
+  assert.equal(leave({ waiting: true }), '', 'someone who signs in comes back to what they left');
+  assert.equal(leave({ focus: true }), '', 'a list of the browser itself is not leaving');
+  assert.match(page, /if \(inEditor\) window\.addEventListener\('blur'/, "Council's own window keeps what is open");
 });

@@ -303,19 +303,22 @@ test('standalone Health shows readiness, warnings, sign-in and missing status, a
   const draw = new Function('document','state','appLook','nameIcon','onPlan','creditLeft','planLeft','say',
     body+';return syncPulseGridVisibility')(document,state,true,()=>{},()=>true,()=>null,()=>info.planQuota,x=>x);
   draw();
-  assert.equal(label.textContent,'Health · All ready');
+  assert.equal(label.textContent,'All ready, no extra charge','the words behind the green dot');
+  assert.equal(control.dataset.fine,'1');
   assert.equal(control.dataset.needs,undefined,'no number at the menu when nobody needs anything');
   info.planQuota={lowWarning:'18% left'};
   draw();
-  assert.equal(label.textContent,'Health · All ready','a plan that runs low says so at its seat, and can still answer');
+  assert.equal(label.textContent,'All ready, no extra charge','a plan that runs low says so at its seat, and can still answer');
   info.sessionWarning={message:'Close to the limit'};
   draw();
   assert.equal(label.textContent,'Health · 1 warning');
   assert.equal(control.dataset.needs,1);
+  assert.deepEqual([control.dataset.fine,control.dataset.stopped],[undefined,undefined],'yellow: it can still answer');
   info.cliAvailable=true;
   info.cliSignedIn=false;
   draw();
   assert.equal(label.textContent,'Health · Sign in needed');
+  assert.equal(control.dataset.stopped,1,'red: it cannot answer');
   state.healthExpanded=true;
   draw();
   assert.equal(label.textContent,'Health · Sign in needed');

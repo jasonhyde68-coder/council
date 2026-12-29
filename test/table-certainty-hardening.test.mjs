@@ -144,7 +144,7 @@ test('MCP server registers only one global sidebar entrypoint and renders chat t
   const rawAux = (src.match(/type:\s*'aux_pane'/g) || []).length;
   assert.equal(rawAux, 1);
   assert.match(src, /'council_status'[\s\S]{0,400}_meta:\s*AUX_PANE_META/);
-  assert.match(src, /'council_open_panel'[\s\S]{0,400}_meta:\s*GLOBAL_AND_AUX_PANE_META/);
+  assert.match(src, /'council_open_panel'[\s\S]{0,1100}_meta:\s*GLOBAL_AND_AUX_PANE_META/);
   assert.ok(src.includes('scrollable: false'));
 });
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import path from 'node:path';
+import { startAsk } from './asks.mjs';
 import { fileURLToPath } from 'node:url';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -28,11 +29,10 @@ import {
 } from './orchestrator.mjs';
 import {
   appendTaskDecision,
-  buildAutoRoster,
+  chosenMembers,
   captureRepoSnapshot,
   detectHostIde,
   hostLeads,
-  enforceProviderCeiling,
   getCouncilHome,
   getLastActiveSession,
   getProgressiveSummary,
@@ -45,6 +45,8 @@ import {
   resumeWorkspaceTask,
   saveDeveloperMemory,
   saveTaskVerification,
+  sessionIsOld,
+  whoMayAnswer,
   setCouncilPaused,
   startWorkspaceTask,
 } from './workspace.mjs';
@@ -109,6 +111,9 @@ function publishLiveUi(patch = {}) {
     updatedAt: new Date().toISOString(),
   });
 }
+
+/** Someone who picked no members and asked nothing yet. */
+const firstVisit = () => !loadDeveloperMemory().preferredSeats && !listRecentRuns({ limit: 1 }).length;
 
 const COUNCIL_APP_URI = 'ui://council/app.html';
 // Chat-invoked tools render INLINE in the conversation (no aux_pane auto-hijack)
@@ -181,7 +186,9 @@ function buildAppStructuredContent(state, providers, extra = {}) {
     hostIde: mcpHostIde,
     objective: state.task?.objective || '',
     tier: state.task?.preset || state.task?.strengthRecommendation?.tier || 'balanced',
-    seats: state.task?.seats || [],
+    seats: extra.seats || [], // empty: the sidebar keeps the members it has
+    sessionOld: sessionIsOld(state),
+    firstVisit: firstVisit(),
     quorum: state.task?.quorum || 2,
     boundaries: state.effectiveConstraints || [],
     providers,
@@ -369,8 +376,14 @@ server.registerResource(
 );
 
 /** Who sits down when nothing else was said: the members someone chose, or else the ones who can answer. */
-function chosenSeats({ preferredSeats } = {}, providers) {
-  const seats = Array.isArray(preferredSeats) && preferredSeats.length >= 2 ? hostLeads(preferredSeats, mcpHostIde?.provider) : buildAutoRoster(providers, 'balanced', { hostProvider: mcpHostIde?.provider || null }).seats;
+/** The members chosen in Council, and when. They answer in every chat. */
+function myMembers() {
+  const { preferredSeats, preferredSeatsAt } = loadDeveloperMemory();
+  return { preferredSeats, preferredSeatsAt };
+}
+/** The same, ready to show. */
+function chosenSeats({ preferredSeats, preferredSeatsAt } = {}, providers, state = null) {
+  const seats = chosenMembers({ state, preferredSeats, preferredSeatsAt, providers, hostProvider: mcpHostIde?.provider || null }) || [];
   return seats.map((s, i) => ({ id: `seat-${i + 1}`, roleLens: 'neutral', reasoningEffort: 'medium', ...s }));
 }
 
@@ -414,7 +427,7 @@ server.registerTool(
     }
     const structured = buildAppStructuredContent(state, providers);
     // A panel where nobody could answer yet asks again and again (since -1): these are the members who can now
-    const seats = since_rev === -1 ? chosenSeats(loadDeveloperMemory(), providers) : null;
+    const seats = since_rev === -1 ? chosenSeats(loadDeveloperMemory(), providers, state) : null;
     return {
       content: [{ type: 'text', text: 'synced' }],
       structuredContent: { unchanged: false, ...structured, ...(seats ? { seats } : {}) },
@@ -636,7 +649,7 @@ server.registerTool(
       models: z
         .array(PROVIDER_ENUM)
         .optional()
-        .default(['claude', 'codex', 'gemini']),
+        .describe('Only when the user wants no other AIs than these to see this work. Left out, the members chosen in Council answer.'),
       seats: z
         .array(SEAT_SCHEMA)
         .min(2)
@@ -679,7 +692,8 @@ server.registerTool(
       repoConstraints: args.repo_constraints,
       allowedPaths: args.allowed_paths,
       protectedPaths: args.protected_paths,
-      providers: args.seats?.length ? [...new Set(args.seats.map((s) => s.provider))] : args.models,
+      providers: args.seats?.length ? [...new Set(args.seats.map((s) => s.provider))] : args.models || ['claude', 'codex', 'gemini'],
+      providersChosen: Boolean(args.models?.length),
       seats: args.seats || null,
       quorum: args.quorum ?? null,
       autoBranch: Boolean(args.auto_branch),
@@ -858,10 +872,13 @@ server.registerTool(
       'Open Council beside this chat. Call it when the user asks for the sidebar, or when council_open_table says this app can show it.',
     inputSchema: {
       repo_path: z.string().optional().describe('Optional workspace path within authorized boundary.'),
+      working_on: z.string().trim().max(160).optional().describe('What the user is working on in this chat, in one short everyday line, so Council opens where they are. Leave it out when nothing is going on yet. Never a secret. It only shows there: no member gets it.'),
+      decided: z.string().trim().max(200).optional().describe('What was just decided here, if anything was.'),
     },
     _meta: GLOBAL_AND_AUX_PANE_META,
   },
-  async ({ repo_path } = {}) => {
+  async ({ repo_path, working_on: what = '', decided = '' } = {}) => {
+    if (what) publishLiveUi({ chatNow: { what, decided } });
     const repo = authorizedRepo(repo_path);
     const state = resumeWorkspaceTask({
       repoPath: repo,
@@ -873,13 +890,11 @@ server.registerTool(
     const providers = checkProviderStatus();
     return {
       content: [{ type: 'text', text: 'Council is open beside this chat.' }, guideForTheChat(firstVisit())],
-      structuredContent: buildAppStructuredContent(state, providers),
+      structuredContent: buildAppStructuredContent(state, providers, { seats: chosenSeats(loadDeveloperMemory(), providers, state) }),
     };
   }
 );
 
-/** Someone who picked no members and asked nothing yet. */
-const firstVisit = () => !loadDeveloperMemory().preferredSeats && !listRecentRuns({ limit: 1 }).length;
 const guideForTheChat = (first) => ({ type: 'text', text: chatGuide({ first }), annotations: { audience: ['assistant'] } });
 /** Whether the AI app says it can show Council beside the chat. */
 const showsPanels = () => Boolean(server.server.getClientCapabilities?.()?.extensions?.['io.modelcontextprotocol/ui']);
@@ -919,7 +934,7 @@ if (!remoteDefaultGeneral) {
     },
     async ({ window: own = false, run_id: run = '', setup = false } = {}) => {
       if (!own && showsPanels()) {
-        return { content: [{ type: 'text', text: 'Nothing has opened yet. This app can show Council beside the chat, so the user can keep talking here: call council_open_panel now.' }] };
+        return { content: [{ type: 'text', text: 'Nothing has opened yet. This app can show Council beside the chat, so the user can keep talking here: call council_open_panel now, with working_on when something is going on in this chat.' }] };
       }
       const { url } = await openTable({ lead: mcpHostIde?.provider || '', run, setup });
       const isNew = firstVisit();
@@ -1069,6 +1084,7 @@ server.registerTool(
       requestedSeats,
       providers: checkProviderStatus(),
       hostProvider: mcpHostIde?.provider || null,
+      ...myMembers(),
     });
     if (preflight.blocked) {
       return {
@@ -1078,6 +1094,7 @@ server.registerTool(
     }
     const { selectedModels, totalSeats } = preflight;
     let { activeSeats } = preflight;
+    const notAsked = preflight.leftOut.length ? `\n\nNot asked: ${preflight.leftOut.join(', ')}. This session was started with a limit on which AIs may see it.` : '';
     if (typeof args.temperature === 'number') {
       if (Array.isArray(activeSeats) && activeSeats.length > 0) {
         activeSeats = activeSeats.map((s) => ({ ...s, temperature: s.temperature ?? args.temperature }));
@@ -1103,7 +1120,7 @@ server.registerTool(
 
     if (args.preview) {
       const costLine = describeAskCost({ seats: activeSeats, selectedModels, packetTokens: packet.manifest.estimatedTokens });
-      return { content: [{ type: 'text', text: withTeam(team, formatPreviewManifest(packet.manifest, selectedModels, costLine)) }] };
+      return { content: [{ type: 'text', text: withTeam(team, formatPreviewManifest(packet.manifest, preflight.activeSeats ? [...new Set(preflight.activeSeats.map((s) => String(s.provider || s.id).toLowerCase()))] : selectedModels, costLine)) + notAsked }] };
     }
 
     if (packet.blocked) {
@@ -1129,6 +1146,7 @@ server.registerTool(
     });
 
     const quorum = args.quorum ?? state.task?.quorum ?? null;
+    const ask = startAsk({ repo, councilHome: undefined, question: args.question, parentRunId: args.parent_run_id || '' });
     const fan = await fanOutBlind(
       packet.text,
       selectedModels,
@@ -1140,6 +1158,7 @@ server.registerTool(
       [], isGeneral ? reviewWithoutProject : null
     );
     if (fan.results.length === 0) {
+      ask.failed();
       publishLiveUi({ activity: 'idle', activityMessage: '', liveProgress: null });
       const errs = fan.failures.map((f) => `- ${f.id}: ${f.error}`).join('\n');
       return { isError: true, content: [{ type: 'text', text: `All Council models failed:\n${errs}` }] };
@@ -1168,7 +1187,8 @@ server.registerTool(
       leadStep,
       asked: rememberAsk(packet, { contextSummary: args.context_summary, diffMode: isGeneral ? 'none' : args.diff_mode, files: isGeneral ? [] : args.files, mode: args.mode }),
       detailLevel: loadDeveloperMemory().detailLevel || 'plain',
-    });
+    }).catch((err) => { ask.failed(); throw err; });
+    ask.answered();
 
     if (state.task?.taskId) {
       appendTaskDecision(repo, state.task.taskId, {
@@ -1222,7 +1242,7 @@ server.registerTool(
     const providers = checkProviderStatus();
     return {
       // The AI that asked is often the one that builds it, so it starts with the design guide as well
-      content: [{ type: 'text', text: withTeam(team, saved.card, fan) + (packet.manifest.designGuide ? `\n\n${DESIGN_GUIDE}` : '') },
+      content: [{ type: 'text', text: withTeam(team, saved.card, fan) + notAsked + (packet.manifest.designGuide ? `\n\n${DESIGN_GUIDE}` : '') },
         { type: 'text', text: forTheChat(saved.runId), annotations: { audience: ['assistant'] } }],
       structuredContent: buildAppStructuredContent(state, providers, {
         view: 'review',
@@ -1270,7 +1290,7 @@ server.registerTool(
       runId: run_id,
       workspacePath: repo,
       taskId: state.task?.taskId || '',
-      taskProviderCeiling: state.task?.allowedProviders || null,
+      taskProviderCeiling: whoMayAnswer(state.task, myMembers().preferredSeats),
       protectedPaths: state.task?.protectedPaths || [],
       failedVerifyCount,
       readyProviders: checkProviderStatus(),
@@ -1344,10 +1364,8 @@ server.registerTool(
       };
     }
 
-    const selectedModels = enforceProviderCeiling(
-      models,
-      state.task.allowedProviders
-    );
+    const verifying = resolveAskPreflight({ state: { ...state, paused: false, driftAlerts: [], task: { ...state.task, paused: false } }, requestedModels: models, providers: checkProviderStatus(), hostProvider: mcpHostIde?.provider || null, ...myMembers() });
+    const selectedModels = verifying.selectedModels || [];
     const preSnapshot = captureRepoSnapshot(repo);
 
     const reqText = state.task.acceptanceCriteria?.length
@@ -1376,7 +1394,7 @@ server.registerTool(
       };
     }
 
-    const fan = await fanOutBlind(packet.text, selectedModels, 'deep', null, state.task?.seats || null);
+    const fan = await fanOutBlind(packet.text, selectedModels, 'deep', null, verifying.activeSeats);
     if (fan.results.length === 0) {
       return { isError: true, content: [{ type: 'text', text: 'Verification failed: all providers failed.' }] };
     }

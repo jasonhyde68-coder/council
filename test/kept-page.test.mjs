@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runInNewContext } from 'node:vm';
 import { renderInteractiveFlightCard } from '../src/card-ui.mjs';
+import { ASKS_JS } from '../src/asks-page.mjs';
 import { LEAD_CSS, LEAD_JS } from '../src/lead-page.mjs';
 import { checkInDue } from '../src/your-work.mjs';
 
@@ -15,7 +16,7 @@ function makeEl(tag = 'div') {
     append(...kids) { node.children.push(...kids); }, prepend(...kids) { node.children.unshift(...kids); }, replaceChildren(...kids) { node.children = kids; },
     setAttribute(k, v) { node.attrs[k] = v; }, getAttribute: (k) => node.attrs[k] ?? null, set textContent(v) { node.own = String(v); node.children = []; },
     get textContent() { return node.own + node.children.map((c) => (typeof c === 'string' ? c : c.textContent)).join(' '); },
-    classList: { has: new Set(), toggle(c, on) { if (on) this.has.add(c); else this.has.delete(c); }, add(c) { this.has.add(c); }, remove(c) { this.has.delete(c); }, contains(c) { return this.has.has(c); } } };
+    classList: { has: new Set(), toggle(c, on) { if (on) this.has.add(c); else this.has.delete(c); }, add(c) { this.has.add(c); }, remove(c) { this.has.delete(c); }, contains(c) { return this.has.has(c); } }, contains: () => false, focus() {} };
   return node;
 }
 const buttons = (n) => (n.children || []).flatMap((c) => (typeof c === 'string' ? [] : c.tag === 'button' ? [c] : buttons(c)));
@@ -29,8 +30,8 @@ function app(left = {}, { developer = false, state: more = {}, tool = async () =
   const nodes = {}, sent = [], opened = [];
   const lines = { on: false };
   const state = { view: 'start', askMode: 'review', activity: 'idle', objective: '', seats: [], left: { waiting: [], earlier: [], needed: [], wants: [], you: [], away: [], sessions: [], ...left }, ...more };
-  const api = runInNewContext(LEAD_JS + '\n({ renderYourWork, renderNeeded, renderSessionPage, drawSessions, bringUp, keptThing, pointRow, awayRow, pointNow, fixPoints, doneIn, nameFixButton, ticked, openWork, openNeeded, AWAY_WORDS, POINT_WORDS })', {
-    flow: {}, miniPath: () => null, opensOn: () => (lines.on ? { view: 'start', tablePlayback: true } : null),
+  const api = runInNewContext(LEAD_JS + ASKS_JS + '\n({ renderYourWork, renderNeeded, renderSessionPage, drawAsks, drawLast, askOf, asksOpen, bringUp, keptThing, pointRow, awayRow, pointNow, fixPoints, doneIn, nameFixButton, ticked, openWork, openNeeded, AWAY_WORDS, POINT_WORDS })', {
+    doesIt: (w) => w.name + ' does it.', flow: {}, flowEl: (id) => (nodes[id] ??= makeEl()), memberFace: () => '', renderRailAndRecent() {}, miniPath: () => null, opensOn: () => (lines.on ? { view: 'start', tablePlayback: true } : null),
     state, standaloneCfg: {}, ownName: (name) => name, say: (words, plain) => (developer ? words : plain ?? words), document: { getElementById: (id) => (nodes[id] ??= makeEl()), createElement: makeEl },
     callMcpTool: async (name, args) => { sent.push([name, args]); return tool(name, args); }, setToast: (t) => sent.push(['toast', t]), renderAll() {}, toggleRail() {}, currentFolder: () => 'x', folderLoading: false, folderRevision: 0, persistTabState() {}, refreshWork() {}, ideaFolder: () => ({}), sessionForFolder: () => '',
     isIdle: () => true, selectFolder: (...a) => opened.push(a), openHistoricalRun: (id) => opened.push([id]), scrollArea() {}, layoutScreen() {}, watchWork: (id) => opened.push(['watch', id]), sessionStorage: { getItem: () => JSON.stringify({ id: 'visit-1', seen: Date.now() }), setItem() {} },
@@ -39,44 +40,56 @@ function app(left = {}, { developer = false, state: more = {}, tool = async () =
   return { ...api, state, nodes, sent, opened, lines };
 }
 
-test('the left side shows what goes on, what is in the queue and what was done, and only opens things', () => {
-  const now = session('today', 0, { now: true, commits: [
-    { hash: 'aaa1111', at: ago(0.1), subject: 'fix(mail): never twice', what: 'Never twice', files: 1 }, { hash: 'bbb2222', at: ago(0.2), subject: 'x', what: 'Two', files: 1 },
-    { hash: 'ccc3333', at: ago(0.3), subject: 'x', what: 'Three', files: 2 }, { hash: 'ddd4444', at: ago(0.4), subject: 'x', what: 'Four', files: 1 }] });
-  const left = { sessions: [now], waiting: [{ runId: 'w', state: 'working', step: 'Work that runs' }, { runId: 'k', state: 'keep', step: 'Work to look at' }, { runId: 'y', state: 'yes', step: 'A next step' }],
-    needed: [{ runId: 'r', title: 'Old', points: [point('less', { rank: 3 }), point('most', { rank: 0 }), point('busy', { fixing: { runId: 'f', state: 'working', by: 'Sonnet' } })] }] };
-  for (const developer of [false, true]) {
-    const { nodes, renderYourWork } = app(left, { developer });
-    renderYourWork();
-    assert.match(nodes.workNow.textContent, /Work that runs.*Work to look at/);
-    assert.match(nodes.workWaiting.textContent, /A next step.*What most says.*What less says/, 'most serious first');
-    assert.doesNotMatch(nodes.workWaiting.textContent, /busy|Work that runs/, 'nothing stands in two places');
-    assert.match(nodes.workDone.textContent, /aaa1111.*bbb2222.*ccc3333/);
-    assert.match(nodes.workDone.textContent, developer ? /fix\(mail\)/ : /Never twice/);
-    assert.match(nodes.workDone.textContent, /All 4/);
-    for (const id of ['workNow', 'workWaiting', 'workDone']) assert.doesNotMatch(names(nodes[id]).join(), /Fix it|Keep it/, 'the work itself is in the middle');
+const theAsk = (key, more = {}) => ({ key: 'r:' + key, title: 'Ask ' + key, words: 'Ask ' + key, at: ago(3), last: ago(1), council: true, state: 'answered', open: 0, point: '', parts: [{ key: 'r:' + key, runId: key, at: ago(3), title: 'Ask ' + key, kind: 'council' }], ...more });
+
+test('the left side has one entry per ask: what waits stands first, and nothing is started from there', () => {
+  const now = session('today', 0, { now: true, commits: [{ hash: 'aaa1111', at: ago(0.1), subject: 'x', what: 'One', files: 1 }] });
+  const asks = [theAsk('new'), theAsk('work', { state: 'keep', row: { runId: 'work', state: 'keep', step: 'x' } }), theAsk('lost', { state: 'unanswered', council: false, parts: [{ key: 'p:1', noteId: '1', pending: 'unanswered', title: 'Ask lost', kind: 'council', at: ago(1) }] })];
+  const { nodes, renderYourWork, drawAsks, asksOpen } = app({ sessions: [now], asks, waiting: [{ runId: 'y', state: 'yes', step: 'A next step' }], needed: [{ runId: 'r', title: 'Old', points: [point('a'), point('busy', { fixing: { runId: 'f', state: 'working', by: 'Sonnet' } })] }] });
+  asks.forEach((a) => asksOpen.set(a.key, true));
+  const list = makeEl();
+  drawAsks(list);
+  assert.match(list.textContent, /Waiting for you.*Ask work.*Ask lost.*No answer came.*Everything you asked.*Ask new/);
+  assert.equal(list.textContent.match(/Ask new/g).length, 1, 'nothing stands in two places');
+  assert.doesNotMatch(names(list).join(), /Fix it|Keep it|Do it/, 'the work itself is in the middle');
+  renderYourWork();
+  assert.match(nodes.workFoot.textContent, /Everything still open 2.*Done this session 1/);
+});
+
+test('the empty box says what was asked last, and only then', () => {
+  const { nodes, drawLast, state } = app({ asks: [theAsk('new'), theAsk('old')] });
+  drawLast('ask');
+  assert.equal(nodes.flowLast.hidden, false);
+  assert.match(nodes.flowLast.textContent, /Ask new/);
+  for (const [mode, more] of [['answer', {}], ['ask', { objective: 'Something new' }], ['ask', { objective: '', parentRunId: 'x' }]]) {
+    Object.assign(state, more);
+    drawLast(mode);
+    assert.equal(nodes.flowLast.hidden, true);
   }
+  assert.equal(app({ asks: [] }).nodes.flowLast?.textContent || '', '');
 });
 
 test('"Did this do what you wanted?" waits under "Your work", and counts as asked once someone sees the answers', () => {
   const checkIns = [{ goalId: 'g', title: 'Codes by mail', keptAt: ago(80), keptIn: 'visit-0' }];
-  const { nodes, renderYourWork, renderNeeded, state, sent } = app({ checkIns });
-  renderYourWork();
-  assert.match(nodes.workNow.textContent, /You kept this.*Did "Codes by mail" do what you wanted\?/);
+  const { nodes, drawAsks, renderNeeded, state, sent } = app({ checkIns }), list = makeEl();
+  drawAsks(list);
+  assert.match(list.textContent, /Did "Codes by mail" do what you wanted\?.*You kept this/);
   assert.deepEqual(sent, [], 'a line on the left is not asking yet');
   state.view = 'needed';
   renderNeeded();
   assert.match(nodes.neededPages.textContent, /Did "Codes by mail" do what you wanted\?/);
   assert.deepEqual(names(nodes.neededPages).slice(0, 4), ['Yes', 'Not quite', 'Drop it', 'Ignore']);
   assert.deepEqual([sent[0][1].op, sent[0][1].asked, sent.length], ['check_in', true, 1]);
-  assert.doesNotMatch(app({ checkIns: [{ ...checkIns[0], askedIn: 'visit-0' }] }).nodes.workNow?.textContent || '', /Codes/);
+  const later = makeEl();
+  app({ checkIns: [{ ...checkIns[0], askedIn: 'visit-0' }] }).drawAsks(later);
+  assert.doesNotMatch(later.textContent, /Codes/);
 });
 
 test('the number on the left is the number of rows on the page it opens', () => {
   const { nodes, renderYourWork, renderNeeded, state } = app({ waiting: [{ runId: 'y', state: 'yes', step: 'A next step' }, { runId: 'z', state: 'split', step: 'Pick one' }],
     needed: [{ runId: 'r', title: 'Old', points: ['a', 'b', 'c', 'd', 'e'].map((k, i) => point(k, { rank: i })) }] });
   renderYourWork();
-  const total = Number(nodes.workWaiting.textContent.match(/still open · (\d+)/)[1]);
+  const total = Number(nodes.workFoot.textContent.match(/still open (\d+)/)[1]);
   state.view = 'needed';
   renderNeeded();
   const rows = (n) => n.children.flatMap((c) => (typeof c === 'string' ? [] : /needed-row/.test(c.className) ? [c] : rows(c)));
@@ -144,30 +157,23 @@ test('one kept thing at a pause: with a day, three answers, and never from what 
 test('a session shows what was asked, every saved version with its hash, and what is still open', () => {
   const s = session('one', 70, { commits: [{ hash: 'aaa1111', at: ago(70.5), subject: 'feat: a list', what: 'A list', files: 2 }] });
   const solved = { ...point('z'), why: 'fixed', by: 'Sonnet', at: ago(70.2) };
-  const { nodes, renderSessionPage, drawSessions } = app({ sessions: [session('today', 0, { now: true }), s], needed: [{ runId: 'run-one', title: 'x', points: [point('a')] }], away: [solved, { ...solved, key: 'y', what: 'Outside', at: ago(2) }] }, { state: { view: 'session', sessionId: 'one' } });
+  const { nodes, renderSessionPage } = app({ sessions: [session('today', 0, { now: true }), s], needed: [{ runId: 'run-one', title: 'x', points: [point('a')] }], away: [solved, { ...solved, key: 'y', what: 'Outside', at: ago(2) }] }, { state: { view: 'session', sessionId: 'one' } });
   renderSessionPage();
   const text = nodes.viewSession.textContent;
   for (const part of [/Still open from this session.*What a says/, /aaa1111 A list/, /What z says/, /What you asked.*Question of one/, /1 question · 1 commit · 1 still open/]) assert.match(text, part);
   assert.doesNotMatch(text, /Outside/, 'what was solved later belongs to that later session');
   assert.equal(buttons(nodes.viewSession).filter((b) => /primary/.test(b.className)).length, 1);
-  const list = makeEl();
-  drawSessions(list);
-  assert.equal(list.children.length, 2, 'what was asked today, then the earlier session');
-  assert.match(list.textContent, /Question of today.*Question of one/);
 });
 
-test('every question of today is on the left, told apart, and opens its own answer', async () => {
-  const asked = [{ runId: 'a', at: ago(0.5), title: 'Which currency?' }, { runId: 'b', at: ago(0.4), title: 'Second round: Which currency?' }, { runId: 'c', at: ago(0.3), title: 'Which currency?', lens: 'Original thinking' },
-    { chatId: 'talk', at: ago(0.2), title: 'And the receipt?' }, { runId: 'f', at: ago(0.1), title: 'Fix it', fix: true }];
-  const a = app({ sessions: [session('today', 0, { now: true, asked })] }, { state: { tablePlayback: true, review: { runId: 'c' }, repoPath: 'C:/x' } }), list = makeEl();
-  a.drawSessions(list);
-  const rows = buttons(list);
-  assert.equal(rows.length, 4, 'a fix is not a question');
-  assert.match(rows[0].textContent, /And the receipt\?.*With your Lead/, 'newest first');
-  assert.match(rows[1].textContent, /Original thinking/);
-  assert.match(rows[2].textContent, /^ *Which currency\?.*Second round/);
-  assert.deepEqual(rows.map((r) => /active/.test(r.className)), [false, true, false, false], 'the open one stands out');
-  await rows[3].onclick();
+test('under an ask stands what came of it, the open part stands out, and one press opens it', async () => {
+  const parts = [{ key: 'r:a', runId: 'a', at: ago(5), title: 'Which currency?', kind: 'council' }, { key: 'c:talk', chatId: 'talk', at: ago(4), title: 'And the receipt?', kind: 'lead', by: 'claude', turns: 2 },
+    { key: 'r:b', runId: 'b', at: ago(3), title: 'Which currency?', kind: 'second' }, { key: 'r:c', runId: 'c', at: ago(2), title: 'Add the euro sign', kind: 'work', kept: true, hash: 'abc1234567', did: 'Prices show euros', by: 'Claude' }];
+  const a = app({ asks: [theAsk('a', { title: 'Which currency?', parts })] }, { state: { tablePlayback: true, review: { runId: 'b' }, repoPath: 'C:/x' } }), list = makeEl();
+  a.drawAsks(list);
+  assert.match(list.textContent, /Which currency\?.*First answer.*And the receipt\?.*With your Lead · 2 messages.*Second round.*Add the euro sign.*Prices show euros.*abc1234.*In your project · Claude/);
+  const rows = buttons(list).filter((b) => /ask-part/.test(b.className));
+  assert.deepEqual(rows.map((r) => / here/.test(r.className)).slice(0, 4), [false, false, true, false]);
+  await rows[0].onclick();
   assert.equal(a.sent[0][1].run_id, 'a');
 });
 
@@ -198,7 +204,7 @@ test('an answer from the same project opens without leaving the page first, and 
 });
 
 test('the tab looks the same in both views, and every finding in an answer can be fixed from there', () => {
-  for (const id of ['workNow', 'workWaiting', 'workDone', 'queueHead', 'doneHead', 'earlierHead']) assert.ok(page.includes('id="' + id + '"'), id);
+  for (const id of ['workFoot', 'railHistory', 'flowLast']) assert.ok(page.includes('id="' + id + '"'), id);
   assert.doesNotMatch(LEAD_CSS, /:not\(\.guided\) \.your-work\{display:none/);
   assert.match(page, /addFix\(actBar, r, 'warned', idx\)/);
   assert.match(page, /addFix\(acts, r, 'agreed', i\)/);

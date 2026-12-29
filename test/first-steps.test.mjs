@@ -91,14 +91,14 @@ test('the Lead in a chat knows Council, and on a first visit offers a question i
   assert.doesNotMatch(later, /THEIR FIRST TIME/);
 });
 
-test('the sidebar says what it is for the first time, and after that what the chat is about', () => {
+test('the sidebar introduces itself once, and after that goes on from what the chat is about', () => {
   const from = FLOW_JS.indexOf('function besideChat() {'), code = FLOW_JS.slice(from, FLOW_JS.indexOf('\n}\n', from) + 3);
   const says = (state, inEditor = true) => new Function('state', 'inEditor', code + 'return besideChat()')({ seats: [], ...state }, inEditor);
-  const host = { hostIde: { provider: 'claude' } };
+  const host = { hostIde: { provider: 'claude' }, firstVisit: true }, goes = 'Members see what you write here, not the chat.';
   assert.match(says({ ...host, seats: [{ provider: 'claude' }] }), /^Keep talking with Claude in your chat\. It is your Lead here too\. When something matters/);
   assert.match(says({ ...host, seats: [{ provider: 'codex' }] }), /^Your chat goes on as before\./, 'it is not called the Lead while another one stands there as Lead');
-  assert.equal(says({ recentRuns: [1] }), '');
-  assert.equal(says({ recentRuns: [1], chatNow: { what: 'The till prints receipts.', decided: 'Euros only' } }), 'In your chat: The till prints receipts. Decided: Euros only.');
+  assert.equal(says({ hostIde: host.hostIde }), goes, 'nobody who knows Council gets the introduction');
+  assert.equal(says({ chatNow: { what: 'The till prints receipts.', decided: 'Euros only' } }), 'In your chat: The till prints receipts. Decided: Euros only. ' + goes);
   assert.equal(says({ chatNow: { what: 'x' } }, false), '', "Council's own window is not beside a chat");
 });
 
@@ -106,8 +106,8 @@ test('the sidebar fills the editor where that is allowed, and opens the window w
   const code = FLOW_JS.slice(FLOW_JS.indexOf('const panelIsFull = '), FLOW_JS.indexOf('async function openSetUp()'));
   const panel = (hostContext, answer = { ok: true, result: { mode: 'fullscreen' } }) => {
     const did = [], button = { setAttribute() {}, removeAttribute() {}, getAttribute: () => null }, state = { review: { runId: 'r-1', question: 'Euros?', doFirst: 'Show euros' } };
-    const api = new Function('hostContext', 'hostCapabilities', 'state', 'askHost', 'callMcpTool', 'flowEl', 'tellEditor', 'setToast', 'inEditor', 'isIdle', code + 'toldChat = ""; return { growPanel, drawPanelSize, tellChat }')(
-      hostContext, { updateModelContext: {} }, state, async (method, params) => { did.push([method, params]); return answer; }, async (name, args) => { did.push([name, args]); return { ok: true }; }, () => button, () => {}, () => {}, true, () => true);
+    const api = new Function('hostContext', 'hostCapabilities', 'state', 'askHost', 'callMcpTool', 'flowEl', 'tellEditor', 'setToast', 'inEditor', 'isIdle', 'consensus', code + 'toldChat = ""; return { growPanel, drawPanelSize, tellChat }')(
+      hostContext, { updateModelContext: {} }, state, async (method, params) => { did.push([method, params]); return answer; }, async (name, args) => { did.push([name, args]); return { ok: true }; }, () => button, () => {}, () => {}, true, () => true, () => false);
     return { ...api, did, button, hostContext, state };
   };
   const can = panel({ displayMode: 'inline', availableDisplayModes: ['inline', 'fullscreen'] });

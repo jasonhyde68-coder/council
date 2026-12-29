@@ -8,11 +8,18 @@ export const SLIM_BAR_CSS = String.raw`
 #flow.slim #flowStage{justify-content:flex-start!important;padding-bottom:6px}
 #flow.slim #flowSay{flex:1 1 0;gap:9px}
 #flow.slim:not([data-mode="chat"]) #flowBox{margin-top:auto}
-#flow.slim #composerCard:not(.hidden){grid-template-columns:auto minmax(0,1fr) auto;gap:0 4px;align-items:end;padding:4px 5px;border-radius:24px}
-#flow.slim #composerCard>#northStar{grid-column:2;grid-row:9;align-self:center;min-height:0;max-height:min(154px,30dvh);padding:8px 2px;font-size:16px;line-height:22px}
-#flow.slim #composerCard>.composer-bar{grid-column:1!important;grid-row:9;margin:0}
-#flow.slim #composerCard>.ask-pair{grid-column:3!important;grid-row:9;display:flex;align-self:end;margin:0}
-#flow.slim #composerCard>:is(#imageCompatNotice,#diffManifestChip,#contextChipsBar,#startLine){margin:6px 8px 4px}
+/* The box itself is the same in every window: one line, and it grows with what is written */
+#flow:is(.slim,:not(.tall)) #composerCard:not(.hidden){grid-template-columns:auto minmax(0,1fr) auto;gap:0 4px;align-items:end;padding:4px 5px;border-radius:24px}
+#flow:is(.slim,:not(.tall)) #composerCard>#northStar{grid-column:2;grid-row:9;align-self:center;min-height:0;max-height:min(154px,30dvh);padding:8px 2px;font-size:16px;line-height:22px}
+#flow:is(.slim,:not(.tall)) #composerCard>.composer-bar{grid-column:1!important;grid-row:9;margin:0}
+#flow:is(.slim,:not(.tall)) #composerCard>.ask-pair{grid-column:3!important;grid-row:9;display:flex;align-self:end;margin:0}
+#flow:not(.tall) #composerCard:not(.hidden){padding:5px 6px;border-radius:26px}
+#flow:not(.tall) .composer-bar{gap:0}
+#flow.close .ask-pair{gap:4px}
+#flow.close .ask-pair .btn{padding:8px 11px;font-size:13px}
+#flow.close .ask-pair .btn svg{display:none}
+#flow:not(.tall) #composerCard.wraps>#northStar{grid-column:1/-1;grid-row:8;max-height:min(232px,30dvh);padding:10px 14px 4px;line-height:24px} /* two buttons leave room for one short line, so more gets the whole width */
+#flow:is(.slim,:not(.tall)) #composerCard>:is(#imageCompatNotice,#diffManifestChip,#contextChipsBar,#startLine){margin:6px 8px 4px}
 #flow.slim #attachDiffBtn{width:38px;height:38px}
 #flow.slim #attachDiffBtn.attached{display:grid;width:38px;padding:0;border-radius:50%}
 #flow.slim #attachDiffBtn.attached #attachDiffLabel{display:none}
@@ -37,7 +44,7 @@ export const SLIM_BAR_CSS = String.raw`
 #flow.slim #contextMenu .depth-trigger{flex:none;justify-content:space-between;gap:10px;box-sizing:border-box;width:100%;height:42px;padding:0 10px;border:0;border-radius:8px;color:var(--ink);font-size:14px}
 #flow.slim #contextMenu .depth-trigger::before{content:'Thinking'}
 #flow.slim #contextMenu .depth-trigger::after{content:none}
-#flow.slim #contextMenu #depthSelect{position:static;flex:0 1 auto;width:auto;min-width:0;height:34px;padding:0 24px 0 8px;line-height:34px;opacity:1;text-align:right}
+#flow.slim #contextMenu #depthSelect{position:static;flex:0 1 auto;width:auto;min-width:0;height:34px;padding:0 24px 0 8px;line-height:34px;opacity:1;text-align:right;pointer-events:auto}
 #flow:not(.slim) #ctxDevBtn{display:none}
 #flow #ctxDevBtn[aria-checked="true"]>span{color:var(--accent)}
 #flow #ctxDevBtn[aria-checked="true"]>span::after{content:' ✓'}
@@ -52,7 +59,7 @@ export const SLIM_BAR_CSS = String.raw`
 .flow-tab b{position:absolute;top:3px;left:calc(50% + 8px);box-sizing:border-box;min-width:17px;padding:0 4px;border-radius:9px;background:var(--blaze);color:var(--on-blaze);font-size:12px;line-height:17px;text-align:center}
 @media (hover:hover){.flow-tab:hover{color:var(--ink)}.flow-tab[aria-pressed="true"]:hover{color:var(--accent)}}
 .flow-tab:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-body.one-screen.flow-on:has(#flow.slim) #railToggleBtn{visibility:hidden} /* it is in the row at the bottom */
+body.one-screen.flow-on:has(#flow.slim) #railToggleBtn{display:none} /* it is in the row at the bottom, and the name stands at the left */
 @media (max-height:560px){#flow.slim .flow-tab{flex-direction:row;gap:6px;min-height:36px}#flow.slim .flow-tab b{position:static}}
 `;
 
@@ -79,6 +86,12 @@ function slimHint() {
   const n = whoIsAsked().length;
   return n > 1 ? 'Ask all ' + n + '…' : 'Ask Council…';
 }
+/** In a wide window what is written goes above the buttons once it no longer fits beside them, and stays there until the box is empty. */
+function fitWords() {
+  const card = flowEl('composerCard'), field = flowEl('northStar');
+  if (!field.value || flowEl('flow').classList.contains('tall')) card.classList.remove('wraps');
+  else if (field.clientHeight > 50) card.classList.add('wraps');
+}
 function drawSlimBar() {
   const page = flowEl('flow');
   if (!page || !standaloneCfg) return;
@@ -98,6 +111,7 @@ function drawSlimBar() {
   flowEl('ctxDevBtn').setAttribute('aria-checked', String(state.details));
   const hint = slim ? slimHint() : boxHint(), field = flowEl('northStar');
   if (field.placeholder !== hint) field.placeholder = hint;
+  fitWords();
   if (!slim) return;
   flowEl('tabLead').classList.toggle('hidden', !leadNow());
   flowEl('tabLead').setAttribute('aria-pressed', String(to === 'lead'));
@@ -124,6 +138,7 @@ function setUpSlimBar() {
   tab('tabCouncil', 'Council', 'Every member answers on its own, and you get one next step', '<path fill="none" d="M2 5c9 0 6 7 15 7M2 12h15M2 19c9 0 6-7 15-7"/><circle cx="19" cy="12" r="2.4"/>', () => pickAskTo('council'));
   tab('tabWork', 'Work', 'Earlier questions, and what still waits', '<path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>', () => toggleRail(true)).append(el('b', 'hidden'));
   flowEl('flowSay').append(tabs);
+  flowEl('northStar').addEventListener('input', fitWords);
   const dev = el('button', 'ctx-item');
   dev.id = 'ctxDevBtn';
   dev.type = 'button';

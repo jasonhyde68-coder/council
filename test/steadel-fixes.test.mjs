@@ -73,9 +73,9 @@ test('the page says who agrees on the step, and only calls it a disagreement whe
   const state = { review: null };
   const { howSure } = runInNewContext(`${slice("function howSure(", "function renderGuidedGovernance(")}; ({ howSure })`, { state, say: (dev, plain) => plain });
   const split = { respondedCount: 2, conflicts: [{ topic: 'wording' }] };
-  assert.equal(howSure({}, { ...split, decisionBrief: { againstStep: [] } }), 'They agree on this step');
-  assert.equal(howSure({}, { ...split, decisionBrief: { againstStep: ['Codex'] } }), "They don't all agree");
-  assert.equal(howSure({}, { ...split, respondedCount: 2, failures: [{}, {}], decisionBrief: { againstStep: [] } }), 'The 2 who answered agree on this step', 'nobody who is missing counts as agreeing');
+  assert.equal(howSure({}, { ...split, decisionBrief: { againstStep: [] } }), 'Consensus decision \u00b7 both agree');
+  assert.equal(howSure({}, { ...split, decisionBrief: { againstStep: ['Codex'] } }), 'Next step \u00b7 1 of 2 would do this');
+  assert.equal(howSure({}, { ...split, respondedCount: 2, failures: [{}, {}], decisionBrief: { againstStep: [] } }), 'Consensus decision \u00b7 the 2 who answered agree', 'nobody who is missing counts as agreeing');
   assert.equal(howSure({ singleVoice: true }, { fromLead: true, respondedCount: 1 }), 'From your chat with your Lead');
   assert.equal(howSure({}, split), "They don't all agree", 'an answer from before says no more than it knows');
 });

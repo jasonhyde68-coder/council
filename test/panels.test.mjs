@@ -6,7 +6,7 @@ import { renderInteractiveFlightCard } from '../src/card-ui.mjs';
 
 const page = renderInteractiveFlightCard();
 const script = page.split('<script>')[1].split('</script>')[0];
-const source = script.slice(script.indexOf('function closeOpenPanels('), script.indexOf('// This runs before the button'));
+const source = script.slice(script.indexOf('function closeOpenPanels('), script.indexOf('/**\n * Beside a chat, a click anywhere'));
 
 /** Every panel starts open; `where` is what the click was in. Returns the panels still open. */
 function openAfterClick(where) {

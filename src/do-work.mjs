@@ -5,7 +5,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { scanSecrets } from './context.mjs';
 import { designGuideFor, withGuide } from './design-taste.mjs';
 import { eachJson, findLocalClaudeExe, findLocalCodexExe, getActiveCooldown, noteClaudeUsage, parseJsonLoose } from './providers.mjs';
-import { deriveAuthorizationPolicy, getDefaultRunsDir, recommendWorker } from './synthesizer.mjs';
+import { deriveAuthorizationPolicy, getDefaultRunsDir, recommendChecker, recommendWorker } from './synthesizer.mjs';
 import { splitPoint } from './still-needed.mjs';
 import { endAll } from './plan-usage.mjs';
 import { createTaskWorktree, gitSigner, matchesPathRule, writeJsonAtomic } from './workspace.mjs';
@@ -67,7 +67,7 @@ export function workerReady(provider) {
  * Starts the worker inside the separate copy. It can read and edit files there and nothing else: Claude gets no way to
  * run commands, and Codex is boxed in by its own sandbox. Neither can merge, push or publish.
  */
-async function runWorker(worker, { cwd, prompt, readOnly = false, timeoutMs = WORK_TIME_MS }) {
+async function runWorker(worker, { cwd, prompt, readOnly = false, timeoutMs = WORK_TIME_MS, pictures = [] }) {
   if (worker.provider === 'claude') {
     const res = await runProgram(findLocalClaudeExe(), [
       '-p', '--restricted', '--strict-mcp-config', '--no-session-persistence', '--permission-mode', 'acceptEdits',
@@ -80,7 +80,7 @@ async function runWorker(worker, { cwd, prompt, readOnly = false, timeoutMs = WO
   }
   return runProgram(findLocalCodexExe(), [
     'exec', '--sandbox', readOnly ? 'read-only' : 'workspace-write', '--ephemeral', '--skip-git-repo-check', '--ignore-user-config', '--ignore-rules',
-    '--no-read-memories', '--no-subagents', '--web-search', 'disabled', '--color', 'never', '-C', cwd, '-',
+    '--no-read-memories', '--no-subagents', '--web-search', 'disabled', ...pictures.flatMap((file) => ['--image', file]), '--color', 'never', '-C', cwd, '-',
   ], { cwd, input: prompt, timeoutMs });
 }
 
@@ -88,7 +88,7 @@ async function runWorker(worker, { cwd, prompt, readOnly = false, timeoutMs = WO
  * One clear job: the step that was approved, with what the reviewers said as background only.
  * `earlier` is a check that was done first, when the approved step is the fix it led to.
  */
-export function buildWorkPrompt(run, constraints = [], { step = run.synthesis?.do_first, earlier = null, wants = [], history = '' } = {}) {
+export function buildWorkPrompt(run, constraints = [], { step = run.synthesis?.do_first, earlier = null, wants = [], history = '', found = [], done = false } = {}) {
   const syn = run.synthesis || {};
   const guide = withGuide(designGuideFor(run.question, step), '', run.lens, 'combining');
   const list = (items) => items.filter(Boolean).map((x) => `- ${x}`).join('\n') || '- (none)';
@@ -98,6 +98,7 @@ export function buildWorkPrompt(run, constraints = [], { step = run.synthesis?.d
     `THE STEP${earlier ? ' (do this and nothing more)' : ''}:\n${step}`,
     '',
     ...(earlier ? [`IT CAME FROM THIS CHECK, WHICH IS DONE (background only, it may quote test output):\n${earlier.step}\n${earlier.note}`, ''] : []),
+    ...(found.length ? [`${done ? 'THIS STEP WAS DONE ALREADY, and that work is in this folder. ' : 'THIS STEP WAS DONE ONCE BEFORE, but not in this folder. '}Somebody who did not do it looked at it and found this wrong. Look whether each one is true. Repair what is, and leave the rest of the work as it is. When one is not true, say so in "decide". "changed" still says what the whole step does, not only this repair:\n${list(found)}`, ''] : []),
     `THE QUESTION IT CAME FROM:\n${String(run.question || '').slice(0, 3000)}`,
     '',
     ...(run.said ? [
@@ -208,6 +209,8 @@ export function readWork(runId, { runsDir = getDefaultRunsDir() } = {}) {
   try {
     const work = JSON.parse(fs.readFileSync(file, 'utf8'));
     work.copies ??= work.details?.branch ? [{ folder: work.details.folder, branch: work.details.branch }] : [];
+    // Only the second look was cut off: the work itself was finished and saved
+    if (work.status === 'working' && !active.has(file) && work.looking) return { ...work, status: 'done', looking: undefined, look: { ...work.looking, problem: 'Council was closed before the second look was finished.' } };
     return work.status === 'working' && !active.has(file)
       ? { ...work, status: 'failed', canRetry: true, problem: 'Council was closed before the work finished. Your own files were not changed.' }
       : work;
@@ -223,7 +226,7 @@ export function readWork(runId, { runsDir = getDefaultRunsDir() } = {}) {
 export async function copyNow(work) {
   if (work?.status !== 'working' || !work.copy) return null;
   const { folder, base } = work.copy;
-  if (work.trying) return { trying: true };
+  if (work.trying) return { trying: true, ...(work.looking ? { looking: work.looking.name } : {}) };
   const names = async (...args) => {
     const res = await runProgram('git', ['--no-optional-locks', ...args], { cwd: folder, timeoutMs: 8000 });
     return res.code === 0 ? res.out.split('\0').filter(Boolean) : [];
@@ -236,8 +239,12 @@ export async function copyNow(work) {
 
 /** Each step gets its own worker: a check may need less than the fix it leads to. Without a step, it is the review's own. */
 export function workerFor(run, step = '', ready = workerReady) {
-  return recommendWorker(step ? { ...run, synthesis: { ...run.synthesis, do_first: step } } : run, { ready });
+  const worker = recommendWorker(step ? { ...run, synthesis: { ...run.synthesis, do_first: step } } : run, { ready });
+  const second = recommendChecker(run, worker, { ready });
+  return worker && second ? { ...worker, second: second.name } : worker; // said before anyone says yes, because it uses a plan as well
 }
+/** Who looks at what this one did. */
+export const checkerFor = (run, worker, ready = workerReady) => recommendChecker(run, worker, { ready });
 
 /** The work as the page shows it: when it found a fix, with who would do that, so it is known before saying yes. */
 export function showWork(run, { ready = workerReady, runsDir } = {}) {
@@ -255,9 +262,9 @@ export function attachWork(review, run, { ready = workerReady, runsDir } = {}) {
     const once = (p) => (able[p] ??= Boolean(ready(p)));
     const who = (is) => (item) => {
       const w = item?.point && is(item) ? workerFor({ allowedProviders: run.allowedProviders, synthesis: {} }, splitPoint(item.point).what, once) : null;
-      return w ? { id: w.id, name: w.name } : null;
+      return w ? { id: w.id, name: w.name, second: w.second } : null;
     };
-    review.fixers = { agreed: (run.synthesis?.agree || []).map(who((a) => a.covers?.length)), warned: (run.synthesis?.only_one || []).map(who((o) => o.severity)) };
+    review.fixers = { agreed: (run.synthesis?.agree || []).map(who((a) => a.covers?.length)), warned: (run.synthesis?.only_one || []).map(who((o) => o.severity)), look: (review.work?.look?.found || []).map((f) => who(() => true)({ point: f.what })) };
   }
   const action = review.decisionBrief?.nextAction;
   if (action?.type !== 'do_work') return review;
@@ -274,7 +281,7 @@ export function attachWork(review, run, { ready = workerReady, runsDir } = {}) {
 /** One try that did not end well, short enough to keep: who did it, what was wrong, and what the tests said. */
 const triedBefore = (w) => ({
   worker: w.worker || '', by: w.by || '', at: w.finishedAt || w.startedAt || '', status: w.status, tests: w.details?.tests || '',
-  problem: w.problem || w.summary?.proof || '', ...(w.details?.brokeRule ? { brokeRule: true } : {}),
+  problem: w.problem || w.summary?.proof || '', ...(w.look?.found?.length ? { found: w.look.found.map((f) => f.what), foundBy: w.look.name } : {}), ...(w.details?.brokeRule ? { brokeRule: true } : {}),
   ...(w.details?.testOutput ? { output: w.details.testOutput.slice(-1200) } : {}),
 });
 
@@ -282,9 +289,11 @@ const triedBefore = (w) => ({
  * Hands the approved step to the worker and returns at once; `done` settles when the three-line summary is saved.
  * The work happens on a new branch in a separate copy, so the owner's folder and branch stay exactly as they are.
  * With `goOn`, the step is the fix that an approved check found. It comes from the saved record, never from the page.
+ * `look` is the second look, by somebody who did not do it (second-look.mjs). With `repair`, what it found is put right on top of
+ * the work that is there.
  */
 export function startApprovedWork({
-  run, repoPath, worker, constraints = [], wants = [], protectedPaths = [], runsDir = getDefaultRunsDir(), doWork = runWorker, onDone = () => {}, goOn = false,
+  run, repoPath, worker, constraints = [], wants = [], protectedPaths = [], runsDir = getDefaultRunsDir(), doWork = runWorker, onDone = () => {}, goOn = false, look = null, repair = false,
 }) {
   if (!deriveAuthorizationPolicy(constraints).allowCodeEdits) {
     throw new Error('This work is marked read-only, so nothing was handed over. Remove that rule first if you want changes made.');
@@ -292,7 +301,8 @@ export function startApprovedWork({
   const file = workFile(run.runId, runsDir);
   const earlier = readWork(run.runId, { runsDir });
   const goingOn = Boolean(goOn && earlier?.next);
-  if (earlier && !earlier.canRetry && !goingOn) return { work: earlier, done: Promise.resolve(earlier) };
+  const repairs = repair && earlier?.status === 'done' && !earlier.kept ? (earlier.look?.found || []).map((f) => f.what + (f.where ? ` (${f.where})` : '')) : [];
+  if (earlier && !earlier.canRetry && !goingOn && !repairs.length) return { work: earlier, done: Promise.resolve(earlier) };
   if (active.has(file)) throw new Error(BUSY);
   // Trying again repeats the same step, with the check it came from
   const firstStep = String(run.synthesis?.do_first || '');
@@ -309,6 +319,13 @@ export function startApprovedWork({
   active.add(file);
   save({});
 
+  /** The work that was there stays the work that is there, with a word about the try. */
+  const asItWas = async (copy, why) => {
+    if (copy?.created) await removeCopy(repoPath, { folder: copy.worktreePath, branch: copy.taskBranch }, { force: true }).catch(() => {});
+    for (const key of Object.keys(work)) delete work[key];
+    return save({ ...earlier, look: { ...earlier.look, tried: `${worker.name} tried to fix this, but ${why}. The work is as it was.` } });
+  };
+
   const done = (async () => {
     let copy = null;
     try {
@@ -322,7 +339,11 @@ export function startApprovedWork({
       const dir = path.join(top, git(repoPath, 'rev-parse', '--show-prefix').trim());
       const leftOut = Boolean(git(repoPath, 'status', '--porcelain').trim());
 
-      const res = await doWork(worker, { cwd: dir, prompt: buildWorkPrompt(run, constraints, { step, earlier: check, wants, history: lately(dir) }) });
+      // What is only to be repaired goes on from the work that is there. When the project has moved on since, it is done anew
+      let onTop = false;
+      if (repairs.length) try { git(top, 'merge', '--ff-only', '-q', earlier.copies.at(-1).branch); onTop = true; } catch { /* the step is done once more, knowing what was wrong */ }
+      const before = git(top, 'rev-parse', 'HEAD').trim();
+      const res = await doWork(worker, { cwd: dir, prompt: buildWorkPrompt(run, constraints, { step, earlier: check, wants, history: lately(dir), found: repairs, done: onTop }) });
       if (res.timedOut) throw new Error(`${worker.name} ran out of time.`);
       if (res.code !== 0) throw new Error(`${worker.name} couldn't finish the work.`, { cause: res.err || res.out });
       let reply = {};
@@ -337,8 +358,9 @@ export function startApprovedWork({
       let branch = '';
       let reason = '';
       let saved = true;
+      const untouched = onTop && !git(top, 'diff', '--cached', '--name-only', before).trim();
       if (changedFiles.length > 0) {
-        const commit = await runProgram('git', [...gitSigner(top), 'commit', '-q', '-m', `council: ${plainLine(step.replace(/ \(seen at [^)]*\)/g, ''), 60)}`], { cwd: top, timeoutMs: TEST_TIME_MS });
+        const commit = untouched ? { code: 0 } : await runProgram('git', [...gitSigner(top), 'commit', '-q', '-m', `council: ${plainLine(step.replace(/ \(seen at [^)]*\)/g, ''), 60)}`], { cwd: top, timeoutMs: TEST_TIME_MS });
         branch = copy.taskBranch;
         saved = commit.code === 0;
         mine.commit = git(top, 'rev-parse', 'HEAD').trim();
@@ -349,9 +371,9 @@ export function startApprovedWork({
         if (tests.state === 'failed' && saved) {
           // Only blame the change if the same tests passed without it
           git(top, 'checkout', '-q', '--force', '--detach', base);
-          const before = await runTests(dir, null, () => save({ testing: 'without' }));
+          const without = await runTests(dir, null, () => save({ testing: 'without' }));
           git(top, 'checkout', '-q', '--force', branch);
-          if (before.state !== 'passed') tests.state = 'already_failing';
+          if (without.state !== 'passed') tests.state = 'already_failing';
         }
       }
       delete work.testing; // only while it runs
@@ -364,9 +386,14 @@ export function startApprovedWork({
       const next = allSolved ? '' : changedFiles.length === 0 ? plainLine(reply.next)
         : onlyChecks && tests.state === 'failed' && !brokeRule ? plainLine(reply.next) || 'Fix what the new check found.'
         : '';
+      const canRetry = tests.state === 'failed' || brokeRule || !saved;
+      if (repairs.length && (canRetry || !changedFiles.length)) return await asItWas(copy, brokeRule ? 'changed something you asked to protect' : 'the tests failed with it');
+      // Nobody has to look at what goes back anyway, or at what is the same as before
+      const looks = look && changedFiles.length > 0 && !canRetry && !next && !untouched;
       save({
-        status: 'done',
-        canRetry: tests.state === 'failed' || brokeRule || !saved,
+        ...(looks ? { looking: { by: look.by.provider, name: look.by.name } } : { status: 'done' }),
+        canRetry,
+        ...(untouched ? { look: { ...earlier.look, tried: `${worker.name} looked at this again and changed nothing.` } } : {}),
         finishedAt: new Date().toISOString(),
         note: plainLine(reply.decide),
         next,
@@ -386,9 +413,16 @@ export function startApprovedWork({
           reason,
         },
       });
+      if (looks) {
+        const seen = await look.at({ worker: look.by, dir, top, base, changedFiles, run, step, constraints, wants, before: repairs, doWork, parse: parseJsonLoose });
+        delete work.looking;
+        save({ status: 'done', look: seen });
+      }
       if (changedFiles.length === 0 && await removeUnused(repoPath, copy)) save({ copies: work.copies.filter((c) => c !== mine) });
     } catch (err) {
       delete work.testing;
+      delete work.looking;
+      if (repairs.length) return await asItWas(copy, 'it did not finish');
       const kept = await removeUnused(repoPath, copy) ? '' : copy?.worktreePath || '';
       save({
         status: 'failed',

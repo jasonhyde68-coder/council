@@ -121,7 +121,7 @@ test('every way out to another app takes it along, in the same text people see',
   assert.equal(guideWith('Do this', { question: OTHER, doFirst: 'Add a test' }), 'Do this');
   assert.equal(page.match(/guideWith\(/g).length, 5, 'copy next step, send or copy it, copy findings, approve');
   assert.match(page, /Copied with the design guide\. Paste it into your coding chat\./);
-  assert.match(fs.readFileSync(new URL('../src/server.mjs', import.meta.url), 'utf8'), /withTeam\(team, saved\.card, fan\) \+ \(packet\.manifest\.designGuide/, 'and the answer that goes back into a chat');
+  assert.match(fs.readFileSync(new URL('../src/server.mjs', import.meta.url), 'utf8'), /withTeam\(team, saved\.card, fan\) \+ notAsked \+ \(packet\.manifest\.designGuide/, 'and the answer that goes back into a chat');
 });
 
 test('nothing goes along unseen: the screen says so, and it counts in the size and the cost', (t) => {

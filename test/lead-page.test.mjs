@@ -39,7 +39,7 @@ test('the chat has the page while it is open, and gives it back when everyone is
   assert.equal(lead({ chat }).inChat(), true);
   assert.equal(lead({ chatAsk: 'hi', activity: 'reviewing' }).inChat(), true, 'from the first message on');
   for (const over of [{}, { chat, activity: 'reviewing' }, { chat, askMode: 'ideas' }, { chat, tablePlayback: true }, { chat, paused: true }]) assert.equal(lead(over).inChat(), false, JSON.stringify(Object.keys(over)));
-  assert.match(lead({ chat }).boxHint(), /Reply to your Lead/);
+  assert.match(lead({ chat }).boxHint(), /^Reply…$/);
   assert.match(lead({ chat, askMode: 'ideas' }).boxHint(), /birthday surprise/);
 });
 

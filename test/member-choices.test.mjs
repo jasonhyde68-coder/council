@@ -107,7 +107,7 @@ test('every connection splits into covered and extra, and what costs extra says 
   assert.ok(withKey.covered.every((i) => /^claude-cli/.test(i.value)) && withKey.extra.filter((i) => i.tag === 'API').every((i) => !/-cli/.test(i.value)));
   const router = choicesFor('openrouter', { ready: true, planModels: M.readOpenRouterModels(SHOP).models }, MODEL_CATALOG, price);
   assert.ok(!router.covered.length && router.extra[0].note === 'DeepSeek · PRICE deepseek/deepseek-v4.1-flash');
-  assert.deepEqual(choicesFor('gemini', { cliAvailable: true, planModels: [] }, MODEL_CATALOG).covered.map((i) => i.name), ['Auto', 'Gemini 4 Neon', 'Gemini 4 Carbon', 'Gemini Helium', 'Gemini 4 Hydrogen', 'Orchestrator']);
+  assert.deepEqual(choicesFor('gemini', { cliAvailable: true, planModels: [] }, MODEL_CATALOG).covered.map((i) => i.name), ['Auto', 'Gemini 4 Neon', 'Gemini 4 Carbon', 'Gemini Helium', 'Gemini 4 Hydrogen', 'Gemini Pro Orchestrator Neon']);
   assert.equal(choicesFor('cursor', { cliAvailable: true }, MODEL_CATALOG).covered.length, 1);
   assert.equal(choicesFor('custom', { ready: true, model: 'qwen' }, MODEL_CATALOG).extra[0].value, 'qwen');
   assert.ok(MODEL_CATALOG.every((m) => !/alias|haiku-4|o4-mini/i.test(m.value + m.label)), 'no doubles and no old models in the built-in list');
@@ -203,4 +203,32 @@ test('a Fable answer says what it cost, and running out of credits does not take
   } finally {
     process.env.PATH = before;
   }
+});
+
+test('the members someone chose in Council answer in every chat, and an older session does not change that', async () => {
+  const { chosenMembers, resolveAskPreflight, sessionIsOld, whoMayAnswer } = await import('../src/workspace.mjs');
+  const plan = { ready: true, cliAvailable: true, cliSignedIn: true, billingType: 'plan' }, key = { ready: true, apiAvailable: true, billingType: 'api' };
+  const providers = { claude: plan, codex: plan, gemini: key, openrouter: key };
+  const mine = [{ provider: 'claude', model: 'mine' }, { provider: 'openrouter', model: 'x-ai/grok-4.7' }], theirs = [{ provider: 'codex', model: 'theirs' }, { provider: 'gemini', model: 'theirs' }];
+  const now = Date.now(), ago = (days) => new Date(now - days * 864e5).toISOString(), three = ['claude', 'codex', 'gemini'];
+  const ask = (task, more = {}) => resolveAskPreflight({ state: { task }, providers, preferredSeats: mine, preferredSeatsAt: ago(1), ...more });
+  const models = (r) => r.activeSeats.map((s) => s.model);
+
+  const old = { startedAt: ago(5), seats: theirs, allowedProviders: three }; // written before a session noted who chose what
+  assert.equal(sessionIsOld({ task: old }), true);
+  assert.equal(sessionIsOld({ task: old, latestHandoff: { timestamp: ago(0) } }), false, 'work was handed over in it today');
+  assert.equal(sessionIsOld({ task: { ...old, taskBranch: 'council/x' }, snapshot: { branch: 'council/x' } }), false, 'its own branch is open');
+  for (const task of [undefined, old, { ...old, seatsChosen: true }]) assert.deepEqual(models(ask(task)), ['mine', 'x-ai/grok-4.7']);
+
+  const today = { ...old, startedAt: ago(0), seatsChosen: true, providersChosen: false };
+  assert.deepEqual(models(ask(today)), ['theirs', 'theirs'], 'today it was started with members of its own');
+  assert.deepEqual(chosenMembers({ state: { task: today }, preferredSeats: mine, preferredSeatsAt: new Date(now + 1000).toISOString() }), mine, 'a choice made after that counts');
+
+  const limited = { ...old, startedAt: ago(0), providersChosen: true, allowedProviders: ['claude'] };
+  assert.deepEqual(whoMayAnswer(limited, mine), ['claude'], 'a limit somebody set stays');
+  assert.deepEqual(models(ask(limited)), ['mine']);
+  assert.deepEqual(ask(limited).leftOut, ['openrouter'], 'and it is said who was not asked');
+  assert.throws(() => ask(limited, { requestedModels: ['openrouter'] }), /authorization denied/i, 'an AI app cannot add one');
+  assert.deepEqual(whoMayAnswer({ ...old, allowedProviders: ['claude', 'codex'] }, mine), ['claude', 'codex'], 'an older limit that is not the usual three was set by someone');
+  assert.equal(ask({ ...old, allowedProviders: [] }).code, 'offline');
 });

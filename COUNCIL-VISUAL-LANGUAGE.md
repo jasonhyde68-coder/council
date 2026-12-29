@@ -1,5 +1,13 @@
 # What the pictures mean
 
+**Cognitive Cartography: making thought visible.** Our own name for how Council looks and moves. It is for whoever works on it, never
+a word on the screen.
+
+> Make intelligence visible.
+> Make complexity understandable.
+> Make curiosity effortless.
+> Make the next action obvious.
+
 Council is read before it is read about. Every element below means one thing, and it means that everywhere: with any model, in any
 editor, in every style, on any size of screen, for code and for everything else. Models can be swapped. What someone has learned
 about working with them stays.
@@ -12,13 +20,19 @@ about working with them stays.
 | Threads that meet | Council has one step to recommend | That everyone was right |
 | A thread that stays behind | That member sees it differently | A mistake |
 | A thread that comes back | Something is looked at again | |
-| Stage | Where in the way this belongs: Ask, Answers, Next step, Work, Check, Done | |
+| Stage | Where in the way this belongs: Ask, Answers, Next step (Consensus when there is one), Work, Check, Done | |
 | Movement | Somebody is at it this moment | Decoration |
 | Light | This waits for you | |
 | Amber with ! | This deserves a look, and it goes on | An error |
 | Yellow number | So many things need the person: members at the menu button, work at "Your work" | How many things are new |
 | Red with ✕ | This went wrong, right here | Somebody disagreeing with the step gets ✕ at the name as well, but never on a stage |
 | Fork in the line, in the color of a member (not built yet) | That member found another way, at this stage. It stands still and waits for nobody | That something is wrong |
+| One tab at the side | The cards of this ask that were open, there to be opened again as they were | Something new, or something that waits |
+| Tinted band under the step | One result: green agrees, rose would do something else, amber only one saw it. Its member's thread runs into it when it opens | An error, or something to fix |
+| Small arrow | There is more behind this. Pointing shows it, a press keeps it | A way to another page |
+| Italic serif | The person's own words, everywhere | Anything an AI or Council says. The one exception is the small motto in the header |
+| Small picture of two folders, on a narrow home page | How Council works, shown once. The one thing that may move without work, and only when it opens or is pointed at | That something is being done now |
+| Dot at the menu | Green: everyone is ready and nothing costs extra. Yellow or red with a number: that many need a look, or cannot answer | News, or a count of messages |
 | Checkmark on a stage | There is evidence: the project's own tests passed | "Agrees", "Answered", "Kept" |
 | Brief | What is still there at the end, and who can settle it | |
 
@@ -58,7 +72,8 @@ On every screen someone can tell the ones that apply:
 2. Where in the way does it belong?
 3. Can someone understand it and act on it without another explanation?
 
-Something with no answer to the first two needs a very good reason to be there.
+Something with no answer to the first two needs a very good reason to be there. If an element does not help someone understand,
+discover, navigate or act, it has to justify its existence.
 
 ## The test
 
@@ -67,9 +82,11 @@ From across the room: can someone see that something went wrong, who found it, a
 - Who found it is only said when it is true. Most failed checks are found by the project's own tests. Then the check itself is red and
   no member gets the credit. When a member found it, that member's thread ends at Check.
 - A check that failed stays where it was while the work goes back, and it is still told after it passed.
-- "Done" gets its checkmark only with evidence. Kept without a test that could prove it is amber.
+- A second look is the word of one member, so it never makes a checkmark. Something found makes the check amber, with a dot at the end
+  of that member's thread. Nothing found leaves the check plain: behind them, not proven.
+- "Done" gets its checkmark only with evidence. Kept without a test, and without anyone who looked, is amber.
 
 ## Where it is in the code
 
 `src/journey.mjs` says how each stage stands. `src/journey-page.mjs` draws the stages, what belongs to each, the brief, and the small
-line in "Your work". `src/flow-page.mjs` draws the members and their threads. The big line and the small one use the same rules.
+line in "Your work" (`src/asks-page.mjs`). `src/cards-page.mjs` keeps the way back and the edges. `src/flow-page.mjs` draws the members and their threads. The big line and the small one use the same rules.

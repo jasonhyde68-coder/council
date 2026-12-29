@@ -5,7 +5,8 @@
  * project opens the files and says whether it holds. That is its word, and it is shown as its word. A "yes" counts only with a
  * place in the code that is really there. What does not hold is never thrown away: it stays with the member that said it.
  *
- * It is kept in finds.json next to the answer, together with what the owner added to the next step.
+ * It is kept in finds.json next to the answer, together with what the owner made of the step: what they added, how they changed
+ * its words, and that they approved it. The answer itself is never written over.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,6 +17,7 @@ import { getDefaultRunsDir, wordStems } from './synthesizer.mjs';
 import { writeJsonAtomic } from './workspace.mjs';
 
 const MOST = 12;
+const MOST_WORDS = 2000;
 const LOOK_TIME_MS = 4 * 60_000;
 const FRESH_MS = 10 * 60_000;
 /** Being looked up in this process. One that isn't here was cut off when Council closed. */
@@ -63,11 +65,11 @@ export function whoLooks(run, ready = workerReady) {
 /** The answer with its step as the owner made it: what they added stands in it, in the same words wherever it is shown or done. */
 export function withAdded(run, finds = readFinds(run.runId)) {
   const added = alonePoints(run).filter((p) => finds.added.includes(p.i)).map((p) => `${finds.points[p.i]?.holds === 'idea' ? 'Also' : 'Also fix'}: ${p.what}`);
-  return added.length ? { ...run, synthesis: { ...run.synthesis, do_first: [run.synthesis.do_first, ...added].join('\n') } } : run;
+  return added.length || finds.tweak ? { ...run, synthesis: { ...run.synthesis, do_first: [finds.tweak || run.synthesis.do_first, ...added].join('\n') } } : run;
 }
 
 /** A place someone names counts when the file is in the project and has that many lines. */
-function realPlace(dir, said) {
+export function realPlace(dir, said) {
   const [, file = '', line = ''] = String(said || '').trim().replaceAll('\\', '/').match(/^(.+?\.\w+)(?::(\d+))?(?:[-,:\s].*)?$/) || [];
   if (!file) return '';
   const full = path.resolve(dir, file), inside = path.relative(dir, full);
@@ -119,6 +121,24 @@ export function addToStep({ run, i, add = true, runsDir = getDefaultRunsDir() })
   if (!point) throw new Error('That is not in this answer any more.');
   if (add && readFinds(run.runId, { runsDir }).points[point.i]?.holds === 'no') throw new Error('That turned out not to be so.');
   change(run.runId, runsDir, (f) => ({ added: [...f.added.filter((x) => x !== point.i), ...(add ? [point.i] : [])] }));
+  return readFinds(run.runId, { runsDir });
+}
+
+/** The step in the owner's own words. Empty, or the same as it was, puts back what the members came to. Changed words were not approved yet. */
+export function tweakStep({ run, text, runsDir = getDefaultRunsDir() }) {
+  const words = String(text || '').trim();
+  if (words.length > MOST_WORDS) throw new Error('That is too long for one step. Make it shorter.');
+  if (scanSecrets(words).findings?.length) throw new Error('There is a password or a secret key in it. Take that out first.');
+  // What they added stands under it already, and only the words of the step itself are changed
+  const now = withAdded(run, readFinds(run.runId, { runsDir })).synthesis?.do_first || '', plain = withAdded(run, { ...readFinds(run.runId, { runsDir }), tweak: '' }).synthesis?.do_first || '';
+  if (words === now) return readFinds(run.runId, { runsDir });
+  const same = !words || words === plain;
+  change(run.runId, runsDir, (f) => ({ tweak: same ? '' : words, approved: '', ...(same ? {} : { added: [] }) }));
+  return readFinds(run.runId, { runsDir });
+}
+/** Their yes to a decision that nobody has to do for them. */
+export function approveStep({ run, approved = true, runsDir = getDefaultRunsDir() }) {
+  change(run.runId, runsDir, () => ({ approved: approved ? new Date().toISOString() : '' }));
   return readFinds(run.runId, { runsDir });
 }
 

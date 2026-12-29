@@ -235,4 +235,7 @@ test('the app does it end to end', async (t) => {
   const out = (await call({ run_id: run.runId, seat_key: 'gemini-3', use_instead: 'custom' })).result.structuredContent;
   assert.deepEqual([out.review.respondedCount, out.review.totalSeats, out.review.failures.length], [3, 3, 0]);
   assert.equal(out.view, 'review');
+  // Someone who was not there the first time gets the same question, and comes on top of everybody who answered
+  const later = (await call({ run_id: out.review.runId, join: { provider: 'custom', model: 'local' } })).result.structuredContent;
+  assert.deepEqual([later.review.respondedCount, later.review.failures.length, later.review.question], [4, 0, out.review.question]);
 });

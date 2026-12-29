@@ -641,6 +641,12 @@ export function againstStep(run) {
   return namesOf(run?.results).filter((name) => said.includes(name));
 }
 
+/**
+ * Two or more members answered, their answers were compared, and nobody would do something else. Only then is it called a
+ * consensus decision. Members can still share a blind spot, so what speaks against it stands under it like always.
+ */
+export const isConsensus = (run) => Boolean(run?.synthesis?.do_first) && (run.results || []).length > 1 && againstStep(run)?.length === 0;
+
 function listDisagreements(run) {
   if (comparisonState(run) !== 'compared') return [];
   const names = namesOf(run?.results);
@@ -1411,7 +1417,7 @@ export function renderCompactCard({
 
   // The one thing to do comes first, then what speaks against it. Everything after that is what it rests on.
   const adviser = soleAdviser({ results, judgeModel });
-  if (synthesis.do_first) lines.push(`**Next step${adviser ? `, from ${adviser} alone` : ''}:** ${synthesis.do_first}`, '');
+  if (synthesis.do_first) lines.push(`**${isConsensus({ results, judgeModel, synthesis }) ? 'Consensus decision' : 'Next step'}${adviser ? `, from ${adviser} alone` : ''}:** ${synthesis.do_first}`, '');
   if (held) lines.push(`**What ${held.by || 'the Lead'} suggested before:** ${held.text} *(no member was told)*`, '');
   const against = againstStep({ results, judgeModel, synthesis });
   if (against && synthesis.conflicts.length > 0) lines.push(against.length ? `*Would do something else first: ${against.join(', ')}.*` : '*Everyone is behind this step. They differ on the points below.*', '');
@@ -1993,12 +1999,25 @@ const PLAIN_RISKS = {
  * Recommends one member to do the approved step. Only the step itself is sized, not every remark in the review: a
  * well-scoped job is a cheaper job. Never reaches a provider the review was not allowed to use.
  */
+/** The exact version, once the Claude app has said which one it is. The app comes first: that is the name people know from their members. */
+const exactClaude = (also, name) => ('Claude ' + (getPlanModels().claude.planModels.find((m) => m.also === also)?.name || name)).replace(/^Claude Claude /, 'Claude ');
+
+/**
+ * Who looks at finished work: somebody the answer could use, and never the one who did it. Another company's AI comes first,
+ * because two models of one maker share more blind spots. With one plan only, it is the other Claude model.
+ */
+export function recommendChecker(run, worker, { ready = () => true } = {}) {
+  const usable = (provider) => (run?.allowedProviders || []).includes(provider) && ready(provider);
+  if (!worker) return null;
+  if (worker.provider !== 'codex' && usable('codex')) return { id: 'codex', provider: 'codex', model: '', name: 'Codex' };
+  if (!usable('claude')) return null;
+  return worker.model === 'sonnet' ? { id: 'opus', provider: 'claude', model: 'opus', name: exactClaude('opus', 'Opus') } : { id: 'sonnet', provider: 'claude', model: 'sonnet', name: exactClaude('sonnet', 'Sonnet') };
+}
+
 export function recommendWorker(run, { ready = () => true } = {}) {
   const usable = (provider) => (run?.allowedProviders || []).includes(provider) && ready(provider);
   if (usable('claude')) {
-    // The exact version, once the Claude app has said which one it is
-    // The app comes first: that is the name people know from their members
-    const exact = (also, name) => ('Claude ' + (getPlanModels().claude.planModels.find((m) => m.also === also)?.name || name)).replace(/^Claude Claude /, 'Claude ');
+    const exact = exactClaude;
     const { tier, signals } = recommendExecutionModel({ directive_body: run?.synthesis?.do_first || '' });
     if (tier !== 'flagship') {
       return { id: 'sonnet', provider: 'claude', model: 'sonnet', name: exact('sonnet', 'Sonnet'), reason: 'This is one clear job, so a cheaper model can handle it.' };
@@ -2024,10 +2043,12 @@ export async function generateDirective({
   readyProviders = null,
   verifyStats = null,
   allowRedact = false,
+  step = '', // the step in the words its owner gave it
   runsDir = getDefaultRunsDir(),
   customCallers = null,
 }) {
   const run = loadSavedRun(runId, { runsDir, workspacePath });
+  if (step && run.synthesis) run.synthesis = { ...run.synthesis, do_first: step };
 
   // Bind saved runs to their originating task when a taskId is active
   if (taskId && run.taskId && run.taskId !== taskId) {

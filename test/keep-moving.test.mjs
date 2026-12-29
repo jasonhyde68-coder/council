@@ -122,7 +122,7 @@ function page(store = {}, over = {}) {
     setInterval: () => 0, clearInterval() {}, setTimeout: (fn) => setImmediate(fn),
     currentFolder: () => (state.scope === 'general' ? '__general__' : state.repoPath), folderKey: (p) => p, sessionForFolder: () => 's', folderViews: new Map(),
     setToast: (m) => toasts.push(m), async loadIdeaBoard() {}, async refreshWork() {}, async refreshPlans() {},
-    openHealth() {}, toAnswer: () => true, openLate() {},
+    openHealth() {}, toAnswer: () => true, openLate() {}, chasedFrom: () => null,
     presentAnswer: (payload, submitted, parent) => { state.shown = [payload, submitted, parent]; },
     callMcpTool: (name, args, ticket) => new Promise((answer) => { calls.push({ name, args, ticket, answer }); }),
   });
@@ -217,7 +217,7 @@ test('a project that is new to Council stays in the list after the first answer'
 test('every session starts with the sidebar closed, and one button opens it and closes it again', () => {
   const html = renderInteractiveFlightCard();
   assert.equal(html.match(/<button[^>]*(?:Open|Close) (?:sidebar|menu)/g).length, 1, 'one button, not one for each way');
-  const classes = () => { const on = new Set(); return { contains: (c) => on.has(c), remove: (c) => on.delete(c), toggle: (c, want = !on.has(c)) => { if (want) on.add(c); else on.delete(c); return want; } }; };
+  const classes = () => { const on = new Set(); return { contains: (c) => on.has(c), add: (c) => on.add(c), remove: (c) => on.delete(c), toggle: (c, want = !on.has(c)) => { if (want) on.add(c); else on.delete(c); return want; } }; };
   const els = {};
   const body = { classList: classes() };
   const saved = {};
@@ -236,7 +236,8 @@ test('every session starts with the sidebar closed, and one button opens it and 
   pressRailButton();
   assert.deepEqual(now(), [false, 'Close sidebar', 'true']);
   toggleRail(false);
-  assert.equal(body.classList.contains('rail-closed'), false, 'on a wide window only the button closes it');
+  assert.equal(body.classList.contains('rail-closed'), true, 'what was opened from the list gets the room');
+  pressRailButton();
   pressRailButton();
   toggleRail(true); // Ctrl+K needs the search box
   assert.equal(els.railToggleBtn.title, 'Close sidebar');

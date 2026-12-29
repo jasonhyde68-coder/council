@@ -5,3 +5,11 @@ node_modules/
 *.log
 .DS_Store
 Thumbs.db
+
+# The opening film's video, sound and pictures stay on the computer they were made on. The code that makes them is here
+/video-ideas/**/*.mp4
+/video-ideas/**/*.wav
+/video-ideas/**/*.png
+/video-ideas/**/assets/
+/video-ideas/**/frames/
+/intro-video/captures/

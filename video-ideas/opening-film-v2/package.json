@@ -1,0 +1,16 @@
+{
+  "name": "council-opening-motion-proof-v2",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sound": "node sound.mjs",
+    "render": "node render.mjs",
+    "render:frames": "node render.mjs --frames-only",
+    "render:4k": "node render.mjs --scale 2"
+  },
+  "dependencies": {
+    "ffmpeg-static": "^5.2.0",
+    "playwright-core": "^1.50.0"
+  }
+}

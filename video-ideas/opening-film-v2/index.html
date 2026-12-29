@@ -1,0 +1,1027 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Council — Opening Film V2 (65s Motion Proof)</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --surface: #141922;
+    --surface-2: #1a202b;
+    --line: rgba(255, 255, 255, 0.11);
+    --ink: #f5f2ea;
+    --muted: #8b94a3;
+    --codex: #2fb58d;
+    --codex-stroke: #10a37f;
+    --claude: #e98a63;
+    --claude-stroke: #d97757;
+    --gemini: #8f8cf5;
+    --gemini-stroke: #7b7ceb;
+    --rose: #fb7185;
+    --emerald: #34d399;
+    --accent: #bcd9ff;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    background: #07090d; color: var(--ink);
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    overflow: hidden; -webkit-font-smoothing: antialiased; user-select: none;
+  }
+  .viewport {
+    position: fixed; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    padding-bottom: 62px;
+  }
+  body.render-mode .viewport { padding-bottom: 0; }
+  body.render-mode .controls, body.render-mode .subtitle-bar { display: none !important; }
+
+  #stage {
+    position: relative; width: 1920px; height: 1080px;
+    background: var(--bg); overflow: hidden;
+    transform-origin: center center;
+    box-shadow: 0 32px 100px rgba(0,0,0,0.75);
+  }
+  body.render-mode #stage { box-shadow: none; }
+
+  .bg-field {
+    position: absolute; inset: 0;
+    background: radial-gradient(ellipse 74% 68% at 50% 48%, #141a24 0%, #0d1117 100%);
+    pointer-events: none;
+  }
+
+  /* ---- Subtle Authentic Council Top Header (12–56s) ---- */
+  #topHeader {
+    position: absolute; left: 48px; right: 48px; top: 34px;
+    display: flex; align-items: center; justify-content: space-between;
+    opacity: 0; pointer-events: none;
+  }
+  .hdr-brand { display: flex; align-items: center; gap: 14px; }
+  .hdr-title { font-size: 18px; font-weight: 700; color: var(--ink); line-height: 1.15; }
+  .hdr-tag { font: italic 400 13.5px/1.3 Georgia, "Times New Roman", serif; color: var(--muted); }
+  .hdr-pill {
+    font-size: 13px; color: var(--muted); padding: 7px 14px; border-radius: 999px;
+    border: 1px solid var(--line); background: rgba(255,255,255,0.025);
+  }
+
+  /* ---- Beat 1 & 2 (00–12s): Controlled Chaos Ideation Windows ---- */
+  .chat-win {
+    position: absolute; width: 610px; height: 455px;
+    background: #141922; border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 16px; box-shadow: 0 28px 80px rgba(0,0,0,0.58);
+    display: flex; flex-direction: column; overflow: hidden;
+    transform-origin: center center; will-change: transform, opacity;
+  }
+  .chat-bar {
+    height: 42px; padding: 0 16px;
+    display: flex; align-items: center; justify-content: space-between;
+    background: #1a202c; border-bottom: 1px solid rgba(255,255,255,0.07);
+    font-size: 13px; color: var(--muted);
+  }
+  .win-dots { display: flex; gap: 7px; }
+  .win-dots span { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,0.16); }
+  .copy-btn {
+    font-size: 12px; padding: 4px 11px; border-radius: 7px;
+    border: 1px solid rgba(255,255,255,0.16); color: #b8c0ce;
+  }
+  .copy-btn.near { border-color: rgba(245,242,234,0.55); color: var(--ink); background: rgba(255,255,255,0.08); }
+  .chat-body { flex: 1; padding: 22px; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; }
+  .chat-scroll { display: flex; flex-direction: column; gap: 12px; }
+  .chat-msg {
+    background: rgba(255,255,255,0.038); border: 1px solid rgba(255,255,255,0.065);
+    border-radius: 11px; padding: 13px 15px; font-size: 15px; color: #b5becc; line-height: 1.48;
+  }
+  .chat-composer {
+    border: 1px solid rgba(255,255,255,0.16); border-radius: 11px; padding: 14px 16px;
+    background: #0f131a; font-size: 16.5px; color: #f0eee8;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .caret { display: inline-block; width: 2.5px; height: 20px; background: var(--ink); vertical-align: -4px; margin-left: 3px; }
+
+  /* Rapid floating human thoughts (00–08s) */
+  #thoughtLayer { position: absolute; inset: 0; pointer-events: none; z-index: 15; }
+  .thought-pill {
+    position: absolute; padding: 16px 24px; border-radius: 14px;
+    background: rgba(20, 25, 34, 0.94); border: 1px solid rgba(255,255,255,0.16);
+    box-shadow: 0 22px 60px rgba(0,0,0,0.65);
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 32px; color: var(--ink); letter-spacing: -0.015em;
+    white-space: nowrap; opacity: 0;
+  }
+
+  /* ---- Main Council Stage (12–65s) ---- */
+  #councilLayer { position: absolute; inset: 0; pointer-events: none; }
+  #svgStage { position: absolute; inset: 0; width: 1920px; height: 1080px; overflow: visible; }
+
+  /* Authentic Council left rail: right-aligned name to the LEFT of rosette */
+  .rosette-node {
+    position: absolute; display: flex; align-items: center; gap: 22px;
+    transform-origin: right center; opacity: 0;
+  }
+  .rosette-meta { width: 190px; text-align: right; }
+  .rosette-name { font-size: 21px; font-weight: 600; color: var(--ink); letter-spacing: -0.01em; }
+  .rosette-sub { font-size: 14px; color: var(--muted); margin-top: 3px; }
+
+  /* Authentic Council Composer (Beat 3 & Beat 8) */
+  #composerWrap {
+    position: absolute; left: 780px; top: 318px; width: 960px;
+    opacity: 0;
+  }
+  .comp-head {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 56px; font-weight: 400; color: var(--ink);
+    letter-spacing: -0.025em; line-height: 1.12; margin-bottom: 14px;
+  }
+  .comp-sub { font-size: 17px; color: var(--muted); margin-bottom: 26px; }
+  .comp-box {
+    background: #121720; border: 1.5px solid rgba(255,255,255,0.22);
+    border-radius: 20px; padding: 30px 34px;
+    box-shadow: 0 26px 70px rgba(0,0,0,0.5);
+  }
+  .comp-input {
+    font-size: 28px; color: var(--ink); min-height: 68px; line-height: 1.35;
+  }
+  .comp-foot {
+    margin-top: 26px; display: flex; align-items: center; justify-content: flex-end; gap: 14px;
+  }
+  .btn-soft {
+    padding: 13px 24px; border-radius: 999px; font-size: 16px; font-weight: 600;
+    background: rgba(188,217,255,0.14); color: var(--accent); border: 1px solid rgba(188,217,255,0.28);
+  }
+  #askCouncilBtn {
+    padding: 13px 28px; border-radius: 999px; font-size: 16px; font-weight: 600;
+    background: var(--ink); color: #0d1117; transform-origin: center center;
+  }
+
+  /* Primary Reading Area (Beats 3, 4, 5) — LARGE for phone/social readability */
+  #readingArea {
+    position: absolute; left: 820px; top: 310px; width: 950px;
+    opacity: 0;
+  }
+  .read-eyebrow {
+    display: flex; align-items: center; gap: 12px;
+    font-size: 16px; color: var(--muted); margin-bottom: 18px;
+  }
+  .read-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--emerald); }
+  .read-question {
+    font-size: 22px; color: rgba(245,242,234,0.78); margin-bottom: 18px; font-weight: 500;
+  }
+  .read-answer {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 56px; line-height: 1.16; color: var(--ink);
+    letter-spacing: -0.022em; font-weight: 400;
+  }
+  .read-note {
+    margin-top: 22px; font-size: 16px; color: var(--muted);
+  }
+
+  /* Beat 5: Unexpected Discovery Card (34–43s) */
+  #discoveryCard {
+    position: absolute; left: 820px; top: 645px; width: 940px;
+    padding: 32px 38px; border-radius: 20px;
+    background: rgba(143,140,245,0.09);
+    border: 1.5px solid rgba(143,140,245,0.38);
+    box-shadow: 0 24px 64px rgba(0,0,0,0.45);
+    opacity: 0;
+  }
+  .disc-eyebrow { font-size: 15px; color: #b4b1ff; font-weight: 600; margin-bottom: 12px; letter-spacing: .02em; }
+  .disc-serif {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 44px; line-height: 1.2; color: var(--ink); letter-spacing: -0.018em;
+  }
+
+  /* Beat 6: Authentic 6-Stage Vertical Council Journey (43–50s) */
+  #journeyRail {
+    position: absolute; left: 650px; top: 270px; width: 210px;
+    display: flex; flex-direction: column; gap: 36px;
+    opacity: 0;
+  }
+  .j-step { display: flex; align-items: center; gap: 16px; font-size: 18px; color: var(--muted); font-weight: 500; }
+  .j-step.active { color: var(--ink); font-weight: 600; }
+  .j-dot {
+    width: 28px; height: 28px; border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.28); background: var(--bg);
+    display: grid; place-items: center; font-size: 14px; font-weight: 700; flex: none;
+  }
+  .j-dot.done { border-color: var(--ink); background: var(--ink); color: var(--bg); }
+  .j-dot.proved { border-color: var(--emerald); background: var(--emerald); color: var(--bg); }
+  .j-dot.bad { border-color: var(--rose); background: var(--rose); color: var(--bg); }
+  .j-dot.now { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(188,217,255,0.18); }
+
+  #journeyDetail {
+    position: absolute; left: 930px; top: 340px; width: 840px;
+    opacity: 0;
+  }
+  .jd-tag { font-size: 15px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 14px; }
+  .jd-title { font-family: Georgia, "Times New Roman", serif; font-size: 48px; line-height: 1.18; color: var(--ink); margin-bottom: 20px; }
+  .jd-card {
+    background: #141922; border: 1px solid var(--line); border-radius: 16px;
+    padding: 24px 28px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 17px; line-height: 1.65; color: #d1d8e3; white-space: pre-line;
+  }
+
+  /* Beat 7: Possibilities Montage (50–56s) */
+  #montageWrap {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 0 180px; text-align: center; opacity: 0;
+  }
+  #montageTag { font-size: 15px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 22px; }
+  #montageText {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 64px; line-height: 1.15; color: var(--ink); letter-spacing: -0.024em;
+  }
+
+  /* Beat 8: Viewer's Turn Centered Composer (56–60s) */
+  #viewerWrap {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    opacity: 0;
+  }
+  .viewer-q {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 64px; color: var(--ink); letter-spacing: -0.025em; margin-bottom: 34px;
+  }
+  .viewer-box {
+    width: 920px; height: 112px; border-radius: 20px;
+    background: #121720; border: 1.5px solid rgba(255,255,255,0.22);
+    padding: 0 34px; display: flex; align-items: center; justify-content: space-between;
+    font-size: 26px; color: var(--muted);
+    box-shadow: 0 28px 80px rgba(0,0,0,0.55);
+  }
+
+  /* Beat 9: Signature (60–65s) */
+  #signatureText {
+    position: absolute; left: 0; right: 0; top: 586px;
+    text-align: center; opacity: 0;
+  }
+  .brand-name { font-size: 68px; font-weight: 700; letter-spacing: -0.022em; color: var(--ink); line-height: 1.1; }
+  .brand-tag {
+    margin-top: 16px;
+    font: italic 400 30px/1.4 Georgia, "Times New Roman", serif;
+    color: rgba(245,242,234,0.84);
+  }
+
+  /* Cursor */
+  #cursor {
+    position: absolute; left: 0; top: 0; z-index: 60;
+    pointer-events: none; filter: drop-shadow(0 6px 14px rgba(0,0,0,0.7)); opacity: 0;
+  }
+
+  /* Interactive Controls & Captions */
+  .subtitle-bar {
+    position: fixed; left: 50%; bottom: 76px; transform: translateX(-50%);
+    background: rgba(13,17,23,0.88); border: 1px solid rgba(255,255,255,0.14);
+    backdrop-filter: blur(8px); padding: 9px 22px; border-radius: 999px;
+    font-family: Georgia, "Times New Roman", serif; font-size: 17px; color: var(--ink);
+    white-space: nowrap; pointer-events: none; transition: opacity .18s;
+  }
+  .controls {
+    position: fixed; left: 0; right: 0; bottom: 0; height: 62px;
+    background: #10141c; border-top: 1px solid rgba(255,255,255,0.1);
+    display: flex; align-items: center; gap: 14px; padding: 0 22px; z-index: 100;
+  }
+  .ctrl-btn {
+    background: #1a202c; border: 1px solid rgba(255,255,255,0.14); color: var(--ink);
+    padding: 7px 14px; border-radius: 8px; font-size: 12.5px; font-weight: 500; cursor: pointer;
+  }
+  .ctrl-btn.primary { background: var(--ink); color: #0d1117; border-color: var(--ink); font-weight: 600; }
+  #scrubber { flex: 1; accent-color: #f5f2ea; cursor: pointer; }
+  #beatLabel { font-size: 12px; color: #c7ceda; min-width: 215px; }
+  #timeReadout { font-family: ui-monospace, monospace; font-size: 12px; color: var(--muted); min-width: 106px; text-align: right; }
+</style>
+</head>
+<body>
+<div class="viewport">
+  <div id="stage">
+    <div class="bg-field"></div>
+
+    <!-- Subtle Authentic Council Header -->
+    <div id="topHeader">
+      <div class="hdr-brand">
+        <svg width="38" height="38" viewBox="0 0 36 36" fill="none" stroke-width="2.5" stroke-linecap="round">
+          <path d="M2 6C18 6 12 18 30 18" stroke="#e98a63"/>
+          <path d="M2 18H30" stroke="#2fb58d"/>
+          <path d="M2 30C18 30 12 18 30 18" stroke="#8f8cf5"/>
+          <circle cx="30" cy="18" r="4" fill="#f5f2ea"/>
+        </svg>
+        <div>
+          <div class="hdr-title">Council</div>
+          <div class="hdr-tag">One invocation. Multiple minds. One direction.</div>
+        </div>
+      </div>
+      <div id="hdrBadge" class="hdr-pill">Illustrative scenario</div>
+    </div>
+
+    <!-- BEAT 1 & 2: Three Competing Chat Windows -->
+    <div id="chat0" class="chat-win">
+      <div class="chat-bar"><div class="win-dots"><span></span><span></span><span></span></div><span style="color:var(--codex);font-weight:600;">Chat 1</span><span class="copy-btn">Copy</span></div>
+      <div class="chat-body">
+        <div id="cscroll0" class="chat-scroll">
+          <div class="chat-msg">Context pasted from earlier thread — wait, which version of the spec was that?</div>
+          <div class="chat-msg">Before answering, could you paste the constraints from your other conversation?</div>
+        </div>
+        <div class="chat-composer"><span id="ctext0">What if we built something that…</span><span class="caret"></span></div>
+      </div>
+    </div>
+    <div id="chat1" class="chat-win" style="z-index:5;">
+      <div class="chat-bar"><div class="win-dots"><span></span><span></span><span></span></div><span style="color:var(--claude);font-weight:600;">Chat 2</span><span id="copyTarget" class="copy-btn">Copy</span></div>
+      <div class="chat-body">
+        <div id="cscroll1" class="chat-scroll">
+          <div class="chat-msg">Wait, what if it was free? Let me paste the pricing notes back in…</div>
+          <div class="chat-msg">Here are 9 different approaches depending on whether you optimize for speed or…</div>
+        </div>
+        <div class="chat-composer"><span id="ctext1">Are we solving the wrong problem?</span><span class="caret"></span></div>
+      </div>
+    </div>
+    <div id="chat2" class="chat-win">
+      <div class="chat-bar"><div class="win-dots"><span></span><span></span><span></span></div><span style="color:var(--gemini);font-weight:600;">Chat 3</span><span class="copy-btn">Copy</span></div>
+      <div class="chat-body">
+        <div id="cscroll2" class="chat-scroll">
+          <div class="chat-msg">Where did I save that idea? Comparing three tabs of overlapping replies…</div>
+          <div class="chat-msg">Let me run that by Codex — no, wait, what did Claude say earlier?</div>
+        </div>
+        <div class="chat-composer"><span id="ctext2">Could this work on mobile?</span><span class="caret"></span></div>
+      </div>
+    </div>
+
+    <!-- Rapid Human Thought Fragments (00–08s) -->
+    <div id="thoughtLayer"></div>
+
+    <!-- MAIN COUNCIL STAGE (09–65s) -->
+    <div id="councilLayer">
+      <svg id="svgStage" viewBox="0 0 1920 1080" fill="none"></svg>
+
+      <!-- Left Rail Rosettes (Authentic Order: Codex, Claude, Gemini) -->
+      <div id="rosette0" class="rosette-node"></div>
+      <div id="rosette1" class="rosette-node"></div>
+      <div id="rosette2" class="rosette-node"></div>
+
+      <!-- Beat 3: Authentic Council Composer -->
+      <div id="composerWrap">
+        <div class="comp-head">What are you trying to decide?</div>
+        <div class="comp-sub">Each member answers on its own. You get one next step.</div>
+        <div class="comp-box">
+          <div class="comp-input"><span id="compTyped"></span><span class="caret"></span></div>
+          <div class="comp-foot">
+            <div class="btn-soft">Ask your Lead</div>
+            <div id="askCouncilBtn">Ask Council ↗</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Beats 3, 4, 5: Large Primary Reading Area -->
+      <div id="readingArea">
+        <div class="read-eyebrow"><span class="read-dot"></span><span id="readStatus">Council has an answer</span></div>
+        <div id="readQuestion" class="read-question"></div>
+        <div id="readAnswer" class="read-answer"></div>
+        <div id="readNote" class="read-note"></div>
+      </div>
+
+      <!-- Beat 5: Unexpected Discovery Card (34–43s) -->
+      <div id="discoveryCard">
+        <div class="disc-eyebrow">Only Gemini saw · conceptual branch</div>
+        <div class="disc-serif">What if we removed the navigation entirely?</div>
+      </div>
+
+      <!-- Beat 6: Real 6-Stage Council Journey (43–50s) -->
+      <div id="journeyRail">
+        <div class="j-step" id="js0"><span class="j-dot" id="jd0"></span><span>Ask</span></div>
+        <div class="j-step" id="js1"><span class="j-dot" id="jd1"></span><span>Answers</span></div>
+        <div class="j-step" id="js2"><span class="j-dot" id="jd2"></span><span>Next step</span></div>
+        <div class="j-step" id="js3"><span class="j-dot" id="jd3"></span><span>Work</span></div>
+        <div class="j-step" id="js4"><span class="j-dot" id="jd4"></span><span>Check</span></div>
+        <div class="j-step" id="js5"><span class="j-dot" id="jd5"></span><span>Done</span></div>
+      </div>
+
+      <div id="journeyDetail">
+        <div id="jdTag" class="jd-tag">Work</div>
+        <div id="jdTitle" class="jd-title">Working copy ready on branch</div>
+        <div id="jdCard" class="jd-card"></div>
+      </div>
+
+      <!-- Beat 7: Possibilities Montage (50–56s) -->
+      <div id="montageWrap">
+        <div id="montageTag">Whatever you're working on</div>
+        <div id="montageText">Challenge my business plan.</div>
+      </div>
+
+      <!-- Beat 8: Viewer's Turn (56–60s) -->
+      <div id="viewerWrap">
+        <div class="viewer-q">What are you trying to decide?</div>
+        <div class="viewer-box">
+          <span><span class="caret" id="viewerCaret" style="height:28px;"></span></span>
+          <span style="font-size:15px;padding:11px 24px;border-radius:999px;background:var(--ink);color:#0d1117;font-weight:600;">Ask Council ↗</span>
+        </div>
+      </div>
+
+      <!-- Beat 9: Signature (60–65s) -->
+      <div id="signatureText">
+        <div class="brand-name">Council</div>
+        <div class="brand-tag">One invocation. Multiple minds. One direction.</div>
+      </div>
+    </div>
+
+    <!-- Cursor -->
+    <svg id="cursor" width="38" height="46" viewBox="0 0 24 30" fill="none">
+      <path d="M2 2L2 24L8.2 18.4L12.8 27L16.2 25.2L11.6 16.8L19.5 16.8L2 2Z" fill="#f5f2ea" stroke="#0d1117" stroke-width="1.8" stroke-linejoin="round"/>
+    </svg>
+  </div>
+</div>
+
+<div id="subtitleBar" class="subtitle-bar" style="opacity:0;"></div>
+
+<div class="controls">
+  <button id="playPauseBtn" class="ctrl-btn primary">Play</button>
+  <button id="replayBtn" class="ctrl-btn">Replay</button>
+  <button id="subToggleBtn" class="ctrl-btn">Captions: On</button>
+  <input id="scrubber" type="range" min="0" max="65" step="0.01" value="0" />
+  <div id="beatLabel">00–08s · Inside the human mind</div>
+  <div id="timeReadout">00.00 / 65.00s</div>
+</div>
+
+<script>
+const DURATION = 65.0;
+const params = new URLSearchParams(location.search);
+if (params.get('render') === '1') document.body.classList.add('render-mode');
+
+// Authentic Council member order & exact rosette math from src/flow-page.mjs
+const MEMBERS = [
+  { id: 'codex',  name: 'Codex',  color: '#2fb58d', stroke: '#10a37f', sign: [16, 14.4, 21.6, -8.6, 54, -12], y: 390 },
+  { id: 'claude', name: 'Claude', color: '#e98a63', stroke: '#d97757', sign: [16, 5.6, 17, -13.5, 23, -12],   y: 540 },
+  { id: 'gemini', name: 'Gemini', color: '#8f8cf5', stroke: '#7b7ceb', sign: [16, 8.6, 20, -10, 0, 0],        y: 690 },
+];
+
+function makeRosetteSvg(m, size = 76) {
+  const [n, rx, ry, out, tilt, about] = m.sign;
+  let ovals = '';
+  for (let j = 0; j < n; j++) {
+    ovals += `<ellipse cx="36" cy="${36 + out}" rx="${rx}" ry="${ry}" transform="rotate(${(j * 360 / n).toFixed(2)} 36 36) rotate(${tilt} 36 ${36 + about})"/>`;
+  }
+  return `<svg width="${size}" height="${size}" viewBox="0 0 72 72" fill="none" stroke="${m.stroke}" stroke-width="1.55">${ovals}</svg>`;
+}
+
+MEMBERS.forEach((m, i) => {
+  const el = document.getElementById('rosette' + i);
+  el.innerHTML = `<div class="rosette-meta"><div class="rosette-name">${m.name}</div><div class="rosette-sub" id="rsub${i}">Independent</div></div>${makeRosetteSvg(m, 78)}`;
+});
+
+// Rapid human thoughts for Beat 1 (00–08s)
+const THOUGHTS = [
+  { t0: 0.45, t1: 1.55, x: 320, y: 210, text: 'What if we built something that…' },
+  { t0: 1.15, t1: 2.25, x: 960, y: 170, text: 'Has anyone already done this?' },
+  { t0: 1.85, t1: 2.95, x: 240, y: 740, text: 'How would we monetize it?' },
+  { t0: 2.55, t1: 3.65, x: 980, y: 770, text: 'Wait, what if it was free?' },
+  { t0: 3.20, t1: 4.30, x: 520, y: 460, text: 'Could this work on mobile?' },
+  { t0: 3.95, t1: 4.95, x: 1080, y: 310, text: 'Where did I save that idea?' },
+  { t0: 4.55, t1: 5.55, x: 260, y: 350, text: 'What am I missing?' },
+  { t0: 5.10, t1: 6.05, x: 980, y: 610, text: 'Should I ask Claude?' },
+  { t0: 5.65, t1: 6.60, x: 340, y: 630, text: 'What does Gemini think?' },
+  { t0: 6.20, t1: 7.20, x: 920, y: 240, text: 'Let me run that by Codex.' },
+  { t0: 6.80, t1: 7.95, x: 540, y: 500, text: 'Are we solving the wrong problem?' },
+];
+const thoughtLayer = document.getElementById('thoughtLayer');
+const thoughtEls = THOUGHTS.map((th) => {
+  const div = document.createElement('div');
+  div.className = 'thought-pill';
+  div.style.left = th.x + 'px';
+  div.style.top = th.y + 'px';
+  div.textContent = th.text;
+  thoughtLayer.appendChild(div);
+  return { el: div, ...th };
+});
+
+// Breadth scenarios (20–34s, 3.5s each)
+const SCENARIOS = [
+  { tag: 'Business · illustrative', q: 'Should I open a second location?', a: 'Test demand with a weekend pop-up first.', note: '3/3 independent perspectives converged on validating local demand before signing a lease.' },
+  { tag: 'Development · illustrative', q: 'Is this ready to ship?', a: "Two open tabs can overwrite the same customer's work.", note: 'Flagged during blind code review before merging to main.' },
+  { tag: 'Learning · illustrative', q: "Teach me what I'm getting wrong.", a: "Let's start with the assumption you're making.", note: 'Independent reviewers surfaced the hidden premise behind the question.' },
+  { tag: 'Entrepreneurship · illustrative', q: 'I want to use AI in my business. Where do I start?', a: 'Start with the task you repeat every morning.', note: 'Practical direction grounded in immediate daily leverage.' },
+];
+
+// Possibilities montage (50–56s)
+const MONTAGE = [
+  'Challenge my business plan.',
+  'Review this contract.',
+  'Find the flaw in my reasoning.',
+  'Help me understand this.',
+  'What should I build next?',
+  'Connect these ideas.',
+  'What have I overlooked?',
+  'What would you do differently?',
+  'What question should I be asking?',
+];
+
+// Build exact 21-strand woven filaments (j = -10..10) + pulses + branch + journey return arc + convergence dot
+const svg = document.getElementById('svgStage');
+const SVG_NS = 'http://www.w3.org/2000/svg';
+function svgEl(tag, attrs = {}) {
+  const e = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+  return e;
+}
+
+const WIDE = 10;
+const threadGroups = MEMBERS.map((m) => {
+  const g = svgEl('g', { opacity: 0 });
+  const strands = [];
+  for (let j = -WIDE; j <= WIDE; j++) {
+    const isCore = j === 0;
+    const baseOp = isCore ? 0.94 : Number((0.34 - Math.abs(j) * (0.24 / WIDE)).toFixed(3));
+    const p = svgEl('path', {
+      stroke: m.color,
+      'stroke-width': isCore ? 1.65 : 0.8,
+      'stroke-opacity': baseOp,
+      'stroke-linecap': 'round',
+      fill: 'none',
+      pathLength: 100,
+    });
+    g.appendChild(p);
+    strands.push({ el: p, j, isCore, baseOp });
+  }
+  const pulse = svgEl('circle', { r: 5.5, fill: m.color, opacity: 0 });
+  const pulseHalo = svgEl('circle', { r: 14, fill: m.color, opacity: 0 });
+  const ansDot = svgEl('circle', { r: 5.5, fill: m.color, opacity: 0 });
+  g.append(pulseHalo, pulse, ansDot);
+  svg.appendChild(g);
+  return { g, strands, pulse, pulseHalo, ansDot, member: m };
+});
+
+// Divergent purple branch (Beat 5: 34–43s)
+const forkGroup = svgEl('g', { opacity: 0 });
+const forkStrands = [];
+for (let j = -4; j <= 4; j++) {
+  const isCore = j === 0;
+  const p = svgEl('path', {
+    stroke: '#8f8cf5',
+    'stroke-width': isCore ? 2.6 : 0.8,
+    'stroke-opacity': isCore ? 0.96 : Number((0.32 - Math.abs(j) * 0.065).toFixed(3)),
+    'stroke-linecap': 'round',
+    fill: 'none',
+    pathLength: 100,
+  });
+  forkGroup.appendChild(p);
+  forkStrands.push({ el: p, j, isCore });
+}
+const forkDot = svgEl('circle', { r: 7.5, fill: '#8f8cf5', opacity: 0 });
+forkGroup.appendChild(forkDot);
+svg.appendChild(forkGroup);
+
+// Journey vertical connector line + rose return arc (Check -> Work)
+const journeyLine = svgEl('line', { x1: 664, y1: 284, x2: 664, y2: 604, stroke: 'rgba(245,242,234,0.28)', 'stroke-width': 2, opacity: 0 });
+const returnArc = svgEl('path', { stroke: '#fb7185', 'stroke-width': 2.6, 'stroke-linecap': 'round', fill: 'none', pathLength: 100, opacity: 0 });
+svg.append(journeyLine, returnArc);
+
+// Single convergence white dot (becomes the final logo white dot!)
+const convergeDot = svgEl('circle', { cx: 740, cy: 540, r: 8.5, fill: '#f5f2ea', opacity: 0 });
+svg.appendChild(convergeDot);
+
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const norm = (t, t0, t1) => clamp((t - t0) / (t1 - t0));
+const easeOut = (x) => 1 - Math.pow(1 - x, 3);
+const easeInOut = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+
+function cubicPt(p0, p1, p2, p3, u) {
+  const m = 1 - u;
+  return [
+    m*m*m*p0[0] + 3*m*m*u*p1[0] + 3*m*u*u*p2[0] + u*u*u*p3[0],
+    m*m*m*p0[1] + 3*m*m*u*p1[1] + 3*m*u*u*p2[1] + u*u*u*p3[1],
+  ];
+}
+
+// Exact Council logo mark coordinates (centered at 960, 470, scaled 4.5x)
+// Note: in council-mark.svg, top=Claude(#e98a63), mid=Codex(#2fb58d), bot=Gemini(#8f8cf5)
+const MARK_SCALE = 4.5;
+const MARK_OX = 960 - 18 * MARK_SCALE;
+const MARK_OY = 470 - 18 * MARK_SCALE;
+const MARK_BY_MEMBER = [
+  // index 0 = Codex -> middle straight line M2 18 H30
+  [[2,18], [11,18], [20,18], [30,18]],
+  // index 1 = Claude -> top curve M2 6 C18 6 12 18 30 18
+  [[2,6], [18,6], [12,18], [30,18]],
+  // index 2 = Gemini -> bottom curve M2 30 C18 30 12 18 30 18
+  [[2,30], [18,30], [12,18], [30,18]],
+].map((pts) => pts.map(([x, y]) => [MARK_OX + x * MARK_SCALE, MARK_OY + y * MARK_SCALE]));
+const MARK_DOT = [MARK_OX + 30 * MARK_SCALE, MARK_OY + 18 * MARK_SCALE];
+const MARK_DOT_R = 4.0 * MARK_SCALE;
+
+const SUBTITLES = [
+  [0.6, 3.4, 'Everyone is asking which AI is best.'],
+  [4.0, 7.5, 'For writing? For coding? For research? For design?'],
+  [8.8, 11.4, "What if you didn't have to choose?"],
+  [13.0, 16.8, 'Ask once. Let them think independently.'],
+  [21.0, 24.2, 'Compare perspectives.'],
+  [25.2, 28.2, 'Challenge assumptions.'],
+  [29.2, 32.4, 'Find a direction.'],
+  [35.0, 41.2, 'Because sometimes, the most valuable answer is the one nobody else considered.'],
+  [43.6, 49.2, 'From an idea to a decision. From a decision to something real.'],
+  [50.8, 54.0, "Whatever you're working on."],
+  [60.8, 61.9, 'Council.'],
+  [62.2, 64.6, 'One invocation. Multiple minds. One direction.'],
+];
+
+const BEATS = [
+  [0, 8, '00–08s · Inside the human mind'],
+  [8, 12, '08–12s · The interruption'],
+  [12, 20, '12–20s · One invocation'],
+  [20, 34, '20–34s · The breadth of Council'],
+  [34, 43, '34–43s · The unexpected discovery'],
+  [43, 50, '43–50s · From thinking to doing'],
+  [50, 56, '50–56s · Possibilities'],
+  [56, 60, "56–60s · The viewer's turn"],
+  [60, 65.1, '60–65s · The signature'],
+];
+window.__BEATS = BEATS;
+
+let showCaptions = true;
+
+function renderAt(t) {
+  t = clamp(t, 0, DURATION);
+
+  // --- TOP HEADER (gentle during Council scenes 11.5–55.8s) ---
+  const hdrOp = easeOut(norm(t, 11.5, 12.3)) * (1 - easeInOut(norm(t, 55.2, 56.0)));
+  document.getElementById('topHeader').style.opacity = hdrOp;
+  const hdrBadge = document.getElementById('hdrBadge');
+  if (t >= 34 && t < 43) hdrBadge.textContent = 'Conceptual branch visualization';
+  else if (t >= 43 && t < 50) hdrBadge.textContent = 'Council journey · staged offline';
+  else hdrBadge.textContent = 'Illustrative scenario';
+
+  // --- BEAT 1 & 2: CHAOS WINDOWS & INTERRUPTION MORPH (00–12s) ---
+  const chats = [
+    { el: document.getElementById('chat0'), x: 90,   y: 120, rot: -1.6, tx: 330, ty: 390 },
+    { el: document.getElementById('chat1'), x: 655,  y: 325, rot: 0.9,  tx: 330, ty: 540 },
+    { el: document.getElementById('chat2'), x: 1220, y: 155, rot: 1.7,  tx: 330, ty: 690 },
+  ];
+  const morph = easeInOut(norm(t, 9.4, 11.4));
+  chats.forEach((c, i) => {
+    if (t >= 11.7) { c.el.style.opacity = 0; return; }
+    if (t < 8.0) {
+      const jitter = Math.sin(t * (2.4 + i * 0.7) + i) * (4 + t * 0.6);
+      c.el.style.opacity = 1;
+      c.el.style.transform = `translate(${c.x + jitter * 0.5}px, ${c.y + jitter}px) rotate(${c.rot}deg) scale(1)`;
+      c.el.style.borderRadius = '16px';
+      document.getElementById('cscroll' + i).style.transform = `translateY(${-Math.min(72, t * (9 + i * 3.5))}px)`;
+    } else {
+      const cx = lerp(c.x, c.tx - 305, morph);
+      const cy = lerp(c.y, c.ty - 227, morph);
+      const sc = lerp(1, 0.13, morph);
+      c.el.style.opacity = 1 - easeInOut(norm(t, 10.1, 11.4));
+      c.el.style.transform = `translate(${cx}px, ${cy}px) rotate(${lerp(c.rot, 0, morph)}deg) scale(${sc})`;
+      c.el.style.borderRadius = `${lerp(16, 320, morph)}px`;
+    }
+  });
+  document.getElementById('copyTarget').classList.toggle('near', t >= 8.2 && t < 9.5);
+
+  // Floating human thoughts (00–08s, vanish abruptly at 8.1s)
+  thoughtEls.forEach((th) => {
+    if (t >= 8.15) { th.el.style.opacity = 0; return; }
+    const enter = easeOut(norm(t, th.t0, th.t0 + 0.18));
+    const exit = 1 - easeInOut(norm(t, th.t1 - 0.22, th.t1));
+    const op = t >= th.t0 && t <= th.t1 ? enter * exit : 0;
+    th.el.style.opacity = op;
+    th.el.style.transform = `translateY(${lerp(12, 0, enter)}px) scale(${lerp(0.96, 1, enter)})`;
+  });
+
+  // --- CURSOR (00–14.5s) ---
+  const cur = document.getElementById('cursor');
+  let curX = 960, curY = 520, curOp = 0;
+  if (t < 8.0) {
+    curOp = 1;
+    const cyc = (t * 0.65) % 3;
+    if (cyc < 1) { const u = easeInOut(cyc); curX = lerp(380, 960, u); curY = lerp(360, 540, u); }
+    else if (cyc < 2) { const u = easeInOut(cyc - 1); curX = lerp(960, 1480, u); curY = lerp(540, 390, u); }
+    else { const u = easeInOut(cyc - 2); curX = lerp(1480, 380, u); curY = lerp(390, 360, u); }
+  } else if (t < 9.8) {
+    // Approaches Copy on Chat 2 (1205, 348) and stops dead at 8.35s!
+    const u = easeOut(norm(t, 8.0, 8.35));
+    curX = lerp(960, 1185, u); curY = lerp(520, 355, u);
+    curOp = 1 - norm(t, 9.2, 9.7);
+  } else if (t >= 12.8 && t < 14.7) {
+    const u = easeInOut(norm(t, 12.8, 13.6));
+    curX = lerp(1380, 1615, u); curY = lerp(690, 594, u);
+    curOp = norm(t, 12.8, 13.0) * (1 - norm(t, 14.1, 14.6));
+  }
+  cur.style.opacity = curOp;
+  cur.style.transform = `translate(${curX}px, ${curY}px)`;
+
+  // --- ROSETTES (10.3–55.6s) ---
+  const rosIn = easeOut(norm(t, 10.3, 11.4));
+  const rosOut = 1 - easeInOut(norm(t, 55.2, 56.0));
+  const rosOp = rosIn * rosOut * (t >= 50 && t < 56 ? 0.25 : 1);
+  const ansTimes = [15.1, 15.9, 16.7];
+
+  MEMBERS.forEach((m, i) => {
+    const el = document.getElementById('rosette' + i);
+    const boost = t >= ansTimes[i] && t < 20 ? 1 + 0.06 * Math.exp(-Math.pow((t - ansTimes[i]) * 2.4, 2)) : 1;
+    el.style.opacity = rosOp;
+    el.style.transform = `translate(115px, ${m.y - 39}px) scale(${lerp(0.86, 1, rosIn) * boost})`;
+    const sub = document.getElementById('rsub' + i);
+    if (t < 13.7) sub.textContent = 'Ready';
+    else if (t < ansTimes[i]) sub.textContent = 'Thinking';
+    else if (t >= 37.6 && t < 43.0 && i === 2) sub.textContent = 'Saw another path';
+    else sub.textContent = 'Answered';
+  });
+
+  // --- BEAT 3: AUTHENTIC COMPOSER (12.0–15.1s) ---
+  const compIn = easeOut(norm(t, 11.9, 12.6));
+  const compOut = 1 - easeInOut(norm(t, 14.6, 15.2));
+  const compWrap = document.getElementById('composerWrap');
+  compWrap.style.opacity = compIn * compOut;
+  compWrap.style.transform = `translateY(${lerp(16, 0, compIn)}px)`;
+  const fullQ = 'How can we make checkout faster?';
+  const typedChars = Math.floor(clamp(norm(t, 12.0, 13.2)) * fullQ.length);
+  document.getElementById('compTyped').textContent = fullQ.slice(0, typedChars);
+  const press = t >= 13.62 && t <= 13.92 ? Math.sin(norm(t, 13.62, 13.92) * Math.PI) : 0;
+  document.getElementById('askCouncilBtn').style.transform = `scale(${1 - press * 0.05})`;
+
+  // --- BEATS 3, 4, 5: PRIMARY READING AREA (17.2–43.0s) ---
+  const readArea = document.getElementById('readingArea');
+  let readOp = 0, readY = 310;
+  if (t >= 17.2 && t < 20.0) {
+    readOp = easeOut(norm(t, 17.2, 17.9)) * (1 - norm(t, 19.6, 20.0));
+    document.getElementById('readStatus').textContent = 'Council has an answer';
+    document.getElementById('readQuestion').textContent = 'How can we make checkout faster?';
+    document.getElementById('readAnswer').textContent = 'Let customers check out as guests.';
+    document.getElementById('readNote').textContent = 'Illustrative example · 3/3 members converged at Next step';
+  } else if (t >= 20.0 && t < 34.0) {
+    const idx = Math.min(3, Math.floor((t - 20.0) / 3.5));
+    const localT = (t - 20.0) - idx * 3.5;
+    const sc = SCENARIOS[idx];
+    readOp = easeOut(norm(localT, 0.0, 0.35)) * (1 - norm(localT, 3.15, 3.5));
+    document.getElementById('readStatus').textContent = sc.tag;
+    document.getElementById('readQuestion').textContent = sc.q;
+    const ansReveal = easeOut(norm(localT, 0.65, 1.05));
+    document.getElementById('readAnswer').textContent = sc.a;
+    document.getElementById('readAnswer').style.opacity = ansReveal;
+    document.getElementById('readNote').textContent = sc.note;
+    document.getElementById('readNote').style.opacity = ansReveal;
+  } else if (t >= 34.0 && t < 43.0) {
+    readY = lerp(310, 225, easeInOut(norm(t, 37.3, 38.4)));
+    readOp = easeOut(norm(t, 34.0, 34.6)) * (1 - norm(t, 42.4, 43.0));
+    document.getElementById('readStatus').textContent = 'Prevailing recommendation · Next step';
+    document.getElementById('readQuestion').textContent = 'How do I simplify this navigation?';
+    document.getElementById('readAnswer').textContent = 'Group the controls by task.';
+    document.getElementById('readAnswer').style.opacity = easeOut(norm(t, 34.8, 35.4));
+    document.getElementById('readNote').textContent = '';
+  }
+  if (t < 20.0 || t >= 34.0) {
+    document.getElementById('readAnswer').style.opacity = 1;
+    document.getElementById('readNote').style.opacity = 1;
+  }
+  readArea.style.opacity = readOp;
+  readArea.style.top = readY + 'px';
+
+  // --- BEAT 5: DISCOVERY CARD (38.0–43.0s) ---
+  const discIn = easeOut(norm(t, 38.2, 39.2));
+  const discOut = 1 - easeInOut(norm(t, 42.4, 43.0));
+  const discCard = document.getElementById('discoveryCard');
+  discCard.style.opacity = discIn * discOut;
+  discCard.style.transform = `translateY(${lerp(18, 0, discIn)}px)`;
+
+  // --- BEAT 6: REAL 6-STAGE COUNCIL JOURNEY (43–50s) ---
+  const jIn = easeOut(norm(t, 43.0, 43.6));
+  const jOut = 1 - easeInOut(norm(t, 49.5, 50.0));
+  const jOp = jIn * jOut;
+  document.getElementById('journeyRail').style.opacity = jOp;
+  document.getElementById('journeyDetail').style.opacity = jOp;
+  journeyLine.setAttribute('opacity', (jOp * 0.9).toFixed(3));
+
+  if (t >= 43.0 && t < 50.0) {
+    const jt = t - 43.0; // 0..7s
+    // 0..1.4s: Next step -> Work | 1.4..2.6s: Work active | 2.6..4.0s: Check ✕ + Return arc | 4.0..5.1s: Re-Work | 5.1..6.0s: Check ✓ | 6.0..7.0s: Done ✓
+    const states = ['done', 'done', 'done', 'later', 'later', 'later'];
+    if (jt >= 0.8 && jt < 2.6) { states[3] = 'now'; }
+    else if (jt >= 2.6 && jt < 4.0) { states[3] = 'done'; states[4] = 'bad'; }
+    else if (jt >= 4.0 && jt < 5.1) { states[3] = 'now'; states[4] = 'bad'; }
+    else if (jt >= 5.1 && jt < 6.0) { states[3] = 'done'; states[4] = 'proved'; }
+    else if (jt >= 6.0) { states[3] = 'done'; states[4] = 'proved'; states[5] = 'proved'; }
+
+    states.forEach((st, idx) => {
+      const stepEl = document.getElementById('js' + idx);
+      const dotEl = document.getElementById('jd' + idx);
+      stepEl.className = 'j-step' + (st !== 'later' ? ' active' : '');
+      dotEl.className = 'j-dot' + (st !== 'later' ? ' ' + st : '');
+      dotEl.textContent = st === 'proved' ? '✓' : st === 'bad' ? '✕' : '';
+    });
+
+    // Rose return arc from Check (y=540) bending back up to Work (y=476)
+    const arcDraw = easeInOut(norm(jt, 2.7, 3.5));
+    const arcFade = jt >= 5.1 ? 0.35 : 0.95;
+    returnArc.setAttribute('d', 'M 650 540 C 606 540, 606 476, 650 476');
+    returnArc.setAttribute('stroke-dasharray', `${(arcDraw * 100).toFixed(1)} 100`);
+    returnArc.setAttribute('opacity', (jt >= 2.7 ? jOp * arcFade : 0).toFixed(3));
+
+    const jdTag = document.getElementById('jdTag');
+    const jdTitle = document.getElementById('jdTitle');
+    const jdCard = document.getElementById('jdCard');
+    if (jt < 2.6) {
+      jdTag.textContent = 'Work · branch council/simplify-nav';
+      jdTitle.textContent = 'Recommendation becomes a working copy.';
+      jdCard.textContent = '$ git checkout -b council/simplify-nav\n  Implementing guest checkout & streamlined task flow...';
+    } else if (jt < 4.0) {
+      jdTag.textContent = 'Check · attention required';
+      jdTitle.textContent = 'Verification catches a regression before merge.';
+      jdCard.textContent = '✕ Check failed: receipt lookup breaks when guest token expires.\n↩ Returning from Check → Work with exact failure evidence.';
+    } else if (jt < 5.1) {
+      jdTag.textContent = 'Work · targeted repair';
+      jdTitle.textContent = 'Returning to Work with clear context.';
+      jdCard.textContent = '+ Preserve guest receipt lookup via signed order token.\n  Re-running independent verification...';
+    } else if (jt < 6.0) {
+      jdTag.textContent = 'Check · verified';
+      jdTitle.textContent = 'Independent verification passes.';
+      jdCard.textContent = '✓ All requirements satisfied · 0 regressions detected.';
+    } else {
+      jdTag.textContent = 'Done · ready to ship';
+      jdTitle.textContent = 'From a decision to something real.';
+      jdCard.textContent = '✓ Verified on council/simplify-nav · Ready for explicit merge.';
+    }
+  } else {
+    returnArc.setAttribute('opacity', 0);
+  }
+
+  // --- BEAT 7: POSSIBILITIES MONTAGE (50–56s) ---
+  const mWrap = document.getElementById('montageWrap');
+  if (t >= 50.0 && t < 56.0) {
+    const mIdx = Math.min(MONTAGE.length - 1, Math.floor((t - 50.0) / 0.65));
+    const mLocal = (t - 50.0) - mIdx * 0.65;
+    const mIn = easeOut(norm(mLocal, 0, 0.12));
+    mWrap.style.opacity = (1 - norm(t, 55.6, 56.0));
+    document.getElementById('montageText').textContent = MONTAGE[mIdx];
+    document.getElementById('montageText').style.transform = `scale(${lerp(0.98, 1, mIn)})`;
+  } else {
+    mWrap.style.opacity = 0;
+  }
+
+  // --- BEAT 8: VIEWER'S TURN (56–60s) ---
+  const vIn = easeOut(norm(t, 56.0, 56.7));
+  const vOut = 1 - easeInOut(norm(t, 59.5, 60.1));
+  const vWrap = document.getElementById('viewerWrap');
+  vWrap.style.opacity = vIn * vOut;
+  document.getElementById('viewerCaret').style.opacity = Math.floor(t * 2) % 2 === 0 ? 1 : 0.15;
+
+  // --- WOVEN 21-STRAND FILAMENTS & PHYSICAL MORPH INTO EXACT COUNCIL MARK (10.5–65s) ---
+  const threadsIn = easeOut(norm(t, 10.6, 11.8));
+  const threadsHideMontage = t >= 50.0 && t < 60.0 ? (1 - easeInOut(norm(t, 50.0, 50.5))) + easeOut(norm(t, 59.6, 60.2)) : 1;
+  const toMark = easeInOut(norm(t, 60.2, 62.0));
+
+  // Target convergence point shifts slightly up during Beat 5 Discovery so negative space opens cleanly
+  const convX = t >= 43.0 && t < 50.0 ? 648 : 740;
+  const convY = t >= 37.3 && t < 43.0
+    ? lerp(540, 440, easeInOut(norm(t, 37.3, 38.4)))
+    : (t >= 43.0 && t < 50.0 ? 412 : 540);
+
+  let geminiForkPt = [560, 620];
+
+  threadGroups.forEach((tg, i) => {
+    const op = threadsIn * clamp(threadsHideMontage);
+    if (op <= 0.001) { tg.g.setAttribute('opacity', 0); return; }
+    tg.g.setAttribute('opacity', op.toFixed(3));
+
+    const startX = 415;
+    const startY = MEMBERS[i].y;
+    const endX = convX;
+    const endY = convY;
+    const w = endX - startX;
+    const spread = Math.min(3.8, Math.max(1.4, w / 55)) * (1 - toMark);
+
+    const stageP0 = [startX, startY];
+    const stageP3 = [endX, endY];
+    const markPts = MARK_BY_MEMBER[i];
+
+    tg.strands.forEach((s) => {
+      const a = s.j * spread;
+      const stageP1 = [startX + w * 0.41, startY + a];
+      const stageP2 = [startX + w * 0.56, endY - a * 0.35];
+
+      const p0 = [lerp(stageP0[0], markPts[0][0], toMark), lerp(stageP0[1], markPts[0][1], toMark)];
+      const p1 = [lerp(stageP1[0], markPts[1][0], toMark), lerp(stageP1[1], markPts[1][1], toMark)];
+      const p2 = [lerp(stageP2[0], markPts[2][0], toMark), lerp(stageP2[1], markPts[2][1], toMark)];
+      const p3 = [lerp(stageP3[0], markPts[3][0], toMark), lerp(stageP3[1], markPts[3][1], toMark)];
+
+      s.el.setAttribute('d', `M ${p0[0].toFixed(1)} ${p0[1].toFixed(1)} C ${p1[0].toFixed(1)} ${p1[1].toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)} ${p3[0].toFixed(1)} ${p3[1].toFixed(1)}`);
+
+      if (s.isCore) {
+        s.el.setAttribute('stroke-width', lerp(1.7, 2.4 * MARK_SCALE, toMark).toFixed(2));
+        s.el.setAttribute('stroke-opacity', lerp(0.95, 1.0, toMark).toFixed(3));
+        if (i === 2) geminiForkPt = cubicPt(stageP0, stageP1, stageP2, stageP3, 0.44);
+      } else {
+        s.el.setAttribute('stroke-opacity', (s.baseOp * (1 - toMark)).toFixed(3));
+      }
+    });
+
+    // Traveling light pulses:
+    // 1) Outward simultaneously on Ask Council (13.7–14.9s)
+    // 2) Staggered independent answers returning (15.1 / 15.9 / 16.7s)
+    // 3) Subtle pulse on each Breadth scenario transition (20.1 / 23.6 / 27.1 / 30.6s)
+    const coreP1 = [startX + w * 0.41, startY];
+    const coreP2 = [startX + w * 0.56, endY];
+    let pOp = 0, pu = 0;
+    if (t >= 13.7 && t <= 14.9) {
+      pu = 1 - easeInOut(norm(t, 13.7, 14.9));
+      pOp = Math.sin(norm(t, 13.7, 14.9) * Math.PI);
+    } else if (t >= ansTimes[i] && t <= ansTimes[i] + 1.1) {
+      pu = easeInOut(norm(t, ansTimes[i], ansTimes[i] + 1.05));
+      pOp = Math.sin(norm(t, ansTimes[i], ansTimes[i] + 1.1) * Math.PI);
+    } else if (t >= 20.0 && t < 34.0) {
+      const localS = (t - 20.0) % 3.5;
+      const stStart = 0.25 + i * 0.14;
+      if (localS >= stStart && localS <= stStart + 0.75) {
+        pu = easeInOut(norm(localS, stStart, stStart + 0.75));
+        pOp = Math.sin(norm(localS, stStart, stStart + 0.75) * Math.PI) * 0.85;
+      }
+    }
+    const [px, py] = cubicPt(stageP0, coreP1, coreP2, stageP3, pu);
+    tg.pulse.setAttribute('cx', px.toFixed(1));
+    tg.pulse.setAttribute('cy', py.toFixed(1));
+    tg.pulse.setAttribute('opacity', pOp.toFixed(3));
+    tg.pulseHalo.setAttribute('cx', px.toFixed(1));
+    tg.pulseHalo.setAttribute('cy', py.toFixed(1));
+    tg.pulseHalo.setAttribute('opacity', (pOp * 0.28).toFixed(3));
+    tg.ansDot.setAttribute('opacity', 0);
+  });
+
+  // --- BEAT 5: DIVERGENT PURPLE FILAMENT (37.6–43.0s) ---
+  const forkDraw = easeInOut(norm(t, 37.6, 39.2));
+  const forkOut = 1 - easeInOut(norm(t, 42.4, 43.0));
+  if (t >= 37.5 && forkOut > 0.001) {
+    forkGroup.setAttribute('opacity', forkOut.toFixed(3));
+    const fx0 = geminiForkPt[0], fy0 = geminiForkPt[1];
+    const fx3 = 796, fy3 = 740;
+    forkStrands.forEach((s) => {
+      const a = s.j * 2.6;
+      const d = `M ${fx0.toFixed(1)} ${fy0.toFixed(1)} C ${(fx0 + 90).toFixed(1)} ${(fy0 + 48 + a).toFixed(1)} ${(fx0 + 165).toFixed(1)} ${(fy3 - a * 0.35).toFixed(1)} ${fx3} ${fy3}`;
+      s.el.setAttribute('d', d);
+      s.el.setAttribute('stroke-dasharray', `${(forkDraw * 100).toFixed(2)} 100`);
+    });
+    forkDot.setAttribute('cx', fx3);
+    forkDot.setAttribute('cy', fy3);
+    forkDot.setAttribute('opacity', easeOut(norm(t, 39.0, 39.4)).toFixed(3));
+  } else {
+    forkGroup.setAttribute('opacity', 0);
+  }
+
+  // --- CONVERGENCE WHITE DOT -> FINAL LOGO WHITE DOT ---
+  const convOp = easeOut(norm(t, 11.2, 11.9)) * clamp(threadsHideMontage) * (t >= 43.0 && t < 50.0 ? 0 : 1);
+  convergeDot.setAttribute('cx', lerp(convX, MARK_DOT[0], toMark).toFixed(1));
+  convergeDot.setAttribute('cy', lerp(convY, MARK_DOT[1], toMark).toFixed(1));
+  convergeDot.setAttribute('r', lerp(8.5, MARK_DOT_R, toMark).toFixed(2));
+  convergeDot.setAttribute('opacity', convOp.toFixed(3));
+
+  // --- BEAT 9: SIGNATURE TEXT (61.6–65.0s) ---
+  const sigIn = easeOut(norm(t, 61.6, 62.7));
+  const sigEl = document.getElementById('signatureText');
+  sigEl.style.opacity = sigIn;
+  sigEl.style.transform = `translateY(${lerp(16, 0, sigIn)}px)`;
+
+  // --- PLAYBACK HUD & CAPTIONS ---
+  document.getElementById('scrubber').value = t.toFixed(2);
+  document.getElementById('timeReadout').textContent = `${t.toFixed(2).padStart(5, '0')} / 65.00s`;
+  const beat = BEATS.find(([a, b]) => t >= a && t < b) || BEATS[BEATS.length - 1];
+  document.getElementById('beatLabel').textContent = beat[2];
+
+  const subBar = document.getElementById('subtitleBar');
+  const activeSub = showCaptions && SUBTITLES.find(([a, b]) => t >= a && t <= b);
+  if (activeSub) { subBar.textContent = activeSub[2]; subBar.style.opacity = 1; }
+  else { subBar.style.opacity = 0; }
+}
+
+window.__renderAt = renderAt;
+
+function fitStage() {
+  const stage = document.getElementById('stage');
+  if (document.body.classList.contains('render-mode')) { stage.style.transform = 'scale(1)'; return; }
+  const s = Math.min((window.innerWidth - 24) / 1920, (window.innerHeight - 86) / 1080, 1);
+  stage.style.transform = `scale(${s.toFixed(4)})`;
+}
+window.addEventListener('resize', fitStage);
+fitStage();
+
+let playing = false, currentT = Number(params.get('t') || 0), lastMs = 0;
+function tick(now) {
+  if (!playing) return;
+  if (lastMs) {
+    currentT += (now - lastMs) / 1000;
+    if (currentT >= DURATION) { currentT = DURATION; playing = false; document.getElementById('playPauseBtn').textContent = 'Play'; }
+  }
+  lastMs = now;
+  renderAt(currentT);
+  if (playing) requestAnimationFrame(tick);
+}
+function togglePlay() {
+  if (currentT >= DURATION) currentT = 0;
+  playing = !playing; lastMs = 0;
+  document.getElementById('playPauseBtn').textContent = playing ? 'Pause' : 'Play';
+  if (playing) requestAnimationFrame(tick);
+}
+document.getElementById('playPauseBtn').onclick = togglePlay;
+document.getElementById('replayBtn').onclick = () => { currentT = 0; playing = true; lastMs = 0; document.getElementById('playPauseBtn').textContent = 'Pause'; requestAnimationFrame(tick); };
+document.getElementById('subToggleBtn').onclick = () => { showCaptions = !showCaptions; document.getElementById('subToggleBtn').textContent = 'Captions: ' + (showCaptions ? 'On' : 'Off'); renderAt(currentT); };
+document.getElementById('scrubber').oninput = (e) => { playing = false; document.getElementById('playPauseBtn').textContent = 'Play'; currentT = Number(e.target.value); renderAt(currentT); };
+window.addEventListener('keydown', (e) => { if (e.code === 'Space') { e.preventDefault(); togglePlay(); } if (e.key === 'r' || e.key === 'R') document.getElementById('replayBtn').click(); });
+
+renderAt(currentT);
+</script>
+</body>
+</html>

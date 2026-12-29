@@ -4,7 +4,7 @@ import path from 'node:path';
 import { renderInteractiveFlightCard } from './card-ui.mjs';
 import { startStandaloneWebApp } from './web-app.mjs';
 import { buildContextPacket, findWork, formatPreviewManifest } from './context.mjs';
-import { checkProviderStatus, describeAskCost, fanOutBlind } from './providers.mjs';
+import { checkProviderStatus, describeAskCost, fanOutBlind, reviewWithoutProject } from './providers.mjs';
 import { runInit } from './setup.mjs';
 import { describeTeams, listTeams, seatTeam, suggestTeam, withTeam } from './teams.mjs';
 import {
@@ -500,7 +500,7 @@ if (cmd === 'ask') {
   }
 
   if (team) packet.manifest.team = { ...team.team, notes: team.notes };
-  const fan = await fanOutBlind(packet.text, selectedModels, mode, null, activeSeats, state.task?.quorum ?? null);
+  const fan = await fanOutBlind(packet.text, selectedModels, mode, null, activeSeats, state.task?.quorum ?? null, null, [], noProject ? reviewWithoutProject : null);
   if (fan.results.length === 0) {
     console.error('All providers failed:', fan.failures);
     process.exit(1);

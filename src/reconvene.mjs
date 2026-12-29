@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { designGuideFor, withGuide } from './design-taste.mjs';
-import { askCost, buildSeatSystemPrompt, fanOutBlind } from './providers.mjs';
+import { askCost, buildSeatSystemPrompt, fanOutBlind, reviewWithoutProject } from './providers.mjs';
 import { isExcludedPath, loadCouncilIgnore, scanSecrets } from './context.mjs';
 import { writeJsonAtomic } from './workspace.mjs';
 import { explainMiss, loadSavedRun, renderDecisionBrief, restoreLabels, synthesizeAndSave } from './synthesizer.mjs';
@@ -365,7 +365,7 @@ function askSecondRound({ preview, parent, seats, customCallers, onProgress = nu
     [],
     (seat) => {
       const me = own.get(seat.seatKey);
-      return `${withGuide(buildSeatSystemPrompt(undefined, seat.roleLens), designGuideFor(parent.question), parent.lens)}
+      return `${withGuide((!parent.workspacePath || parent.workspacePath === '__general__') ? reviewWithoutProject(seat) : buildSeatSystemPrompt(undefined, seat.roleLens), designGuideFor(parent.question), parent.lens)}
 
 SECOND ROUND: you now see the other reviewers' points, without their names. In Round 1 you were ${me.label}${me.said ? ` and your position was: "${me.said}"` : ''}.
 Change your position only if another point is better supported, never just to agree.`;

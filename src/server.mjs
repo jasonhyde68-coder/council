@@ -7,7 +7,7 @@ import { RootsListChangedNotificationSchema } from '@modelcontextprotocol/sdk/ty
 import { z } from 'zod';
 import { buildContextPacket, formatPreviewManifest } from './context.mjs';
 import { DESIGN_GUIDE } from './design-taste.mjs';
-import { buildVarianceSeats, checkProviderStatus, describeAskCost, fanOutBlind, ROLE_LENS_PROMPTS } from './providers.mjs';
+import { buildVarianceSeats, checkProviderStatus, describeAskCost, fanOutBlind, reviewWithoutProject, ROLE_LENS_PROMPTS } from './providers.mjs';
 import { rememberAsk } from './ask-again.mjs';
 import { chatGuide } from './how-to.mjs';
 import { openTable } from './open-table.mjs';
@@ -1133,7 +1133,8 @@ server.registerTool(
       null,
       activeSeats,
       quorum,
-      (prog) => publishLiveUi({ activity: 'reviewing', liveProgress: { ...prog, question: packet.safeQuestion, sent: whatWent(packet.manifest) } })
+      (prog) => publishLiveUi({ activity: 'reviewing', liveProgress: { ...prog, question: packet.safeQuestion, sent: whatWent(packet.manifest) } }),
+      [], isGeneral ? reviewWithoutProject : null
     );
     if (fan.results.length === 0) {
       publishLiveUi({ activity: 'idle', activityMessage: '', liveProgress: null });

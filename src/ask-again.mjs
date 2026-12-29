@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { buildContextPacket, scanSecrets } from './context.mjs';
 import { readWork } from './do-work.mjs';
-import { fanOutBlind } from './providers.mjs';
+import { fanOutBlind, reviewWithoutProject } from './providers.mjs';
 import { askMissedInSecondRound } from './reconvene.mjs';
 import { comparisonState, explainMiss, getDefaultRunsDir, synthesizeAndSave } from './synthesizer.mjs';
 
@@ -75,7 +75,7 @@ export async function askAgain({
   asking.add(run.runId);
   try {
     const mode = run.asked?.mode || 'quick';
-    const fan = await fanOutBlind(packet.text, [provider], mode, callers, [seat], 1, onProgress, [], null, run.lens);
+    const fan = await fanOutBlind(packet.text, [provider], mode, callers, [seat], 1, onProgress, [], isGeneral(run) ? reviewWithoutProject : null, null, run.lens);
     if (!fan.results.length) {
       return { miss: { ...explainMiss({ ...fan.failures[0], label: seat.label }), seatKey, useInstead } };
     }

@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { describePlan, formatResetTime, getPlanUsage, getUsualModels, planIsOpenSince, readClaudeUsage, refreshPlanUsage, savePlanUsage } from './plan-usage.mjs';
 import { asksIn, designGuideFor, withGuide } from './design-taste.mjs';
 import { keyFile } from './key-file.mjs';
+import { chatAddress, ownService, serviceHeaders } from './own-service.mjs';
 import { forgetPlanModels, getPlanModels, openRouterPrices, refreshPlanModels } from './plan-models.mjs';
 import { currentPricing, estimateAskCost, normalizeUsage, planPays, recordProviderUsage, whoPays } from './usage.mjs';
 
@@ -650,20 +651,6 @@ export function findCursorAgent() {
     (process.platform !== 'win32' || /[.]exe$/i.test(exe)) ? exe : '';
 }
 
-// Endpoint and credentials are operator configuration, never request parameters.
-function customEndpoint() {
-  const base = process.env.COUNCIL_CUSTOM_BASE_URL;
-  if (!base) return null;
-  try {
-    const url = new URL(base);
-    const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
-    if (url.username || url.password || url.search || url.hash ||
-        !(url.protocol === 'https:' || (local && url.protocol === 'http:'))) return null;
-    url.pathname = url.pathname.replace(/[/]+$/, '') + '/chat/completions';
-    return url;
-  } catch { return null; }
-}
-
 /**
  * Asks Antigravity and Codex what is left of their plans, and OpenRouter what is left on the account: again right after
  * an answer, otherwise at most once a minute. The names of the models each one offers are asked for once an hour.
@@ -683,7 +670,7 @@ export function askPlansWhatIsLeft({ afterAnswer = false, background = false } =
 
 export function checkProviderStatus() {
   const cursor = Boolean(findCursorAgent());
-  const endpoint = customEndpoint();
+  const service = ownService();
   const claudeKey = Boolean(resolveSecretKey(['ANTHROPIC_API_KEY']));
   const openrouterKey = Boolean(resolveSecretKey(['OPENROUTER_API_KEY']));
   const claudeExe = findLocalClaudeExe();
@@ -739,8 +726,9 @@ export function checkProviderStatus() {
       ...(openrouterKey ? { balance: offers.openrouter.balance, planModels: offers.openrouter.planModels } : {}),
     },
     custom: {
-      ready: Boolean(endpoint), model: process.env.COUNCIL_CUSTOM_MODEL || '',
-      transport: endpoint ? endpoint.host : 'Set COUNCIL_CUSTOM_BASE_URL',
+      ready: Boolean(service), model: service?.model || '',
+      transport: service ? service.host : 'No address yet',
+      ...(service ? { name: service.name, address: service.address, hasKey: Boolean(service.key), fixed: service.fixed } : {}),
       billingType: 'unknown', billingLabel: 'Custom endpoint',
     },
     claude: {
@@ -1507,24 +1495,27 @@ export async function callCursor(packetText, {
 export async function callCustom(packetText, {
   signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, modelOverride, temperature = 0.2, images = [],
 } = {}) {
-  const endpoint = customEndpoint();
-  const model = modelOverride || process.env.COUNCIL_CUSTOM_MODEL;
-  if (!endpoint || !model) throw new Error('Configure a custom API base URL and model first.');
+  const service = ownService();
+  const model = modelOverride || service?.model;
+  if (!service || !model) throw new Error('Choose a service and a model for this member first.');
   if (images.length) throw new Error('Custom reviews accept text only.');
-  const key = resolveSecretKey(['COUNCIL_CUSTOM_API_KEY']);
-  const headers = { 'Content-Type': 'application/json' };
-  if (key) headers.Authorization = 'Bearer ' + key;
-  const res = await fetch(endpoint, {
-    method: 'POST', headers, signal, redirect: 'error',
-    body: JSON.stringify({ model, temperature, messages: [
+  const ask = (extra) => fetch(chatAddress(service), {
+    method: 'POST', headers: serviceHeaders(service), signal, redirect: 'error',
+    body: JSON.stringify({ model, ...extra, messages: [
       { role: 'system', content: systemPrompt }, { role: 'user', content: packetText },
     ] }),
-  });
-  if (!res.ok) throw new Error('Custom endpoint HTTP ' + res.status);
+  }).catch((err) => { throw signal?.aborted ? err : new Error(`Nothing answers at ${service.host}`); });
+  let res = await ask({ temperature });
+  // Some models only work at their own temperature. They say so before they answer, so asking again costs nothing
+  if (res.status === 400 && /temperature/i.test(await res.clone().text())) res = await ask({});
+  if (res.status === 404) throw new Error(`${service.name} does not know ${model}`);
+  if (!res.ok) throw new Error(`${service.name} HTTP ${res.status}`);
   const data = await res.json();
   const choice = data.choices?.[0];
   const rawText = choice?.message?.content?.trim();
-  return { provider: 'Custom', model, rawText, parsed: readAnswer(rawText, { model, ranOut: choice?.finish_reason === 'length' }), usage: data.usage ?? null };
+  // What was asked for stays the model, because the next round asks for it again. What the service says answered stands beside it
+  const answeredBy = typeof data.model === 'string' ? data.model.trim().slice(0, 160) : '';
+  return { provider: 'Custom', service: service.name, model, answeredBy, rawText, parsed: readAnswer(rawText, { model, ranOut: choice?.finish_reason === 'length' }), usage: data.usage ?? null };
 }
 
 export async function callOpenRouter(

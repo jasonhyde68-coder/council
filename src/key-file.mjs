@@ -52,6 +52,11 @@ function write(file, text) {
   }
 }
 const read = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '');
+/** Several lines at once, so that what belongs together is never half there. An empty one is taken out. */
+export function putLines(file, values) {
+  const text = read(file), next = Object.entries(values).reduce((sum, [env, value]) => withLine(sum, env, value ? `${env}=${value}` : ''), text);
+  if (next.trim() || text) write(file, next);
+}
 
 export function keyDesk({ file = keyFile, fetchImpl = fetch, using = () => '' } = {}) {
   return {

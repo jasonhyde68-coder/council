@@ -103,6 +103,7 @@ import { leftToDo } from './left-to-do.mjs';
 import { whatWent } from './journey.mjs';
 import { heldStep } from './put-together.mjs';
 import { keyDesk } from './key-file.mjs';
+import { serviceDesk } from './own-service.mjs';
 import { checkRounds, prepareProjectCheck, runProjectCheck, whoChecks } from './project-check.mjs';
 import { aboutMyFiles, filesRead } from './your-work.mjs';
 import { openBrowserUrl } from './open-table.mjs';
@@ -166,6 +167,7 @@ export function startStandaloneWebApp({
 } = {}) {
   const callers = standIns?.callers || null;
   const keyring = standIns ? standIns.keys || null : keyDesk({ using: (env) => resolveSecretKey([env]) });
+  const service = standIns ? standIns.service || null : serviceDesk({ changed: () => forgetAccount('custom') });
   const door = outsideDoor({ councilHome, ...outside });
   const checkProviderStatus = () => standIns?.providers || readProviderStatus();
   const whatIsLeft = async (how) => (standIns ? standIns.whatIsLeft?.() : askPlansWhatIsLeft(how));
@@ -663,6 +665,8 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           id: r.seatKey || r.id,
           provider: r.seatLabel || r.provider,
           model: r.model,
+          answeredBy: r.answeredBy,
+          service: r.service,
           roleLens: r.roleLens || 'neutral',
           temperature: r.temperature,
           durationMs: r.durationMs || 0,
@@ -1026,6 +1030,8 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           id: r.seatKey || r.id,
           provider: r.seatLabel || r.provider,
           model: r.model,
+          answeredBy: r.answeredBy,
+          service: r.service,
           roleLens: r.roleLens || 'neutral',
           temperature: r.temperature,
           durationMs: r.durationMs || 0,
@@ -1065,6 +1071,12 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       if (!keyring) throw new Error('This Council is for trying things out and keeps no keys.');
       const key = args.op === 'remove' ? keyring.remove(String(args.kind || '')) : await keyring.save(args.key, String(args.kind || ''));
       return { structuredContent: { key, providers: checkProviderStatus() } };
+    }
+
+    if (name === 'council_service') {
+      if (!service) throw new Error('This Council is for trying things out and keeps no addresses.');
+      const out = args.op === 'save' ? await service.save(args.address, args.key) : args.op === 'remove' ? service.remove() : await service.models();
+      return { structuredContent: { service: out, providers: checkProviderStatus() } };
     }
 
     if (name === 'council_refresh_models') {
@@ -1582,6 +1594,8 @@ document.getElementById('pairForm').onsubmit = async (e) => {
             id: r.seatKey || r.id,
             provider: r.seatLabel || r.provider,
             model: r.model,
+            answeredBy: r.answeredBy,
+            service: r.service,
             roleLens: r.roleLens || 'neutral',
             durationMs: r.durationMs || 0,
             parsed: r.parsed || {},
@@ -1996,7 +2010,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           onlyOne: saved.synthesis?.only_one || [],
           conflicts: saved.synthesis?.conflicts || [],
           agree: saved.synthesis?.agree || [],
-          rawSeats: fan.results.map((r) => ({ id: r.seatKey || r.id, provider: r.seatLabel || r.provider, model: r.model, roleLens: r.roleLens || 'neutral', temperature: r.temperature, durationMs: r.durationMs || 0, parsed: r.parsed || {} })),
+          rawSeats: fan.results.map((r) => ({ id: r.seatKey || r.id, provider: r.seatLabel || r.provider, model: r.model, answeredBy: r.answeredBy, service: r.service, roleLens: r.roleLens || 'neutral', temperature: r.temperature, durationMs: r.durationMs || 0, parsed: r.parsed || {} })),
         };
         attachAll(reviewPayload, loadSavedRun(saved.runId));
         nameSources(reviewPayload.decisionBrief?.nextAction, repo);
@@ -2414,6 +2428,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         if (['council_connect_apps', 'council_try_apps', 'council_door'].includes(call.name) && !atThisComputer(req)) throw new Error('Apps can only be connected from the computer Council runs on.');
         if (call.name === 'council_cli_login' && !atThisComputer(req)) throw new Error('You can only sign in on the computer Council runs on.');
         if (call.name === 'council_key' && !atThisComputer(req)) throw new Error('A key can only be added on the computer Council runs on.');
+        if (call.name === 'council_service' && !atThisComputer(req)) throw new Error('A service can only be connected on the computer Council runs on.');
         if (call.name === 'council_open_copy' && !atThisComputer(req)) throw new Error('An editor only opens on the computer Council runs on.');
         const answer = await answerCall(call);
         res.writeHead(answer.ok ? 200 : 400, { 'content-type': 'application/json' });

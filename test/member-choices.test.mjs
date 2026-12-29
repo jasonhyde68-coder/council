@@ -159,7 +159,7 @@ test('a low balance shows on the member it pays for, with both ways out', () => 
 });
 
 test('no screen of the picker ends without a button', () => {
-  const js = page.slice(page.indexOf('  function models(key, label, page) {'), page.indexOf('  /** Any other model, by its exact name. */'));
+  const js = page.slice(page.indexOf('  function address() {'), page.indexOf('  /** Any other model, by its exact name. */'));
   const ways = js.split(/nextStep\(|keySpace\(/).slice(1); // the space for a key has its own Save
   assert.ok(ways.length >= 7); // the line of a sign-in brings its own buttons: test/sign-in.test.mjs
   for (const way of ways) assert.match(way.slice(0, 900), /\[/, way.slice(0, 80));

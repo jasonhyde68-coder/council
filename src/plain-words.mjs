@@ -189,11 +189,10 @@ export const PLAIN_WORDS = {
   'Use custom model ID': 'Use this model',
   'Enter a valid model ID.': "That doesn't look like the name of a model.",
   '← All connections': '← Back to the list',
-  'Custom or local model': 'Your own model',
+  'Custom or local model': 'Another service',
   'Agent installed · Check sign-in': 'Installed. Check that you are signed in',
   'Remove member': 'Remove',
   'Install Cursor Agent, sign in with cursor-agent login, then restart Council. The Cursor editor alone does not provide a reviewer.': 'This one takes some technical setup. Developer shows the details.',
-  'Set COUNCIL_CUSTOM_BASE_URL on the server to an OpenAI-compatible API base such as http://localhost:11434/v1. Use HTTPS for remote services. Set COUNCIL_CUSTOM_API_KEY if required, then restart Council.': 'This one takes some technical setup. Developer shows the details.',
 
   // Who is ready
   'Council member usage and status': 'Who is ready to answer',

@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { renderInteractiveFlightCard, renderMcpAppHtml } from '../src/card-ui.mjs';
+import { whoAnswered } from '../src/own-service.mjs';
 import { startStandaloneWebApp } from '../src/web-app.mjs';
 
 test('companion sidebar complements host chat without duplicating standalone composer', () => {
@@ -152,7 +153,7 @@ test('Details show more of the same answer: nothing is asked again, and the draf
     mcpHostReady: false,
     hostCapabilities: null,
     seatToneClass: (x) => String(x || '').toLowerCase(),
-    addFix: () => false, offerTicked() {},
+    addFix: () => false, offerTicked() {}, whoAnswered,
     document: {
       getElementById: (id) => (els[id] ??= makeEl('div')),
       createElement: (tag) => makeEl(tag),

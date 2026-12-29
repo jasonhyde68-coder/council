@@ -212,7 +212,7 @@ export const LEAD_JS = String.raw`
 let talkShown = '';
 function leadNow() {
   const lead = standaloneCfg && leadSeat({ seats: state.seats, providers: state.providers, catalog: state.catalog, pricing: state.pricing });
-  return lead ? { ...lead, name: ownName(lead.name) } : null;
+  return lead ? { ...lead, name: ownName(lead.name, true) } : null;
 }
 const isIdle = () => !state.holding && (!state.activity || state.activity === 'idle');
 /** The chat has the page while it is open. The whole table comes back when everyone is asked. */

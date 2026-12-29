@@ -10,6 +10,7 @@ import { readWork } from './do-work.mjs';
 import { alonePoints, readFinds, withAdded } from './finds.mjs';
 import { loadChats } from './lead-chat.mjs';
 import { splitPoint } from './still-needed.mjs';
+import { whoAnswered, whoSaid } from './own-service.mjs';
 import { openQuestions } from './put-together.mjs';
 import { getDefaultRunsDir, listRecentRuns, loadSavedRun } from './synthesizer.mjs';
 
@@ -46,7 +47,7 @@ export function sessionOf({ repo, runId = '', chatId = '', councilHome, runsDir 
 }
 
 const modelOf = (model) => (!model || /^default$/i.test(model) ? 'model unconfirmed' : /^(opus|sonnet|haiku|fable)$/i.test(model) ? `${model}, version unconfirmed` : model);
-const nameOf = (r) => r.seatLabel || r.provider || 'A member';
+const nameOf = whoSaid;
 const stepOf = (e) => (e.run ? e.run.synthesis?.do_first : e.turn.next) || '';
 const HOLDS = { yes: 'It holds', no: 'Not so', idea: 'An idea, nothing to look up', unclear: 'Not certain' };
 const workLine = (w) => (!w ? '' : w.kept ? 'Done, and kept in the project.' : w.status === 'working' ? 'Being done when this was saved.'
@@ -102,7 +103,7 @@ export function sessionPage(session, { now = new Date() } = {}) {
   const oneLine = first.replace(/\s+/g, ' ').trim(), title = oneLine.length > 110 ? `${oneLine.slice(0, 108).replace(/\s+\S*$/, '')}…` : oneLine;
   const found = said.filter((e) => e.run).flatMap((e) => alonePoints(e.run).map((p) => ({ ...p, find: e.finds.points[p.i], lookedBy: e.finds.by })));
   const stands = found.filter((p) => p.find?.holds !== 'no').sort((a, b) => (b.find?.holds === 'yes') - (a.find?.holds === 'yes'));
-  const who = [...new Set(said.flatMap((e) => (e.run ? (e.run.results || []).map((r) => `${nameOf(r)} (${modelOf(r.model)})`) : [`${e.turn.by || 'The Lead'} (${modelOf(e.turn.model)})`])))];
+  const who = [...new Set(said.flatMap((e) => (e.run ? (e.run.results || []).map((r) => `${nameOf(r)} (${modelOf(whoAnswered(r))})`) : [`${e.turn.by || 'The Lead'} (${modelOf(e.turn.model)})`])))];
   const done = said.filter((e) => e.work && e !== last);
 
   const talk = ({ turn, work, at }) => `<section class="me"><header><b>You</b> ${hour(at)}</header>${prose(turn.ask)}</section>
@@ -119,7 +120,7 @@ ${part('What single members added', list((s.only_one || []).map((o, i) => `<b>${
 ${part('What they still wanted to know', list(openQuestions(run.results).map((q) => `<b>${t(q.by.join(', '))}:</b> ${inline(q.what)}`)))}
 </section>${(run.results || []).map((r) => {
     const p = r.parsed || {};
-    return `<section class="member"><header><b>${t(nameOf(r))}</b> ${t(modelOf(r.model))}</header>${prose(p.verdict)}
+    return `<section class="member"><header><b>${t(nameOf(r))}</b> ${t(modelOf(whoAnswered(r)))}</header>${prose(p.verdict)}
 ${part('Its next step', prose(p.recommended_action))}${part('Its case for it', prose(p.my_case))}${part('Its best case for the other side', prose(p.case_against))}
 ${part('What it found', list((p.bugs_or_risks || []).map((b) => `${inline(b.issue || b)}${b.check ? `<br><small>To check: ${inline(b.check)}</small>` : ''}`)))}</section>`;
   }).join('')}`;

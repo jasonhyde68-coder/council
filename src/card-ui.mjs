@@ -22,6 +22,7 @@ import { ideaCast, soundsLikeReview } from './ideas.mjs';
 import { askTime, currentPricing, estimateAskCost, formatUsageOneLiner, planPays, whoPays } from './usage.mjs';
 import { openRouterPrices } from './plan-models.mjs';
 import { memberChoices } from './member-choices.mjs';
+import { SERVICES, whoAnswered } from './own-service.mjs';
 import { orbitCss, orbitControls, orbitScript } from './living-orbit.mjs';
 import { PAGE_HEAD } from './opening.mjs';
 import { spaceCss } from './space-look.mjs';
@@ -1577,6 +1578,14 @@ linear-gradient(var(--blaze),var(--blaze)) right center/10px 1px;background-repe
 .member-picker :is(.pick-next,.pick-foot,.pick-typed) button{width:auto;margin:0;padding:8px 14px}
 .member-picker :is(.pick-next,.pick-foot) .main{background:var(--blaze);border-color:var(--blaze);color:var(--on-blaze);font-weight:600}
 .member-picker .pick-key input{flex:1 1 220px;width:auto;min-width:0}
+.member-picker .pick-address input{flex:1 1 100%;font-size:14px}
+.member-picker .pick-address [hidden]{display:none}
+.member-picker .pick-now~.pick-left{margin:8px 0 0}
+.member-picker .own-models>section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));column-gap:16px}
+.member-picker .own-models>section>:not(button){grid-column:1/-1}
+.member-picker .pick-names{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px}
+.member-picker .pick-names button{padding:6px 12px;border-radius:999px;background:none}
+.member-picker .pick-names [aria-pressed="true"]{border-color:var(--blaze);background:var(--soft)}
 .member-picker .pick-key .pick-said{font-size:12.5px;color:var(--muted)}
 .member-picker .pick-key .pick-said.no{color:var(--ink)}
 .member-picker .pick-face{float:left;width:54px;height:54px;margin:2px 14px 12px 0}.member-picker .pick-face svg{width:54px;height:54px;margin:0}
@@ -3603,6 +3612,8 @@ function renderDepthTimes() {
 ${whoPays.toString()}
 ${planPays.toString()}
 ${memberChoices.toString()}
+${whoAnswered.toString()}
+const SERVICES = ${JSON.stringify(SERVICES)};
 ${askTime.toString()}
 ${ideaCast.toString()}
 ${soundsLikeReview.toString()}
@@ -3742,7 +3753,7 @@ function formatActiveRosterSummary() {
     counts[p] = (counts[p] || 0) + 1;
   });
   return Object.entries(counts)
-    .map(([p, n]) => (p[0].toUpperCase() + p.slice(1)) + (n > 1 ? ' ×' + n : ''))
+    .map(([p, n]) => ownName(p[0].toUpperCase() + p.slice(1), true) + (n > 1 ? ' ×' + n : ''))
     .join(' · ');
 }
 
@@ -5142,7 +5153,7 @@ function renderReviewView() {
     const cur = rawSeats[activeIdx];
     const p = cur.parsed || {};
     const lines = [
-      ...say(['Model: ' + (cur.model || 'unknown') + '  (' + ((cur.durationMs || 0) / 1000).toFixed(1) + 's)'], []),
+      ...say(['Model: ' + (whoAnswered(cur) || 'unknown') + '  (' + ((cur.durationMs || 0) / 1000).toFixed(1) + 's)'], []),
       say('Verdict: ', 'Answer: ') + (p.verdict || '(none)'),
       '',
       say('Key Points:', 'Why:'),
@@ -5322,7 +5333,7 @@ function renderAll() {
 
   const badge = document.getElementById('modeBadge');
   badge.classList.toggle('paused', Boolean(state.paused));
-  const seatNames = [...new Set(state.seats.map((s) => (s.provider || 'seat')[0].toUpperCase() + (s.provider || 'seat').slice(1)))];
+  const seatNames = [...new Set(state.seats.map((s) => ownName((s.provider || 'seat')[0].toUpperCase() + (s.provider || 'seat').slice(1), true)))];
   document.getElementById('modeBadgeText').textContent = state.paused ? say('Paused') : String(state.seats.length);
   nameIcon(badge, state.paused ? say('Paused') : say('Configured: ', 'Members: ') + (formatActiveRosterSummary() || seatNames.join(' · ')) + say('. Click to configure.', '. Choose who answers'));
   document.getElementById('togglePause').textContent = state.paused ? say('Turn On') : say('Pause');
@@ -6843,9 +6854,143 @@ function chooseChair(index, openAt, whenReady) {
     done();
     input.focus();
   }
+  /** Another service, or a model on this computer: its address, and a key when it wants one. Then it names its models itself. */
+  function address() {
+    const has = state.providers?.custom || {}, box = document.createElement('form'), names = document.createElement('div');
+    start(say('Custom or local model'), 'custom');
+    if (!standaloneCfg) {
+      nextStep('Its address is set in the Council app itself, not in this window.', [[say('Pick another provider', 'Choose another AI'), menu]]);
+      foot(['Cancel', () => dialog.close()]);
+      return done();
+    }
+    box.className = 'pick-next pick-key pick-address';
+    const p = document.createElement('p'), where = document.createElement('input'), key = document.createElement('input'), go = document.createElement('button'), get = document.createElement('button'), said = document.createElement('p');
+    p.textContent = 'Any service that answers the way OpenAI\u2019s does, or a model on this computer.';
+    Object.assign(where, { type: 'text', inputMode: 'url', autocomplete: 'off', spellcheck: false, maxLength: 300, placeholder: 'Its address', value: has.address || '' });
+    where.setAttribute('aria-label', 'Address of the service');
+    Object.assign(key, { type: 'password', autocomplete: 'off', spellcheck: false, maxLength: 500 });
+    key.setAttribute('aria-label', 'Your key for this service');
+    key.setAttribute('data-1p-ignore', '');
+    key.setAttribute('data-lpignore', 'true');
+    go.className = 'main';
+    go.textContent = 'Connect';
+    get.type = 'button';
+    get.textContent = 'Get a key \u2197';
+    said.className = 'pick-said';
+    said.setAttribute('role', 'status');
+    const stays = 'Both stay in a file on this computer. The key goes only to this address.';
+    const tell = (text) => { said.textContent = text; said.classList.toggle('no', text !== stays); };
+    const same = () => where.value.trim().replace(/[/]+$/, '');
+    const chosen = () => SERVICES.find((s) => s.address === same());
+    const look = () => {
+      const it = chosen();
+      key.placeholder = has.hasKey && has.address === same() ? 'Your key stays, unless you give a new one' : it?.keys ? 'Your key' : 'Your key, if it wants one';
+      get.hidden = !it?.keys;
+      for (const b of names.children) b.setAttribute('aria-pressed', String(b.textContent === it?.name));
+      tell(stays);
+    };
+    names.className = 'pick-names';
+    names.setAttribute('role', 'group');
+    names.setAttribute('aria-label', 'Well-known services');
+    for (const s of SERVICES) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = s.name;
+      b.onclick = () => { where.value = s.address; key.value = ''; look(); (s.keys ? key : go).focus(); };
+      names.append(b);
+    }
+    get.onclick = () => { window.open(chosen().keys, '_blank', 'noopener'); key.focus(); };
+    where.oninput = look;
+    key.oninput = () => tell(stays);
+    const send = async (args, button, word) => {
+      const was = button.textContent, all = [...dialog.querySelectorAll('button')];
+      all.forEach((b) => { b.disabled = true; });
+      where.readOnly = key.readOnly = true;
+      button.textContent = word;
+      const res = await callMcpTool('council_service', args);
+      if (!dialog.isConnected) return null;
+      all.forEach((b) => { b.disabled = false; });
+      where.readOnly = key.readOnly = false;
+      button.textContent = was;
+      if (!res.ok) { tell(res.error || 'That did not work. Try it once more.'); return null; }
+      state.providers = res.result.structuredContent.providers;
+      return res.result.structuredContent.service;
+    };
+    box.onsubmit = async (e) => {
+      e.preventDefault();
+      if (go.disabled) return;
+      if (!where.value.trim()) return where.focus();
+      const out = await send({ op: 'save', address: where.value, key: key.value }, go, 'Connecting\u2026');
+      if (!out) return /key/i.test(said.textContent) ? key.focus() : where.focus();
+      renderAll();
+      if (dialog.isConnected) models('custom', out.name);
+    };
+    box.append(p, names, where, key, go, get, said);
+    dialog.appendChild(box);
+    look();
+    const sits = state.seats.some((s) => s.provider === 'custom');
+    const remove = has.ready && !has.fixed && !sits && ['Remove ' + has.name, async (e) => {
+      const out = await send({ op: 'remove' }, e.currentTarget, 'Removing\u2026');
+      if (!out) return;
+      setToast((out.name || 'The service') + ' is gone from Council, and its key too.');
+      renderAll();
+      if (dialog.isConnected) menu();
+    }];
+    foot(whenReady ? ['Cancel', () => dialog.close()] : has.ready ? ['\u2190 Back to ' + has.name, () => models('custom', has.name)] : [say('\u2190 All connections'), menu], remove);
+    done();
+    where.focus();
+  }
+  /** The models the service names itself, in its own words. Nothing is guessed: without a list, somebody writes the name. */
+  async function ownModels(where, info) {
+    const all = document.createElement('div'), says = document.createElement('p');
+    all.className = 'own-models';
+    says.className = 'pick-left';
+    says.setAttribute('role', 'status');
+    says.textContent = 'Asking ' + info.name + ' for its models\u2026';
+    all.append(says);
+    where.append(all);
+    const res = await callMcpTool('council_service', { op: 'models' });
+    if (!says.isConnected) return;
+    const found = res.result?.structuredContent?.service?.models || [];
+    const show = (list, title, note) => {
+      all.querySelector('section')?.remove();
+      group(all, title, note, list.slice(0, 8).map((id) => ({ value: id, name: id, on: isOn('custom', { value: id }) })), (item) => commit('custom', item.value));
+      if (typeof layoutScreen === 'function') layoutScreen();
+    };
+    if (!found.length) {
+      says.textContent = res.ok ? info.name + ' does not say which models it has. Write the exact name.' : res.error || 'Its models could not be read.';
+      return;
+    }
+    says.remove();
+    const to = 'Your question goes to ' + info.transport;
+    if (found.length > 8) {
+      const input = document.createElement('input');
+      input.type = 'search';
+      input.placeholder = 'Search all ' + found.length + ' models by name';
+      input.setAttribute('aria-label', 'Search the models of ' + info.name);
+      input.oninput = () => {
+        const want = input.value.toLowerCase().split(' ').filter(Boolean);
+        const fit = found.filter((id) => want.every((w) => id.toLowerCase().includes(w)));
+        show(fit, want.length ? 'Found ' + fit.length : 'Its models', to);
+      };
+      all.append(input);
+    }
+    show(found, 'Its models', to);
+    const typing = document.activeElement;
+    if (typing?.closest('.pick-typed') && !typing.value) all.querySelector('input,button')?.focus();
+    // After a change of address a member can still have a model of the service before
+    if (current?.provider === 'custom' && current.model && !found.includes(current.model)) {
+      const note = document.createElement('p');
+      note.className = 'pick-left';
+      note.textContent = info.name + ' does not name ' + current.model + '. Choose another model.';
+      (dialog.querySelector('.pick-now') || all.firstChild).after(note);
+      if (typeof layoutScreen === 'function') layoutScreen();
+    }
+  }
   function models(key, label, page) {
-    start(label, key);
     const info = state.providers?.[key] || {};
+    if (key === 'custom' && !info.ready) return address();
+    start(key === 'custom' ? info.name : label, key);
     const mine = current?.provider === key && !whenReady; // the one who sits here now, not one they are looking at
     const has = memberChoices(key, info, state.catalog, questionPrice);
     dialog.classList.toggle('card', mine && page !== 'more');
@@ -6892,11 +7037,6 @@ function chooseChair(index, openAt, whenReady) {
       leave();
       return done();
     }
-    if (key === 'custom' && !info.ready) {
-      nextStep(say('Set COUNCIL_CUSTOM_BASE_URL on the server to an OpenAI-compatible API base such as http://localhost:11434/v1. Use HTTPS for remote services. Set COUNCIL_CUSTOM_API_KEY if required, then restart Council.'), [other]);
-      leave();
-      return done();
-    }
 
     if (own && info.cliAvailable && !info.cliSignedIn) {
       nextStep('Sign in, and the ' + label + ' plan you already pay for covers its models.', [['Sign in to ' + label + ' ↗', () => signIn(key)]]);
@@ -6930,11 +7070,12 @@ function chooseChair(index, openAt, whenReady) {
     }
     const everything = mark([...has.covered, ...has.extra, ...has.more]), on = everything.find((item) => item.on);
     const covered = on && has.covered.some((item) => item.value === on.value);
-    const list = shelf === box ? null : fold(shelf, 'Model', on?.name || formatChairLabels(current).modelLabel, on?.name === 'Auto' ? on.note : covered || whoPays(current.model, key, info) === 'plan' ? covers : 'Costs extra', () => {});
+    const list = shelf === box ? null : fold(shelf, 'Model', on?.name || formatChairLabels(current).modelLabel, on?.name === 'Auto' ? on.note : covered || whoPays(current.model, key, info) === 'plan' ? covers : key === 'custom' ? 'Council cannot see what this costs' : 'Costs extra', () => {});
     const where = list ? list.appendChild(document.createElement('div')) : shelf;
     group(where, covers, key === 'cursor' ? 'Counts toward what Cursor lets you use' : '', mark(has.covered), choose);
-    const extra = group(where, key === 'openrouter' ? 'Pay per question' : key === 'custom' ? 'Your own model' : 'Costs extra',
-      key === 'openrouter' ? 'The newest from well-known makers' : key === 'custom' ? 'Your question goes to ' + info.transport : info.keyFrom === 'OpenRouter' && money ? '$' + money.left.toFixed(2) + ' left on OpenRouter' : '', mark(has.extra), choose);
+    if (key === 'custom' && standaloneCfg) ownModels(where, info);
+    const extra = (key !== 'custom' || !standaloneCfg) && group(where, key === 'openrouter' ? 'Pay per question' : 'Costs extra',
+      key === 'openrouter' ? 'The newest from well-known makers' : info.keyFrom === 'OpenRouter' && money ? '$' + money.left.toFixed(2) + ' left on OpenRouter' : '', mark(has.extra), choose);
     if (shelf !== box) habits(box);
     if (key === 'openrouter' && standaloneCfg) search(extra, list);
     else if (['openrouter', 'custom', 'cursor'].includes(key)) typed(key, label, list);
@@ -6947,7 +7088,7 @@ function chooseChair(index, openAt, whenReady) {
       b.onclick = others[1];
       list.appendChild(b);
     }
-    leave(!list && others, key === 'openrouter' && standaloneCfg && ['Change the key', otherKey]);
+    leave(!list && others, key === 'openrouter' && standaloneCfg && ['Change the key', otherKey], key === 'custom' && standaloneCfg && !info.fixed && ['Change the address', address]);
     done();
   }
   /** Any other model, by its exact name. */
@@ -7009,12 +7150,12 @@ function chooseChair(index, openAt, whenReady) {
   function menu() {
     start(current?'Change member':'Add a member');
     const groups = { plan: [], key: [], none: [] };
-    for (const [id, name] of Object.entries(names)) {
-      const info = state.providers?.[id] || {};
+    for (const [id, known] of Object.entries(names)) {
+      const info = state.providers?.[id] || {}, name = id === 'custom' && info.name || known;
       const onApp = Boolean(info.cliAvailable && (info.cliSignedIn || id === 'cursor'));
       const kind = onApp || info.cliAvailable ? 'plan' : info.ready || info.apiAvailable ? 'key' : 'none';
       const note = info.limitNote
-        || (kind === 'none' ? { cursor: 'Uses your Cursor account', openrouter: 'Models from many makers, pay per question', custom: 'One you run yourself' }[id] || 'Uses your ' + name + ' plan'
+        || (kind === 'none' ? { cursor: 'Uses your Cursor account', openrouter: 'Models from many makers, pay per question', custom: 'Groq, Ollama and others, or a model of your own' }[id] || 'Uses your ' + name + ' plan'
           : !onApp && kind === 'plan' ? 'Needs you to sign in'
           : id === 'cursor' ? say('Agent installed · Check sign-in')
           : id === 'openrouter' ? (info.balance ? '$' + info.balance.left.toFixed(2) + ' left' : 'Models from many makers')
@@ -7035,6 +7176,7 @@ function chooseChair(index, openAt, whenReady) {
   }
   dialog.showModal();
   if (openAt === 'key') keys();
+  else if (openAt === 'address') address();
   else if (openAt) models(openAt, names[openAt]);
   else if (current && names[current.provider]) models(current.provider, names[current.provider]);
   else menu();
@@ -7051,16 +7193,22 @@ function niceModel(name) {
   return name.replace(/^claude-/i, '').replace(/[[].*$|-20[0-9]{6}$|-[01][0-9][0-3][0-9]$|-latest$/g, '').replace(/([0-9])-(?=[0-9])/g, '$1.')
     .split('-').map((w) => (/^(gpt|glm)$/i.test(w) ? w.toUpperCase() : /^deepseek$/i.test(w) ? 'DeepSeek' : w[0].toUpperCase() + w.slice(1))).join(' ').replace(/^GPT /, 'GPT-');
 }
-/** The app that answers gives a member its name: a Gemini plan is used through Antigravity. */
-function ownName(name) {
+/**
+ * The app that answers gives a member its name: a Gemini plan is used through Antigravity, and another service has its own name.
+ * An answer keeps the service it came from, also when Council uses a different one since. With "now" it is about who sits here today.
+ */
+function ownName(name, now) {
+  if (/^custom(?![a-z])/i.test(name || '')) return String(name).replace(/^custom/i, (!now && (state.review?.rawSeats || []).find((a) => a.service)?.service) || state.providers?.custom?.name || 'Your own model');
   return /antigravity/i.test(state.providers?.gemini?.billingLabel || '') ? String(name || '').replace(/^gemini(?![- ][0-9])/i, 'Antigravity') : String(name || '');
 }
-function formatChairLabels(seat) {
+/** With the answer it gave, a member of another service has the model that service says answered. */
+function formatChairLabels(seat, gave) {
   const id = String(seat?.provider || 'seat').toLowerCase();
   const picked = String(seat?.model || '').trim();
   const usual = !seat?.then && (!picked || picked === id + '-cli') && onPlan(seat) ? state.providers?.[id]?.usualModel : '';
-  const rawModel = usual ? id + '-cli:' + usual : picked;
-  const provMap = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', cursor: 'Cursor', openrouter: 'OpenRouter', custom: say('Custom'), ollama: 'Local' };
+  const heard = id === 'custom' && gave && !gave.failed;
+  const rawModel = usual ? id + '-cli:' + usual : (heard && gave.answeredBy) || picked;
+  const provMap = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', cursor: 'Cursor', openrouter: 'OpenRouter', custom: gave?.service || state.providers?.custom?.name || say('Custom'), ollama: 'Local' };
   if (id === 'gemini' && onPlan(seat)) provMap.gemini = ownName('Gemini');
   const providerLabel = provMap[id] || (id ? id[0].toUpperCase() + id.slice(1) : 'Seat');
   const catalogMatch = (state.catalog || []).find((c) => c.value === rawModel);
@@ -7090,7 +7238,7 @@ function formatChairLabels(seat) {
       .replace(/^(?:cursor|ollama):/i, '')
       .split('/').pop()
       .trim();
-    modelLabel = modelLabel ? niceModel(modelLabel) : say('Auto (Default)');
+    if (id !== 'custom') modelLabel = modelLabel ? niceModel(modelLabel) : say('Auto (Default)'); // another service gives its own names, and they stay as they are
   } else {
     modelLabel = say('Default');
   }
@@ -7098,6 +7246,7 @@ function formatChairLabels(seat) {
   if (automatic && !usual) modelLabel = 'Auto · model unconfirmed';
   else if (/^(opus|sonnet|haiku|fable)$/i.test(modelLabel)) modelLabel += ' · version unconfirmed'; // a name alone is not a model
   else modelLabel = modelLabel.replace(/ [(][^)]*[)]$/, ''); // how hard it thinks is in its bubble
+  if (heard && !gave.answeredBy) modelLabel += ' · unconfirmed';
   return {
     providerLabel,
     modelSource: usual ? (state.providers?.[id]?.usualModelSource || 'Plan selection') : '',
@@ -8619,7 +8768,7 @@ document.getElementById('saveReviewPromptBtn')?.addEventListener('click', async 
 // ---- Questions about using Council: the guide answers for free, or the Lead answers alone ----
 let everyone = ''; // the question someone wants the whole table to answer anyway
 const leadAnswers = new Map();
-const leadMember = () => { const lead = leadFor({ seats: state.seats, providers: state.providers, catalog: state.catalog, pricing: state.pricing }); return lead && { ...lead, name: ownName(lead.name) }; };
+const leadMember = () => { const lead = leadFor({ seats: state.seats, providers: state.providers, catalog: state.catalog, pricing: state.pricing }); return lead && { ...lead, name: ownName(lead.name, true) }; };
 
 /** What a question about Council needs: a topic in the guide, 'lead' when only a member can answer it, or '' for the table. */
 function howToFor(question = state.objective) {
@@ -10893,7 +11042,7 @@ function fixButton(r, m) {
   const other = m.fix === 'swap' ? standIn(r, m) : null;
   const does = {
     ask: 'ask ' + who + ' again',
-    signin: 'sign in to ' + who,
+    signin: m.provider === 'custom' ? 'look at the key for ' + who : 'sign in to ' + who,
     credit: 'add ' + who + ' credit',
     swap: other ? 'use ' + other[1] + ' instead' : 'pick someone else',
     whole: 'ask everyone again',
@@ -10912,6 +11061,11 @@ async function fixMiss(r, m, other) {
   if (m.fix === 'credit' && m.actionUrl) {
     window.open(m.actionUrl, '_blank', 'noopener');
     return askNext();
+  }
+  if (m.fix === 'signin' && m.provider === 'custom') {
+    askNext();
+    const at = state.seats.findIndex((s) => s.provider === 'custom');
+    return chooseChair(at < 0 ? state.seats.length : at, 'address');
   }
   if (m.fix === 'signin') {
     const how = ['claude', 'codex', 'gemini'].includes(m.provider) ? await signInTo(m.provider, state.providers?.[m.provider]?.cliSignedIn ? { another: true, again: true } : {}) : 'missing';

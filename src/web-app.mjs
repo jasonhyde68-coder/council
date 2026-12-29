@@ -11,7 +11,7 @@ import {
   checkImageCompatibility,
   checkProviderStatus as readProviderStatus,
   describeAskCost,
-  fanOutBlind,
+  fanOutBlind, reviewWithoutProject,
   findLocalClaudeExe,
   findLocalCodexExe,
   lookForCodexApp,
@@ -952,7 +952,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           activeSeats,
           args.quorum ?? null,
           (prog) => publishLive({ owner: args.session_id || null, workspacePath: repo, activity: 'reviewing', liveProgress: { ...prog, sent: whatWent(packet.manifest) } }),
-          validImages, null, null, packet.lens
+          validImages, isGeneral ? reviewWithoutProject : null, null, packet.lens
         );
         if (fan.results.length === 0) {
           throw new Error(`All Council models failed: ${fan.failures.map((f) => `${f.id}: ${f.error}`).join('; ')}`);

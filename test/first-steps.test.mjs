@@ -13,6 +13,7 @@ const { askWhoIsSignedIn } = await import('../src/sign-in.mjs');
 const { setupWords } = await import('../src/setup.mjs');
 const { chatGuide } = await import('../src/how-to.mjs');
 const { FLOW_JS } = await import('../src/flow-page.mjs');
+const { renderInteractiveFlightCard } = await import('../src/card-ui.mjs');
 const { forTheChat, renderCompactCard } = await import('../src/synthesizer.mjs');
 const own = fs.realpathSync.native(path.resolve(import.meta.dirname, '..'));
 const inFolder = (dir, run) => {
@@ -104,7 +105,7 @@ test('the sidebar says what it is for the first time, and after that what the ch
 test('the sidebar fills the editor where that is allowed, and opens the window with the same answer where it is not', async () => {
   const code = FLOW_JS.slice(FLOW_JS.indexOf('const panelIsFull = '), FLOW_JS.indexOf('async function openSetUp()'));
   const panel = (hostContext, answer = { ok: true, result: { mode: 'fullscreen' } }) => {
-    const did = [], button = { setAttribute() {} }, state = { review: { runId: 'r-1', question: 'Euros?', doFirst: 'Show euros' } };
+    const did = [], button = { setAttribute() {}, removeAttribute() {}, getAttribute: () => null }, state = { review: { runId: 'r-1', question: 'Euros?', doFirst: 'Show euros' } };
     const api = new Function('hostContext', 'hostCapabilities', 'state', 'askHost', 'callMcpTool', 'flowEl', 'tellEditor', 'setToast', 'inEditor', 'isIdle', code + 'toldChat = ""; return { growPanel, drawPanelSize, tellChat }')(
       hostContext, { updateModelContext: {} }, state, async (method, params) => { did.push([method, params]); return answer; }, async (name, args) => { did.push([name, args]); return { ok: true }; }, () => button, () => {}, () => {}, true, () => true);
     return { ...api, did, button, hostContext, state };
@@ -119,11 +120,42 @@ test('the sidebar fills the editor where that is allowed, and opens the window w
   cannot.drawPanelSize();
   assert.equal(cannot.button.title, 'Open in its own window');
   await cannot.growPanel();
-  assert.deepEqual(cannot.did, [['council_open_table', { window: true, run_id: 'r-1' }]]);
+  assert.deepEqual(cannot.did, [['council_open_table', { window: true, setup: true, run_id: 'r-1' }]]);
   cannot.did.length = 0;
   cannot.tellChat(); cannot.tellChat();
   assert.equal(cannot.did.length, 1, 'the chat hears of an answer once');
   assert.match(cannot.did[0][1].content[0].text, /Question: Euros\?\nNext step: Show euros/);
+});
+
+test('someone who asked for the setup in the sidebar is not asked again in the window', async () => {
+  const part = (from, to) => FLOW_JS.slice(FLOW_JS.indexOf(from), FLOW_JS.indexOf(to));
+  const panel = (answers) => {
+    const did = [], seen = [];
+    const api = new Function('callMcpTool', 'chooseChair', 'seen', part("let setsUp = ''", 'const panelIsFull = ') + part('async function openSetUp() {', '/** The panel has no left menu') + 'const renderAll = () => seen.push(panelSetUp()[0]); return { openSetUp, panelSetUp }')(
+      async (name, args) => { did.push([name, args]); return answers; }, () => did.push('the picker'), seen);
+    return { ...api, did, seen };
+  };
+  const ok = panel({ ok: true, result: {} });
+  assert.equal(ok.panelSetUp()[2][0][0], 'Set up my Council');
+  await ok.openSetUp();
+  assert.deepEqual(ok.did, [['council_open_table', { window: true, setup: true }]]);
+  assert.match(ok.seen[0], /^Opening Council/, 'it shows at once that something happens');
+  assert.match(ok.seen[1], /^Go on in the window/);
+  const no = panel({ ok: false });
+  await no.openSetUp();
+  assert.equal(no.did[1], 'the picker', 'an editor somewhere else cannot open a window');
+  assert.equal(no.panelSetUp()[2][0][0], 'Set up my Council');
+
+  const page = renderInteractiveFlightCard({}, {}), from = page.indexOf('if (standaloneCfg && /[?&]setup=1'), code = page.slice(from, page.indexOf('\n}\n', from) + 3);
+  const opens = (search, unset = true) => {
+    const did = [];
+    new Function('standaloneCfg', 'location', 'history', 'tableUnset', 'setMyTable', code)({}, { search, pathname: '/' }, { replaceState: (a, b, url) => did.push(url) }, () => unset, () => did.push('looks'));
+    return did;
+  };
+  assert.deepEqual(opens('?lead=claude&setup=1'), ['/?lead=claude', 'looks']);
+  assert.deepEqual(opens('?setup=1&run=r-1'), ['/?run=r-1', 'looks']);
+  assert.deepEqual(opens('?lead=claude&setup=1', false), ['/?lead=claude'], 'a Council that is there stays as it is');
+  assert.deepEqual(opens('?lead=claude'), []);
 });
 
 test('an answer in a terminal leads with the next step, and keeps commands out of it', () => {

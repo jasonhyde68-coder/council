@@ -412,6 +412,7 @@ body.one-screen[data-surface="companion"] :is(#companionOverview,#mobileActionDo
 [data-surface="companion"] .panel-recent button>:first-child{min-width:0}
 [data-surface="companion"] .companion-recent{gap:0;margin-top:4px}
 .one-screen[data-surface="companion"] header.topbar>#panelSize{display:inline-flex;align-items:center;justify-content:center;flex:none;box-sizing:border-box;width:38px;height:36px;margin-left:auto;border:1px solid var(--line);border-radius:12px;background:none;color:var(--ink)}
+.one-screen[data-surface="companion"] #panelSize[aria-busy="true"]{opacity:.45}
 .one-screen[data-surface="companion"] header.topbar>.plan-row:not(:empty)~#panelSize,.one-screen[data-surface="companion"] header.topbar>#panelSize~#phoneMenuBtn{margin-left:0}
 `;
 
@@ -442,9 +443,10 @@ function answeredInChat() {
 }
 /** Whether there is no AI on this computer at all that could answer. One that rests, or that only needs a sign-in, says so at its seat. */
 const nobodyYet = () => Object.keys(state.providers || {}).length > 0 && !Object.values(state.providers).some((p) => p && (p.ready || p.cliAvailable || p.apiAvailable || p.cooldownUntil));
-let setsUp = false; // Council's own window is open to do it
+let setsUp = ''; // 'opening', or 'open': Council's own window does it
 /** Finding or signing in to an AI happens in one place: Council's own window. The panel only leads there, and follows by itself. */
 function panelSetUp() {
+  if (setsUp === 'opening') return ['Opening Council\u2019s window\u2026', 'It looks there who can answer.', []];
   if (setsUp) return ['Go on in the window that just opened', 'This follows by itself as soon as someone can answer.', [['Open it again', openSetUp]]];
   return ['Several AIs, one next step', 'Council finds the ones you already have, on a plan or with a key, and gives each a place. Looking is free.', [['Set up my Council', openSetUp, 'primary']]];
 }
@@ -464,8 +466,12 @@ async function growPanel() {
     const res = await askHost('ui/request-display-mode', { mode: panelIsFull() ? 'inline' : 'fullscreen' });
     if (res.ok && res.result?.mode) { hostContext.displayMode = res.result.mode; return drawPanelSize(); }
   }
-  // What stands here goes along: the answer that is open opens there too
-  const res = await callMcpTool('council_open_table', { window: true, ...(state.review?.runId ? { run_id: state.review.runId } : {}) });
+  // What stands here goes along: the answer that is open opens there too, and nobody has to set up again what is ready here
+  const b = flowEl('panelSize');
+  if (b.getAttribute('aria-busy') === 'true') return;
+  b.setAttribute('aria-busy', 'true');
+  const res = await callMcpTool('council_open_table', { window: true, setup: true, ...(state.review?.runId ? { run_id: state.review.runId } : {}) }).catch(() => null);
+  b.removeAttribute('aria-busy');
   if (!res?.ok || res.result?.isError) setToast('Council could not open a window from here.');
 }
 /** An answer to a question asked here is news to the chat beside it. An editor that takes it lets its AI know, without a new message. */
@@ -479,10 +485,14 @@ function tellChat() {
     + (against?.point ? '\nWhat could be wrong, says ' + against.reviewer + ': ' + against.point : '') + '\nThe user may talk about it here. For the details, call council_inspect with run_id "' + r.runId + '".' }] });
 }
 async function openSetUp() {
-  const res = await callMcpTool('council_open_table', { window: true });
-  if (!res?.ok || res.result?.isError) return chooseChair(0); // an editor somewhere else cannot open a window here
-  setsUp = true;
+  const before = setsUp;
+  setsUp = 'opening';
   renderAll();
+  const res = await callMcpTool('council_open_table', { window: true, setup: true }).catch(() => null);
+  const there = res?.ok && !res.result?.isError;
+  setsUp = there ? 'open' : before;
+  renderAll();
+  if (!there) chooseChair(0); // an editor somewhere else cannot open a window here
 }
 /** The panel has no left menu, so earlier questions are in the one menu it has. */
 function setUpPanel() {

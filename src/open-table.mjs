@@ -6,25 +6,22 @@ const CLI = path.join(import.meta.dirname, 'cli.mjs');
 const PLACES = [4173, 4177];
 const SPARE = 4183;
 
+/** On Windows a bare & ends the command, and everything after it in the address would get lost. */
+export const startsBrowser = (url, system = process.platform) => (system === 'win32' ? ['cmd.exe', ['/c', 'start', '', url.replaceAll('&', '^&')]] : [system === 'darwin' ? 'open' : 'xdg-open', [url]]);
+
 export function openBrowserUrl(url) {
   try {
-    if (process.platform === 'win32') {
-      execFile('cmd.exe', ['/c', 'start', '', url], { windowsHide: true });
-    } else if (process.platform === 'darwin') {
-      execFile('open', [url]);
-    } else {
-      execFile('xdg-open', [url]);
-    }
+    execFile(...startsBrowser(url), { windowsHide: true });
   } catch {
     // Non-fatal if browser cannot be opened automatically
   }
 }
 
-/** Another program can have the same port, so the page itself has to say that it is Council. */
+/** Another program can have the same port, so it has to say itself that it is Council. The page would say so too, but it takes seconds to make. */
 async function isCouncil(port) {
   try {
-    const res = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(4000) });
-    return (await res.text()).includes('__COUNCIL_STANDALONE__');
+    const res = await fetch(`http://127.0.0.1:${port}/manifest.webmanifest`, { signal: AbortSignal.timeout(4000) });
+    return (await res.json())?.short_name === 'Council';
   } catch {
     return false;
   }
@@ -40,9 +37,9 @@ function startCouncil(port) {
 }
 
 /** Shows the table in a window of its own: the one that is running, or a new one. */
-/** `lead` is the AI app it was called from: Council then opens with that one as the Lead. `run` is an answer to open there. */
-export async function openTable({ lead = '', run = '', places = PLACES, spare = SPARE, start = startCouncil, open = openBrowserUrl, waitMs = 12_000 } = {}) {
-  const asks = Object.entries({ lead, run }).filter(([, value]) => value).map((one) => one.join('=')).join('&');
+/** `lead` is the AI app it was called from: Council then opens with that one as the Lead. `run` is an answer to open there. `setup` is for who asked for that already: Council then looks right away who can answer. */
+export async function openTable({ lead = '', run = '', setup = false, places = PLACES, spare = SPARE, start = startCouncil, open = openBrowserUrl, waitMs = 12_000 } = {}) {
+  const asks = Object.entries({ lead, run, setup: setup ? 1 : '' }).filter(([, value]) => value).map((one) => one.join('=')).join('&');
   const from = asks ? `/?${asks}` : '';
   for (const port of places) {
     if (await isCouncil(port)) {

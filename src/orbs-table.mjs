@@ -278,8 +278,6 @@ export const ORBS_TABLE_CSS = String.raw`
 .one-screen aside.dev-inspector{width:var(--right-side)}
 .one-screen.dev-inspector-open main.workspace{margin-right:var(--right-side)}
 .one-screen.dev-inspector-open aside.rail{width:clamp(216px,16.5vw,264px)}
-.one-screen.dev-inspector-open .rail-extras .rail-btn{padding-left:6px;padding-right:6px;font-size:12px}
-.one-screen.dev-inspector-open .rail-extras svg{display:none}
 }
 @@.snug .table-center-surface{width:calc(100% - 330px)}
 @@.snug .orb-words{max-width:134px}

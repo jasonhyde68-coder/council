@@ -7,13 +7,7 @@ export const LEAD_HTML = {
   buttons: `<span class="ask-pair" id="askPair">
                 <button id="askLeadBtn" type="button" class="btn hidden"><span id="askLeadText">Ask your Lead</span></button>`,
   work: `<div id="yourWork" class="your-work">
-      <div class="rail-section" id="workHead">Now</div>
-      <div id="workNow"></div>
-      <div class="rail-section" id="queueHead">In the queue</div>
-      <div id="workWaiting"></div>
-      <div class="rail-section" id="doneHead">Done this session</div>
-      <div id="workDone"></div>
-      <div class="rail-section" id="earlierHead">Your questions</div>
+      <div id="workFoot"></div>
     </div>`,
   railNeeded: `<button id="railNeededBtn" class="rail-btn hidden">
       <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
@@ -55,31 +49,16 @@ export const LEAD_CSS = String.raw`
 @media (max-width:899px){
 .one-screen aside.rail{grid-area:2/1/3/-1;position:absolute;inset:0 auto 0 0;z-index:31;width:min(300px,86vw)}
 .one-screen main.workspace{grid-column:1/-1}
+.one-screen aside.rail.leaving{display:flex;pointer-events:none}
 }
 @media (max-width:640px){.one-screen #railWord{display:none}.one-screen #railToggleBtn{padding:0 8px}}
 
-/* Your work: what waits for its owner first, everything else under it. Projects, colors and members are in the header. */
+/* Your work: the list itself is in asks-page.mjs. Projects, colors and members are in the header. */
 .one-screen .your-work{display:contents}
-.one-screen aside.rail :is(.rail-section:not(#workHead,#queueHead,#doneHead,#earlierHead),#tableTeamsBar,#railWorkspaces,#sessionBriefBar,.rail-footer){display:none}
-.one-screen aside.rail :is(#workHead,#queueHead,#doneHead,#earlierHead):not(.hidden){display:block;padding:12px 9px 5px}
-.one-screen .rail-extras{display:flex;order:9;gap:4px;margin-top:6px;padding-top:6px;border-top:1px solid var(--line)}
-.one-screen .rail-extras .rail-btn{flex:1 1 auto;width:auto;margin:0;padding:6px 5px;gap:5px;font-size:12px;white-space:nowrap}
-.one-screen .rail-extras kbd{display:none}
-/* With little height, what waits takes one line each, so the list under it keeps its room */
-.one-screen aside.rail:is(.snug-1,.snug-2) .work-item span{-webkit-line-clamp:1}
-.one-screen aside.rail:is(.snug-1,.snug-2) .work-item .work-open{padding-top:5px;padding-bottom:6px}
-.one-screen .work-item{display:flex;align-items:stretch;gap:2px;margin-bottom:4px;border:1px solid var(--line);border-radius:10px;background:var(--card);overflow:hidden}
-.one-screen .work-item:hover{border-color:var(--accent)}
-.one-screen .work-item .work-open{flex:1;min-width:0;padding:7px 4px 8px 10px;border:0;background:none;color:var(--ink);text-align:left}
-.one-screen .work-item small{display:block;color:var(--accent);font-size:11px;font-weight:650}
-.one-screen .work-item span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12.5px;font-weight:500;line-height:1.35;overflow-wrap:anywhere}
-.one-screen .work-item .work-done{flex:none;width:30px;padding:0;border:0;background:none;color:var(--muted)}
-.one-screen .work-item .work-done:hover{background:var(--side);color:var(--green)}
+.one-screen aside.rail :is(.rail-section,#tableTeamsBar,#railWorkspaces,#sessionBriefBar,.rail-footer){display:none}
+.one-screen .top-right kbd{display:none}
+.one-screen.flow-on .top-right>:is(.segmented:has(#scopeRepoBtn),#repoSelectorWrap){display:none} /* the folder at the question does all of this */
 .one-screen .work-none{padding:2px 9px 4px;color:var(--muted);font-size:12.5px;line-height:1.4}
-.one-screen .work-more{border-style:dashed;background:none}
-.one-screen .work-more .work-open{padding:5px 10px}
-.one-screen .work-more .work-open span{-webkit-line-clamp:1}
-.one-screen #workNow .work-item{border-color:rgb(var(--glow) / .5)}
 .one-screen #railNeededBtn{display:none}
 .one-screen .done-row{display:flex;align-items:baseline;gap:7px;width:100%;padding:3px 9px;border:0;border-radius:7px;background:none;color:var(--ink);font-size:12.5px;line-height:1.35;text-align:left}
 .one-screen .done-row:hover{background:var(--side);color:var(--accent)}
@@ -181,7 +160,9 @@ export const LEAD_CSS = String.raw`
 .one-screen :is(.talk-next,.talk-council)>span{flex:1 1 220px;min-width:0}
 .one-screen :is(.talk-next,.talk-council) small{display:block;color:var(--accent);font-size:11.5px;font-weight:650}
 .one-screen .talk-by{display:block;margin-top:9px;color:var(--muted);font-size:12px}
-.one-screen .talk-wait{color:var(--muted);font-style:italic}
+.one-screen .talk-wait{color:var(--muted)}
+.one-screen .talk-me.yours{font-size:16px;line-height:23px}
+.one-screen .talk-me.long{font-style:normal}
 @container(max-width:680px){
 .one-screen :is(.talk-next,.talk-council){gap:4px 8px;padding:7px 10px}
 .one-screen :is(.talk-next,.talk-council)>span{flex-basis:150px}
@@ -267,7 +248,7 @@ async function askLead(text = state.objective.trim(), more = {}) {
   const job = { kind: 'lead', question: text, chatId: state.chat?.id || '', members: [{ chair: lead.chair, model: lead.model, name: lead.name }] };
   const args = {
     question: text, chat_id: job.chatId || undefined, goal_id: state.activeGoalId || undefined, seats: state.seats, ...ideaFolder(), ...(standaloneCfg ? { lens_id: lensId() } : {}),
-    parent_run_id: state.parentRunId || undefined, context_summary: previousRecommendation() || undefined,
+    parent_run_id: state.parentRunId || undefined, came_from: chasedFrom(text)?.key, context_summary: previousRecommendation() || undefined,
     images: state.attachedImages?.length ? state.attachedImages : undefined, diff_mode: along.diff_mode, files: along.files, kept_back: along.kept_back, ...more,
   };
   if (state.objective.trim() === text) { state.objective = ''; field.value = ''; }
@@ -384,7 +365,7 @@ function drawTurn(t, i, all) {
     turn.append(talkBox('talk-council', 'The Council answered', t.step, 'See the full answer', () => openWork(t), last && !state.parentRunId));
     return turn;
   }
-  turn.append(el('p', 'talk-me', t.ask));
+  turn.append(mineSaid(t.ask));
   // The step comes before the reasons, so nobody has to read down to it
   if (t.next) turn.append(stepBox(t, last));
   addProse(turn, t.answer);
@@ -410,7 +391,7 @@ function stepBox(t, last) {
   if (!last || !t.worker) return talkBox('talk-next', isSaved(t) ? 'Next step, saved in your work' : 'Next step', t.next, save ? 'Save for later' : '', (b) => saveStep(t, b));
   const box = talkBox('talk-next', 'Next step', t.next, say('Do it', 'Do it'), (b) => doStep(t, b), true);
   if (save) { const b = el('button', 'btn', 'Save for later'); b.type = 'button'; b.title = 'It waits under “Your work” until it is done'; b.onclick = () => saveStep(t, b); box.append(b); }
-  box.firstChild.append(el('small', 'talk-who', say(t.worker.name + ' does it in a separate worktree. You keep or discard it.', t.worker.name + ' does it on a separate copy. You decide whether to keep it.')));
+  box.firstChild.append(el('small', 'talk-who', say(t.worker.name + ' does it in a separate worktree. You keep or discard it.', doesIt(t.worker))));
   return box;
 }
 const workOf = (runId) => (state.left?.waiting || []).find((w) => w.runId === runId);
@@ -464,7 +445,7 @@ async function saveStep(t, button) {
 const IDEA_HINT = 'A name for my bakery, a birthday surprise, ways to find my first customers…';
 function boxHint() {
   if (state.askMode === 'ideas') return IDEA_HINT;
-  return inChat() ? say('Reply…', 'Reply to your Lead…') : say('Ask a question, compare approaches, or describe a decision…', 'What are you working on, or trying to decide?');
+  return inChat() ? 'Reply…' : say('Ask a question, compare approaches, or describe a decision…', 'Ask anything…');
 }
 function renderLeadChat() {
   const talk = document.getElementById('leadTalk');
@@ -481,7 +462,7 @@ function renderLeadChat() {
   talk.replaceChildren(...turns.map(drawTurn));
   if (state.chatAsk) {
     const turn = el('article', 'talk-turn');
-    turn.append(el('p', 'talk-me', state.chatAsk), el('p', 'talk-wait', (state.asking?.[0]?.name || 'Your Lead') + ' is thinking…'));
+    turn.append(mineSaid(state.chatAsk), el('p', 'talk-wait', (state.asking?.[0]?.name || 'Your Lead') + ' is thinking…'));
     talk.append(turn);
   }
 }
@@ -542,7 +523,7 @@ const WORK_WORDS = {
   blocked: ['Needs your decision', 'This one needs your decision', 'Open it'],
   goal: ['Goal', 'A goal you set', 'Open it'],
 };
-const workWords = (item) => say(WORK_WORDS[item.state][0], WORK_WORDS[item.state][1]);
+const workWords = (item) => (item.agreed && ['yes', 'yours'].includes(item.state) ? 'Consensus decision' : say(WORK_WORDS[item.state][0], WORK_WORDS[item.state][1]));
 function openWork(item) {
   if (item.chatId) return openChat(item.chatId);
   if (item.goalId) return openIdeaPath(item.goalId);
@@ -560,12 +541,12 @@ function stageFrom(item) {
 }
 /** An answer from this same project: only that answer is fetched, and the page they came from stays until it is there. */
 async function openHere(item) {
-  const folder = currentFolder(), revision = folderRevision;
-  toggleRail(false);
+  const folder = currentFolder(), revision = folderRevision, turn = openHere.turn = (openHere.turn || 0) + 1;
   const res = await callMcpTool('council_open_run', { run_id: item.runId, folder: state.scope === 'general' ? '__general__' : state.repoPath });
-  if (revision !== folderRevision || folder !== currentFolder()) return;
+  if (revision !== folderRevision || folder !== currentFolder() || turn !== openHere.turn) return;
   const review = res.result?.structuredContent?.review;
   if (!review) return setToast(res.error || 'That answer could not be opened.');
+  toggleRail(false); // only now: the list goes away from the answer, never from an empty page
   // What is half typed stays. The question of this answer was asked already, so it does not go back into the box
   const typed = state.objective && state.objective !== state.review?.question ? state.objective : '';
   Object.assign(state, { review, view: 'review', objective: typed, activeGoalId: item.ideaId || goalOfRun(review.runId), tablePlayback: false, saidBy: null, ...opensOn(review), chamberReady: false,
@@ -696,7 +677,7 @@ function renderIdeaPage() {
   const button = (text, look, go) => { const b = el('button', 'btn' + look, text); b.type = 'button'; b.onclick = go; return b; };
   const day = (at) => (at ? new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '');
   const top = el('div', 'idea-page-top');
-  top.append(button('‹ Back', ' ghost', () => { state.view = 'start'; renderAll(); }));
+  top.append(button('‹ Back', ' ghost page-back', () => { state.view = 'start'; renderAll(); }));
   host.append(top);
   if (!g) return host.append(el('p', 'work-none', 'This idea could not be found in the current project.'));
   top.append(el('span', 'pill-seat', stageWord(g, g.stage) + (state.details ? ' · ' + g.id : '')));
@@ -761,15 +742,21 @@ async function openChanges(r, file = '') {
 function renderChangesPage() {
   const host = document.getElementById('viewChanges');
   if (!host || state.view !== 'changes') return;
-  if (!changesOf || (!changesOf.commit && changesOf.r.runId !== state.review?.runId)) { state.view = changesOf?.commit ? 'start' : 'review'; return renderAll(); }
+  if (!changesOf || (!changesOf.commit && changesOf.r.runId !== state.review?.runId)) { state.view = changesOf?.commit || hasFlow() ? 'start' : 'review'; return renderAll(); }
   const { r, files, commit } = changesOf;
   const name = (commit?.hash || r.runId) + state.details;
   if (host.dataset.shown === name) return;
   host.dataset.shown = name;
   const button = (text, look, go) => { const b = el('button', 'btn' + look, text); b.type = 'button'; b.onclick = go; return b; };
-  const back = () => { host.dataset.shown = ''; state.view = commit ? changesOf.back : 'review'; renderAll(); };
+  // Back to where they pressed it, which is what Back at the top does too
+  const back = async () => {
+    host.dataset.shown = '';
+    if (hasFlow() && cards.trail.length > 1) return cardBack();
+    Object.assign(state, { view: commit ? changesOf.back : 'review', ...(commit ? {} : opensOn(r)) });
+    renderAll();
+  };
   const top = el('div', 'idea-page-top');
-  top.append(button('‹ Back', ' ghost', back), el('span', 'sub', (commit ? commit.hash + ' · ' + dayOf(commit.at) + ', ' + hourOf(commit.at) + ' · ' : '') + plural(files.length + (commit?.more || 0), 'file')));
+  top.append(button('‹ Back', ' ghost page-back', back), el('span', 'sub', (commit ? commit.hash + ' · ' + dayOf(commit.at) + ', ' + hourOf(commit.at) + ' · ' : '') + plural(files.length + (commit?.more || 0), 'file')));
   const body = el('div', 'idea-page-body');
   if (commit?.body) body.append(el('p', 'sub', commit.body));
   const lines = (n, word) => (n ? n + (n === 1 ? ' line ' : ' lines ') + word : '');
@@ -785,8 +772,8 @@ function renderChangesPage() {
   const foot = el('div', 'idea-foot');
   const row = el('div', 'idea-actions');
   if (commit?.more) body.append(el('small', 'sub', 'And ' + commit.more + ' more files.'));
-  if (!commit && r.work?.status === 'done' && !r.work.canRetry && !r.work.kept) row.append(button('Keep it', ' primary', () => { back(); finishWork(r, 'keep', document.createElement('div')); }));
-  if (!commit) row.append(button('Go back', ' ghost', back));
+  if (!commit && r.work?.status === 'done' && !r.work.canRetry && !r.work.kept) row.append(button('Keep it', ' primary', async () => { await back(); finishWork(r, 'keep', document.createElement('div')); }));
+  if (!commit && !hasFlow()) row.append(button('Go back', ' ghost', back));
   foot.append(row);
   foot.classList.toggle('hidden', !row.children.length);
   host.replaceChildren(el('h2', 'change-title', commit ? commit.subject : r.work?.step || ''), body, foot);
@@ -825,7 +812,6 @@ async function refreshLeft() {
   renderWorkStart();
   renderLeadChat(); // a step from the chat says there how it is going
 }
-const NOW_STATES = ['working', 'keep', 'stuck', 'fix'];
 const allOpen = () => (state.left?.needed || []).flatMap((s) => s.points.map((p) => ({ ...p, from: s })));
 const byRank = (a, b) => a.rank - b.rank || Date.parse(b.createdAt || 0) - Date.parse(a.createdAt || 0);
 const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many || one + 's');
@@ -833,79 +819,6 @@ const dayOf = (at, more = {}) => new Date(at).toLocaleDateString(undefined, { da
 const hourOf = (at) => new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 /** What a saved version says it did: as it was written for a developer, without the shorthand for everyone else. */
 const didWhat = (c) => say(c.subject, c.what);
-/** The left side is for a look: what is going on now, what is in the queue, what was done. A press opens it in the middle. */
-function renderYourWork() {
-  const box = document.getElementById('workWaiting');
-  if (!box || !standaloneCfg) return;
-  const waitingNow = state.left?.waiting || [];
-  const now = waitingNow.filter((w) => NOW_STATES.includes(w.state));
-  const next = waitingNow.filter((w) => !NOW_STATES.includes(w.state));
-  const open = allOpen().filter((p) => !p.fixing).sort(byRank);
-  const checking = state.left?.checking?.busy ? state.left.checking : null;
-  const asks = dueCheckIn();
-  const last = state.left?.sessions?.[0] || null;
-  const shown = JSON.stringify([waitingNow, open.map((p) => p.key), asks, state.takenOff?.key || state.takenOff?.runId, checking, last, state.left?.away?.length, state.left?.wants?.length]);
-  if (box.dataset.shown !== shown) {
-    box.dataset.shown = shown;
-    const place = (id, headId, words, rows) => {
-      const head = document.getElementById(headId);
-      head.textContent = words;
-      head.classList.toggle('hidden', !rows.length);
-      document.getElementById(id).replaceChildren(...rows);
-    };
-    const item = (small, text, go, title, take, path) => {
-      const row = el('div', 'work-item');
-      const button = el('button', 'work-open');
-      button.type = 'button';
-      button.title = title || text;
-      if (small) button.append(el('small', '', small));
-      button.append(el('span', '', text), ...(path ? [path] : []));
-      button.onclick = go;
-      row.append(button);
-      if (take) {
-        const done = el('button', 'work-done', '✓');
-        done.type = 'button';
-        done.title = 'Take it off this list';
-        done.setAttribute('aria-label', 'Take it off this list: ' + text);
-        done.onclick = take;
-        row.append(done);
-      }
-      return row;
-    };
-    const more = (text, go) => { const row = item('', text, go); row.classList.add('work-more'); return row; };
-    const ofWork = (w) => item(workWords(w), w.step || w.title, () => openWork(w), w.title || w.step, ['keep', 'working'].includes(w.state) ? null : () => markWork(w), miniPath(w));
-
-    const nowRows = now.slice(0, 3).map(ofWork);
-    if (checking) nowRows.unshift(item(say('Checking', 'Being checked now'), checking.by + ' is looking which of ' + plural(checking.n, 'thing') + ' are already solved', openNeeded));
-    if (asks) nowRows.push(item('You kept this', checkInWords(asks), openNeeded));
-    if (now.length > 3) nowRows.push(more(now.length - 3 + ' more', openNeeded));
-    place('workNow', 'workHead', say('In progress', 'Now'), nowRows);
-
-    const queue = next.slice(0, open.length ? 2 : 4).map(ofWork);
-    open.slice(0, 3 - Math.min(queue.length, 2)).forEach((p) => queue.push(item(POINT_WORDS[p.kind](p), p.what, () => openPoint(p.key))));
-    const rest = next.length + open.length - queue.length;
-    if (rest > 0) queue.push(more(say('All open points · ', 'Everything still open · ') + (next.length + open.length), openNeeded));
-    else if (!queue.length && state.left?.wants?.length) queue.push(more('What you want this to be', openNeeded));
-    if (!queue.length && !nowRows.length) queue.push(el('div', 'work-none', 'Nothing is waiting. Next steps, warnings nobody got to and ideas you moved on from land here, ready to act on.'));
-    if (state.takenOff && !state.takenOff.key) queue.push(undoLine());
-    place('workWaiting', 'queueHead', say('Queue', 'In the queue'), queue);
-
-    const done = last ? doneIn(last) : [];
-    const doneRows = done.slice(0, 3).map((d) => {
-      const row = el('button', 'done-row');
-      row.type = 'button';
-      row.title = d.text;
-      row.append(d.hash ? el('code', 'hash', d.hash) : el('b', '', '✓'), el('span', '', d.text));
-      row.onclick = d.hash ? () => openCommit(d.hash) : () => openSession(last.id);
-      return row;
-    });
-    if (done.length > 3) { const row = more('All ' + done.length + ', with what is still open', () => openSession(last.id)); doneRows.push(row); }
-    place('workDone', 'doneHead', !last || last.now ? 'Done this session' : 'Done last time · ' + dayOf(last.from), doneRows);
-    document.getElementById('earlierHead').textContent = say('Your questions');
-  }
-  document.getElementById('railNeededCount').textContent = open.length;
-  wordRailButton();
-}
 /** What got done in one session, newest first: saved versions, and what was solved or ticked off without one. */
 function doneIn(s) {
   const hashes = s.commits.map((c) => c.hash);
@@ -913,42 +826,14 @@ function doneIn(s) {
   const solved = (state.left?.away || []).filter((p) => ['fixed', 'checked', 'solved', 'done'].includes(p.why) && !hashes.includes(p.hash) && Date.parse(p.at) >= Date.parse(s.from) && Date.parse(p.at) <= until);
   return [...s.commits.map((c) => ({ at: c.at, hash: c.hash, text: didWhat(c), by: c.by, files: c.files })), ...solved.map((p) => ({ at: p.at, text: p.what, point: p }))].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 }
+/** What they wrote, in the look that is theirs everywhere. A long message stands upright, because a page of italics is hard to read. */
+const mineSaid = (text) => el('p', 'talk-me yours' + (String(text).length > 240 ? ' long' : ''), text);
 const openFrom = (s) => allOpen().filter((p) => s.asked.some((a) => (a.runId ? a.runId === p.from.runId : a.chatId === p.from.chatId)));
 const sessionName = (s) => (s.now ? 'This session' : dayOf(s.from, { weekday: 'long' }) + ', ' + hourOf(s.from));
 function sessionSays(s) {
   const open = openFrom(s).length;
   const asked = s.asked.filter((a) => !a.fix).length;
   return [asked && plural(asked, say('review', 'question')), s.commits.length && plural(s.commits.length, 'commit'), open && open + ' still open'].filter(Boolean).join(' · ');
-}
-/** What was asked on the left: every question of this session by itself, newest first, then the earlier sessions by the first thing asked in them. */
-function drawSessions(list) {
-  const [last, ...all] = state.left?.sessions || [];
-  const asked = (last?.asked || []).filter((a) => !a.fix && a.title).reverse();
-  asked.forEach((a) => {
-    const here = state.view !== 'session' && (a.chatId ? state.chat?.id === a.chatId : state.tablePlayback && state.review?.runId === a.runId);
-    const row = el('button', 'rail-btn' + (here ? ' active' : ''));
-    row.type = 'button';
-    const words = a.title.replace(/^Second round: /, ''), again = words !== a.title && 'Second round';
-    const wrap = el('div', 'rail-run'), title = el('span', 'rail-run-title', words);
-    title.title = words;
-    wrap.append(title, el('span', 'rail-run-meta', [last.now ? '' : dayOf(a.at), hourOf(a.at), a.chatId ? 'With your Lead' : again || a.lens].filter(Boolean).join(' · ')));
-    row.append(wrap);
-    row.onclick = () => openWork(a);
-    list.append(row);
-  });
-  if (!all.length && !asked.length) return list.append(el('div', 'work-none', 'What you ask is kept here, with its answer.'));
-  all.forEach((s) => {
-    const row = el('button', 'rail-btn' + (state.view === 'session' && state.sessionId === s.id ? ' active' : ''));
-    row.type = 'button';
-    const wrap = el('div', 'rail-run');
-    const first = s.asked.find((a) => !a.fix)?.title || (s.commits[0] ? didWhat(s.commits[0]) : s.asked[0]?.title || '');
-    const title = el('span', 'rail-run-title', first);
-    title.title = first;
-    wrap.append(title, el('span', 'rail-run-meta', [dayOf(s.from), sessionSays(s)].filter(Boolean).join(' · ')));
-    row.append(wrap);
-    row.onclick = () => openSession(s.id);
-    list.append(row);
-  });
 }
 function undoLine() {
   const line = el('div', 'work-none', 'Taken off this list. ');
@@ -1093,8 +978,8 @@ function pointRow(p, tick) {
   else if (p.seen) words.append(seenBy(p.seen));
   row.append(words);
   if (p.fixing) { row.append(button(p.fixing.state === 'working' ? 'See how it goes' : 'Look at it', () => openWork({ runId: p.fixing.runId }))); return row; }
-  if (canFix(p)) row.append(button('Fix it', (b) => fixPoints([p.key], who, b), who.name + ' does it on a separate copy. You decide whether to keep it.'));
-  else if (start) row.append(button('Do it', (b) => startStep(p, b), who.name + ' does it on a separate copy. You decide whether to keep it.'));
+  if (canFix(p)) row.append(button('Fix it', (b) => fixPoints([p.key], who, b), doesIt(who)));
+  else if (start) row.append(button('Do it', (b) => startStep(p, b), doesIt(who)));
   else row.append(button(p.kind === 'step' ? 'Open it' : say('Follow up', 'Take it up'), () => (p.kind === 'step' && p.from?.runId ? openWork(p.from) : takeUp(p, p.from || {}))));
   row.append(small('✓', 'Already done', () => markWork({ key: p.key, why: 'done' })), small('×', 'Not needed any more', () => markWork({ key: p.key, why: 'dropped' })));
   return row;
@@ -1184,7 +1069,7 @@ function renderNeeded() {
   const wants = state.left?.wants || [];
   const you = state.left?.you || [];
   document.getElementById('neededTitle').textContent = say('Open points', 'Still open');
-  document.getElementById('neededSub').textContent = say('Serious findings, untaken next steps and passed-over ideas from every session in this workspace, most serious first. What a commit or a changed line settled is put away.', 'What came up in this project and was never done, the most serious first. What you solve in your editor goes off by itself.');
+  document.getElementById('neededSub').textContent = say('Serious findings, untaken next steps and passed-over ideas from every session in this workspace, most serious first. What a commit or a changed line settled is put away.', 'What came up and was never done, under the question it belongs to. What you solve in your editor goes off by itself.');
   nameFixButton();
   const ask = document.getElementById('neededLeadBtn');
   ask.textContent = say('Ask Orchestrator to rank these', 'Ask your Lead what comes first');
@@ -1238,23 +1123,30 @@ function renderNeeded() {
     } else line.append(words);
     parts.push(line);
   }
-  const rows = (is) => open.filter(is).map((p) => pointRow(p, true));
-  const serious = (p) => p.kind === 'agreed' || p.kind === 'warned';
-  const firstRows = rows((p) => serious(p) && p.rank < 2);
-  if (firstRows.length) group(say('Serious', 'Look at these first'), String(firstRows.length), firstRows);
-  if (waitingHere.length) group(say('Queue', 'Your next steps'), String(waitingHere.length), waitingHere.map((w) => {
+  // By what they asked, the way they had it in mind. Under each ask first its next step, then what is still open of it
+  const thoughts = new Map(), later = { title: 'Other things you kept', rows: [], rank: 99, at: '' };
+  const under = (at, rank, when, node) => {
+    const a = askOf(at), t = a ? thoughts.get(a.key) || thoughts.set(a.key, { title: a.title, key: a.parts[0]?.key, rows: [], rank: 99, at: '' }).get(a.key) : later;
+    t.rows.push(node);
+    if (rank === 0 || rank === 2) t.key = ''; // its next step opens it
+    t.rank = Math.min(t.rank, rank);
+    if (String(when || '') > t.at) t.at = String(when);
+  };
+  waitingHere.forEach((w) => {
     const b = el('button', 'btn', WORK_WORDS[w.state][2]); b.type = 'button'; b.onclick = () => openWork(w);
     const r = row(workWords(w) + (w.createdAt ? ' · ' + dayOf(w.createdAt) : ''), w.step || w.title, b, ...(['keep', 'working'].includes(w.state) ? [] : [small('✓', 'Take it off this list', () => markWork(w))]));
     const path = miniPath(w);
     if (path) r.children[0].append(path);
     if (w.seen) r.children[0].append(seenBy(w.seen));
-    return r;
-  }));
-  [
-    [say('Raised by one member', 'One member warned about these'), rows((p) => serious(p) && p.rank >= 2)],
-    [say('Next steps not started', 'Next steps you did not take'), rows((p) => p.kind === 'step')],
-    [say('Ideas', 'Ideas you moved on from'), rows((p) => !serious(p) && p.kind !== 'step')],
-  ].forEach(([title, list]) => { if (list.length) group(title, String(list.length), list); });
+    under({ runId: w.runId, chatId: w.chatId }, ['stuck', 'fix', 'keep'].includes(w.state) ? 0 : 2, w.createdAt, r);
+  });
+  open.forEach((p) => under({ runId: p.from?.runId, chatId: p.from?.chatId }, (p.kind === 'agreed' || p.kind === 'warned') && p.rank < 2 ? 1 : 3, p.createdAt, pointRow(p, true)));
+  for (const t of [...[...thoughts.values()].sort((a, b) => a.rank - b.rank || b.at.localeCompare(a.at)), later]) {
+    if (!t.rows.length) continue;
+    const back = t.key && el('button', '', 'Open this ask');
+    if (back) { back.type = 'button'; back.style.color = 'var(--accent)'; back.onclick = () => openKey(t.key); }
+    group(t.title, plural(t.rows.length, 'thing') + ' open', t.rows, back);
+  }
   if (away.length) {
     const show = el('button', '', state.showAway ? 'Hide' : 'Show'); show.type = 'button'; show.onclick = () => { state.showAway = !state.showAway; renderNeeded(); layoutScreen(); };
     show.style.color = 'var(--accent)';
@@ -1284,7 +1176,7 @@ function renderSessionPage() {
   host.dataset.shown = shown;
   const button = (text, look, go) => { const b = el('button', 'btn' + look, text); b.type = 'button'; b.onclick = go; return b; };
   const top = el('div', 'idea-page-top');
-  top.append(el('h2', '', sessionName(s)), el('span', 'sub', sessionSays(s)), button('Back', ' ghost', () => { state.view = 'start'; renderAll(); }));
+  top.append(el('h2', '', sessionName(s)), el('span', 'sub', sessionSays(s)), button('Back', ' ghost page-back', () => { state.view = 'start'; renderAll(); }));
   const body = el('div', 'idea-page-body');
   const group = (title, note, rows) => {
     if (!rows.length) return;
@@ -1465,13 +1357,26 @@ function setUpPhoneMenu() {
   const menu = el('button', 'icon-btn'); menu.id = 'phoneMenuBtn'; menu.type = 'button';
   menu.innerHTML = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
   menu.setAttribute('aria-label', 'Menu');
-  const show = (on) => { header.classList.toggle('menu-open', on); menu.setAttribute('aria-expanded', String(on)); };
-  menu.onclick = () => { byId('prefsMenu').classList.add('hidden'); show(!header.classList.contains('menu-open')); };
+  let look = null;
+  const show = (on) => {
+    const was = header.classList.contains('menu-open'), box = was && !on && inside.getClientRects().length ? boxOf(inside) : null;
+    if (box) look = lookOf(inside);
+    header.classList.toggle('menu-open', on); menu.setAttribute('aria-expanded', String(on));
+    if (on && !was) growFrom(inside, boxOf(menu));
+    else if (box) goInto(box, boxOf(menu), look);
+  };
+  menu.onclick = () => {
+    if (peekPanel?.from === menu) { peekPanel = null; return; } // it stood open for the mouse, and now it stays
+    byId('prefsMenu').classList.add('hidden');
+    show(!header.classList.contains('menu-open'));
+  };
+  menu.peeks = () => { if (header.classList.contains('menu-open')) return; show(true); peekAt(menu, inside, () => { byId('prefsMenu').classList.add('hidden'); show(false); }); };
   header.append(menu);
   byId('modeBadge').dataset.word = 'Members';
   byId('healthTogglePill').dataset.word = 'Member health';
   document.addEventListener('click', (e) => {
     const at = e.target.closest?.('.top-right, #phoneMenuBtn');
+    if (at === inside && peekPanel?.from === menu) peekPanel = null; // whoever uses it wants it to stay
     // Settings open in the same place, so the menu stays for those
     if (!at || (at === inside && e.target.closest('.icon-btn:not(#prefsBtn), .seg-btn:not(.prefs-menu *), .page-does button'))) show(false);
   });
@@ -1500,9 +1405,9 @@ function setUpLead() {
   setUpPhoneMenu();
   restOrbs();
   byId('railToggleBtn').insertAdjacentHTML('beforeend', '<svg class="shut" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg><span id="railWord"></span><b id="railCount" class="hidden"></b>');
-  const extras = el('div', 'rail-extras');
-  byId('railPromptsBtn').before(extras);
-  extras.append(byId('railPromptsBtn'), byId('railShiplistBtn'));
+  const inside = document.querySelector('.top-right');
+  // Not needed every day, so they wait in the menu
+  for (const id of ['railShiplistBtn', 'railPromptsBtn']) { const b = byId(id); b.classList.replace('rail-btn', 'icon-btn'); inside.insertBefore(b, byId('guideBtn')); }
   byId('railNeededBtn').classList.remove('hidden');
   byId('railNeededBtn').onclick = openNeeded;
   byId('neededBackBtn').onclick = () => { state.view = 'start'; renderAll(); };

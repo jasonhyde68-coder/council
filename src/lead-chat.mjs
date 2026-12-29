@@ -81,7 +81,7 @@ export const WANTS_HEAD = 'What they want this project to be, in their own words
 export const wantsText = (wants) => (wants.length ? `${WANTS_HEAD}\n${wants.map((w) => `- ${w.what}`).join('\n')}` : '');
 
 /** Adds to a chat, or starts one, and moves it to the top. Read again right before writing, so a second window loses nothing. */
-export function addToChat({ repo, councilHome, chatId = '', turn, context, open, wants = null, now = new Date() }) {
+export function addToChat({ repo, councilHome, chatId = '', turn, context, open, wants = null, aboutRun = '', now = new Date() }) {
   const all = load(repo, councilHome);
   const { chats } = all;
   const old = chats.find((c) => c.id === chatId);
@@ -89,6 +89,7 @@ export function addToChat({ repo, councilHome, chatId = '', turn, context, open,
   chat.at = now.toISOString();
   chat.turns = [...chat.turns, { at: chat.at, ...turn }].slice(-KEEP_TURNS);
   if (context) chat.context = context;
+  if (!old && aboutRun) chat.aboutRun = String(aboutRun); // a talk that began at an answer stays with the ask that answer was for
   if (open) chat.open = open;
   if (wants) {
     const kept = all.wants.filter((w) => !wants.gone.includes(w.what));

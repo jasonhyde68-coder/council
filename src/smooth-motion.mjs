@@ -116,17 +116,17 @@ export const SMOOTH_CSS = String.raw`
   .one-screen:not(.calm-mode) .ctx-menu{transform-origin:18px 100%}
   .one-screen:not(.calm-mode) :is(.ctx-menu,.prefs-menu,#activityDrawer,#memberPulseGrid).hidden{scale:.94;opacity:0;transition:scale .08s,opacity .08s,display .08s allow-discrete}
   .one-screen:not(.calm-mode) dialog{
-    transform-origin:var(--grow-x,50%) var(--grow-y,50%);scale:.97;opacity:0;
-    transition:scale .12s,opacity .08s,display .12s allow-discrete,overlay .12s allow-discrete
+    opacity:0;
+    transition:opacity .08s,display .12s allow-discrete,overlay .12s allow-discrete
   }
   .one-screen:not(.calm-mode) dialog[open]{
-    scale:1;opacity:1;transition:scale var(--menu-ms) var(--menu-ease),opacity .15s,display .15s allow-discrete,overlay .15s allow-discrete
+    opacity:1;transition:opacity .15s,display .15s allow-discrete,overlay .15s allow-discrete /* it never changes size by itself: words that grow cannot be read */
   }
   .one-screen:not(.calm-mode) dialog::backdrop{opacity:0;transition:opacity .15s,display .15s allow-discrete,overlay .15s allow-discrete}
   .one-screen:not(.calm-mode) dialog[open]::backdrop{opacity:1}
   @starting-style{
     .one-screen:not(.calm-mode) :is(.ctx-menu,.prefs-menu,#activityDrawer,#memberPulseGrid):not(.hidden){scale:.92;opacity:0}
-    .one-screen:not(.calm-mode) dialog[open]{scale:.94;opacity:0}
+    .one-screen:not(.calm-mode) dialog[open]{opacity:0}
     .one-screen:not(.calm-mode) dialog[open]::backdrop{opacity:0}
   }
 }
@@ -437,13 +437,6 @@ if (standaloneCfg) {
   lightOfPress = light;
   document.body.append(glass, light);
   document.addEventListener('pointerdown', pressLight, { passive: true, capture: true });
-  // A window grows out of what was pressed
-  const show = HTMLDialogElement.prototype.showModal;
-  HTMLDialogElement.prototype.showModal = function () {
-    show.call(this);
-    const { offsetLeft: x, offsetTop: y, offsetWidth: w } = this, p = pressed;
-    if (p && w) { this.style.setProperty('--grow-x', p.x - x + 'px'); this.style.setProperty('--grow-y', p.y - y + 'px'); }
-  };
   document.addEventListener('keydown', (e) => {
     if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
     if (e.key === 'Escape' && wideBox.on && document.getElementById('contextMenu').classList.contains('hidden')) { e.preventDefault(); setWide(false); }

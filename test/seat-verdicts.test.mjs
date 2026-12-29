@@ -55,6 +55,21 @@ test('two members from the same AI each get their own answer', () => {
   assert.deepEqual(answersAtSeats(jobs, [{ provider: 'Codex', roleLens: 'neutral' }, { provider: 'Codex', roleLens: 'red_team' }]).map((a) => a.name), ['Codex #2', 'Codex #1']);
 });
 
+test('what each one would do stands there once per way, with everyone who said it', () => {
+  const { eachWay } = new Function('state', 'say', 'standaloneCfg', SEAT_VERDICTS_JS + '; return { eachWay };')({ review: null, seats: [] }, (dev) => dev, true);
+  const says = (name, text) => ({ id: name, provider: name, parsed: { recommended_action: text } });
+  const r = { rawSeats: [says('Claude', 'One screen, no tour.'), says('Codex', 'Start with a real question'), says('Gemini', 'one screen, no tour'), says('Claude #2', '')], failures: [{ provider: 'Grok', error: 'late' }] };
+  assert.deepEqual(eachWay(r), [{ text: 'one screen, no tour', by: ['Claude', 'Gemini'] }, { text: 'Start with a real question', by: ['Codex'] }], 'who said nothing or did not answer is not given a way');
+});
+
+test('chasing one member\u2019s way makes an ask of its own and asks nobody', () => {
+  const did = [], state = { review: { runId: 'r1', question: 'How do we start?' }, tablePlayback: true, seats: [] };
+  const { chaseWay } = new Function('state', 'say', 'standaloneCfg', 'askOf', 'chaseThis', 'callMcpTool', SEAT_VERDICTS_JS + '; return { chaseWay };')(state, (dev) => dev, true, () => ({ title: 'Starting' }), (x) => did.push(x), () => did.push('asked'));
+  chaseWay('Start with a real question.');
+  assert.deepEqual(did, [{ thought: 'Start with a real question', asked: 'How do we start?', key: 'r:r1', title: 'Starting', lens: undefined }]);
+  assert.equal(state.review.runId, 'r1', 'the answer it came from stays');
+});
+
 test('the +1 is only for what the comparison said one member saw alone', () => {
   const r = { onlyOne: [{ reviewer: 'Codex', point: 'a' }, { reviewer: 'Codex', point: 'b', putBack: true }, { reviewer: 'Claude', point: 'c' }] };
   assert.deepEqual(onlyBy({ name: 'Codex' }, r).map((o) => o.point), ['a']);

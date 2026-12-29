@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { FOLDER_SPOT_JS } from '../src/folder-spot.mjs';
+import { FLOW_JS } from '../src/flow-page.mjs';
 import { LEAD_JS } from '../src/lead-page.mjs';
 import { SLIM_BAR_CSS, SLIM_BAR_JS } from '../src/slim-bar.mjs';
 
@@ -10,12 +11,12 @@ const part = (source, from, to) => { const at = source.indexOf(from); assert.ok(
 /** Who gets the question, with the smallest page that can hold it. */
 function bar({ stored = '', mode = 'ask', everyone = false, tall = true } = {}) {
   const kept = { council_ask_to: stored }, on = new Set(tall ? ['tall'] : []), nodes = {};
-  const node = (id) => nodes[id] ||= { id, dataset: {}, said: {}, setAttribute(k, v) { this.said[k] = v; }, classList: { toggle: () => {} }, querySelector: () => node('count'), focus() {}, before() {}, after() {} };
+  const node = (id) => nodes[id] ||= { id, dataset: {}, said: {}, setAttribute(k, v) { this.said[k] = v; }, classList: { toggle: () => {}, add: (c) => nodes[id].on.add(c), remove: (c) => nodes[id].on.delete(c) }, on: new Set(), querySelector: () => node('count'), focus() {}, before() {}, after() {}, addEventListener() {} };
   node('flow').classList = { contains: (c) => on.has(c), toggle: (c, yes) => (yes ? on.add(c) : on.delete(c)) };
   const page = { state: { objective: '', askMode: 'review', chat: null, left: { waiting: [{}, {}] } }, flow: { mode }, standaloneCfg: {}, everyone };
   Object.assign(page, { localStorage: { getItem: (k) => kept[k], setItem: (k, v) => { kept[k] = v; } }, document: { querySelector: () => null }, flowEl: node, isBroughtIn: () => false, leadNow: () => ({ name: 'Claude' }), forTheCouncil: () => page.everyone, inChat: () => page.flow.mode === 'chat', whoIsAsked: () => [1, 2, 3], boxHint: () => 'wide', setAskMode: (m) => { page.state.askMode = m; } });
   page.drawFlow = () => page.drawSlimBar();
-  runInNewContext(part(LEAD_JS, 'const workNeeds =', '\n') + part(LEAD_JS, 'const needsWords =', '\n') + SLIM_BAR_JS + ';Object.assign(globalThis,{drawSlimBar,pickAskTo,askTo})', page);
+  runInNewContext(part(LEAD_JS, 'const workNeeds =', '\n') + part(LEAD_JS, 'const needsWords =', '\n') + SLIM_BAR_JS + ';Object.assign(globalThis,{drawSlimBar,pickAskTo,askTo,fitWords})', page);
   page.drawSlimBar();
   return { page, node, kept, hint: () => node('northStar').placeholder };
 }
@@ -59,6 +60,8 @@ test('a follow-up for everyone goes to everyone, until someone picks the Lead fo
 test('a wide window keeps its own box', () => {
   const b = bar({ tall: false });
   assert.deepEqual([b.node('flow').classList.contains('slim'), b.node('flow').dataset.to, b.hint()], [false, '', 'wide']);
+  const field = b.node('northStar'), wraps = (value, clientHeight) => { Object.assign(field, { value, clientHeight }); b.page.fitWords(); return b.node('composerCard').on.has('wraps'); };
+  assert.deepEqual([wraps('Prices?', 38), wraps('Prices, and what about the old receipts', 60), wraps('Prices?', 34), wraps('', 38)], [false, true, true, false], 'more than one line gets the whole width, and it does not jump back while they write');
 });
 
 test('Enter sends on a computer, makes a new line on a phone, and never asks everyone from an empty box', () => {
@@ -76,11 +79,11 @@ test('Enter sends on a computer, makes a new line on a phone, and never asks eve
 });
 
 test('the list at the folder: check it, what waits, another one, and what was saved last', () => {
-  const list = (state, git = null, opens = false) => {
+  const list = (state, git = null, opens = false, along = []) => {
     const rows = [], row = (name, more, go) => ({ name, more, go });
     const page = { state: { knownWorkspaces: [], ...state }, folderGit: git, rows, isIdle: () => true, folderOpens: () => opens, currentFolder: () => 'shop', folderKey: (p) => p, canAddFolder: () => true, addFolder() {}, folderAbove: () => '', attachFolder() {}, checkProject: () => rows.push('checked'), folderRow: row, listHead: (words) => ({ name: '# ' + words }), waitingRow: (w) => ({ name: w.step }), landedRow: (v) => ({ name: v.hash }), fileWord: (n) => n + ' files', placeList() {},
-      el: (tag, look, words = '') => ({ name: words || look, append() {} }), folderList: { setAttribute() {}, replaceChildren: (...all) => { page.shown = all; } } };
-    runInNewContext(part(FOLDER_SPOT_JS, 'function savedRows(g) {', '\n}') + part(FOLDER_SPOT_JS, 'const canCheck = ', '\n}') + ';drawFolderList()', page);
+      el: (tag, look, words = '') => ({ name: words || look, append() {} }), document: { getElementById: (id) => ({ classList: { contains: () => !along.includes(id) }, click: () => rows.push(id) }) }, folderList: { setAttribute() {}, replaceChildren: (...all) => { page.shown = all; } } };
+    runInNewContext(part(FOLDER_SPOT_JS, 'function savedRows(g) {', '\n}') + part(FOLDER_SPOT_JS, 'const canCheck = ', 'folderList.replaceChildren(').replace(/function drawFolderList[^]*$/, '') + part(FOLDER_SPOT_JS, 'function drawFolderList() {', '\n}') + ';drawFolderList()', page);
     return page;
   };
   const known = ['shop', 'a', 'b', 'c', 'd', 'e'].map((path) => ({ path, name: path }));
@@ -93,4 +96,26 @@ test('the list at the folder: check it, what waits, another one, and what was sa
   loading.shown[0].go();
   assert.deepEqual(loading.rows, [], 'not before Council knows what is in it');
   assert.deepEqual(list({ scope: 'general' }).shown.map((r) => r.name), ['Choose a folder'], 'a part with nothing in it is not there');
+  const picture = list({ scope: 'general' }, null, false, ['ctxAddScreenshotBtn']);
+  assert.deepEqual(picture.shown.map((r) => r.name), ['Choose a folder', '# Add to your question', 'A picture'], 'without a folder a picture can go along');
+  picture.shown[2].go();
+  assert.deepEqual(picture.rows, ['ctxAddScreenshotBtn'], 'the same button as behind the plus');
+  assert.deepEqual(list({ scope: 'repo' }, null, false, ['ctxFilesBtn', 'ctxCodeChangesBtn', 'ctxAddScreenshotBtn']).shown.map((r) => r.name).slice(0, 5), ['# Add to your question', 'Files from this project', 'My latest changes', 'A picture', '# Another folder']);
+});
+
+test('beside a chat the folder opens the folders and nothing else, and a new one is added in the window of Council', () => {
+  const rows = [], state = { scope: 'repo', repoPath: 'C:/a/shop', repoName: 'shop', attachDiff: true, knownWorkspaces: [{ name: 'shop', path: 'C:/a/shop' }, { name: 'site', path: 'C:/a/site' }] };
+  let drawn = 0;
+  const from = FOLDER_SPOT_JS.indexOf('function drawPanelFolders() {'), code = FOLDER_SPOT_JS.slice(from, FOLDER_SPOT_JS.indexOf('\n}', from) + 2);
+  const called = [];
+  runInNewContext(code + ';drawPanelFolders()', { state, everyFolder: false, folderKey: (p) => p, currentFolder: () => state.repoPath, folderAbove: () => '', listHead: (w) => w, el: () => ({}), placeList() {}, renderAll: () => { drawn += 1; }, setToast() {},
+    callMcpTool: async (...all) => { called.push(all); return { ok: true }; }, folderList: { setAttribute() {}, replaceChildren: (...all) => rows.push(...all) }, folderRow: (name, more, go) => ({ name, go }) });
+  assert.deepEqual(rows.map((r) => r.name || r), ['Another folder', 'site', 'No folder', 'Add a folder']);
+  rows[1].go();
+  assert.deepEqual([state.repoPath, state.repoName, state.attachDiff, drawn], ['C:/a/site', 'site', false, 1], 'changes of the folder before do not go along');
+  rows[2].go();
+  assert.equal(state.scope, 'general');
+  rows[3].go();
+  assert.equal(JSON.stringify(called), '[["council_open_table",{"window":true}]]');
+  assert.match(FLOW_JS, /b\.onclick = \(\) => openList\(b, drawPanelFolders\)/);
 });

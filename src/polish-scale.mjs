@@ -27,14 +27,14 @@ export const POLISH_SCALE_CSS = String.raw`
 .one-screen .btn:disabled{opacity:.46;cursor:not-allowed;box-shadow:none}
 .one-screen .ico{stroke-width:1.75}
 /* Normalize every sub-12px label up to the 12px floor and clamp radii/shadows to the scale */
-.one-screen :is(.sub,.rail-section,.chair-crown,.chair-name,.chair-model,.chair-pay,.chair-status,.chair-bubble,.seg-btn,.rail-run-meta,#depthSelect,.team-pill,.team-save-btn,.ws-avatar,.rail-chronicle-bar,.work-item small,.needed-row small,.needed-group h3 small,.talk-by,.talk-next small,.talk-council small,.telemetry-strip,.telemetry-pill,.exec-rec-badge,.exec-rec-reason,.exec-rec-supervision,.rail-chronicle-count,#railToggleBtn b,.kbd,kbd,.footer){font-size:var(--t-xs)}
-.one-screen :is(.chair-name,.work-item span,.rail-btn,#railToggleBtn,.btn){font-size:var(--t-sm)}
+.one-screen :is(.sub,.rail-section,.chair-crown,.chair-name,.chair-model,.chair-pay,.chair-status,.chair-bubble,.seg-btn,.rail-run-meta,#depthSelect,.team-pill,.team-save-btn,.ws-avatar,.rail-chronicle-bar,.needed-row small,.needed-group h3 small,.talk-by,.talk-next small,.talk-council small,.telemetry-strip,.telemetry-pill,.exec-rec-badge,.exec-rec-reason,.exec-rec-supervision,.rail-chronicle-count,#railToggleBtn b,.kbd,kbd,.footer){font-size:var(--t-xs)}
+.one-screen :is(.chair-name,.rail-btn,#railToggleBtn,.btn){font-size:var(--t-sm)}
 .one-screen :is(#northStar,#leadTalk,.talk-turn,.needed-row>span){font-size:var(--t-base)}
 .one-screen :is(.rail-brand,.lead-note h2){font-size:var(--t-md)}
 .one-screen .needed-top h2{font-size:var(--t-lg)}
 .one-screen :is(.table-chair.occupied,.composer,.verdict-card,.work-start,.lead-talk-box,.guide-dialog,.member-picker){border-radius:var(--r-lg);box-shadow:var(--sh-1)}
 .one-screen :is(.composer,.guide-dialog,.member-picker){box-shadow:var(--sh-2)}
-.one-screen :is(.work-item,.needed-row,.dev-insp-card,.bb-section,.exec-rec-strip,.guided-plan-box,.telemetry-strip,.prefs-menu){border-radius:var(--r-md)}
+.one-screen :is(.needed-row,.dev-insp-card,.bb-section,.exec-rec-strip,.guided-plan-box,.telemetry-strip,.prefs-menu){border-radius:var(--r-md)}
 .one-screen :is(.btn,.seg-btn,.rail-btn,input,select,.dev-insp-file,.dev-insp-pre,.talk-next,.talk-council){border-radius:var(--r-sm)}
 .one-screen :is(.chair-crown,.chair-pay,.telemetry-pill,.exec-rec-badge,.bb-stance,.mode-seg,.ask-modes,.ask-modes .btn,.pill-seat,.rail-chronicle-count,#appPill,#railToggleBtn b){border-radius:var(--r-pill)}
 /* Stillness at rest: nothing moves while someone reads or types. Faces animate only while working; rare eye blink only. */
@@ -124,10 +124,10 @@ export const POLISH_SCALE_CSS = String.raw`
 /* In a side pane the motto is a small tag under the whole header, so it is never cut off */
 @media (max-width:480px){
 body.one-screen header.topbar{position:relative;align-items:flex-start;gap:0 var(--s-1);padding:6px var(--s-2) 20px}
-.one-screen header.topbar > .header-brand{flex:1 1 0;min-height:32px;display:flex;align-items:center;justify-content:center;position:static;padding:0}
+.one-screen header.topbar > .header-brand{flex:1 1 0;min-height:32px;display:flex;align-items:center;justify-content:flex-start;position:static;padding:0}
 .one-screen header.topbar > .header-brand .rail-brand{max-width:100%;font-size:16px}
 .one-screen header.topbar > .header-brand .rail-brand svg{position:static;width:24px;height:24px;transform:none}
-.one-screen header.topbar > .header-brand .motto{position:absolute;inset:auto 0 4px;text-align:center;font-size:11.5px;line-height:14px}
+.one-screen header.topbar > .header-brand .motto{position:absolute;inset:auto 12px 4px;text-align:left;font-size:11.5px;line-height:14px}
 }
 
 /* 8. Clean one-screen fit at 1396x663, 1280x608 and compact single-row mobile header at 375x740 */
@@ -145,6 +145,8 @@ body.one-screen header.topbar{position:relative;align-items:flex-start;gap:0 var
 /* Everything that is not needed at every moment is behind one button, each thing under its own name */
 .one-screen:not(.no-table) #phoneMenuBtn{display:inline-flex;flex:none;width:38px;height:36px;border-color:var(--line);border-radius:12px;background:none;color:var(--ink)}
 .one-screen #phoneMenuBtn[data-needs]::before{content:attr(data-needs);position:absolute;top:-6px;right:-6px;box-sizing:border-box;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#ffc44d;color:#221600;font-size:12px;font-weight:700;line-height:18px;text-align:center}
+.one-screen #phoneMenuBtn[data-stopped]::before{background:#ff6257;color:#260300}
+.one-screen #phoneMenuBtn[data-fine]:not([data-needs])::before{content:'';position:absolute;top:-3px;right:-3px;width:10px;height:10px;border-radius:50%;background:var(--green);box-shadow:0 0 0 2px var(--paper)}
 /* Something in "Your work" went wrong: its number says so, and there is no second mark */
 .one-screen :is(#railToggleBtn,#tabWork) b.needs{background:#ffc44d;color:#221600}
 .one-screen:not(.no-table) header.topbar .top-right{display:none;position:absolute;top:calc(100% + 6px);right:12px;z-index:40;box-sizing:border-box;width:410px;margin:0;flex-wrap:wrap;gap:var(--s-2);padding:var(--s-3);background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--sh-2)}

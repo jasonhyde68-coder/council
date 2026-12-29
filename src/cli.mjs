@@ -21,7 +21,7 @@ import {
   addTrustedWorkspace,
   appendTaskDecision,
   captureRepoSnapshot,
-  enforceProviderCeiling,
+  loadDeveloperMemory,
   loadTrustedWorkspaces,
   mergeVerifiedTask,
   renderSessionBanner,
@@ -32,10 +32,13 @@ import {
   setCouncilPaused,
   setTaskPaused,
   startWorkspaceTask,
+  whoMayAnswer,
 } from './workspace.mjs';
 import { aboutMyCode, workFor } from './your-work.mjs';
 
 const [cmd, ...args] = process.argv.slice(2);
+/** The members chosen in Council, and when. They answer from a terminal too. */
+const myMembers = () => { const { preferredSeats, preferredSeatsAt } = loadDeveloperMemory(); return { preferredSeats, preferredSeatsAt }; };
 
 if (!cmd || cmd === 'help' || cmd === '--help') {
   console.log(`Council CLI (Claude + Codex + Gemini universal continuity & review)
@@ -359,7 +362,7 @@ if (cmd === 'direct') {
     runId,
     workspacePath: authorizedRepo,
     taskId: state.task?.taskId || '',
-    taskProviderCeiling: state.task?.allowedProviders || null,
+    taskProviderCeiling: whoMayAnswer(state.task, loadDeveloperMemory().preferredSeats),
     constraints: merged,
     targetExecutor: getFlag(args, '--executor', ''),
     allowRedact: args.includes('--redact'),
@@ -381,10 +384,8 @@ if (cmd === 'verify') {
     console.error('No active task. Run `start` first.');
     process.exit(1);
   }
-  const selectedModels = enforceProviderCeiling(
-    parseModelsFlag(args),
-    state.task.allowedProviders
-  );
+  const verifying = resolveAskPreflight({ state: { ...state, paused: false, driftAlerts: [], task: { ...state.task, paused: false } }, requestedModels: parseModelsFlag(args), providers: checkProviderStatus(), ...myMembers() });
+  const selectedModels = verifying.selectedModels || [];
   const preSnapshot = captureRepoSnapshot(authorizedRepo);
   const packet = packOrStop({
     question: `VERIFICATION AUDIT: Evaluate changes against objective: ${state.task.objective}`,
@@ -399,7 +400,7 @@ if (cmd === 'verify') {
     console.error('BLOCKED BY SECRET GATE:', packet.secretFindings);
     process.exit(2);
   }
-  const fan = await fanOutBlind(packet.text, selectedModels, 'deep', null, state.task?.seats || null);
+  const fan = await fanOutBlind(packet.text, selectedModels, 'deep', null, verifying.activeSeats);
   if (fan.results.length === 0) {
     console.error('Verification failed: all providers returned errors.', fan.failures);
     process.exit(1);
@@ -467,6 +468,7 @@ if (cmd === 'ask') {
     requestedModels: parseModelsFlag(args),
     requestedSeats: team?.seats || null,
     providers,
+    ...myMembers(),
   });
   if (preflight.blocked) {
     console.error(preflight.reason);

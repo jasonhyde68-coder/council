@@ -46,7 +46,7 @@ export function journeyOf({ asking = '', next = '', differ = false, work = null 
   if (w.status === 'working') {
     // What went wrong stays in sight while somebody is at it again
     at.work = w.trying ? 'done' : 'now';
-    at.check = w.trying ? 'now' : failedBefore ? 'bad' : 'later';
+    at.check = w.trying ? 'now' : failedBefore ? 'bad' : (w.tries || []).at(-1)?.found ? 'flag' : 'later';
     return say(w.trying ? 'check' : 'work');
   }
   if (w.status === 'failed') {
@@ -69,8 +69,10 @@ export function journeyOf({ asking = '', next = '', differ = false, work = null 
   at.work = 'done';
   // Moved on since the tests ran, or the tests themselves were changed: then a pass says less
   const proved = d.tests === 'passed' && !d.editedTests && !(w.kept && d.testedAsKept === false);
-  at.check = !changed ? 'done' : proved ? 'proved' : 'flag';
-  at.done = w.kept ? (proved ? 'proved' : 'flag') : changed || w.copies?.length ? 'you' : 'done';
+  // A second look is one member's word. It takes the worry away, but it never makes a checkmark
+  const look = w.look && !w.look.problem ? w.look : null, found = Boolean(look?.found?.length);
+  at.check = !changed ? 'done' : found ? 'flag' : proved ? 'proved' : look && !(w.kept && d.testedAsKept === false) && !d.editedTests ? 'done' : 'flag';
+  at.done = w.kept ? (at.check === 'proved' || at.check === 'done' ? at.check : 'flag') : changed || w.copies?.length ? 'you' : 'done';
   return say('done');
 }
 
@@ -88,14 +90,21 @@ export function closingBrief(r, gone = () => false) {
   else if (w?.next) more.push({ needed: true, act: 'again', text: w.next, by: w.worker });
   else if (w?.canRetry) more.push({ needed: true, act: 'again', text: w.summary?.proof || 'It does not work yet.' });
   else if (w?.status === 'done' && d.changedFiles?.length) {
+    const look = w.look, clean = look && !look.problem && !look.found?.length;
+    (look?.found || []).forEach((f, i) => {
+      const key = r.runId + '#look' + i;
+      if (!gone(key)) more.push({ needed: true, key, act: !w.kept ? 'look' : r.fixers?.look?.[i] ? 'fix' : 'keep', text: f.what, by: look.name, where: f.where || '' });
+    });
+    const seen = !look ? (d.tests === 'none' ? 'Nobody else looked at it either.' : '') : look.problem ? look.problem : clean ? look.name + ' looked at it and found nothing wrong.' : '';
     const open = d.tests !== 'passed' ? {
       already_failing: 'The tests of your project already failed before this change, so they prove nothing about it.',
       setup: 'Council could not set up your project to run its tests.',
       rewired: 'This change altered how your tests run, so a pass would prove nothing.',
-    }[d.tests] || 'No tests could check this. Look at it yourself.'
+    }[d.tests] || 'No tests could check this.'
       : d.editedTests ? 'The tests pass, but this change rewrote or removed some of them.'
       : w.kept && d.testedAsKept === false ? 'Your project changed after the tests ran. Run them once more.' : '';
-    if (open) decide.push({ needed: true, act: 'changes', text: open });
+    const words = [open, seen, open && !clean && !look?.found?.length && 'Read it before you keep it.'].filter(Boolean).join(' ');
+    if (words && (open || look.problem || !w.kept)) decide.push({ needed: Boolean(open) && (!clean || d.tests === 'passed'), act: 'changes', text: words });
   }
   if (w?.note && w.status === 'done' && !w.next && !w.canRetry) decide.push({ needed: true, act: 'ask', text: w.note, by: w.worker });
   const against = r?.decisionBrief?.againstStep;

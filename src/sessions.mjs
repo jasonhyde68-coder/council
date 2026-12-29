@@ -145,11 +145,11 @@ export function sessionsOf({ events = [], commits = [], now = Date.now() }) {
 const notesFile = (repo, councilHome) => path.join(getWorkspaceStateDir(repo, councilHome, repo === '__general__' ? 'general' : 'repo'), 'open-points.json');
 const mapOf = (value) => (value && typeof value === 'object' && !Array.isArray(value) ? value : {});
 
-/** `closed`: put away, with the reason. `back`: put back by hand, which beats anything Council works out by itself. */
+/** `closed`: put away, with the reason. `back`: put back by hand, which beats anything Council works out by itself. `asked`: sent, and not answered yet. `names`: what someone calls an ask. `cameFrom`: the answer or talk a thought was chased from. */
 export function loadNotes(repo, councilHome = getCouncilHome()) {
   let saved = {};
   try { saved = JSON.parse(fs.readFileSync(notesFile(repo, councilHome), 'utf8')) || {}; } catch { /* nothing noted yet */ }
-  return { closed: mapOf(saved.closed), back: mapOf(saved.back), later: mapOf(saved.later), seen: mapOf(saved.seen), answeredIn: String(saved.answeredIn || '') };
+  return { closed: mapOf(saved.closed), back: mapOf(saved.back), later: mapOf(saved.later), seen: mapOf(saved.seen), names: mapOf(saved.names), cameFrom: mapOf(saved.cameFrom), asked: Array.isArray(saved.asked) ? saved.asked.filter((a) => a?.id && a.question) : [], answeredIn: String(saved.answeredIn || '') };
 }
 
 /** Read, changed and written in one go, because an editor chat and the app can both do this. */

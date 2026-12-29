@@ -854,6 +854,41 @@ export function findTable(providers = {}, { useKeys = false, hostProvider = null
   return { state, how, by: roster.connected, seats: roster.connected.length ? roster.seats : [] };
 }
 
+const FIRST_THREE = ['claude', 'codex', 'gemini'];
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** A session nobody worked on for a day, and whose own branch is not open. It keeps its rules, but it no longer speaks for the person. */
+export function sessionIsOld(state, now = Date.now()) {
+  const task = state?.task;
+  if (!task || (task.taskBranch && task.taskBranch === state.snapshot?.branch)) return false;
+  const last = [task.startedAt, state.latestHandoff?.timestamp, state.decisions?.filter((d) => d.type !== 'auto_checkpoint').at(-1)?.timestamp].map((at) => Date.parse(at || '')).filter(Number.isFinite);
+  return !last.length || now - Math.max(...last) > DAY_MS;
+}
+
+/**
+ * Which AIs may answer in a session. A limit somebody set stays exactly that. Without one, a session only noted who was there when
+ * it started, and the members someone chose in Council since may answer too. An AI app that calls Council cannot widen it.
+ */
+export function whoMayAnswer(task, preferredSeats = null) {
+  const list = task?.allowedProviders;
+  if (!Array.isArray(list)) return null;
+  const usual = list.length === FIRST_THREE.length && FIRST_THREE.every((p) => list.includes(p));
+  if (!list.length || task.providersChosen === true || (task.providersChosen === undefined && !usual)) return list;
+  return [...new Set([...list, ...(preferredSeats || []).map((s) => s.provider).filter(Boolean)])];
+}
+
+/**
+ * Who answers when nobody was named for this question: the members chosen in Council. Only a session of today that was started
+ * with members of its own, after that choice, keeps those. Without any choice, it is whoever can answer, plans first.
+ */
+export function chosenMembers({ state, preferredSeats = null, preferredSeatsAt = '', providers = null, hostProvider = null } = {}) {
+  const task = state?.task, own = Array.isArray(task?.seats) && task.seats.length ? task.seats : null;
+  if (own && task.seatsChosen && !sessionIsOld(state) && !(Date.parse(preferredSeatsAt || '') > Date.parse(task.startedAt))) return own;
+  if (Array.isArray(preferredSeats) && preferredSeats.length >= 2) return hostLeads(preferredSeats, hostProvider);
+  const auto = providers ? buildAutoRoster(providers, 'balanced', { hostProvider }) : null;
+  return auto?.connected.length ? auto.seats : own;
+}
+
 /**
  * Shared preflight for council_ask / cli ask:
  * enforces paused, anti-drift, and offline/local blocks before calling any external provider,
@@ -866,6 +901,8 @@ export function resolveAskPreflight({
   requestedSeats = null,
   providers = null,
   hostProvider = null,
+  preferredSeats = null,
+  preferredSeatsAt = '',
 }) {
   if (state?.paused || state?.task?.paused) {
     return {
@@ -898,30 +935,35 @@ export function resolveAskPreflight({
   const requestedProviders = Array.isArray(requestedSeats) && requestedSeats.length > 0
     ? [...new Set(requestedSeats.map((s) => String(s.provider || s.id).toLowerCase()))]
     : normalizedModels;
-  const selectedModels = enforceProviderCeiling(requestedProviders, state?.task?.allowedProviders);
+  const limit = whoMayAnswer(state?.task, preferredSeats);
+  const chosen = requestedProviders && !normalizedModels ? null : chosenMembers({ state, preferredSeats, preferredSeatsAt, providers, hostProvider });
+  // Nobody named and no limit: those who were chosen, whichever AI they are
+  const theirs = !requestedProviders && !limit && chosen ? [...new Set(chosen.map((s) => String(s.provider || s.id).toLowerCase()))] : requestedProviders;
+  const selectedModels = enforceProviderCeiling(theirs, limit);
 
   let candidateSeats = null;
   if (Array.isArray(requestedSeats) && requestedSeats.length > 0) {
     candidateSeats = requestedSeats;
-  } else if (Array.isArray(state?.task?.seats) && state.task.seats.length > 0) {
-    candidateSeats = state.task.seats;
-  } else if (!normalizedModels && !state?.task && providers) {
-    const auto = buildAutoRoster(providers, 'balanced', { hostProvider });
-    if (auto.connected.length > 0) candidateSeats = auto.seats;
+  } else {
+    const is = (s, p) => String(s.provider || s.id).toLowerCase() === p;
+    // With names of AIs in the question, they answer as the members that were chosen, where all of them are
+    candidateSeats = !normalizedModels ? chosen : normalizedModels.every((p) => chosen?.some((s) => is(s, p))) ? chosen.filter((s) => normalizedModels.some((p) => is(s, p))) : null;
   }
 
-  let activeSeats = null;
+  let activeSeats = null, leftOut = [];
   if (Array.isArray(candidateSeats) && candidateSeats.length > 0) {
     const filtered = candidateSeats.filter((s) =>
       selectedModels.includes(String(s.provider || s.id).toLowerCase())
     );
     activeSeats = filtered.length > 0 ? filtered : null;
+    leftOut = [...new Set(candidateSeats.filter((s) => !filtered.includes(s)).map((s) => String(s.provider || s.id)))];
   }
 
   return {
     blocked: false,
     selectedModels,
     activeSeats,
+    leftOut, // members this session may not ask
     totalSeats: activeSeats ? activeSeats.length : selectedModels.length,
   };
 }
@@ -937,7 +979,9 @@ export function loadDeveloperMemory(councilHome = getCouncilHome()) {
     layoutMode: ['inline', 'sidebar', 'fullscreen'].includes(saved.layoutMode) ? saved.layoutMode : 'inline',
     paused: Boolean(saved.paused),
     calmMode: Boolean(saved.calmMode),
+    trail: Boolean(saved.trail),
     preferredSeats: Array.isArray(saved.preferredSeats) && saved.preferredSeats.length >= 2 ? saved.preferredSeats : null,
+    preferredSeatsAt: typeof saved.preferredSeatsAt === 'string' ? saved.preferredSeatsAt : '',
     preferredQuorum: typeof saved.preferredQuorum === 'number' ? saved.preferredQuorum : null,
     presets: { ...DEFAULT_PRESETS, ...(saved.presets || {}) },
     persistentPreferences: saved.persistentPreferences || [],
@@ -953,7 +997,8 @@ export function resolvePreset(presetName, councilHome = getCouncilHome()) {
 
 export function saveDeveloperMemory(patch, councilHome = getCouncilHome()) {
   const current = loadDeveloperMemory(councilHome);
-  const next = { ...current, ...patch, updatedAt: new Date().toISOString() };
+  const updatedAt = new Date().toISOString();
+  const next = { ...current, ...patch, ...(patch.preferredSeats ? { preferredSeatsAt: updatedAt } : {}), updatedAt };
   fs.mkdirSync(councilHome, { recursive: true });
   fs.writeFileSync(path.join(councilHome, 'developer.json'), JSON.stringify(next, null, 2));
   return next;
@@ -1371,6 +1416,7 @@ export function startWorkspaceTask({
   allowedPaths = [],
   protectedPaths = [],
   providers = null,
+  providersChosen = Array.isArray(providers) && providers.length > 0, // somebody said who may answer. Otherwise it only notes who was there
   seats = null,
   quorum = null,
   autoBranch = false,
@@ -1475,7 +1521,9 @@ export function startWorkspaceTask({
     allowedPaths: [...new Set(safeAllowedPaths)],
     protectedPaths: [...new Set(safeProtectedPaths)],
     allowedProviders: effectiveProviders,
+    providersChosen: Boolean(providersChosen),
     seats: effectiveSeats,
+    seatsChosen: Array.isArray(seats) && seats.length > 0,
     quorum:
       typeof quorum === 'number' && quorum >= 2
         ? Math.min(7, Math.max(2, Math.floor(quorum)))

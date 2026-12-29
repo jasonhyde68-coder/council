@@ -278,7 +278,8 @@ function fillBubble() {
   el.style.setProperty('--orb-tint', ORB_COLORS[index === 0 && !whole ? 'lead' : orbKind(seat.provider)]);
   const chair = formatChairLabels(seat);
   const who = nameless(at) ? [line('who', whole ? chair.providerLabel : chair.providerLabel + ' · ' + chair.modelLabel)] : [];
-  el.replaceChildren(...who, line('state', health.words), ...health.details, ...(about.length ? [line('about', about.join(' · '))] : []));
+  const moves = index > 0 && !whole && at.matches('.flow-seat') && ['ask', 'ideas'].includes(flow.mode) ? [line('about moves', 'Drag it onto the Lead to swap them')] : [];
+  el.replaceChildren(...who, line('state', health.words), ...health.details, ...(about.length ? [line('about', about.join(' · '))] : []), ...moves);
 }
 function openBubble(at) {
   clearTimeout(bubble.timer);
@@ -319,14 +320,17 @@ function followBubble() {
 function setUpBubble() {
   const from = (e) => e.target.closest?.(HAS_BUBBLE);
   // A short wait, so nothing pops up along the way of the pointer. From one orb to the next there is none
-  document.addEventListener('pointerover', (e) => {
-    if (lying) return;
+  const points = (e) => {
     const at = from(e);
     if (!at || e.pointerType === 'touch' || e.buttons || Date.now() - carry.done < 600) return; // not right after an orb was put down
     clearTimeout(bubble.timer);
     if (bubble.at === at) return;
     bubble.timer = setTimeout(() => at.isConnected && openBubble(at), bubble.at || Date.now() - bubble.closed < 250 ? 0 : 130);
-  });
+  };
+  // A page that changed under a mouse that lies still points at nobody. The first real movement does
+  let missed = false;
+  document.addEventListener('pointerover', (e) => { missed = lying; if (!lying) points(e); });
+  document.addEventListener('pointermove', (e) => { if (missed && (e.movementX || e.movementY)) { missed = false; points(e); } });
   document.addEventListener('pointerout', (e) => {
     const at = from(e);
     if (!at || e.pointerType === 'touch' || at.contains(e.relatedTarget)) return;

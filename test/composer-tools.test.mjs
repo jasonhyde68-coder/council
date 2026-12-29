@@ -12,7 +12,8 @@ test('the table moves original shortcuts into + and returns them in compact view
     before(n){n.parentNode=this.parentNode;}, after(n){n.parentNode=this.parentNode;},
     append(...nodes){for (const n of nodes) n.parentNode=this;},
     prepend(...nodes){this.append(...nodes);},
-    replaceWith(n){n.parentNode=this.parentNode;this.parentNode=null;}
+    replaceWith(n){n.parentNode=this.parentNode;this.parentNode=null;},
+    addEventListener(){}
   });
   const bar=node(), ids={};
   const doc={getElementById:id=>ids[id]??=Object.assign(node(),{parentNode:bar}),createComment:node,createElement:node};

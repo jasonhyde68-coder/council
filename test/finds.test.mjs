@@ -122,6 +122,7 @@ test('from the question to the work: the find is short, looked up, added, and do
 
 /** The page's own code, with only what it leans on. */
 const onPage = (review, over = {}) => runInNewContext(FINDS_JS + '; ({ findAt, findsBy, findSeen, findButtons, openFind, takeFinds })', {
+  doesIt: (w) => w.name + ' does it.',
   renderAll() {}, state: { review, details: false, saidBy: over.saidBy }, standaloneCfg: { on: 1 }, nowFixes: {}, keptPoints: new Set(), pointNow: () => null,
   readsOf: (r) => (over.saidBy?.run === r.runId ? over.saidBy.name : ''), String, Number, Boolean, Set, Object, JSON,
 });
@@ -159,21 +160,21 @@ test('who opens a member while it is being looked up goes along to its best find
 test('an open find says who looked and what it saw, and has one strong button that fits', () => {
   const r = { runId: 'r', onlyOne: [said('Codex', 'Till')], fixers: { warned: [worker] }, decisionBrief: { nextAction: { type: 'do_work' } }, finds: { points: {}, added: [], reader: 'Sonnet' } };
   const look = () => { const p = onPage(r, { saidBy: { run: 'r', name: 'Codex', find: 0 } }), o = p.openFind(r); return { words: p.findSeen(o, r)[1], buttons: [...p.findButtons(r, o)].map((b) => b[0]), strong: [...p.findButtons(r, o)].filter((b) => b[2] === 'primary').length }; };
-  const back = '\u2190 The next step';
+  const back = 'More'; // always the last one, and the way back is in the header
   assert.deepEqual({ ...look() }, { words: 'Not looked up', buttons: ['Look it up', back], strong: 1 });
   r.finds.busy = 'Sonnet';
   assert.deepEqual({ ...look() }, { words: '', buttons: [back], strong: 0 });
   r.finds = { points: { 0: { ...seenAs('yes'), note: 'It is empty.' } }, added: [], by: 'Sonnet' };
   assert.deepEqual({ ...look() }, { words: '\u2713 True', buttons: ['Add it to the next step', back], strong: 1 });
   r.finds.added = [0];
-  assert.deepEqual(look().buttons, [back, 'Take it out of the step']);
+  assert.deepEqual(look().buttons, ['Take it out of the step', back]);
   r.work = { status: 'done' };
-  assert.deepEqual(look().buttons, ['Fix it', '\u2190 Back to the work'], 'once the step is being done it is a job of its own');
+  assert.deepEqual(look().buttons, ['Fix it', back], 'once the step is being done it is a job of its own');
   delete r.work;
   r.decisionBrief.nextAction.type = 'reconvene';
   assert.deepEqual(look().buttons, ['Fix it', back]);
   r.finds.points[0].holds = 'idea';
-  assert.deepEqual(look().buttons, [back, 'Keep it for later']);
+  assert.deepEqual(look().buttons, ['Keep it for later', back]);
   r.finds.points[0].holds = 'no';
   assert.deepEqual({ ...look() }, { words: '\u2715 Not so', buttons: [back], strong: 0 });
 });

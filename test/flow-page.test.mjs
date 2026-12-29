@@ -59,7 +59,9 @@ test('Details of an answer: files, evidence, exact models, time and cost, and no
 });
 
 test('the panel asks its editor for one calm height, and for more only when there is something to read', () => {
-  const asks = (over) => runInNewContext(between('function panelHeight(', '/** An answer in the panel') + '; panelHeight()', { innerWidth: 420, state: { view: 'start', details: false }, flow: { mode: 'ask' }, flowEl: () => null, ...over });
+  const asks = (over) => runInNewContext(between('function panelHeight(', '/** An answer in the panel') + '; panelHeight()', { innerWidth: 420, state: { view: 'start', details: false }, flow: { mode: 'ask' }, flowEl: () => null, shortNow: () => false, SHORT_PX: 268, document: { querySelector: () => null }, ...over });
+  assert.equal(asks({ shortNow: () => true }), 268, 'an editor that shows only the top gets a page that fits there');
+  assert.equal(asks({ shortNow: () => true, document: { querySelector: () => ({}) } }), 620, 'an open window or menu still gets its room');
   for (const mode of ['ask', 'work', 'answer']) assert.equal(asks({ flow: { mode } }), 620);
   assert.equal(asks({ flow: { mode: 'answer' }, innerWidth: 900 }), 520);
   for (const reads of [{ flow: { mode: 'behind' } }, { state: { view: 'review' } }, { flow: { mode: 'answer' }, state: { view: 'start', details: true } }, { flowEl: () => ({ open: true }) }]) assert.equal(asks(reads), 760);
@@ -126,6 +128,8 @@ test('the Lead has the middle strand with any number of members, and the free pl
   for (let seats = 1; seats <= 7; seats++) for (const free of seats < 7 ? [0, 1] : [0]) { const row = seen(seats, free); assert.equal(row[(row.length - 1) / 2], '0', row); }
   assert.deepEqual([seen(1, 0), seen(1, 1), seen(3, 0), seen(4, 1), seen(4, 0), seen(7, 0)], ['0', '-0+', '102', '3102+', '3102-', '5310246']);
   assert.equal(seen(0, 3), '+++', 'a first visit, before anyone sits there');
+  const sides = runInNewContext(between('const freeSides =', 'function drawFlowSeats(') + '; freeSides', {});
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7].map((n) => seen(n, sides(n))), ['+0+', '10+', '+102+', '3102+', '+31024+', '531024+', '5310246'], 'as many left as right');
 });
 
 test('the words of one member hang on its own thread, also when it disagrees, and words of several on all of theirs', () => {

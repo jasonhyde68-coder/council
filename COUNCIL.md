@@ -25,7 +25,8 @@ It works with the AI plans or keys someone already has, even with just one. It i
 | --- | --- |
 | Member | One AI in the Council, with its name and exact model. Up to seven, the Lead included |
 | Lead | The member someone talks things through with. It organizes and reports. It never decides who was right |
-| Next step | The one thing to do now. Every answer ends in it, with a button |
+| Next step | The one thing to do now. Every answer ends in it, with a button: approve it, or tweak its words first |
+| Consensus decision | What the next step is called when two or more members answered and none of them would do something else. Never said otherwise, and never as proof that it is right |
 | Review | One question put to all members at the same time, apart from each other |
 | The Weave | The members on the left, a thread from each, and the point where they meet. It says the same as the written answer: one at a glance, one by reading. If they differ, that is a mistake |
 | Second round | Members see each other's points, without names, and keep or change their view. At most one |
@@ -56,7 +57,7 @@ It works with the AI plans or keys someone already has, even with just one. It i
 | Change what members are told | The rules above, 3 to 6 | `src/providers.mjs`, `src/design-taste.mjs` |
 | Change how answers become one step | The rules above, 1, 4 and 6 | `src/synthesizer.mjs`, `src/put-together.mjs`, `src/reconvene.mjs` |
 | Change the talk with the Lead | | `src/lead-chat.mjs`, `src/lead-page.mjs` |
-| Change how a step gets done | [SECURITY.md](SECURITY.md) | `src/do-work.mjs` |
+| Change how a step gets done or looked at | [SECURITY.md](SECURITY.md) | `src/do-work.mjs`, `src/second-look.mjs` |
 | Change what is left of a plan | | `src/plan-usage.mjs`, `src/plan-row.mjs` |
 | Change how Council sits in an editor or AI app | | `src/server.mjs`, `src/setup.mjs`, `src/connect-page.mjs` |
 | Change what may be read or sent | [SECURITY.md](SECURITY.md) | `src/context.mjs`, `src/workspace.mjs` |

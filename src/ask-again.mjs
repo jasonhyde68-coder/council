@@ -36,13 +36,14 @@ function labelFor(provider, results) {
 const asking = new Set();
 
 /**
- * Puts the question to one member who did not answer, or to a stand-in, without showing them the other answers.
+ * Puts the question to one member who did not answer, to a stand-in, or to someone who joins later, without showing them the other answers.
  * Then compares all the answers again. The first review stays on disk; the new one takes its place in the list.
  */
 export async function askAgain({
-  run, seatKey, useInstead = '', repoPath, callers = null, onProgress = null, detailLevel = 'plain', runsDir = getDefaultRunsDir(),
+  run, seatKey, join = null, useInstead = '', repoPath, callers = null, onProgress = null, detailLevel = 'plain', runsDir = getDefaultRunsDir(),
 }) {
-  const missed = (run.failures || []).find((f) => (f.seatKey || f.id) === seatKey);
+  // Someone who was not there the first time: the same question, and nothing of what the others said
+  const missed = join ? { id: join.provider, model: join.model, roleLens: join.roleLens, reasoningEffort: join.reasoningEffort } : (run.failures || []).find((f) => (f.seatKey || f.id) === seatKey);
   if (!missed) throw new Error('That member has already answered.');
   const work = readWork(run.runId, { runsDir });
   if (work && !work.canRetry) throw new Error('Work on this review has already started, so its answers stay as they are.');
@@ -50,7 +51,7 @@ export async function askAgain({
   // Answers that could not be compared must not push aside a review whose answers were
   const done = (saved) => ({ saved, notCompared: comparisonState(run) === 'compared' && saved.decisionBrief.comparison !== 'compared' });
   if (Number(run.influencedRound) === 2) {
-    if (useInstead) throw new Error('Someone new has no first answer to keep or change, so nobody can stand in here.');
+    if (useInstead || join) throw new Error('Someone new has no first answer to keep or change, so nobody can stand in here.');
     asking.add(run.runId);
     try {
       const out = await askMissedInSecondRound({ run, missed, runsDir, customCallers: callers, onProgress, detailLevel });
@@ -64,7 +65,7 @@ export async function askAgain({
 
   const provider = String(useInstead || missed.id).toLowerCase();
   const seat = {
-    seatId: seatKey,
+    seatId: join ? 'join-' + ((run.results || []).length + (run.failures || []).length + 1) : seatKey,
     provider,
     model: useInstead ? undefined : missed.model,
     label: useInstead ? labelFor(provider, run.results || []) : missed.label || labelFor(provider, run.results || []),
@@ -85,7 +86,7 @@ export async function askAgain({
       manifest: run.manifest,
       sentCode: packet.sentCode,
       results: [...(run.results || []), ...fan.results],
-      failures: run.failures.filter((f) => f !== missed),
+      failures: (run.failures || []).filter((f) => f !== missed),
       totalDurationMs: (run.totalDurationMs || 0) + fan.totalDurationMs,
       allowedProviders: [...new Set([...(run.allowedProviders || []), provider])],
       workspacePath: run.workspacePath || '',

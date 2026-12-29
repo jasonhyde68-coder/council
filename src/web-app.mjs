@@ -44,8 +44,11 @@ import { appsHere, connectAndTry, tryApps } from './setup.mjs';
 import { outsideDoor } from './outside.mjs';
 import { askAgain, isGeneral as isGeneralRun, rememberAsk } from './ask-again.mjs';
 import { askForIdeas, ideaCast } from './ideas.mjs';
-import { addToStep, alonePoints, findsForPage, lookUpFinds, whoLooks, withAdded } from './finds.mjs';
-import { attachWork, canCopy, WORK_LIMIT_MIN, checkPoints, commitChanges, copyNow, copyToOpen, discardWork, keepWork, showWork, someoneWorks, startApprovedWork, readWork, workChanges, workerFor, workerReady } from './do-work.mjs';
+import { addToTrail, dropTrail } from './trail.mjs';
+import { addToStep, alonePoints, approveStep, tweakStep, findsForPage, lookUpFinds, whoLooks, withAdded } from './finds.mjs';
+import { lookAtWork } from './second-look.mjs';
+import { attachWork, canCopy, checkerFor, WORK_LIMIT_MIN, checkPoints, commitChanges, copyNow, copyToOpen, discardWork, keepWork, showWork, someoneWorks, startApprovedWork, readWork, workChanges, workerFor, workerReady } from './do-work.mjs';
+import { askAnswered, nameAsk, startAsk } from './asks.mjs';
 import { changeNotes, putAway, putBack } from './sessions.mjs';
 import { splitPoint } from './still-needed.mjs';
 
@@ -132,6 +135,8 @@ import {
   findTable,
   hostLeads,
   saveTaskVerification,
+  sessionIsOld,
+  whoMayAnswer,
   setCouncilPaused,
   startWorkspaceTask,
 } from './workspace.mjs';
@@ -360,11 +365,11 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       const seen = new Map(left.allowed);
       for (const w of steps) {
         const worker = workerFor({ allowedProviders: seen.get(w.runId) || [], synthesis: {} }, w.step, ready);
-        if (worker) w.worker = { id: worker.id, name: worker.name, provider: worker.provider };
+        if (worker) w.worker = { id: worker.id, name: worker.name, provider: worker.provider, second: worker.second };
       }
       for (const p of points) {
         const worker = workerFor({ allowedProviders: seen.get(p.key.split('#')[0]) || [], synthesis: {} }, p.what, ready);
-        if (worker) p.worker = { id: worker.id, name: worker.name, provider: worker.provider };
+        if (worker) p.worker = { id: worker.id, name: worker.name, provider: worker.provider, second: worker.second };
       }
     }
     if (left.bring) left.bring.worker = points.find((p) => p.key === left.bring.key)?.worker;
@@ -373,9 +378,14 @@ document.getElementById('pairForm').onsubmit = async (e) => {
   };
   /** One thing found in a saved answer, as it was said there. The page only names it. */
   const foundPoint = (key, repo) => {
-    const [, runId, kind, i] = String(key).match(/^([\w.-]+)#(agreed|warned)(\d+)$/) || [];
+    const [, runId, kind, i] = String(key).match(/^([\w.-]+)#(agreed|warned|look)(\d+)$/) || [];
     const run = runId && loadSavedRun(runId);
     if (!run || !sameFolder(run.workspacePath || '__general__', repo)) throw new Error('That belongs to another project.');
+    if (kind === 'look') {
+      const look = readWork(runId)?.look, seen = look?.found?.[Number(i)];
+      if (!seen) throw new Error('That is not in this answer any more.');
+      return { key, kind: 'warned', what: seen.what, where: seen.where || '', by: look.name, runId, question: run.question || '', allowed: run.allowedProviders || [] };
+    }
     const item = run.synthesis?.[kind === 'agreed' ? 'agree' : 'only_one']?.[Number(i)];
     if (!item?.point) throw new Error('That is not in this answer any more.');
     const { where, what } = splitPoint(item.point);
@@ -405,17 +415,24 @@ document.getElementById('pairForm').onsubmit = async (e) => {
     attachWork(review, withAdded(run), canWork);
     if (run.judgeModel && run.judgeModel !== 'deterministic') review.comparedBy = String(run.judgeModel).split(' ')[0].toLowerCase();
     review.finds = findsForPage(run, { ...canWork, canRead: Boolean(run.workspacePath) && run.workspacePath !== '__general__' && canCopy(run.workspacePath) });
-    if (review.finds.added.length) review.doFirst = review.finds.step;
+    if (review.finds.added.length || review.finds.tweak) {
+      review.doFirst = review.finds.step;
+      if (review.decisionBrief?.nextAction?.headline === run.synthesis?.do_first) review.decisionBrief.nextAction.headline = review.finds.step;
+    }
+    if (review.finds.tweak) review.agreedStep = run.synthesis?.do_first || '';
     const alone = new Set(alonePoints(run).map((p) => p.i));
     if (run.lens) review.lens = { id: run.lens.id, name: run.lens.name, form: run.lens.form || '' };
     if (review.onlyOne) review.onlyOne = review.onlyOne.map((o, i) => (alone.has(i) ? o : { ...o, putBack: true }));
     return review;
   };
   /** Hands an approved step to its worker under the rules of this project, and notes it on the idea it belongs to. */
-  const startWork = ({ run, repo, worker, args, goOn = false }) => {
+  const startWork = ({ run, repo, worker, args, goOn = false, repair = false }) => {
     const state = resumeWorkspaceTask({ repoPath: repo, sessionId: args.session_id || '', workstreamId: args.workstream_id || '', readOnly: true, councilHome });
-    const preflight = resolveAskPreflight({ state, requestedModels: [worker.provider] });
+    const preflight = resolveAskPreflight({ state, requestedModels: [worker.provider], ...myMembers() });
     if (preflight.blocked) throw new Error(preflight.reason);
+    // Somebody this project may not be shown to does not look at it either. The work is then done without a second look
+    const second = checkerFor(run, worker, canWork.ready);
+    const may = second && !resolveAskPreflight({ state, requestedModels: [second.provider], ...myMembers() }).blocked;
     const { work } = startApprovedWork({
       run,
       repoPath: repo,
@@ -424,6 +441,8 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       wants: loadWants(repo, councilHome).map((w) => w.what),
       protectedPaths: state.task?.protectedPaths || [],
       goOn,
+      repair,
+      look: may ? { by: second, at: lookAtWork } : null,
       ...(standIns?.doWork ? { doWork: standIns.doWork } : {}),
       onDone: (w) => {
         if (!state.task?.taskId) return;
@@ -498,7 +517,8 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       hostIde: detectHostIde(null),
       objective: state.task?.objective || '',
       tier: state.task?.preset || state.task?.strengthRecommendation?.tier || 'balanced',
-      seats: state.task?.seats || [],
+      seats: [], // the page has its members, and an earlier session does not change them
+      sessionOld: sessionIsOld(state),
       quorum: state.task?.quorum || 2,
       boundaries: state.effectiveConstraints || [],
       providers,
@@ -532,6 +552,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       throw err;
     }
   }
+  const myMembers = () => { const { preferredSeats, preferredSeatsAt } = loadDeveloperMemory(councilHome); return { preferredSeats, preferredSeatsAt }; };
   const lensesForPage = () => [...OUR_LENSES, ...listLenses(councilHome).map((l) => ({ ...l, own: true }))];
   async function dispatchTool(name, args = {}) {
     if (name === 'council_lenses') {
@@ -584,7 +605,8 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           boundaries: local.effectiveConstraints || [],
           review,
           left: whatIsWaiting(repo),
-          savedObjective: local.task?.objective || '',
+          savedObjective: sessionIsOld(local) ? '' : local.task?.objective || '',
+          sessionOld: sessionIsOld(local),
           lastActiveSession: local.task
             ? { scope, workspacePath: repo, taskId: local.task.taskId, objective: local.task.objective }
             : null,
@@ -752,6 +774,13 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       return { structuredContent: { ...now, ...(now.state === 'waiting' ? {} : { providers: checkProviderStatus() }) } };
     }
 
+    if (name === 'council_trail') {
+      if (args.op === 'on' || args.op === 'off') saveDeveloperMemory({ trail: args.op === 'on' }, councilHome);
+      else if (args.op === 'drop') dropTrail({ councilHome });
+      else if (loadDeveloperMemory(councilHome).trail) addToTrail(args.events, { councilHome });
+      return { structuredContent: { trail: loadDeveloperMemory(councilHome).trail } };
+    }
+
     if (name === 'council_set_prefs') {
       if (args.detail_level === 'plain' || args.detail_level === 'technical') {
         saveDeveloperMemory({ detailLevel: args.detail_level }, councilHome);
@@ -835,6 +864,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         objective: args.objective,
         taskConstraints: args.constraints || [],
         providers: args.seats?.length ? [...new Set(args.seats.map((s) => s.provider))] : args.models,
+        providersChosen: Boolean(args.models?.length && !args.seats?.length), // who sits here now is no limit on who may join
         seats: args.seats || null,
         quorum: args.quorum ?? null,
         autoBranch: Boolean(args.auto_branch),
@@ -888,6 +918,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         requestedModels: args.models,
         requestedSeats,
         providers,
+        ...myMembers(),
       });
       if (preflight.blocked) throw new Error(preflight.reason);
 
@@ -947,6 +978,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       publishLive({ owner: args.session_id || null, workspacePath: repo, activity: 'reviewing', activityMessage: `Consulting ${totalSeats} blind seats...` });
       let fan;
       let saved;
+      const ask = startAsk({ repo, councilHome, question: args.question, parentRunId: args.parent_run_id || '', chatId: args.chat_id || '', goalId: args.goal_id || '', cameFrom: args.came_from });
       try {
         fan = await fanOutBlind(
           packet.text,
@@ -986,7 +1018,9 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           asked: rememberAsk(packet, { contextSummary: args.context_summary, diffMode: isGeneral ? 'none' : args.diff_mode, files: isGeneral ? [] : args.files, mode: args.mode }),
           detailLevel: 'plain', // the same words for everyone; what a developer wants besides them is under Details
         });
+        ask.answered(`r:${saved.runId}`);
       } catch (err) {
+        ask.failed();
         publishLive({ owner: args.session_id || null, workspacePath: repo, activity: 'idle', activityMessage: '', liveProgress: null });
         throw err;
       }
@@ -1149,16 +1183,18 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         const worker = whoLooks(run, canWork.ready);
         if (!worker) throw new Error('Nobody who saw this answer can read your project right now.');
         const state = resumeWorkspaceTask({ repoPath: repo, sessionId: args.session_id || '', readOnly: true, councilHome });
-        const preflight = resolveAskPreflight({ state, requestedModels: [worker.provider] });
+        const preflight = resolveAskPreflight({ state, requestedModels: [worker.provider], ...myMembers() });
         if (preflight.blocked) throw new Error(preflight.reason);
         lookUpFinds({ run, repoPath: repo, worker, ...(standIns?.doWork ? { doWork: standIns.doWork } : {}) });
-      } else if (args.op === 'add' || args.op === 'remove') {
+      } else if (['add', 'remove', 'tweak', 'approve'].includes(args.op)) {
         const work = readWork(run.runId);
         if (work) throw new Error('The work on this step has started already.');
-        addToStep({ run, i: args.point, add: args.op === 'add' });
+        if (args.op === 'tweak') tweakStep({ run, text: args.text });
+        else if (args.op === 'approve') approveStep({ run, approved: args.approved !== false });
+        else addToStep({ run, i: args.point, add: args.op === 'add' });
       }
       const now = attachAll({ runId: run.runId, decisionBrief: { nextAction: prepareNextAction(run) } }, run);
-      return { structuredContent: { finds: now.finds, worker: now.decisionBrief.nextAction.worker || null } };
+      return { structuredContent: { finds: now.finds, worker: now.decisionBrief.nextAction.worker || null, agreedStep: now.agreedStep || '' } };
     }
 
     if (name === 'council_ask_again') {
@@ -1173,11 +1209,13 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         readOnly: true,
         councilHome,
       });
-      const missed = (run.failures || []).find((f) => (f.seatKey || f.id) === args.seat_key);
+      const join = args.join?.provider ? { provider: String(args.join.provider).toLowerCase(), model: args.join.model || undefined, roleLens: args.join.roleLens || undefined, reasoningEffort: args.join.reasoningEffort || undefined } : null;
+      const missed = join || (run.failures || []).find((f) => (f.seatKey || f.id) === args.seat_key);
       if (!missed) throw new Error('That member has already answered.');
-      const provider = String(args.use_instead || missed.id);
-      const preflight = resolveAskPreflight({ state, requestedSeats: [{ provider }], providers: checkProviderStatus() });
+      const provider = join ? join.provider : String(args.use_instead || missed.id);
+      const preflight = resolveAskPreflight({ state, requestedSeats: [join || { provider }], providers: checkProviderStatus(), ...myMembers() });
       if (preflight.blocked) throw new Error(preflight.reason);
+      if (join && !preflight.activeSeats?.length) throw new Error('This project is set to be read by other AIs only, so this member cannot be asked.');
       const live = { owner: args.session_id || null, workspacePath: repo };
       publishLive({ ...live, activity: 'reviewing', activityMessage: `Asking ${provider[0].toUpperCase()}${provider.slice(1)}...` });
       let out;
@@ -1185,6 +1223,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         out = await askAgain({
           run,
           seatKey: args.seat_key,
+          join,
           useInstead: args.use_instead || '',
           repoPath: general ? process.cwd() : repo,
           callers,
@@ -1304,7 +1343,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
             },
           };
         }
-        return { structuredContent: startWork({ run, repo, worker, args, goOn: Boolean(next) }) };
+        return { structuredContent: startWork({ run, repo, worker, args, goOn: Boolean(next), repair: args.repair === true }) };
       }
 
       if (action.type === 'create_directive') {
@@ -1455,9 +1494,10 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       const failedVerifyCount = Number(state.verification?.summary?.failed || 0) + Number(state.verification?.summary?.demonstratedRegressions || 0);
       const out = await generateDirective({
         runId: args.run_id,
+        step: withAdded(loadSavedRun(args.run_id)).synthesis?.do_first || '',
         workspacePath: repo,
         taskId: state.task?.taskId || '',
-        taskProviderCeiling: state.task?.allowedProviders || null,
+        taskProviderCeiling: whoMayAnswer(state.task, myMembers().preferredSeats),
         protectedPaths: state.task?.protectedPaths || [],
         failedVerifyCount,
         readyProviders: checkProviderStatus(),
@@ -1499,7 +1539,8 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         councilHome,
       });
       if (!state.task) throw new Error('No active task in this workspace.');
-      const selectedModels = enforceProviderCeiling(args.models, state.task.allowedProviders);
+      const verifying = resolveAskPreflight({ state: { ...state, paused: false, driftAlerts: [], task: { ...state.task, paused: false } }, requestedModels: args.models, providers: checkProviderStatus(), ...myMembers() });
+      const selectedModels = verifying.selectedModels || [];
       const preSnapshot = captureRepoSnapshot(repo);
       const reqText = state.task.acceptanceCriteria?.length
         ? state.task.acceptanceCriteria.map((r) => `${r.id}: ${r.text}`).join('\n')
@@ -1517,7 +1558,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           `Secret check blocked verification: ${packet.secretFindings.length} potential secret(s) detected. Redact or remove them before sending to providers.`
         );
       }
-      const fan = await fanOutBlind(packet.text, selectedModels, 'deep', callers, state.task?.seats || null);
+      const fan = await fanOutBlind(packet.text, selectedModels, 'deep', callers, verifying.activeSeats);
       const evaluated = await evaluateEvidenceVerification({
         objective: state.task.objective,
         acceptanceCriteria: state.task.acceptanceCriteria,
@@ -1753,7 +1794,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       const repo = args.scope === 'general' ? '__general__' : resolveRepo(args.repo_path);
       const state = resumeWorkspaceTask({ repoPath: repo, scope: repo === '__general__' ? 'general' : 'repo', sessionId: args.session_id || '', readOnly: true, councilHome });
       const providers = checkProviderStatus();
-      const preflight = resolveAskPreflight({ state, requestedSeats: args.seats, providers });
+      const preflight = resolveAskPreflight({ state, requestedSeats: args.seats, providers, ...myMembers() });
       if (preflight.blocked) throw new Error(preflight.reason);
       const seats = preflight.activeSeats || preflight.selectedModels.map((provider) => ({ provider }));
       const member = leadFor({ seats, providers, catalog: MODEL_CATALOG, pricing: { ...openRouterPrices(seats.map((s) => s.model)), ...currentPricing() } });
@@ -1815,7 +1856,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         const mine = points.filter((p) => p.worker.provider === worker.provider).slice(0, MOST_CHECKED);
         const who = workerFor({ allowedProviders: [worker.provider], synthesis: {} }, 'check', canWork.ready) || worker;
         const state = resumeWorkspaceTask({ repoPath: repo, sessionId: args.session_id || '', readOnly: true, councilHome });
-        const preflight = resolveAskPreflight({ state, requestedModels: [who.provider] });
+        const preflight = resolveAskPreflight({ state, requestedModels: [who.provider], ...myMembers() });
         if (preflight.blocked) throw new Error(preflight.reason);
         checks.set(repo, { busy: true, by: who.name, n: mine.length, at: new Date().toISOString() });
         checkPoints({ repoPath: repo, points: mine, worker: who, ...(standIns?.doWork ? { doWork: standIns.doWork } : {}) }).then((said) => {
@@ -1829,6 +1870,10 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           });
           checks.set(repo, { by: who.name, n: mine.length, at, solved: said.filter((s) => s.now === 'solved').length, open: said.filter((s) => s.now === 'open').length });
         }).catch((err) => checks.set(repo, { by: who.name, at: new Date().toISOString(), problem: String(err?.message || err) }));
+      } else if (args.op === 'name' && args.ask) {
+        nameAsk({ repo, councilHome, key: String(args.ask).slice(0, 80), name: args.name });
+      } else if (args.op === 'forget' && args.ask) {
+        askAnswered({ repo, councilHome, id: String(args.ask) });
       } else if (args.op === 'forget' && args.want) {
         dropWant({ repo, councilHome, what: String(args.want) });
       } else if (args.op === 'forget' && args.note) {
@@ -1861,7 +1906,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
 
       const state = resumeWorkspaceTask({ repoPath: repo, scope: isGeneral ? 'general' : 'repo', sessionId: args.session_id || '', readOnly: true, councilHome });
       const providers = checkProviderStatus();
-      const preflight = resolveAskPreflight({ state, requestedSeats: args.seats, providers });
+      const preflight = resolveAskPreflight({ state, requestedSeats: args.seats, providers, ...myMembers() });
       if (preflight.blocked) throw new Error(preflight.reason);
       const seats = preflight.activeSeats || preflight.selectedModels.map((provider) => ({ provider }));
       const seat = leadSeat({ seats, providers, catalog: MODEL_CATALOG, pricing: { ...openRouterPrices(seats.map((s) => s.model)), ...currentPricing() } });
@@ -1931,6 +1976,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         return parts.join('\n');
       })();
       const aboutText = [args.context_summary || '', goalCtx].filter(Boolean).join('\n\n');
+      const ask = startAsk({ repo, councilHome, question: args.question, parentRunId: args.parent_run_id || '', chatId: chat?.id || '', goalId: args.goal_id || '', cameFrom: args.came_from, lead: true });
       try {
         const { turn, open, wants, you } = await talkToLead({
           lens: selectedLens(args, repo, chat?.turns.at(-1)?.lens),
@@ -1941,11 +1987,13 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         changeYou({ councilHome, ...you });
         // Who may do it is settled now: the AIs at the table when it was said
         if (turn.canDo) turn.canDo = !isGeneral && canCopy(repo) ? [...new Set(seats.map((s) => s.provider))] : undefined;
-        const savedChat = addToChat({ repo, councilHome, chatId: args.chat_id, turn, context, open, wants });
+        const savedChat = addToChat({ repo, councilHome, chatId: args.chat_id, turn, context, open, wants, aboutRun: args.parent_run_id });
         const notLinked = addToIdeas(repo, { goalId: args.goal_id }, () => ({ chatId: savedChat.id }));
+        ask.answered(`c:${savedChat.id}`);
         return { structuredContent: { chat: chatForPage(savedChat), notLinked, left: whatIsWaiting(repo), providers: checkProviderStatus() } };
       } catch (err) {
-        if (look) return { structuredContent: { look: true } };
+        if (look) { ask.answered(); return { structuredContent: { look: true } }; } // sent again in a moment, with their yes to the files
+        ask.failed();
         throw err;
       } finally {
         live({ activity: 'idle', activityMessage: '', liveProgress: null });
@@ -1956,7 +2004,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       // A check of the project as it is. First what would be sent and to whom, and only then, with that same list, the check.
       const repo = resolveRepo(args.repo_path);
       const state = resumeWorkspaceTask({ repoPath: repo, scope: 'repo', sessionId: args.session_id || '', readOnly: true, councilHome });
-      const preflight = resolveAskPreflight({ state, requestedSeats: args.seats, providers: checkProviderStatus() });
+      const preflight = resolveAskPreflight({ state, requestedSeats: args.seats, providers: checkProviderStatus(), ...myMembers() });
       if (preflight.blocked) throw new Error(preflight.reason);
       const { packet, kind, ...plan } = prepareProjectCheck({ repoPath: repo, depth: args.depth });
       const rounds = checkRounds(preflight.activeSeats || preflight.selectedModels.map((provider) => ({ provider })), kind);
@@ -2068,7 +2116,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       if (args.op === 'ask') {
         const state = resumeWorkspaceTask({ repoPath: repo, scope, sessionId: args.session_id || '', readOnly: true, councilHome });
         const providers = checkProviderStatus();
-        const preflight = resolveAskPreflight({ state, requestedSeats: args.seats, providers });
+        const preflight = resolveAskPreflight({ state, requestedSeats: args.seats, providers, ...myMembers() });
         if (preflight.blocked) throw new Error(preflight.reason);
         const board = loadIdeasInbox(repo, councilHome, scope).board;
         const more = Boolean(args.more) && board?.want === args.want;
@@ -2356,6 +2404,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
             layoutMode: devMem.layoutMode || 'inline',
             hostIde: host,
             calmMode: Boolean(devMem.calmMode),
+            trail: Boolean(devMem.trail),
             preferredSeats: Array.isArray(devMem.preferredSeats) && devMem.preferredSeats.length >= 2 ? hostLeads(devMem.preferredSeats, lead) : undefined,
             preferredQuorum: typeof devMem.preferredQuorum === 'number' ? devMem.preferredQuorum : undefined,
             liveRev: liveUiState.rev,

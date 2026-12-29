@@ -26,6 +26,8 @@ export const FINDS_CSS = String.raw`
 #flowPane .find-by{color:var(--muted);font-size:13.5px;line-height:20px}
 #flowPane .find-head{margin:8px 0 0;font:400 clamp(26px,2.5vw,34px)/1.18 var(--serif);letter-spacing:-.02em;text-wrap:balance;overflow-wrap:anywhere}
 #flowPane .find-head.long{font-size:21px;line-height:1.3}
+#flowPane .find-open{margin-top:14px;padding:9px 14px;border-radius:11px;background:color-mix(in srgb,var(--amber) 15%,transparent);font-size:14.5px;line-height:20px}
+#flowPane .find-open::before{content:'!\00a0\00a0';color:var(--amber);font-weight:700}
 #flowPane .find-what{max-width:58ch;margin-top:12px;font-size:16px;line-height:24px;text-wrap:pretty}
 #flowPane .find-seen{max-width:62ch;margin-top:12px;color:var(--muted);font-size:14.5px;line-height:21px;text-wrap:pretty}
 #flowPane .find-seen b{margin-right:6px;color:var(--ink);font-weight:600}
@@ -61,12 +63,12 @@ function findAt(a, r = state.review) {
   return { n: all.length, best, words, more: words ? all.length - 1 : 0 };
 }
 function drawFind(b, a) {
-  const box = b.querySelector('.flow-find'), at = findAt(a), key = JSON.stringify([at.looks, at.words, at.more]);
-  b.classList.toggle('has-find', Boolean(at.looks || at.words));
+  const box = b.querySelector('.flow-find'), at = findAt(a), said = state.review?.work ? at : {}, key = JSON.stringify([said.looks, said.words, said.more]); // beside a decision it stands in the bands
+  b.classList.toggle('has-find', Boolean(said.looks || said.words));
   if (box.dataset.shown !== key) {
     box.dataset.shown = key;
-    box.classList.toggle('looks', Boolean(at.looks));
-    box.replaceChildren(...(at.looks ? ['Looking it up\u2026'] : at.words ? [...(at.more ? [el('small', '', '+' + at.more)] : []), el('u', '', at.words)] : []));
+    box.classList.toggle('looks', Boolean(said.looks));
+    box.replaceChildren(...(said.looks ? ['Looking it up\u2026'] : said.words ? [...(said.more ? [el('small', '', '+' + said.more)] : []), el('u', '', said.words)] : []));
   }
   return at;
 }
@@ -100,18 +102,18 @@ function findPane(pane, r, a, o) {
 }
 /** The one thing to do with a find, and the way back. */
 function findButtons(r, o) {
-  const back = ['\u2190 ' + (r.work ? 'Back to the work' : 'The next step'), () => openStage(r.work ? journeyOf({ work: r.work }).at : 'next')], held = o.seen?.holds;
+  const back = ['More', (b) => openMore(b), 'more'], held = o.seen?.holds;
   if (!o.seen && r.finds?.reader && !findsWait(r)) return [['Look it up', (b) => { b.disabled = true; askFinds(r, 'look'); }, 'primary', r.finds.reader + ' reads your project for it, on its plan.'], back];
   if (!o.seen && findsWait(r) || held === 'no') return [back];
   const key = r.runId + '#warned' + o.i, now = standaloneCfg && typeof pointNow === 'function' ? pointNow(key) : null, who = nowFixes[key] || r.fixers?.warned?.[o.i];
   if (standaloneCfg && !r.work && r.decisionBrief?.nextAction?.type === 'do_work') {
     return (r.finds?.added || []).includes(o.i)
-      ? [back, ['Take it out of the step', (b) => { b.disabled = true; askFinds(r, 'remove', o.i); }]]
+      ? [['Take it out of the step', (b) => { b.disabled = true; askFinds(r, 'remove', o.i); }], back]
       : [['Add it to the next step', async (b) => { b.disabled = true; if (await askFinds(r, 'add', o.i)) openStage('next'); }, 'primary'], back];
   }
   if (now) return [[now.words, () => (now.runId ? openWork({ runId: now.runId }) : now.hash && openCommit(now.hash))], back];
-  if (held === 'yes' && who) return [['Fix it', (b) => fixPoints([key], who, b), 'primary', who.name + ' does it on a separate copy. You decide whether to keep it.'], back];
-  return [back, [keptPoints.has(r.runId + '#' + o.point) ? '\u2713 Kept' : 'Keep it for later', (b) => keepPoint(b, o.point)]];
+  if (held === 'yes' && who) return [['Fix it', (b) => fixPoints([key], who, b), 'primary', doesIt(who)], back];
+  return [[keptPoints.has(r.runId + '#' + o.point) ? '\u2713 Kept' : 'Keep it for later', (b) => keepPoint(b, o.point)], back];
 }
 /** Takes over what is known now. The step comes along, because what was added stands in it. */
 function takeFinds(runId, out) {
@@ -121,7 +123,11 @@ function takeFinds(runId, out) {
   const was = openFind(r), seat = { name: readsOf(r) }, follow = was && !was.seen && findAt(seat, r).best?.i === was.i;
   r.finds = out.finds;
   if (follow) state.saidBy.find = findAt(seat, r).best?.i ?? was.i;
-  if (out.finds.step) r.doFirst = out.finds.step;
+  if (out.finds.step) {
+    if (r.decisionBrief?.nextAction?.headline === r.doFirst) r.decisionBrief.nextAction.headline = out.finds.step;
+    r.doFirst = out.finds.step;
+  }
+  r.agreedStep = out.finds.tweak ? out.agreedStep || r.agreedStep : '';
   if (out.worker && r.decisionBrief?.nextAction?.type === 'do_work') r.decisionBrief.nextAction.worker = out.worker;
   renderAll();
 }

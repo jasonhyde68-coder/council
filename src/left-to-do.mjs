@@ -1,12 +1,14 @@
 /** What a project still asks of its owner, where they left off, what was done, and what may be let go. No AI is asked anything. */
+import { asksOf } from './asks.mjs';
 import { readWork } from './do-work.mjs';
 import { pathOf } from './journey.mjs';
 import { loadJournalMeta } from './journal.mjs';
 import { loadChats, loadWants } from './lead-chat.mjs';
 import { changedIn, loadNotes, recentCommits, saysItIsDone, sessionsOf } from './sessions.mjs';
 import { loadIdeasInbox, loadShiplist } from './shiplist.mjs';
-import { everyPointOf, stillNeeded, weight } from './still-needed.mjs';
-import { againstStep, listRecentRuns, loadSavedRun, prepareNextAction } from './synthesizer.mjs';
+import { everyPointOf, line, stillNeeded, weight } from './still-needed.mjs';
+import { readFinds, withAdded } from './finds.mjs';
+import { againstStep, isConsensus, listRecentRuns, loadSavedRun, prepareNextAction } from './synthesizer.mjs';
 
 const DAY = 24 * 60 * 60 * 1000;
 /** An answer nobody acted on stops counting as waiting after this, and only the newest few ever do. Nothing is lost: it moves to Earlier. */
@@ -29,6 +31,9 @@ export function whatIsLeft({ work = null, next = null }) {
   const state = { do_work: 'yes', create_directive: 'yes', reconvene: 'split', collect_and_reconvene: 'files', human_decision: 'blocked', your_step: 'yours' }[next?.type];
   return state ? { state, step: next.headline } : null;
 }
+
+/** What the second look found in work that was kept all the same. */
+const foundInWork = (r, work) => (work?.kept ? (work.look?.found || []).map((f, i) => ({ key: `${r.runId}#look${i}`, kind: 'warned', what: line(f.what, 260), by: work.look.name, where: f.where || '', createdAt: work.keptAt || r.createdAt || '', changed: false, inCode: false })) : []);
 
 /** What became of the points that "Fix it" was pressed for, by point. The newest try counts. */
 function fixesOf(runs) {
@@ -69,7 +74,7 @@ const firstLine = (text) => String(text || '').split('\n').map((l) => l.trim()).
  * got to, so none of it has to be looked up again. `away` holds what no longer has to be offered, each with the reason:
  * solved in a saved version, asked on since, dropped, or simply old. `sessions` is what was done, with its versions.
  */
-export function sortWork({ runs = [], goals = [], chats = [], ideas = [], done = {}, notes = {}, commits = [], fixIn = (p) => changedIn(p, commits), now = Date.now() }) {
+export function sortWork({ runs = [], goals = [], chats = [], ideas = [], done = {}, notes = {}, commits = [], origins = [], fixIn = (p) => changedIn(p, commits), now = Date.now() }) {
   const { closed = {}, back = {}, later = {}, seen = {}, answeredIn = '' } = notes;
   const followed = new Set(runs.map((r) => r.parentRunId).filter(Boolean));
   const fixes = fixesOf(runs);
@@ -108,11 +113,13 @@ export function sortWork({ runs = [], goals = [], chats = [], ideas = [], done =
   const earlier = [];
   const sessions = [];
   const events = [];
-  for (const { work, next, parentRunId, points, fixes: fixing, ...run } of runs) {
+  for (const { work, next, parentRunId, points, fixes: fixing, from, fromLead, secondRound, step, approved, ...run } of runs) {
     // A fix nobody has or wants any more: the point itself is on the list again
     if (fixing && !work) continue;
-    const left = whatIsLeft({ work, next });
-    const item = { ...run, ...(fixing ? { fix: fixing.map((f) => f.key) } : {}), ...(left || { state: work?.kept ? 'kept' : 'answered', step: (work?.kept && work.step) || run.doFirst || '' }) };
+    // A decision they said yes to, with nothing in it that has to be done here, waits for nobody
+    const left = approved && next?.type === 'create_directive' && !work ? null : whatIsLeft({ work, next });
+    if (left && !work && step && next.headline === run.doFirst) left.step = step;
+    const item = { ...run, ...(fixing ? { fix: fixing.map((f) => f.key) } : {}), ...(left || { state: work?.kept ? 'kept' : approved ? 'decided' : 'answered', step: (work?.kept && work.step) || run.doFirst || '' }) };
     if (work || next) item.path = pathOf({ work, next: next?.type, differ: Boolean(run.differ) });
     const own = { key: run.runId, kind: 'step', what: left?.step || '', createdAt: run.createdAt };
     const over = left && !work && !followed.has(run.runId) ? reason(own, run) : null;
@@ -162,7 +169,8 @@ export function sortWork({ runs = [], goals = [], chats = [], ideas = [], done =
     .filter((p) => (p.kind === 'agreed' || p.kind === 'warned') && !p.fixing && !quiet.includes(p.kind) && (p.later || 0) < TIMES_LATER)
     .sort((a, b) => (a.later || 0) - (b.later || 0) || weight(a) - weight(b) || Date.parse(b.createdAt) - Date.parse(a.createdAt))[0] || null;
   away.sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0));
-  return { waiting, earlier, needed, away, checkIns, goals, bring, answeredIn, quiet, sessions: sessionsOf({ events, commits, now }) };
+  const asks = asksOf({ runs, chats, goals, waiting, earlier, needed, origins, notes, now });
+  return { asks, waiting, earlier, needed, away, checkIns, goals, bring, answeredIn, quiet, sessions: sessionsOf({ events, commits, now }) };
 }
 
 /**
@@ -171,13 +179,14 @@ export function sortWork({ runs = [], goals = [], chats = [], ideas = [], done =
  */
 export function leftToDo({ repo, mine, councilHome, runsDir, toLookUp }) {
   const at = runsDir ? { runsDir } : {};
-  const runs = listRecentRuns({ limit: Infinity, ...at }).filter((r) => mine(r.workspacePath)).slice(0, 60).map((r) => {
+  const origins = listRecentRuns({ limit: Infinity, ...at }).filter((r) => mine(r.workspacePath));
+  const runs = origins.slice(0, 60).map((r) => {
     try {
-      const saved = loadSavedRun(r.runId, at);
+      const asSaved = loadSavedRun(r.runId, at), finds = readFinds(r.runId, at), saved = withAdded(asSaved, finds);
       return {
-        ...r, parentRunId: saved.parentRunId || '', lens: saved.lens?.name || '', work: readWork(r.runId, at), next: saved.results?.length ? prepareNextAction(saved) : null,
+        ...r, parentRunId: saved.parentRunId || '', from: saved.parentRunId || saved.foundIn || '', fromLead: saved.from === 'lead', secondRound: Boolean(saved.influencedRound), lens: saved.lens?.name || '', work: readWork(r.runId, at), next: saved.results?.length ? prepareNextAction(asSaved) : null, step: saved.synthesis?.do_first || '', agreed: isConsensus(saved), approved: finds.approved || '',
         differ: (againstStep(saved) || saved.synthesis?.conflicts || []).length > 0,
-        points: everyPointOf(saved, repo), allowedProviders: saved.allowedProviders || null, ...(saved.fixes ? { fixes: saved.fixes } : {}),
+        points: [...everyPointOf(saved, repo), ...foundInWork(r, readWork(r.runId, at))], allowedProviders: saved.allowedProviders || null, ...(saved.fixes ? { fixes: saved.fixes } : {}),
       };
     } catch {
       return r;
@@ -190,7 +199,7 @@ export function leftToDo({ repo, mine, councilHome, runsDir, toLookUp }) {
   const commits = recentCommits(repo, { skip: runs.flatMap((r) => (r.work?.copies || []).map((c) => c.branch)) });
   return {
     ...sortWork({
-      runs, goals, ideas, commits, chats: loadChats(repo, councilHome), done: loadJournalMeta(councilHome).done, notes: loadNotes(repo, councilHome),
+      runs, goals, ideas, commits, origins, chats: loadChats(repo, councilHome), done: loadJournalMeta(councilHome).done, notes: loadNotes(repo, councilHome),
       fixIn: (p) => changedIn({ ...p, repo }, commits, toLookUp),
     }),
     wants: loadWants(repo, councilHome),

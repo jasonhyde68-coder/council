@@ -13,6 +13,8 @@ const RULES = String.raw`
 /* ---- The space styles: the picture, and what is written on it ---- */
 @@{background:radial-gradient(ellipse 64% 68% at 50% 47%,var(--haze),transparent),var(--sky) var(--sky-at)/cover no-repeat,var(--paper)}
 @@:not(:has(#viewStart:is(.orbs,.chatting):not(.hidden))) main.workspace{background:var(--veil)}
+/* No stars between the letters: the sky is calm where the words and members are */
+@@ #flowStage{background:radial-gradient(ellipse 58% 56% at 50% 50%,color-mix(in srgb,var(--word-back) 86%,transparent) 30%,transparent)}
 @@ header.topbar{border:0 solid var(--glass-line);border-width:0 0 1px;background:var(--glass)}
 @@ .footer{border:0 solid var(--glass-line);border-width:1px 0 0;background:var(--glass)}
 @media (min-width:900px) and (min-height:760px){

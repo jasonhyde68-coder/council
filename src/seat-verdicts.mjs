@@ -55,6 +55,13 @@ export const SEAT_VERDICTS_CSS = String.raw`
 .one-screen .said-line small svg{flex:none;width:23px;height:23px;margin:-2px 0 -2px -4px}
 .one-screen .said-line small.odd{color:var(--amber)}
 .one-screen .said-case .said-by{margin:0 0 3px}
+.one-screen :is(.said-case,.said-head)[data-tone]{--of:var(--muted);margin:0 0 7px;padding:10px 14px;border:0!important;border-radius:11px;background:color-mix(in srgb,var(--of) 13%,transparent)}
+.one-screen :is(.said-case,.said-head):is([data-tone="agrees"],[data-tone="partly"]){--of:var(--green)}
+.one-screen :is(.said-case,.said-head)[data-tone="against"]{--of:var(--rose)}
+.one-screen .said-why{margin-top:4px!important;color:var(--muted)}
+.one-screen .said-go{display:flex;gap:4px 18px;margin-top:6px}
+.one-screen .said-go .btn{min-height:24px;padding:1px 0;border:0;background:none;color:var(--ink);font-size:13px;font-weight:600}
+.one-screen .said-go .btn:hover{color:var(--accent)}
 .one-screen .said-case .said-by small{color:var(--ink);font-weight:600}
 .one-screen .said-other{margin:7px 0 2px!important;padding-left:12px;border-left:2px solid var(--line);color:var(--muted)!important}
 .one-screen .said-other b{color:var(--ink);font-weight:600}
@@ -231,30 +238,58 @@ async function keepPoint(b, text) {
   setToast('Saved to your work.');
 }
 const keptPoints = new Set();
+/** What each member would do, the same words only once. Members who agree on the aim can still mean something different. */
+function eachWay(r) {
+  const ways = new Map();
+  for (const a of everyoneAsked(r)) {
+    const text = a.failed ? '' : cleanPoint(a.parsed?.recommended_action).trim(), key = text.toLowerCase().replace(/[\s.]+$/, '');
+    if (text) ways.set(key, { text, by: [...(ways.get(key)?.by || []), a.name] });
+  }
+  return [...ways.values()];
+}
+/** Someone sees what they had in mind in one member's answer: it becomes an ask of its own, and the answer it came from stays. */
+function chaseWay(text) {
+  const r = state.review, ask = askOf({ runId: r.runId });
+  chaseThis({ thought: inRoom(text, 60).replace(/[.\s]+$/, ''), asked: inRoom(r.question, 60), key: 'r:' + r.runId, title: ask ? ask.title : r.question, lens: r.lens });
+}
+function wayButton(text) {
+  const b = el('button', 'btn ghost', 'Chase this');
+  b.type = 'button';
+  b.title = CHASE_SAYS;
+  b.onclick = () => chaseWay(text);
+  return b;
+}
+/** The same sign as in the bands. */
+const signed = (v) => (COUNTS[v.tone] ? COUNTS[v.tone] + ' ' : '') + v.words.replace(/^\S+ (?=\S)/, '');
+/** One member in one line: where it stands in color, what it would do when that is something else, and why. */
+function saidByOne(a, r, at) {
+  const v = verdictOf(a, r), way = cleanPoint(a.parsed?.recommended_action).trim(), plain = (t) => cleanPoint(t).trim().toLowerCase().replace(/[\s.]+$/, '');
+  const other = way && plain(way) !== plain(r.agreedStep || r.doFirst), why = inRoom(cleanPoint(madeCase(a) || a.parsed?.verdict));
+  const line = saidLine(at, [a.name], a.failed ? a.failed.note || 'It did not answer.' : other ? inRoom(way, 45) : why || 'It gave no reason.', signed(v)), by = line.querySelector('.said-by');
+  line.classList.add('said-case');
+  line.dataset.tone = v.tone;
+  line.prepend(by); // who speaks comes first
+  if (other && why) line.append(el('p', 'said-why', why));
+  if (a.parsed?.case_against) line.append(saidOther(a.parsed.case_against));
+  const go = el('div', 'said-go');
+  if (!a.failed) { const all = el('button', 'btn ghost', 'All it said'); all.type = 'button'; all.onclick = () => readSeat(a.name); go.append(all); }
+  if (other && v.tone === 'against') go.append(wayButton(way));
+  if (go.children.length) line.append(go);
+  return line;
+}
 function togetherPane(pane, r, at) {
-  const brief = r.decisionBrief || {};
-  const all = everyoneAsked(r), tones = all.map((a) => verdictOf(a, r).tone);
-  const many = (tone, words) => { const n = tones.filter((t) => tone.includes(t)).length; return n ? n + ' ' + words(n) : ''; };
-  const counts = [many(['agrees', 'partly'], (n) => (n === 1 ? 'agrees' : 'agree')), many(['against'], (n) => (n === 1 ? 'disagrees' : 'disagree')), many(['said'], () => 'answered'), many(['silent'], () => 'did not answer')].filter(Boolean);
-  pane.append(el('h3', '', counts.join(', ') || 'What stands behind it'));
-  const cases = all.filter((a) => !a.failed && madeCase(a)), against = brief.caseAgainst;
+  const brief = r.decisionBrief || {}, all = everyoneAsked(r), cases = all.filter((a) => !a.failed && madeCase(a)), against = brief.caseAgainst;
+  if (!r.work) pane.append(el('p', 'find-by', howSure(brief.certainty || {}, r)), el('h3', 'find-head', r.doFirst || ''));
+  saidPart(pane, cases.length ? casesTitle(r, cases.length) : 'What each one said', all.map((a) => saidByOne(a, r, at)));
   if (!cases.length && against?.point) saidPart(pane, 'What could be wrong', [saidLine(at, [against.reviewer], against.point)]);
   const { parts, whole } = brief.stepParts || {};
   saidPart(pane, 'Where the step came from', (parts || []).map((p) => saidLine(at, p.by, p.part,
     p.unsure.length ? 'Credited to ' + p.unsure.join(' and ') + ', but not found in its answer' : p.by.length ? '' : 'No member said this', !p.by.length)).concat(parts && !whole ? [el('small', 'said-foot', 'Part of the step could not be traced to a member.')] : []));
   if (brief.heldStep) saidPart(pane, 'What your Lead suggested before', [saidLine(at, brief.heldStep.by ? [brief.heldStep.by] : [], brief.heldStep.text, 'No member was told')]);
   saidPart(pane, 'What they still wanted to know', (brief.openQuestions || []).map((q) => saidLine(at, q.by, q.what)));
-  saidPart(pane, casesTitle(r, cases.length), cases.map((a) => {
-    const line = saidLine(at, [a.name], inRoom(madeCase(a)));
-    line.classList.add('said-case');
-    line.prepend(line.querySelector('.said-by')); // who speaks comes first
-    if (a.parsed.case_against) line.append(saidOther(a.parsed.case_against));
-    return line;
-  }));
   const open = new Map();
   all.forEach((a) => restsOn(a).filter((x) => !x.seen).forEach((x) => { const key = x.what.toLowerCase().replace(/[\s.]+$/, ''); open.set(key, { what: x.what, by: [...(open.get(key)?.by || []), a.name] }); }));
   saidPart(pane, 'Taken for granted, not checked', [...open.values()].map((x) => saidLine(at, x.by, x.what)));
-  if (!parts && !cases.length && !(r.onlyOne || []).length) saidPart(pane, 'What each one said', all.flatMap((a) => (a.parsed.verdict ? [saidLine(at, [a.name], a.parsed.verdict)] : [])));
   saidPart(pane, 'Small touches, kept out of the vote', (brief.touches || []).map((t) => keepable(saidLine(at, [t.reviewer], t.point), t.point)));
   const single = (putBack) => (r.onlyOne || []).map((o, i) => ({ ...o, seen: r.finds?.points?.[i] })).filter((o) => Boolean(o.putBack) === putBack).map((o) => keepable(saidLine(at, [o.reviewer], o.point, findNote(o, r)), o.point));
   saidPart(pane, 'Serious, in one member\u2019s words', single(true));
@@ -268,10 +303,8 @@ function memberPane(pane, r, at, i) {
   const head = el('div', 'said-head'), who = el('span');
   head.innerHTML = memberFace(seat.provider, '', '', i);
   who.append(el('h3', '', providerLabel + numbered(a)), el('small', '', modelLabel + (other ? ', asked for ' + other : '')));
-  const back = el('button', 'btn ghost', 'Back');
-  back.type = 'button';
-  back.onclick = () => readSeat('');
-  head.append(who, el('span', 'chair-stance ' + v.tone, v.words), back);
+  head.append(who, el('span', 'chair-stance ' + v.tone, signed(v)));
+  head.dataset.tone = v.tone;
   pane.append(head);
   if (a.failed) return pane.append(el('p', 'said-foot', a.failed.note || a.failed.error || 'It did not answer.'));
   const missed = (text) => ((r.decisionBrief?.notUsed || []).some((n) => n.reviewer === a.name && n.point === String(text).trim()) ? 'Left out of the step' : '');
@@ -288,11 +321,17 @@ function memberPane(pane, r, at, i) {
   saidPart(pane, 'Why', list((p.key_points || []).map((k) => [k, missed(k)])));
   if (!madeCase(a)) saidPart(pane, 'Its own doubt', list([[p.case_against]])); // from before members made their case
   saidPart(pane, 'A small touch', list([[p.fine_touch]]));
-  const ask = el('button', 'btn', 'Ask only ' + providerLabel + numbered(a));
-  ask.type = 'button';
-  ask.style.marginTop = '12px';
-  ask.onclick = () => { state.tablePlayback = false; askOnly(a.name, p.recommended_action || p.verdict); };
-  pane.append(ask);
+}
+/** At one member it is about that member: ask it alone, follow its thought, or put another model in its place. */
+function memberButtons(r) {
+  const at = answersAtSeats(r), i = at.findIndex((a) => a && a.name === readsOf(r)), a = at[i], seat = seatsOf(r)[i];
+  if (!a) return [];
+  const name = formatChairLabels(seat, a).providerLabel + numbered(a), way = cleanPoint(a.parsed?.recommended_action).trim();
+  return [
+    !a.failed && ['Ask only ' + name, () => { state.tablePlayback = false; askOnly(a.name, a.parsed.recommended_action || a.parsed.verdict); }, 'primary'],
+    way && eachWay(r).length > 1 && ['Chase this', () => chaseWay(way), '', CHASE_SAYS],
+    canBringIn(r) && (seat.then ? state.seats.length < 7 && ['Bring in another model', () => bringIn()] : ['Change model', () => bringIn(i)]),
+  ].filter(Array.isArray);
 }
 let saidShown = '';
 function drawSaid() {

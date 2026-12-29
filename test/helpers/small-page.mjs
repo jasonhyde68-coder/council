@@ -55,6 +55,7 @@ export function smallPage() {
     get isConnected() { return true; }
     closest(selector) { let at = this; while (at && !matches(at, selector)) at = at.parentElement; return at; }
     getClientRects() { return []; }
+    getBoundingClientRect() { return { left: 0, top: 0, width: 0, height: 0 }; }
     addEventListener() {}
     contains(el) { return el === this || all(this).includes(el); }
     append(...more) { for (let c of more) { if (typeof c === 'string') c = Object.assign(new El('#text'), { words: c }); c.parentElement = this; this.children.push(c); } }

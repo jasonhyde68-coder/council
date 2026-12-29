@@ -9,6 +9,8 @@ export const FOLDER_SPOT_CSS = String.raw`
 #flowTop .folder-spot small{flex:none;color:var(--muted);font-size:13.5px;font-weight:400;letter-spacing:0}
 #flowTop .folder-spot .more{width:14px;height:14px;margin-left:-2px;color:var(--muted);fill:none}
 #flowTop .folder-spot.has{border:1px solid var(--line)}
+#flowTop .folder-spot.bare{flex:none;gap:7px;justify-content:center;padding:0 11px 0 12px}
+#flowTop .folder-spot.bare .more{margin:0}
 #flowTop .folder-spot:is([aria-expanded="true"],.waits){border-color:var(--accent)}
 .one-screen.drops #flowTop .folder-spot{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,var(--card));color:var(--accent)}
 .one-screen.drops #flowTop .folder-spot small{color:inherit}
@@ -91,19 +93,21 @@ function gitWords() {
 }
 const folderWords = () => (browsing ? ['Say yes in the folder window', ''] : folderLoading && state.scope === 'repo' ? [state.repoName || 'Your project', 'Opening…'] : state.scope === 'repo' ? [state.repoName || 'Your project', folderNote?.kind === 'in' ? filesSeen() : gitWords()] : ['Add a folder', canAddFolder() ? 'or drop it here' : '']);
 function folderSpot() {
-  const [words, more] = folderWords(), has = state.scope === 'repo' && !browsing, b = el('button', 'folder-spot' + (has ? ' has' : '') + (browsing ? ' waits' : ''));
+  const [words, more] = folderWords(), has = state.scope === 'repo' && !browsing, bare = !has && !browsing, b = el('button', 'folder-spot' + (has ? ' has' : '') + (browsing ? ' waits' : '') + (bare ? ' bare' : ''));
   b.type = 'button';
   b.id = 'folderSpot';
   b.innerHTML = FOLDER_ICO + (has || browsing ? '' : '<path d="M12 10.5v5M9.5 13h5"/>') + '</svg>';
-  b.append(el('span', '', words));
-  if (more) b.append(el('small', '', more));
+  if (!bare) b.append(el('span', '', words)); // with no folder the sign says enough
+  if (more && !bare) b.append(el('small', '', more));
   if (has) b.title = words; // a narrow window may show only the sign
-  if (has) b.insertAdjacentHTML('beforeend', '<svg class="ico more" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>');
-  b.setAttribute('aria-label', has ? 'Folder: ' + [words, more].filter(Boolean).join(', ') + '. Check it, what waits, or another one' : words);
+  if (bare) b.title = [words, more].filter(Boolean).join(', ');
+  if (has || bare) b.insertAdjacentHTML('beforeend', '<svg class="ico more" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>');
+  b.setAttribute('aria-label', has ? 'Folder: ' + [words, more].filter(Boolean).join(', ') + '. Check it, add to your question, or another one' : bare ? 'Add a folder or a picture' : words);
   b.setAttribute('aria-haspopup', 'true');
   b.setAttribute('aria-expanded', 'false');
   b.disabled = !isIdle() || Boolean(state.chatAsk) || folderLoading;
-  b.onclick = () => (!has && canAddFolder() && !state.knownWorkspaces?.length ? addFolder() : openFolderList());
+  b.onclick = () => openFolderList();
+  b.peeks = () => openFolderList(true);
   return b;
 }
 // ---- The separate copy: only of work that goes on now, and gone again once it is kept or thrown away ----
@@ -113,6 +117,7 @@ const copyBox = el('span', 'copy-box');
 copyBox.innerHTML = '<span class="copy-dots" aria-hidden="true">' + [0, 1, 2, 3].map((n) => '<i style="--n:' + n + '"></i>').join('') + '</span><button type="button" class="copy-spot">' + FOLDER_ICO + '</svg><span><b>Working copy</b><small role="status"></small></span></button>';
 const copySpot = copyBox.querySelector('.copy-spot');
 copySpot.onclick = () => openCopyList(copyHere());
+copySpot.peeks = () => openCopyList(copyHere(), true);
 copySpot.setAttribute('aria-haspopup', 'true');
 const fileWord = (n) => n + (n === 1 ? ' file' : ' files');
 function drawCopy() {
@@ -121,7 +126,7 @@ function drawCopy() {
   if (copyBox.dataset.at === 'making' && c.at === 'open') { copyBox.classList.remove('comes'); void copyBox.offsetWidth; copyBox.classList.add('comes'); }
   copyBox.dataset.at = c.at;
   copyBox.style.setProperty('--by', 'var(--ai-' + (c.by || 'other') + ')');
-  const n = c.count, words = { making: 'Being made', open: c.last ? c.last + (n > 1 ? ' · ' + fileWord(n) : '') : c.worker + ' is reading', trying: 'Trying it out · ' + fileWord(n), done: fileWord(n) + ' · ' + testWords(folderGit?.waiting?.find((w) => w.runId === c.runId)?.tests || c.tests), stuck: 'Did not finish', kept: (c.hash ? c.hash + ' · ' : '') + 'kept' }[c.at];
+  const n = c.count, words = { making: 'Being made', open: c.last ? c.last + (n > 1 ? ' · ' + fileWord(n) : '') : c.worker + ' is reading', trying: (c.looks ? c.looks + ' looks at it' : 'Trying it out') + (n ? ' · ' + fileWord(n) : ''), done: fileWord(n) + (c.tests.state === 'none' ? '' : ' · ' + testWords(folderGit?.waiting?.find((w) => w.runId === c.runId)?.tests || c.tests)), stuck: 'Did not finish', kept: (c.hash ? c.hash + ' · ' : '') + 'kept' }[c.at];
   const small = copySpot.querySelector('small');
   if (small.textContent !== words) small.textContent = words;
   copySpot.title = c.at === 'kept' ? '' : c.worker + ' works in this copy. Your own files stay as they are until you keep it.';
@@ -160,6 +165,7 @@ function copySeen(runId, { work: w, folder, now, limit }) {
   if (w.status === 'failed' && !w.copies?.length) return copyGone(runId, false);
   if (w.status === 'done' && !w.details?.changedFiles?.length) return copyGone(runId, false);
   Object.assign(c, { worker: w.worker, by: w.by, at: w.status === 'failed' ? 'stuck' : w.status === 'done' ? 'done' : now?.trying ? 'trying' : now ? 'open' : 'making' });
+  c.looks = now?.looking || '';
   copies.set(runId, c);
   c.tests = { state: w.details?.tests || 'none', rewrote: Boolean(w.details?.editedTests), same: true };
   const fresh = (now?.files || []).filter(([name, at]) => c.files.get(name) !== at).sort((a, b) => a[1] - b[1]);
@@ -202,15 +208,56 @@ function folderRuns() {
 }
 const folderList = document.createElement('div');
 folderList.id = 'folderList';
-folderList.setAttribute('popover', 'auto');
+folderList.setAttribute('popover', 'manual'); // a press on the arrow it hangs from must not close and open it again
 folderList.setAttribute('role', 'group');
 folderList.setAttribute('aria-label', 'Folders');
 document.body.append(folderList);
 folderList.addEventListener('toggle', (e) => {
   const spot = listFrom?.spot.isConnected ? listFrom.spot : document.getElementById('folderSpot'), open = e.newState === 'open';
   spot?.setAttribute('aria-expanded', String(open));
-  if (!open && (folderList.contains(document.activeElement) || document.activeElement === document.body)) spot?.focus({ preventScroll: true });
+  if (!open && (folderList.contains(document.activeElement) || (document.activeElement === document.body && !peek.on))) spot?.focus({ preventScroll: true });
+  if (!open) peek.on = false;
 });
+/**
+ * Every arrow in Council does the same: pointing at it opens it, leaving closes it, and a press keeps it open until the next one.
+ * What has an arrow says how it opens with 'peeks'. A finger only presses.
+ */
+const peek = { on: false, wait: 0, shut: 0, at: null, from: null };
+const listOpen = () => folderList.matches(':popover-open');
+function peekStop() { clearTimeout(peek.wait); peek.from = null; }
+/** For a panel of its own, like the menu: it stands open for the mouse until the mouse has left it and what it came from. */
+let peekPanel = null;
+function peekAt(from, box, close) { peekPanel = { from, box, close, shut: 0 }; }
+function peekLeaves(target) {
+  const p = peekPanel;
+  if (!p) return;
+  if (target && (p.from.contains(target) || p.box.contains(target))) { clearTimeout(p.shut); p.shut = 0; return; }
+  if (!p.shut) p.shut = setTimeout(() => { p.shut = 0; if (peekPanel !== p || p.box.contains(document.activeElement)) return; peekPanel = null; p.close(); }, 220);
+}
+document.addEventListener('pointermove', (e) => {
+  if (e.pointerType !== 'mouse' || e.buttons) return;
+  const was = peek.at;
+  peek.at = [e.screenX, e.screenY];
+  if (!was || (was[0] === e.screenX && was[1] === e.screenY)) return; // the page moved, not the mouse
+  peekLeaves(e.target);
+  let n = e.target.closest?.('button,.depth-trigger,summary') || null;
+  if (n && !n.peeks && n.tagName !== 'SUMMARY') n = null;
+  const inside = folderList.contains(e.target) || (listOpen() && n === listFrom?.spot);
+  if (inside || !peek.on) { clearTimeout(peek.shut); peek.shut = 0; }
+  else if (listOpen() && !peek.shut) peek.shut = setTimeout(() => { peek.shut = 0; if (peek.on && !folderList.contains(document.activeElement)) folderList.hidePopover(); }, 220);
+  for (const d of document.querySelectorAll('details[data-peek]')) if (!d.contains(e.target)) { delete d.dataset.peek; d.open = false; }
+  if (!n || n.disabled || inside || (listOpen() && !peek.on)) return peekStop();
+  if (n === peek.from) return;
+  peekStop();
+  if (n.tagName === 'SUMMARY' && (n.parentElement.open || !n.closest('#flow,dialog'))) return;
+  peek.from = n;
+  peek.wait = setTimeout(() => { peek.from = null; if (!n.isConnected) return; if (n.peeks) n.peeks(); else { n.parentElement.open = true; n.parentElement.dataset.peek = '1'; } }, 140);
+});
+document.documentElement.addEventListener('pointerleave', () => { peekStop(); peekLeaves(null); if (peek.on && listOpen()) folderList.hidePopover(); });
+document.addEventListener('pointerdown', (e) => { peekStop(); if (listOpen() && !folderList.contains(e.target) && !listFrom?.spot.contains(e.target)) folderList.hidePopover(); }, true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && listOpen()) { e.stopPropagation(); e.preventDefault(); folderList.hidePopover(); } }, true);
+// A press on a fold that only stood open for the mouse keeps it open
+document.addEventListener('click', (e) => { const d = e.target.closest?.('summary')?.parentElement; if (d?.dataset.peek) { e.preventDefault(); delete d.dataset.peek; } }, true);
 function folderRow(name, more, go, { look = '', icon = '</svg>' } = {}) {
   const b = el('button', look), words = el('span');
   b.type = 'button';
@@ -269,6 +316,14 @@ function savedRows(g) {
 }
 /** 'soon' while Council still looks at what is in the folder, so the row has its place from the start. */
 const canCheck = () => (state.scope !== 'repo' || !isIdle() ? '' : folderOpens() ? 'soon' : state.readable > 0 || state.files > 0 ? 'now' : '');
+/** What can go along with the question. The same buttons as behind the plus, which is there in a chat as well. */
+function alongRows() {
+  const rows = [['ctxFilesBtn', 'Files from this project', 'Council picks them, and you can change that', '<path d="M8.5 11.5h7M8.5 15h5"/></svg>'],
+    ['ctxCodeChangesBtn', 'My latest changes', state.attachDiff ? 'They go along. Choose this again to leave them out' : 'What is not committed yet', '<path d="M12 10.5v5M9.5 13h5"/></svg>'],
+    ['ctxAddScreenshotBtn', 'A picture', 'Or paste it, or drop it here', '<circle cx="9.5" cy="12" r="1.2"/><path d="m8 16 3-2.5 2 1.5 2.5-3"/></svg>']];
+  const shown = rows.filter(([id]) => { const b = document.getElementById(id); return b && !b.classList.contains('hidden'); });
+  return shown.length ? [listHead('Add to your question'), ...shown.map(([id, name, more, icon]) => folderRow(name, more, () => document.getElementById(id).click(), { icon }))] : [];
+}
 let checkShown = '';
 let everyFolder = false;
 /** What someone can do with this folder: have it checked, say yes to what waits, go to another one. A part with nothing in it is not there. */
@@ -284,11 +339,11 @@ function drawFolderList() {
   folderList.replaceChildren(
     ...(checkShown ? [folderRow('Check my project', checkShown === 'soon' ? 'Once its files have been looked at' : 'You see the files and the price first', () => (canCheck() === 'now' ? checkProject('quick') : undefined), { look: 'first', icon: '<path d="m9 13 2.2 2.2L15 11.5"/></svg>' })] : []),
     ...(g?.waiting?.length ? [listHead('Waits for your yes'), ...g.waiting.map(waitingRow)] : []),
-    ...(has ? [listHead('Another folder')] : []),
+    ...(has ? [...alongRows(), listHead('Another folder')] : []),
     folderRow(canAddFolder() ? 'Choose a folder' : 'Another folder', canAddFolder() ? 'No upload, no size limit. It stays where it is' : '', other, { look: has ? '' : 'first', icon: '<path d="M12 10.5v5M9.5 13h5"/></svg>' }),
     ...shown.map((w) => folderRow(w.name, folderAbove(w.path), () => attachFolder(w.path), { look: 'other' })),
     ...(shown.length < others.length ? [more] : []),
-    ...(has ? [folderRow('No folder', 'For another question', () => attachFolder('__general__'))] : []),
+    ...(has ? [folderRow('No folder', 'For another question', () => attachFolder('__general__'))] : alongRows()),
     ...(g ? savedRows(g) : []));
 }
 /** What is in the copy, file by file, and what someone needs to go there themselves. */
@@ -325,15 +380,31 @@ function drawCopyList(c) {
   }
   folderList.replaceChildren(...rows);
 }
+/** Beside a chat the folder only says what the question is about. A new one is added in Council's own window, by a person. */
+function drawPanelFolders() {
+  const has = state.scope === 'repo', others = (state.knownWorkspaces || []).filter((w) => !has || folderKey(w.path) !== currentFolder()), shown = everyFolder ? others : others.slice(0, 4);
+  const pick = (scope, w) => () => { state.scope = scope; if (w) { state.repoPath = w.path; state.repoName = w.name; } state.attachDiff = false; renderAll(); };
+  const more = el('button', 'more-folders', 'All ' + others.length + ' folders');
+  more.type = 'button';
+  more.onclick = () => { everyFolder = true; drawPanelFolders(); placeList(); };
+  folderList.setAttribute('aria-label', 'What your question is about');
+  folderList.replaceChildren(listHead(has ? 'Another folder' : 'Folders'),
+    ...shown.map((w) => folderRow(w.name, folderAbove(w.path), pick('repo', w), { look: 'other' })),
+    ...(shown.length < others.length ? [more] : []),
+    ...(has ? [folderRow('No folder', 'For another question', pick('general'))] : []),
+    folderRow('Add a folder', 'Opens Council in its own window', async () => { const res = await callMcpTool('council_open_table', { window: true }); if (!res.ok) setToast('Council could not be opened. Start it from your desktop.'); }, { icon: '<path d="M12 10.5v5M9.5 13h5"/></svg>' }));
+}
 let listFrom = null;
-function openList(spot, draw) {
-  const again = folderList.matches(':popover-open');
-  if (again) { folderList.hidePopover(); if (listFrom?.spot === spot) return; }
+function openList(spot, draw, peeks = false) {
+  const again = folderList.matches(':popover-open'), focus = () => folderList.querySelector('button')?.focus({ preventScroll: true });
+  if (again && listFrom?.spot === spot && peek.on && !peeks) { peek.on = false; return focus(); } // it stood open for the mouse, and now it stays
+  if (again) { if (listFrom?.spot === spot && peeks) return; folderList.hidePopover(); if (listFrom?.spot === spot) return; }
   listFrom = { spot, draw };
   draw();
   folderList.showPopover();
   placeList();
-  folderList.querySelector('button').focus({ preventScroll: true });
+  peek.on = peeks;
+  if (!peeks) focus(); // nobody loses the place they type in because the mouse went by
   seeFolder();
 }
 function placeList() {
@@ -344,13 +415,13 @@ function placeList() {
   folderList.style.left = Math.max(8, Math.min(from.left, innerWidth - w - 8)) / zoom + 'px';
   folderList.style.top = Math.max(8, Math.min(under, innerHeight - h - 8)) / zoom + 'px';
 }
-function openFolderList() {
+function openFolderList(peeks = false) {
   const spot = document.getElementById('folderSpot');
   if (!spot) return canAddFolder() ? addFolder() : undefined;
   everyFolder = false;
-  openList(spot, drawFolderList);
+  openList(spot, drawFolderList, peeks === true);
 }
-const openCopyList = (c) => openList(copySpot, () => drawCopyList(c));
+const openCopyList = (c, peeks = false) => openList(copySpot, () => drawCopyList(c), peeks);
 /** Looks again. An answer for a folder that is not open any more is thrown away. */
 async function seeFolder() {
   if (!standaloneCfg) return;

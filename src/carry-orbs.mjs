@@ -17,6 +17,12 @@ body .carried :is(.orb-words,.seat-words){opacity:.35}
 /* The places it can go to, and the one it would take */
 .one-screen.carrying #viewStart .on-rim .vacant{border-color:var(--accent)}
 body.carrying .seat-card.vacant-slot .seat-face{border-color:var(--accent);color:var(--accent)}
+@media (hover:hover){#flow:is([data-mode="ask"],[data-mode="ideas"]) .flow-seat[data-seat]:enabled .flow-sign{cursor:grab}}
+/* While somebody holds a member, the Lead's place says what it is for */
+.one-screen.carrying #flow .flow-seat[data-seat="0"]:not(.carried) .flow-sign{border-radius:50%;box-shadow:0 0 0 4px var(--paper),0 0 0 5.5px color-mix(in srgb,var(--accent) 60%,transparent)}
+.one-screen.carrying #flow .flow-seat.drag-over .flow-sign{border-radius:50%;box-shadow:0 0 0 4px var(--paper),0 0 0 7px var(--accent)}
+.one-screen.carrying #flow .flow-seat[data-seat="0"]:not(.carried) .flow-model{font-size:0}
+.one-screen.carrying #flow .flow-seat[data-seat="0"]:not(.carried) .flow-model::after{content:'Put it here and it leads';color:var(--accent);font-size:14px;font-weight:600}
 body .seat-card.drag-over{background:rgb(var(--glow) / .16)}
 body .seat-card.drag-over .seat-face{scale:1.08}
 .one-screen #viewStart .on-rim .table-chair.drag-over{border-radius:50%;box-shadow:0 0 0 3px rgb(var(--glow) / .6)!important}

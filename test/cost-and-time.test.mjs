@@ -80,7 +80,7 @@ function page({ providers, detailLevel, ...more }) {
   const script = renderInteractiveFlightCard().split('<script>')[1].split('</script>')[0];
   const part = (from, to) => script.slice(script.indexOf(from), script.indexOf(to, script.indexOf(from)));
   const els = {};
-  const el = (id) => (els[id] ||= { style: {}, textContent: '' });
+  const el = (id) => (els[id] ||= { style: {}, dataset: {}, textContent: '' });
   const ctx = createContext({
     document: { getElementById: el, querySelector: (q) => el(q.match(/value="(\w+)"/)[1]) },
     previousRecommendation: () => '', soundsLikeDesign,

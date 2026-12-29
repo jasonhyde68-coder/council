@@ -92,7 +92,7 @@ test('nothing changes while someone types a question about Council, and only who
   const state = { view: 'start', objective: '', askMode: 'review', activity: 'idle', scope: 'general', seats: [{ provider: 'claude' }, { provider: 'gemini' }], attachedImages: [] };
   const claude = { chair: 0, model: 'light', name: 'Claude' };
   const run = runInNewContext(part + '\n({ howToFor, onlyThese, all: (q) => { everyone = q; } })', {
-    state, standaloneCfg: {}, ownName: (name) => name, findHowTo, aboutCouncil, ideaCast, leadFor: () => claude, castForIdeas: (want) => ({ cast: want.length > 20 ? [claude, { chair: 1 }] : [claude] }),
+    state, standaloneCfg: {}, ownName: (name) => name, findHowTo, aboutCouncil, ideaCast, chasedFrom: () => null, leadFor: () => claude, castForIdeas: (want) => ({ cast: want.length > 20 ? [claude, { chair: 1 }] : [claude] }),
   });
   const chairs = () => run.onlyThese()?.map((m) => m.chair) ?? 'everyone';
   const at = (over) => { Object.assign(state, over); return chairs(); };

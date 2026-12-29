@@ -28,7 +28,7 @@ export function standIns(say = {}) {
     options: {
       callers: Object.fromEntries(ids.map((id) => [id, member(id)])),
       providers: Object.fromEntries(ids.map((id) => [id, ready(id)])),
-      doWork: async (worker, job) => ({ code: 0, err: '', out: JSON.stringify(say.work?.(job.cwd, job.prompt) || { changed: 'Prices now show in euros.', decide: '' }) }),
+      doWork: async (worker, job) => ({ code: 0, err: '', out: JSON.stringify(/Look at that work before its owner decides/.test(job.prompt) ? say.look?.(job.cwd, job.prompt, worker) || { points: [] } : say.work?.(job.cwd, job.prompt) || { changed: 'Prices now show in euros.', decide: '' }) }),
     },
   };
 }

@@ -11978,6 +11978,11 @@ document.getElementById('blackboardDialog')?.addEventListener('click', (e) => {
 renderAll();
 restoreTabState();
 if (standaloneCfg?.opens) openHistoricalRun(standaloneCfg.opens); // the sidebar in an editor sent someone here with an answer
+if (standaloneCfg && /[?&]setup=1(?![0-9])/.test(location.search)) {
+  // They asked for the setup in the sidebar already, so nobody asks them again. A Council that is there stays as it is
+  history.replaceState(null, '', location.pathname + location.search.replace(/[?&]setup=1/, '').replace(/^&/, '?'));
+  if (tableUnset()) setMyTable();
+}
 </script>
 </body>
 </html>`;

@@ -7,7 +7,7 @@ import path from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { LEAD_CSS, LEAD_JS } from '../src/lead-page.mjs';
 import { accessTo, modelsOnPlan } from '../src/my-table.mjs';
-import { openTable } from '../src/open-table.mjs';
+import { openTable, startsBrowser } from '../src/open-table.mjs';
 import { COUNCIL_SKILL_MD } from '../src/setup.mjs';
 import { startStandaloneWebApp } from '../src/web-app.mjs';
 import { buildAutoRoster, findTable, loadDeveloperMemory } from '../src/workspace.mjs';
@@ -124,10 +124,10 @@ test('the first visit has one thing to do, and every result has its next step', 
 
 test('/council on its own opens the table: the one that is running, a new one, never another program', async (t) => {
   const serve = (words) => new Promise((resolve) => {
-    const server = http.createServer((req, res) => res.end(words)).listen(0, '127.0.0.1', () => resolve(server.address().port));
+    const server = http.createServer((req, res) => res.end(req.url === '/manifest.webmanifest' ? words : 'a page that takes long')).listen(0, '127.0.0.1', () => resolve(server.address().port));
     t.after(() => server.close());
   });
-  const council = await serve('window.__COUNCIL_STANDALONE__ = {}');
+  const council = await serve('{"short_name":"Council"}');
   const other = await serve('something else');
   const opened = [];
   const open = (url) => opened.push(url);
@@ -141,6 +141,10 @@ test('/council on its own opens the table: the one that is running, a new one, n
   assert.equal(opened.pop(), `http://127.0.0.1:${council}/?lead=codex`, 'opened from Codex, it says so');
   await openTable({ places: [council], open, lead: 'claude', run: 'r-1' });
   assert.equal(opened.pop(), `http://127.0.0.1:${council}/?lead=claude&run=r-1`, 'and which answer was open');
+  await openTable({ places: [council], open, lead: 'claude', setup: true });
+  assert.equal(opened.pop(), `http://127.0.0.1:${council}/?lead=claude&setup=1`, 'and that they asked for the setup already');
+  assert.deepEqual(startsBrowser('http://a/?lead=claude&run=r-1', 'win32')[1].at(-1), 'http://a/?lead=claude^&run=r-1', 'Windows would lose what comes after a bare &');
+  assert.deepEqual(startsBrowser('http://a/?lead=claude&run=r-1', 'darwin'), ['open', ['http://a/?lead=claude&run=r-1']]);
   await assert.rejects(openTable({ places: [other], spare: other, open, start: () => free }), /did not open/);
   assert.match(COUNCIL_SKILL_MD, /`\/council` with nothing after it opens Council:\*\* Call `council_open_table`/);
 });

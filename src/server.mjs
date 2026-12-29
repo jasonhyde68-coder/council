@@ -915,13 +915,13 @@ if (!remoteDefaultGeneral) {
     {
       description:
         'Open Council in its own window on this computer. Call it when the user types /council with nothing after it, or asks to open Council. On a first visit there is one thing to do: "Set up my Council", which finds the plans and keys the user has and seats the AIs that can answer. Asks no model and costs nothing.',
-      inputSchema: { window: z.boolean().optional().describe('Its own window is wanted, also where a sidebar could be shown.'), run_id: z.string().regex(/^[\w-]{1,60}$/).optional().describe('An earlier answer to open there.') },
+      inputSchema: { window: z.boolean().optional().describe('Its own window is wanted, also where a sidebar could be shown.'), run_id: z.string().regex(/^[\w-]{1,60}$/).optional().describe('An earlier answer to open there.'), setup: z.boolean().optional().describe('Only the sidebar sends this, when the user asked for it there.') },
     },
-    async ({ window: own = false, run_id: run = '' } = {}) => {
+    async ({ window: own = false, run_id: run = '', setup = false } = {}) => {
       if (!own && showsPanels()) {
         return { content: [{ type: 'text', text: 'Nothing has opened yet. This app can show Council beside the chat, so the user can keep talking here: call council_open_panel now.' }] };
       }
-      const { url } = await openTable({ lead: mcpHostIde?.provider || '', run });
+      const { url } = await openTable({ lead: mcpHostIde?.provider || '', run, setup });
       const isNew = firstVisit();
       return {
         content: [{ type: 'text', text: isNew

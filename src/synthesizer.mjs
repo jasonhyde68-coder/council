@@ -1151,6 +1151,7 @@ export function renderDecisionBrief(run, audience = 'founder') {
     leftOut: leftOutWords(run?.manifest),
     answers: answersOf(run?.results),
     caseAgainst: pickCaseAgainst(syn, run?.results || []),
+    missing: (syn?.missing_context || []).map((m) => String(m || '').trim()).filter(Boolean).slice(0, 6),
     cost: run?.cost || null,
     uncertain: missing,
     decisionNeeded,

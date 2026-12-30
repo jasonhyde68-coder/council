@@ -11054,8 +11054,8 @@ document.getElementById('authorizeProceedBtn')?.addEventListener('click', async 
 /** The step itself, once somebody said yes to it, wherever that was. */
 async function takeTheStep(r, btn) {
   const action = resolveGuidedNextAction(r);
+  if (action.type === 'your_step') return tellWhatHappened(r); // nothing runs: it leads to the box, and the button stays as it is
   if (btn) { btn.disabled = true; btn.textContent = 'Running…'; }
-  if (action.type === 'your_step') return tellWhatHappened(r);
   if (action.type === 'do_work') {
     await approveWork(r, action);
     seeItDone(r);

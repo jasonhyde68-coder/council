@@ -45,6 +45,13 @@ test('small touches never reach the one who compares, and "none" is not a touch'
 
 const page = new Function('state', 'say', 'standaloneCfg', SEAT_VERDICTS_JS + '; return { onlyBy, answersAtSeats, verdictOf, everyoneAsked, VERDICT_LIGHT };');
 const { onlyBy, answersAtSeats, verdictOf, everyoneAsked, VERDICT_LIGHT } = page({ review: null, seats: [] }, (dev) => dev, true);
+
+test('with the very same model at every seat, an answer stays at the seat it was asked at, whoever was first', () => {
+  const seats = [1, 2, 3, 4, 5, 6, 7].map((n) => ({ id: 'chair-' + n, provider: 'claude', model: 'claude-cli:claude-sonnet-5-6', roleLens: 'neutral' }));
+  const r = { rawSeats: [3, 4, 1, 7, 2, 5].map((n) => ({ id: 'chair-' + n + '-' + n, provider: 'Claude #' + n, model: 'claude-cli:claude-sonnet-5-6', parsed: {} })), failures: [{ id: 'claude', seatKey: 'chair-6-6', seatLabel: 'Claude #6', model: 'claude-cli:claude-sonnet-5-6' }] };
+  assert.deepEqual(answersAtSeats(r, seats).map((x) => x.name), seats.map((_, i) => 'Claude #' + (i + 1)));
+  assert.deepEqual(answersAtSeats(r, seats.map((s, i) => ({ ...s, id: 'seat-' + (i + 1) }))).map((x) => x.name), seats.map((_, i) => 'Claude #' + (i + 1)), 'also when the seats got other names since');
+});
 const codex = (name, model, roleLens = 'neutral') => ({ id: name.toLowerCase(), provider: name, model, roleLens, parsed: { verdict: name } });
 
 test('two members from the same AI each get their own answer', () => {

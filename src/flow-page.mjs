@@ -525,23 +525,11 @@ function drawPanelSize() {
   b.innerHTML = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="' + (full ? 'M10 4v6H4M14 20v-6h6M10 10 4 4M14 14l6 6' : canFill() ? 'M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7' : 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5') + '"/></svg>';
   tellEditor();
 }
-/** The app answers with the place it really chose, which can be the old one. */
-async function askForPlace(mode) {
-  const res = await askHost('ui/request-display-mode', { mode });
-  if (!res.ok || !res.result?.mode) return false;
-  hostContext.displayMode = res.result.mode;
-  drawPanelSize();
-  return true;
-}
-let wentBeside = false;
-/** Just opened from a chat with a side pane: go there once. An old chat that is read again leaves everything where it is. */
-function goBeside(at) {
-  if (!inEditor || wentBeside || !at || Math.abs(Date.now() - at) > 15000 || !canFill() || panelIsFull()) return;
-  wentBeside = true;
-  return askForPlace('fullscreen');
-}
 async function growPanel() {
-  if ((panelIsFull() || canFill()) && await askForPlace(panelIsFull() ? 'inline' : 'fullscreen')) return;
+  if (panelIsFull() || canFill()) {
+    const res = await askHost('ui/request-display-mode', { mode: panelIsFull() ? 'inline' : 'fullscreen' });
+    if (res.ok && res.result?.mode) { hostContext.displayMode = res.result.mode; return drawPanelSize(); }
+  }
   // What stands here goes along: the answer that is open opens there too, and nobody has to set up again what is ready here
   const b = flowEl('panelSize');
   if (b.getAttribute('aria-busy') === 'true') return;

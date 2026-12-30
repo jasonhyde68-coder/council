@@ -26,8 +26,7 @@ test('an editor that shows panels keeps the chat, its AI leads, and the sidebar 
   };
   try {
     assert.match((await call('council_open_table')).content[0].text, /call council_open_panel now/, 'no window takes them away from their chat');
-    const opened = await call('council_open_panel', { working_on: 'The till' }), [said, guide] = opened.content;
-    assert.ok(Math.abs(Date.now() - opened.structuredContent.besideAt) < 15000, 'Claude Code has a side pane, and Council asks for it');
+    const [said, guide] = (await call('council_open_panel', { working_on: 'The till' })).content;
     assert.deepEqual((await call('council_live_state', { since_rev: -1 })).structuredContent.chatNow, { what: 'The till', decided: '' }, 'it opens where they are');
     assert.match(said.text, /do not say where/, 'nobody checked where it stands');
     assert.deepEqual(guide.annotations, { audience: ['assistant'] });
@@ -36,9 +35,27 @@ test('an editor that shows panels keeps the chat, its AI leads, and the sidebar 
     const now = (await call('council_live_state', { since_rev: -1 })).structuredContent;
     assert.deepEqual(now.chatNow, { what: 'Prices', decided: 'Euros' });
     assert.deepEqual(now.seats.map((s) => s.provider), ['claude', 'codex', 'gemini'], 'Claude Code called, so Claude leads');
-    const page = (await client.readResource({ uri: 'ui://council/app.html' })).contents[0].text;
+    const tools = (await client.listTools()).tools, shows = async (name) => (await client.readResource({ uri: tools.find((t) => t.name === name)._meta.ui.resourceUri })).contents[0];
+    const beside = await shows('council_open_panel'), page = beside.text;
+    assert.equal(beside._meta.ui.preferredDisplayMode, 'fullscreen', 'Claude Code opens Council in its side pane');
+    assert.equal((await shows('council_ask'))._meta?.ui?.preferredDisplayMode, undefined, 'a card in the chat stays there');
     assert.match(page, /appCapabilities: inEditor \? \{ availableDisplayModes/);
     assert.equal(fs.readFileSync(saved, 'utf8'), chosen, 'what they chose stays as it is');
+  } finally {
+    await client.close();
+  }
+});
+
+test('an app whose full screen may cover the chat is not told to open Council there', async () => {
+  const client = new Client({ name: 'another-app', version: '1' }, { capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } } });
+  await client.connect(new StdioClientTransport({
+    command: process.execPath, args: [path.resolve(import.meta.dirname, '..', 'src', 'server.mjs')], cwd: home, stderr: 'ignore',
+    env: { ...process.env, COUNCIL_HOME: home, COUNCIL_RUNS_DIR: path.join(home, 'runs') },
+  }));
+  try {
+    const [page] = (await client.readResource({ uri: 'ui://council/beside.html' })).contents;
+    assert.match(page.text, /<html/i);
+    assert.equal(page._meta, undefined);
   } finally {
     await client.close();
   }

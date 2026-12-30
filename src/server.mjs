@@ -116,13 +116,15 @@ function publishLiveUi(patch = {}) {
 const firstVisit = () => !loadDeveloperMemory().preferredSeats && !listRecentRuns({ limit: 1 }).length;
 
 const COUNCIL_APP_URI = 'ui://council/app.html';
+// The same page under its own name for opening Council: only this one says it belongs beside the chat, so a card another tool draws stays where it is
+const COUNCIL_BESIDE_URI = 'ui://council/beside.html';
 // Chat-invoked tools render INLINE in the conversation (no aux_pane auto-hijack)
 const AUX_PANE_META = {
   ui: { resourceUri: COUNCIL_APP_URI },
 };
 // Single optional sidebar & side-pane entrypoint on council_open_panel (never auto-triggered by normal chat tools)
 const GLOBAL_AND_AUX_PANE_META = {
-  ui: { resourceUri: COUNCIL_APP_URI },
+  ui: { resourceUri: COUNCIL_BESIDE_URI },
   'com.google.antigravity/ui': {
     entrypoints: [
       { type: 'aux_pane', title: 'Council', hideFloatingComposer: true },
@@ -300,9 +302,9 @@ try {
 }
 
 /* MCP App UI Resource (renders live always-on Council Sidebar Panel inside Antigravity) */
-server.registerResource(
-  'council-flight-card',
-  COUNCIL_APP_URI,
+for (const [name, uri] of [['council-flight-card', COUNCIL_APP_URI], ['council-beside-the-chat', COUNCIL_BESIDE_URI]]) server.registerResource(
+  name,
+  uri,
   {
     title: 'Council',
     description: 'Council in the chat or beside it: up to 7 members, a line from each into one next step, and who agrees with it.',
@@ -337,8 +339,10 @@ server.registerResource(
     return {
       contents: [
         {
-          uri: COUNCIL_APP_URI,
+          uri,
           mimeType: 'text/html;profile=mcp-app',
+          // Claude opens it in its side pane by itself when the page says so here. Asking afterwards is refused without a press.
+          ...(uri === COUNCIL_BESIDE_URI && hasSidePane() ? { _meta: { ui: { prefersBorder: false, preferredDisplayMode: 'fullscreen' } } } : {}),
           text: renderMcpAppHtml(
             {
               ...state,
@@ -890,13 +894,13 @@ server.registerTool(
     const providers = checkProviderStatus();
     return {
       content: [{ type: 'text', text: 'Council is open, and the user sees it. The app decides whether it stands inside this chat or beside it, so do not say where.' }, guideForTheChat(firstVisit())],
-      structuredContent: { ...buildAppStructuredContent(state, providers, { seats: chosenSeats(loadDeveloperMemory(), providers, state) }), ...(hasSidePane() ? { besideAt: Date.now() } : {}) },
+      structuredContent: buildAppStructuredContent(state, providers, { seats: chosenSeats(loadDeveloperMemory(), providers, state) }),
     };
   }
 );
 
 const guideForTheChat = (first) => ({ type: 'text', text: chatGuide({ first }), annotations: { audience: ['assistant'] } });
-/** Claude Code calls its side pane "fullscreen", and there the panel may go to it by itself. Elsewhere that word can mean the whole screen, over the chat. */
+/** Claude Code calls its side pane "fullscreen", and there Council belongs in it. Elsewhere that word can mean the whole screen, over the chat. */
 const hasSidePane = () => /^claude-code/i.test(server.server.getClientVersion?.()?.name || '');
 /** Whether the AI app says it can show Council together with the chat. */
 const showsPanels = () => Boolean(server.server.getClientCapabilities?.()?.extensions?.['io.modelcontextprotocol/ui']);

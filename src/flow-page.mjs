@@ -487,7 +487,7 @@ function panelHeight() {
   // An editor that shows only the top in its chat gets a page that fits there, box and button included
   if (shortNow() && state.view === 'start'
     && !document.querySelector('dialog[open],header.topbar.menu-open,#contextMenu:not(.hidden),#prefsMenu:not(.hidden),#advancedPanel[open]')) return SHORT_PX;
-  const reads = state.view !== 'start' || flow.mode === 'behind' || (flow.mode === 'answer' && state.details) || flowEl('advancedPanel')?.open;
+  const reads = state.view !== 'start' || flow.mode === 'behind' || (flow.mode === 'work' && flow.journey) || (flow.mode === 'answer' && state.details) || flowEl('advancedPanel')?.open;
   return innerWidth > 760 ? (reads ? 660 : 520) : (reads ? 760 : 620);
 }
 /** An answer in the panel: its next step first, with a line from each member. The whole of it is one press further. */
@@ -553,6 +553,33 @@ function tellChat() {
   askHost('ui/update-model-context', { content: [{ type: 'text', text: 'Council\'s sidebar now shows this answer.\nQuestion: ' + (r.question || '') + (consensus(r) ? '\nConsensus decision: ' : '\nNext step: ') + String(r.doFirst || '').slice(0, 1200)
     + (against?.point ? '\nWhat could be wrong, says ' + against.reviewer + ': ' + against.point : '') + '\nThe user may talk about it here. For the details, call council_inspect with run_id "' + r.runId + '".' }] });
 }
+/** A chat that was left and opened again draws its panel anew. Council keeps where it was, so it opens there and not at the start. */
+const panelPlace = { id: '', kept: '', timer: 0 };
+function keepPanelPlace(mode) {
+  if (!panelPlace.id || mode === 'work' || state.holding) return;
+  const reads = ['answer', 'behind'].includes(mode), follows = !reads && Boolean(state.parentRunId);
+  const keep = { run_id: reads ? state.review?.runId || '' : state.parentRunId || '', typed: reads ? '' : state.objective || '', follow_up: follows, lens: reads ? null : state.lens || null };
+  const now = JSON.stringify(keep);
+  if (now === panelPlace.kept) return;
+  panelPlace.kept = now;
+  clearTimeout(panelPlace.timer);
+  panelPlace.timer = setTimeout(() => callMcpTool('council_panel_place', { panel_id: panelPlace.id, keep }), reads ? 0 : 300);
+}
+async function openAgain(first) {
+  const late = new Promise((done) => setTimeout(done, 3000));
+  const res = await Promise.race([callMcpTool('council_panel_place', { panel_id: first.panelId, repo_path: first.scope === 'general' ? undefined : first.repoPath || undefined }), late]);
+  const now = res?.ok && !res.result?.isError && res.result?.structuredContent?.place ? res.result.structuredContent : null, was = now?.place;
+  if (was?.runId) toldChat = was.runId;
+  applyStructuredPayload(now ? { ...first, ...now } : first, { autoSwitchView: true });
+  panelPlace.id = first.panelId;
+  if (!was || was.going) return;
+  if (was.followUp && state.review) Object.assign(state, { parentRunId: state.review.runId, parentRunTitle: String(state.review.question || '').slice(0, 48) });
+  if (was.lens) state.lens = was.lens;
+  if (was.typed) flowEl('northStar').value = state.objective = was.typed;
+  if (now.review && !was.followUp) answerOnLines();
+  else renderAll();
+  if (was.unanswered) setToast('Nobody answered this one. Your words are back in the box.');
+}
 async function openSetUp() {
   const before = setsUp;
   setsUp = 'opening';
@@ -593,8 +620,8 @@ function flowMode() {
   return state.askMode === 'ideas' ? 'ideas' : 'ask';
 }
 /**
- * A question for everyone waits a moment before anyone gets it. It uses every plan and cannot be called back, so a wrong press
- * costs nothing: back to the box with the words still in it, or to the Lead alone. Resolves to whether the members get it.
+ * A question for everyone waits a moment before anyone gets it. It uses every plan, and what is used stays used, so a wrong
+ * press costs nothing: back to the box with the words still in it, or to the Lead alone. Resolves to whether the members get it.
  */
 const HOLD_MS = 3000;
 const forEveryMember = () => flow.on && whoIsAsked().length > 1;
@@ -651,8 +678,9 @@ function flowSeat(seat, i, mode, only, at) {
   if (mode === 'work' && state.holding) return { state: 'rest' }; // the threads run once it is really on its way
   if (mode !== 'work') return left.signIn ? { state: 'yours', words, low: left.parts[0][2] === 'low' } : left.needs ? { state: 'needs', words, low: left.parts[0][2] === 'low' } : { state: 'rest', words: left.parts[0][1] === 'Near its limit' ? 'Near its limit' : '' };
   const live = (state.liveProgress?.seats || [])[cast]?.status;
-  if (live === 'complete') return { state: 'done', words: 'Answered' };
-  if (live === 'failed' || live === 'cooldown') return { state: 'silent', words: live === 'failed' ? 'Did not answer' : 'At its limit', low: true };
+  const row = lineOpen(); // then its own row says it
+  if (live === 'complete') return { state: 'done', words: row ? '' : 'Answered', came: true };
+  if (live === 'failed' || live === 'cooldown') return { state: 'silent', words: row ? '' : live === 'failed' ? 'Did not answer' : 'At its limit', low: true };
   return { state: state.liveProgress?.phase === 'synthesizing' || state.activity === 'synthesizing' ? 'done' : 'working' };
 }
 /** What is left with a member, in one number at its name. More of it is in its bubble. */
@@ -738,7 +766,7 @@ function drawFlowSeats(mode) {
   seats.forEach((seat, i) => {
     const b = box.children[i], is = flowSeat(seat, i, mode, only, at), pays = paidBy(seat);
     const works = only?.find((m) => m.chair === i);
-    const { providerLabel: ai, modelLabel } = formatChairLabels(works?.model ? { ...seat, model: works.model } : seat, at?.[i]), providerLabel = ai + numbered(at?.[i]);
+    const { providerLabel: ai, modelLabel } = formatChairLabels(works?.model ? { ...seat, model: works.model } : seat, at?.[i]), providerLabel = ai + (lineOpen() ? liveNumber(i) : numbered(at?.[i]));
     const lead = i === 0 && !seat.then;
     const [name, model, says] = b.firstChild.children;
     const extra = pays === 'credits' ? 'Credits' : pays === 'plan' || seat.provider === 'cursor' ? '' : 'API';
@@ -783,7 +811,7 @@ function drawFlowSeats(mode) {
     b.onkeydown = out ? (e) => { if (e.key === 'Delete') { e.preventDefault(); removeMember(i); } } : null;
     if (out) b.setAttribute('aria-keyshortcuts', 'Delete'); else b.removeAttribute('aria-keyshortcuts');
     b.setAttribute('aria-label', (lead ? say('Orchestrator: ', 'Your Lead: ') : '') + providerLabel + ', ' + modelLabel + (left ? ', ' + left[0] + ' left' : '') + (is.words ? '. ' + is.words : '') + (find.words ? '. Only it saw: ' + find.words : '') + (at?.[i] ? '. Read its answer' : leftNow(seat).signIn ? '' : '. Choose who sits here'));
-    now.push({ el: b, state: is.state, tone: is.tone, came: is.words === 'Answered' });
+    now.push({ el: b, state: is.state, tone: is.tone, came: Boolean(is.came) });
   });
   for (let i = 0; i < free; i++) now.push({ el: box.children[seats.length + i], state: 'free' });
   return now;
@@ -885,7 +913,7 @@ function flowWords(mode) {
     const done = seats.filter((s) => s.status === 'complete').length;
     const joining = state.activity === 'synthesizing' || state.liveProgress?.phase === 'synthesizing';
     // Asked in the chat beside the panel, the question comes along with the news of who has answered
-    return { joining, head: (state.liveProgress?.question || state.objective).trim() || 'A question from your chat', sub: joining ? say('Everyone has answered. Converging on one direction', 'Everyone has answered. Making one next step of it')
+    return { joining, head: (state.liveProgress?.question || state.objective).trim() || 'A question from your chat', sub: lineOpen() ? '' : joining ? say('Everyone has answered. Converging on one direction', 'Everyone has answered. Making one next step of it')
       : state.askMode === 'ideas' ? 'Thinking of many, keeping the best three' : state.asking?.length === 1 ? state.asking[0].name + ' is answering' : done + ' of ' + total + ' have answered' };
   }
   const table = inEditor && mode === 'setup' ? panelSetUp() : tableSays();
@@ -927,7 +955,8 @@ function drawFlowWords(mode) {
   page.classList.toggle('joining', Boolean(w.joining));
   page.classList.toggle('met', Boolean(w.met));
   if (mode === 'answer') tellChat();
-  const secs = mode === 'work' && !state.holding ? document.getElementById('chamberElapsed').textContent.match(/^\d+/)?.[0] : '';
+  keepPanelPlace(mode);
+  const secs = mode === 'work' && !state.holding && !lineOpen() ? document.getElementById('chamberElapsed').textContent.match(/^\d+/)?.[0] : '';
   const line = (w.sub || '') + (secs ? ' · ' + secs + 's · Nothing needed from you' : '');
   if (sub.textContent !== line) sub.textContent = line;
   drawBands(mode);
@@ -1096,8 +1125,10 @@ function fitFlow() {
   const pitch = Math.max(46, Math.min(88, Math.floor((stage.clientHeight - 40) / rows)));
   stage.style.setProperty('--pitch', pitch + 'px');
   stage.style.setProperty('--sign', Math.min(56, Math.round(pitch * .74)) + 'px');
-  head.style.removeProperty('--head');
-  head.style.maxHeight = '';
+  if (!(mode === 'work' && flow.journey)) {
+    head.style.removeProperty('--head');
+    head.style.maxHeight = say.style.paddingTop = live.size = '';
+  }
   stage.style.removeProperty('--gap');
   const tall = page.classList.contains('tall');
   // From where the parts stand, not from what scrolls: while the words slide in, that counts the slide as well
@@ -1107,6 +1138,7 @@ function fitFlow() {
     return last ? last.offsetTop + last.offsetHeight - parts[0].offsetTop - inside() : 0;
   };
   const over = () => (past() > 1 ? past() : 0);
+  if (mode === 'work' && flow.journey) return fitLive(tall);
   if (mode !== 'answer' && mode !== 'work') {
     // With little height the threads get shorter first
     for (const gap of [44, 30, 22]) if (tall && over() > 0) stage.style.setProperty('--gap', gap + 'px');
@@ -1164,9 +1196,10 @@ function drawThreads(now) {
   const meet = alignFlow(stage), tall = page.classList.contains('tall'), zero = boxOf(stage), gap = boxOf(flowEl('flowGap')), words = boxOf(flowEl('flowSay'));
   // On a narrow page the threads run right into the folder, because that is what everyone looks at
   const docks = tall && page.classList.contains('docks');
+  placeStops();
   const journey = flow.journey, docks2 = journey && Object.fromEntries([...flowEl('flowPath').children].map((b) => { const c = boxOf(b.firstChild); return [b.dataset.stage, tall ? [c.x - zero.x + c.w / 2, c.y - zero.y - 5] : [c.x - zero.x - 4, c.y - zero.y + c.h / 2]]; }));
   const end = journey ? [tall ? docks2[journey.at][0] : words.x - zero.x + 2, tall ? words.y - zero.y + 4 : meet] : tall ? [zero.w / 2, gap.y - zero.y + gap.h + (docks ? parseFloat(getComputedStyle(flowEl('flowSay')).paddingTop) : -7)] : [words.x - zero.x + 14, meet];
-  const wide = tall ? 5 : 10;
+  const halts = journey && haltsAt(zero, tall ? 0 : docks2.ask[0] + 15), wide = tall ? 5 : 10;
   const built = now.map((n) => n.state === 'free').join() + tall;
   if (svg.dataset.built !== built) {
     svg.dataset.built = built;
@@ -1175,7 +1208,7 @@ function drawThreads(now) {
       if (n.state === 'free') d = '<path data-j="0" stroke-width="1.2" stroke-dasharray="3 5"/>';
       else {
         for (let j = -wide; j <= wide; j++) d += '<path data-j="' + j + '" class="' + (j ? 'fine' : 'core') + '" pathLength="100" stroke-dasharray="100 0" stroke-opacity="' + (j ? (.34 - Math.abs(j) * (.24 / wide)).toFixed(3) : .92) + '" stroke-width="' + (j ? .75 : 1.35) + '"/>';
-        d += '<path data-j="0" class="run" pathLength="100"/><circle class="knot" r="5"/>';
+        d += '<path data-j="0" class="run" pathLength="100"/><circle class="knot" r="5"/><circle class="halt" r="5"/>';
       }
       // Its color from the start, or it would come in dark and change in sight
       const own = getComputedStyle(n.el).getPropertyValue('--tone') || 'var(--muted)';
@@ -1188,7 +1221,8 @@ function drawThreads(now) {
     g.toggleAttribute('hidden', !sign.w); // a place that is not shown has no thread
     // The signature is a drawing in a square. A thread starts at the edge of the drawing
     const from = tall ? [sign.x - zero.x + sign.w / 2, seatsEnd] : [sign.x - zero.x + sign.w * (n.state === 'free' ? .87 : 1), sign.y - zero.y + sign.h / 2];
-    const [x, y] = from, [ex, ey] = journey && n.state !== 'free' ? docks2[dockOf(i, journey)] || docks2.next : end, w = ex - x, h = ey - y, spread = Math.min(tall ? 3.4 : 3.6, (tall ? h : w) / (tall ? 18 : 60));
+    const own_ = halts?.[i], stays = own_ && (journey.at === 'answers' || n.state === 'silent');
+    const [x, y] = from, [ex, ey] = stays ? [own_.x - 6, own_.y] : journey && n.state !== 'free' ? docks2[dockOf(i, journey)] || docks2.next : end, w = ex - x, h = ey - y, spread = Math.min(tall ? 3.4 : 3.6, (tall ? h : w) / (tall ? 18 : 60));
     for (const path of g.querySelectorAll('path')) {
       const a = Number(path.dataset.j) * spread;
       path.setAttribute('d', tall
@@ -1196,6 +1230,11 @@ function drawThreads(now) {
         : 'M' + x + ' ' + y + 'C' + (x + w * .41) + ' ' + (y + a) + ' ' + (x + w * .56) + ' ' + (ey - a * .35) + ' ' + ex + ' ' + ey);
       // Someone who would do something else does not reach the step
       if (!path.classList.contains('run') && n.state !== 'free') path.setAttribute('stroke-dasharray', n.tone === 'against' && !journey ? '80 100' : '100 0');
+    }
+    const halt = g.querySelector('.halt');
+    if (halt) {
+      halt.setAttribute('class', 'halt' + (own_?.seen ? ' on' : '') + (own_?.state === 'complete' ? ' full' : ['failed', 'cooldown'].includes(own_?.state) ? ' none' : ''));
+      if (own_) { halt.setAttribute('cx', own_.x); halt.setAttribute('cy', own_.y); }
     }
     // The thread keeps the color of its member. How it stands to the step is a sign of its own on it
     const knot = g.querySelector('.knot'), tone = { partly: now.some((o) => o.tone === 'against') ? '' : 'var(--amber)', // beside someone who is against it, the others back the step
@@ -1218,9 +1257,9 @@ function drawThreads(now) {
   drawBack(zero);
   lightThread();
 }
-/** An answer is in: its light runs down the thread of that member, once, and the stage takes it up. Nothing waits for it. */
+/** An answer is in: its light runs down the thread of that member, once, and its stop takes it up. Nothing waits for it. */
 function sendLight(i) {
-  const svg = flowEl('flowLines'), thread = svg.children[i], way = thread?.querySelector('.core'), dot = flowEl('flowPath').querySelector('[data-stage="answers"] .flow-dot');
+  const svg = flowEl('flowLines'), thread = svg.children[i], way = thread?.querySelector('.core'), dot = thread?.querySelector('.halt.on') || flowEl('flowPath').querySelector('[data-stage="answers"] .flow-dot');
   if (!way || !dot || restsNow() || document.hidden) return;
   const own = thread.style.getPropertyValue('--own'), long = way.getTotalLength(), zero = boxOf(flowEl('flowStage')), at = boxOf(dot);
   const light = (r, frames, timing) => {
@@ -1252,7 +1291,7 @@ function lightThread() {
   const said = !words ? [] : words.dataset.by ? words.dataset.by.split(',').map(Number) : [reads];
   lightPath();
   const near = flow.near && flow.journey ? tookPart(flow.near) : [];
-  const picks = flow.pick >= 0 ? [flow.pick] : near.length ? near : said, says = words && (flow.pick < 0 || said.includes(flow.pick)) ? said : [];
+  const picks = flow.pick >= 0 ? [flow.pick] : near.length ? near : said, says = words && flow.mode !== 'work' && (flow.pick < 0 || said.includes(flow.pick)) ? said : [];
   const threads = [...svg.querySelectorAll('.flow-thread')];
   svg.classList.toggle('picks', picks.length > 0);
   svg.classList.toggle('says', says.length > 0);
@@ -1279,12 +1318,16 @@ function drawFlow() {
   const mode = flowMode();
   if (mode !== 'answer' && mode !== 'behind') flow.behind = '';
   const at = (id) => document.getElementById(id).getBoundingClientRect();
-  const was = flow.mode && mode !== flow.mode ? { flowSeats: at('flowSeats'), composerCard: at('composerCard'), typed: at('northStar').width ? at('northStar') : null, head: at('flowHead'), size: parseFloat(getComputedStyle(flowEl('flowHead')).fontSize), waited: flow.mode === 'work', ghost: flowEl('flowHead').cloneNode(true) } : null;
+  const held = flow.held && mode === 'work' && !state.holding ? at('flowHead') : null;
+  flow.held = mode === 'work' && Boolean(state.holding);
+  if (held) { flowEl('flowPath').classList.add('opens'); lying = true; }
+  const was = flow.mode && mode !== flow.mode ? { flowSeats: at('flowSeats'), composerCard: at('composerCard'), typed: at('northStar').width ? at('northStar') : null, head: at('flowHead'), size: parseFloat(getComputedStyle(flowEl('flowHead')).fontSize), waited: flow.mode === 'work', stops: lineOpen() ? Object.fromEntries([...document.querySelectorAll('#flowPane .live-row')].map((n) => [n.dataset.by, n.getBoundingClientRect()])) : null, met: document.querySelector('#flowPath [data-stage="next"]')?.getBoundingClientRect(), ghost: flowEl('flowHead').cloneNode(true) } : null;
   if (was) { was.ghost.removeAttribute('id'); was.ghost.setAttribute('aria-hidden', 'true'); was.ghost.className = 'flow-ghost'; was.ghost.style.fontSize = was.size + 'px'; }
   if (mode !== flow.mode) {
     if (mode !== 'setup') haveMet();
     if (flow.mode) lying = true; // the page changes under a mouse that lies still
     flow.mode = mode;
+    if (mode !== 'work') { live.open.clear(); live.peek.clear(); page.classList.remove('opened'); }
     page.dataset.mode = mode;
     document.body.classList.toggle('flow-open', ['answer', 'behind', 'chat'].includes(mode));
   }
@@ -1306,6 +1349,7 @@ function drawFlow() {
   if (was) flowEl('flowLines').querySelectorAll('.flow-light').forEach((n) => n.remove());
   else if (mode === 'work') flow.now.forEach((n, i) => { if (n.came && before?.[i] && !before[i].came) sendLight(i); });
   placeSignIn();
+  if (held) openLine(held);
   if (was) unfoldFlow(was, mode);
   else if (mode === 'chat' && flow.waits && !state.chatAsk && !restsNow()) {
     // What the Lead says opens below the question, one part shortly after the other
@@ -1354,7 +1398,20 @@ function unfoldFlow(was, mode) {
     play(top, { opacity: 0 }, 220, 140);
     // Out of the point: from the left, or on a narrow page from above
     const from = { transform: tall ? 'translateY(-10px) scale(.97)' : 'translateX(-16px) scale(.97)', opacity: 0 };
-    ['flowHead', 'flowBands', 'flowPane', 'flowDo'].forEach((id, i) => { const n = flowEl(id); n.style.transformOrigin = tall ? '50% 0' : '0 50%'; play(n, from, 360, 120 + Math.min(i, 2) * 60); });
+    ['flowHead', 'flowPane', 'flowDo'].forEach((id, i) => { const n = flowEl(id); n.style.transformOrigin = tall ? '50% 0' : '0 50%'; play(n, from, 360, 120 + Math.min(i, 2) * 60); });
+    if (was.stops && was.met && !tall) { // the next step rises from its own stop
+      const now = head.getBoundingClientRect();
+      head.style.transformOrigin = '0 0';
+      play(head, { transform: 'translate(' + (was.met.left - now.left) + 'px,' + (was.met.top - now.top) + 'px) scale(.5)', opacity: 0 }, 480, 60);
+    }
+    // What a member found goes from its row to the band it stands in now
+    const bands = flowEl('flowBands'), rows = [...bands.children];
+    if (!was.stops) play(bands, from, 360, 180);
+    else {
+      bands.classList.add('moves');
+      rows.forEach((n) => { const old = was.stops[(n.dataset.by || '').split(',')[0]], now = n.getBoundingClientRect(); play(n, old?.width ? { transform: 'translate(' + (old.left - now.left) + 'px,' + (old.top - now.top) + 'px)', opacity: 0 } : { transform: 'none', opacity: 0 }, 460, 100); });
+      Promise.allSettled(runs.map((r) => r.finished)).then(() => bands.classList.remove('moves'));
+    }
   } else {
     // Into the talk, what someone typed goes from the box to where it stands from now on
     const mine = mode === 'chat' && was.typed && state.chatAsk && [...document.querySelectorAll('#leadTalk .talk-me')].at(-1);
@@ -1391,6 +1448,7 @@ function setUpFlow() {
   scrollArea(flowEl('flowDetails'), () => flow.details);
   setUpPath();
   setUpBands();
+  setUpLive();
   setUpDemo();
   if (standaloneCfg) setUpGlance(document.getElementById('railHistory'));
   document.addEventListener('close', haveMet, true); // a window of Council was open, so they have looked around
@@ -1402,7 +1460,7 @@ function setUpFlow() {
   seats.addEventListener('pointerleave', leave);
   seats.addEventListener('focusout', leave);
   // Pointing at words shows who said them
-  const words = (e) => { flow.said = (e.type === 'pointerleave' ? null : e.target.closest?.('[data-by]')) || bandRow(unfolded.id) || null; lightThread(); };
+  const words = (e) => { if (lying && flow.mode === 'work' && e.type === 'pointerover') return; flow.said = (e.type === 'pointerleave' ? null : e.target.closest?.('[data-by]')) || bandRow(unfolded.id) || null; lightThread(); };
   for (const box of [flowEl('flowPane'), flowEl('flowBands')]) ['pointerover', 'pointerleave', 'focusin'].forEach((when) => box.addEventListener(when, words));
   flowEl('flowPane').addEventListener('scroll', () => { if (flow.said) lightThread(); }, { capture: true, passive: true });
   const watch = new ResizeObserver(() => { if (flow.on && flow.now) drawThreads(flow.now); });

@@ -980,6 +980,7 @@ export function loadDeveloperMemory(councilHome = getCouncilHome()) {
     paused: Boolean(saved.paused),
     calmMode: Boolean(saved.calmMode),
     trail: Boolean(saved.trail),
+    pageNotes: Boolean(saved.pageNotes),
     preferredSeats: Array.isArray(saved.preferredSeats) && saved.preferredSeats.length >= 2 ? saved.preferredSeats : null,
     preferredSeatsAt: typeof saved.preferredSeatsAt === 'string' ? saved.preferredSeatsAt : '',
     preferredQuorum: typeof saved.preferredQuorum === 'number' ? saved.preferredQuorum : null,

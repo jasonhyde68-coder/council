@@ -16,7 +16,7 @@ about working with them stays.
 | --- | --- | --- |
 | Rosette | Who it is. One drawing and one color for each AI | How it is doing |
 | Thread | That member takes part. It keeps the member's color | Agreement: that is a sign of its own on the thread |
-| Where a thread ends | The stage that member is at | |
+| Where a thread ends | The stage that member is at. While members answer each has a small stop of its own: open while it works, full once it has answered, dashed when no answer comes | |
 | Threads that meet | Council has one step to recommend | That everyone was right |
 | A thread that stays behind | That member sees it differently | A mistake |
 | A thread that comes back | Something is looked at again | |
@@ -37,7 +37,7 @@ about working with them stays.
 | Brief | What is still there at the end, and who can settle it | |
 
 **Light travels when information travels, and settles when a decision settles.** When an answer comes in, its light runs down that
-member's thread once, and the stage takes it up. Nothing shines or circles to look nice, and nobody waits for a light to arrive.
+member's thread once, and its stop takes it up. Nothing shines or circles to look nice, and nobody waits for a light to arrive.
 
 A color never says it alone. There is always a sign or a word with it.
 

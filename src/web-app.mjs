@@ -45,6 +45,7 @@ import { outsideDoor } from './outside.mjs';
 import { askAgain, isGeneral as isGeneralRun, rememberAsk } from './ask-again.mjs';
 import { askForIdeas, ideaCast } from './ideas.mjs';
 import { addToTrail, dropTrail } from './trail.mjs';
+import { dropNote, keepNote, notesScript, pageNotes } from './page-notes.mjs';
 import { addToStep, alonePoints, approveStep, tweakStep, findsForPage, lookUpFinds, whoLooks, withAdded } from './finds.mjs';
 import { lookAtWork } from './second-look.mjs';
 import { attachWork, canCopy, checkerFor, WORK_LIMIT_MIN, checkPoints, commitChanges, copyNow, copyToOpen, discardWork, keepWork, showWork, someoneWorks, startApprovedWork, readWork, workChanges, workerFor, workerReady } from './do-work.mjs';
@@ -337,6 +338,9 @@ document.getElementById('pairForm').onsubmit = async (e) => {
     });
   };
 
+  /** The questions members are at right now, so the person who asked can stop one. */
+  const stops = new Map();
+
   const resolveRepo = (repoPath) => {
     const explicit = Array.isArray(allowedWorkspaces) && allowedWorkspaces.length ? allowedWorkspaces : null;
     const repo = resolveAuthorizedWorkspace(repoPath || '', explicit, { councilHome });
@@ -601,6 +605,11 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         },
       };
     }
+    if (name === 'council_stop') {
+      const going = stops.get(args.session_id);
+      going?.abort();
+      return { structuredContent: { stopped: Boolean(going) } };
+    }
     if (name === 'council_live_state') {
       if (args.progress_only) {
         if (!args.session_id || args.session_id !== liveUiState.owner || args.since_rev === liveUiState.rev)
@@ -760,6 +769,11 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         : args.step === 'cancel' ? await signIns.cancel(id, args.attempt)
         : await signIns.start(id, { another: args.another === true, check: args.step === 'check', attempt: args.attempt });
       return { structuredContent: { ...now, ...(now.state === 'waiting' ? {} : { providers: checkProviderStatus() }) } };
+    }
+
+    if (name === 'council_page_notes') {
+      if (!loadDeveloperMemory(councilHome).pageNotes) throw new Error('Notes on the page are off.');
+      return { structuredContent: { notes: args.save ? keepNote(args.save, councilHome) : args.remove ? dropNote(String(args.remove), councilHome) : pageNotes(councilHome) } };
     }
 
     if (name === 'council_trail') {
@@ -966,6 +980,8 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       publishLive({ owner: args.session_id || null, workspacePath: repo, activity: 'reviewing', activityMessage: `Consulting ${totalSeats} blind seats...` });
       let fan;
       let saved;
+      const stop = new AbortController();
+      if (args.session_id) stops.set(args.session_id, stop);
       const ask = startAsk({ repo, councilHome, question: args.question, parentRunId: args.parent_run_id || '', chatId: args.chat_id || '', goalId: args.goal_id || '', cameFrom: args.came_from });
       try {
         fan = await fanOutBlind(
@@ -976,8 +992,8 @@ document.getElementById('pairForm').onsubmit = async (e) => {
           activeSeats,
           args.quorum ?? null,
           (prog) => publishLive({ owner: args.session_id || null, workspacePath: repo, activity: 'reviewing', liveProgress: { ...prog, sent: whatWent(packet.manifest) } }),
-          validImages, isGeneral ? reviewWithoutProject : null, null, packet.lens
-        );
+          validImages, isGeneral ? reviewWithoutProject : null, null, packet.lens, stop.signal
+        ).finally(() => { if (stops.get(args.session_id) === stop) stops.delete(args.session_id); });
         if (fan.results.length === 0) {
           throw new Error(`All Council models failed: ${fan.failures.map((f) => `${f.id}: ${f.error}`).join('; ')}`);
         }
@@ -2413,7 +2429,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         const opens = (req.url.match(/[?&]run=([\w-]{1,60})(?=&|$)/) || [])[1] || '';
         const bootstrap = `<script>window.__COUNCIL_STANDALONE__ = { token: ${JSON.stringify(sessionToken)}, opens: ${JSON.stringify(opens)}, browse: ${canBrowse(req)}, editors: ${JSON.stringify(atThisComputer(req) ? editors.map(({ id, name }) => ({ id, name })) : [])}, apps: ${JSON.stringify(atThisComputer(req) ? appsHere({ home: appsHome }) : null)}, app: ${JSON.stringify(offer(req)?.link || '')}, door: ${JSON.stringify(door.offered && atThisComputer(req) ? door.view() : null)} };</script>`;
         const html = rawHtml.replace('<script>', `${bootstrap}\n<script>`);
-        res.end(afterOpening(html));
+        res.end(afterOpening(devMem.pageNotes && atThisComputer(req) ? html.replace(/<\/body>(?![\s\S]*<\/body>)/, () => notesScript() + '</body>') : html));
       } catch (err) {
         console.error('Council could not make its page:', err);
         res.end(OPENING_FAILED);
@@ -2464,6 +2480,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         if (call.name === 'council_browse_folder' && !canBrowse(req)) throw new Error('The folder window only opens on the computer Council runs on.');
         if (['council_connect_apps', 'council_try_apps', 'council_door'].includes(call.name) && !atThisComputer(req)) throw new Error('Apps can only be connected from the computer Council runs on.');
         if (call.name === 'council_cli_login' && !atThisComputer(req)) throw new Error('You can only sign in on the computer Council runs on.');
+        if (call.name === 'council_page_notes' && !atThisComputer(req)) throw new Error('Notes can only be left on the computer Council runs on.');
         if (call.name === 'council_key' && !atThisComputer(req)) throw new Error('A key can only be added on the computer Council runs on.');
         if (call.name === 'council_service' && !atThisComputer(req)) throw new Error('A service can only be connected on the computer Council runs on.');
         if (call.name === 'council_open_copy' && !atThisComputer(req)) throw new Error('An editor only opens on the computer Council runs on.');

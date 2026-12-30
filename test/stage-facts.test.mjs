@@ -19,10 +19,10 @@ test('while members answer, a stage says what is known, and nothing where nothin
   const { liveStage } = page({ asking: asked, liveProgress: { seats, sent } });
   assert.match(liveStage('ask', 'done').says, /all of them at the same moment, with 2 files\.$/);
   assert.deepEqual(liveStage('ask', 'done').rows.map((r) => r[1]), ['a.js', 'b.js', 'Your latest changes', 'What looked like a password or key was taken out']);
-  assert.deepEqual(liveStage('answers', 'now').rows.map((r) => r.slice(1).join(' ')), ['Claude answered after 41 s', 'Codex is still at it', 'Gemini is at its limit']);
+  assert.match(liveStage('answers', 'now').says, /None of them sees what another says/);
   assert.deepEqual([liveStage('next', 'later').rows, liveStage('next', 'now').says], [[], 'The answers are being put together.'], 'who compares is only said once it is known');
   const nothing = page({ liveProgress: null, asking: null });
-  assert.deepEqual([nothing.liveStage('ask', 'done').rows, nothing.liveStage('answers', 'now').rows], [[], []]);
+  assert.deepEqual(nothing.liveStage('ask', 'done').rows, []);
   const compares = page({ asking: asked, liveProgress: { seats, sent, compare: { by: 'codex', answers: 3, warned: 2 } } }).liveStage('next', 'now');
   assert.equal(compares.says, 'Codex compares the 3 answers. It is not told whose they are.');
   assert.match(compares.rows[0].join(' '), /2 serious warnings among the answers Council puts back any that get lost/);

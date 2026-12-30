@@ -53,7 +53,7 @@ It works with the AI plans or keys someone already has, even with just one. It i
 | --- | --- | --- |
 | Use Council | [README.md](README.md) | |
 | Change anything at all | [AGENTS.md](AGENTS.md), first | |
-| Change how something looks | [DESIGN-TASTE.md](DESIGN-TASTE.md), [COUNCIL-LOOK.md](COUNCIL-LOOK.md), then [COUNCIL-VISUAL-LANGUAGE.md](COUNCIL-VISUAL-LANGUAGE.md) | `src/flow-page.mjs` (the main screen), `src/journey-page.mjs` (the stages), `src/card-ui.mjs` (the page), `src/styles.mjs` |
+| Change how something looks | [DESIGN-TASTE.md](DESIGN-TASTE.md), [COUNCIL-LOOK.md](COUNCIL-LOOK.md), then [COUNCIL-VISUAL-LANGUAGE.md](COUNCIL-VISUAL-LANGUAGE.md) | `src/flow-page.mjs` (the main screen), `src/journey-page.mjs` (the stages), `src/live-page.mjs` (while members answer), `src/card-ui.mjs` (the page), `src/styles.mjs` |
 | Change what members are told | The rules above, 3 to 6 | `src/providers.mjs`, `src/design-taste.mjs` |
 | Change how answers become one step | The rules above, 1, 4 and 6 | `src/synthesizer.mjs`, `src/put-together.mjs`, `src/reconvene.mjs` |
 | Change the talk with the Lead | | `src/lead-chat.mjs`, `src/lead-page.mjs` |
@@ -61,6 +61,7 @@ It works with the AI plans or keys someone already has, even with just one. It i
 | Change what is left of a plan | | `src/plan-usage.mjs`, `src/plan-row.mjs` |
 | Change how Council sits in an editor or AI app | | `src/server.mjs`, `src/setup.mjs`, `src/connect-page.mjs` |
 | Change what may be read or sent | [SECURITY.md](SECURITY.md) | `src/context.mjs`, `src/workspace.mjs` |
+| Read or change the notes someone leaves on the page | | `council notes`, `src/page-notes.mjs` |
 | Change the app and its shortcut | [desktop/README.md](desktop/README.md) | `src/web-app.mjs`, `scripts/open-council.mjs` |
 | Know where it is going | [COUNCIL-DIRECTION.md](COUNCIL-DIRECTION.md): what is there, what is missing, what speaks against it | |
 | Know why it was built this way | [CASE_STUDY.md](CASE_STUDY.md), and [ORIGIN.md](ORIGIN.md): the prompt it all started with | |

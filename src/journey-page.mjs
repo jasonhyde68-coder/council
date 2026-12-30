@@ -144,7 +144,7 @@ function journeyNow(mode = flow.mode) {
   if (mode === 'work') {
     const n = state.asking?.length || state.liveProgress?.seats?.length || whoIsAsked().length;
     if (state.askMode === 'ideas' || n < 2) return null;
-    return journeyOf({ asking: state.holding ? 'hold' : state.activity === 'synthesizing' || state.liveProgress?.phase === 'synthesizing' ? 'joining' : 'answers' });
+    return journeyOf({ asking: state.holding ? 'hold' : live.ready ? 'ready' : state.activity === 'synthesizing' || state.liveProgress?.phase === 'synthesizing' ? 'joining' : 'answers' });
   }
   const r = state.review;
   if (!r || (mode !== 'answer' && mode !== 'behind')) return null;
@@ -204,18 +204,15 @@ const PROVED = 'Your project\u2019s own tests pass';
 // ---- What Council really knows about a stage. A stage it knows nothing about says so, and nothing here is made up to fill it ----
 const AI_NAMES = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', openrouter: 'OpenRouter' };
 const aiName = (id) => AI_NAMES[id] || 'One of them';
-const tookTime = (ms) => { const s = Math.max(1, Math.round(ms / 1000)); return s < 90 ? s + ' s' : Math.round(s / 60) + ' min'; };
 /** While members answer: what goes on in a stage, or what it waits for. */
 function liveStage(id, at) {
-  const p = state.liveProgress || {}, sent = p.sent, asked = state.asking || [];
-  const seats = (p.seats || []).map((s, i) => ({ ...s, name: asked[i]?.name || ownName(s.label || aiName(s.provider)) }));
+  const p = state.liveProgress || {}, sent = p.sent;
   if (id === 'ask') {
     if (state.holding) return { says: state.holding.looking ? 'Council looks on this computer for files that fit. Nobody has your question yet.' : 'Nobody has your question yet.', rows: [] };
     return { says: 'The same question went to all of them at the same moment' + (sent ? (sent.count ? ', with ' + fileCount(sent.count) : ', without files') : '') + '.',
       rows: sent ? [...(sent.lens ? [['', 'The lens \u201C' + sent.lens + '\u201D']] : []), ...(sent.held ? [['', 'Your Lead already suggested a step', 'nobody gets it before all have answered']] : []), ...sent.files.map((f) => ['', f]), ...(sent.count > sent.files.length ? [['', 'and ' + (sent.count - sent.files.length) + ' more']] : []), ...(sent.changes ? [['', 'Your latest changes']] : []), ...(sent.hidden ? [['', 'What looked like a password or key was taken out']] : [])] : [] };
   }
-  if (id === 'answers') return { says: at === 'later' ? 'Starts when your question is sent. Each member then works on its own.' : 'Each member works on its own. None of them sees what another says.',
-    rows: at === 'later' ? [] : seats.map((s) => s.status === 'complete' ? ['\u25CF', s.name, 'answered after ' + tookTime(s.durationMs)] : s.status === 'cooldown' ? ['\u2013', s.name, 'is at its limit'] : s.status === 'failed' ? ['\u2013', s.name, 'did not answer'] : ['\u25CB', s.name, 'is still at it']) };
+  if (id === 'answers') return { says: at === 'later' ? 'Starts when your question is sent. Each member then works on its own.' : 'Each member works on its own. None of them sees what another says.', rows: [] };
   const c = p.compare;
   if (at !== 'now') return { says: 'Starts when everyone is done. The answers are then compared without their names, and one step comes out.', rows: [] };
   return { says: c ? aiName(c.by) + ' compares the ' + c.answers + ' answers. It is not told whose they are.' : 'The answers are being put together.',
@@ -272,14 +269,6 @@ function factRows(rows) {
   list.append(...rows.map(([sign, text, small]) => { const row = el('span', 'flow-fact'), words = el('span', '', text); if (small) words.append(' ', el('small', '', small)); row.append(el('b', sign === '!' ? 'warns' : '', sign), words); return row; }));
   return list;
 }
-/** While members answer, what goes on now stands under the question. A press on a stage opens what is known about it. */
-function livePane() {
-  const pane = flowEl('flowPane'), journey = flow.journey, id = journey && (flow.live || journey.at), at = journey?.stages.find((s) => s.id === id)?.state;
-  const fact = !journey || (state.holding && !flow.live) ? null : liveStage(id, at), key = JSON.stringify(['live', fact, flow.live]);
-  if (key === flow.shown) return;
-  flow.shown = key;
-  pane.replaceChildren(...(fact ? [flow.live && el('p', 'find-by', STAGE_WORDS[id]), el('p', 'live-says', fact.says), flow.live && fact.rows.length && factRows(fact.rows)].filter(Boolean) : []));
-}
 /** One sentence for each stage, for who points at it. */
 function stageSays(id, at, r) {
   if (flow.mode === 'work') return liveStage(id, at).says;
@@ -312,7 +301,7 @@ function drawPath(mode) {
       b.type = 'button';
       b.dataset.stage = s.id;
       b.append(el('span', 'flow-dot'), el('span', 'stage-word', nameOfStage(s.id, r)), el('span', 'flow-tip'));
-      b.onclick = () => { nav.classList.add('picked'); if (flow.mode === 'work') { flow.live = flow.live === s.id ? '' : s.id; return renderAll(); } openStage(s.id); flowEl('flowPane').scrollTop = 0; };
+      b.onclick = () => { nav.classList.add('picked'); if (flow.mode === 'work') { if (s.id === 'ask' && lineOpen()) { flow.live = flow.live ? '' : 'ask'; renderAll(); } return; } openStage(s.id); flowEl('flowPane').scrollTop = 0; };
       return b;
     }));
     [...nav.children].forEach((b, i) => {
@@ -320,7 +309,7 @@ function drawPath(mode) {
       b.lastChild.replaceChildren(says[i], ...(rows[i].length ? [factRows(rows[i])] : []));
       b.children[1].textContent = nameOfStage(journey.stages[i].id, r);
       b.setAttribute('aria-label', nameOfStage(journey.stages[i].id, r) + ': ' + [says[i], ...rows[i].map(rowWords)].map((t) => t.replace(/\.$/, '')).join('. '));
-      if (mode === 'work') b.setAttribute('aria-expanded', String(flow.live === journey.stages[i].id)); else b.removeAttribute('aria-expanded');
+      if (mode === 'work' && i === 0 && !state.holding) b.setAttribute('aria-expanded', String(flow.live === journey.stages[i].id)); else b.removeAttribute('aria-expanded');
     });
   }
   for (const b of nav.children) if (b.dataset.stage === open) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
@@ -339,15 +328,15 @@ function setUpPath() {
   ['pointerover', 'pointerleave', 'focusin', 'focusout'].forEach((when) => nav.addEventListener(when, near));
   // Beside the words is out of them: what is open folds up. A button somewhere else does its own work right away
   document.addEventListener('click', (e) => {
-    if (!flow.on || !(flow.mode === 'behind' || flow.live) || !document.contains(e.target) || e.target.closest?.('button,a,input,textarea,select,summary,dialog,[role],#flowSay,header')) return;
+    if (!flow.on || !(flow.mode === 'behind' || flow.live || live.open.size) || !document.contains(e.target) || e.target.closest?.('button,a,input,textarea,select,summary,dialog,[role],#flowSay,header')) return;
     if (String(getSelection?.() || '')) return;
     foldStage();
   });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && flow.on && (flow.mode === 'behind' || flow.live) && !document.querySelector('dialog[open]')) foldStage(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && flow.on && (flow.mode === 'behind' || flow.live || live.open.size) && !document.querySelector('dialog[open]')) foldStage(); });
 }
 /** Back to where the question stands. */
 function foldStage() {
-  if (flow.live) { flow.live = ''; return renderAll(); }
+  if (flow.live || live.open.size) { flow.live = ''; live.open.clear(); live.peek.clear(); return renderAll(); }
   const r = state.review, home = r.work ? journeyOf({ work: r.work }).at : 'next';
   if (stageOpen(r) === home && !readsOf(r)) return;
   state.saidBy = null;

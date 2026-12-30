@@ -47,6 +47,7 @@ Usage:
   node src/cli.mjs init
   node src/cli.mjs ui [--port 4173] [--no-open]
   node src/cli.mjs trust [path]
+  node src/cli.mjs notes [on|off]
   node src/cli.mjs status [--repo path]
   node src/cli.mjs start "<objective>" [--repo path] [--branch] [--req "..."] [--constraint "..."] [--repo-constraint "..."] [--allow-path path] [--protect-path path] [--preset auto|light|balanced|heavy|local] [--models claude,codex,gemini] [--mode on_demand|guided|continuous]
   node src/cli.mjs resume [--repo path] [--task <task_id>] [--json]
@@ -106,6 +107,14 @@ if (cmd === 'ui') {
   console.log('Loopback-only (127.0.0.1) · Shares ~/.council/ with Antigravity, Claude Code, Cursor & Codex.');
   console.log('Press Ctrl+C to stop.\n');
   await new Promise(() => {});
+}
+
+if (cmd === 'notes') {
+  const { saveDeveloperMemory } = await import('./workspace.mjs'), { pageNotes } = await import('./page-notes.mjs');
+  if (['on', 'off'].includes(args[0])) saveDeveloperMemory({ pageNotes: args[0] === 'on' });
+  else for (const n of pageNotes()) console.log(`${n.at.slice(0, 16)}  ${n.screen}: ${n.what}\n  ${n.note}\n`);
+  console.log(`Notes on the page are ${loadDeveloperMemory().pageNotes ? 'on. Council shows "Leave a note" the next time its page opens' : 'off'}.`);
+  process.exit(0);
 }
 
 if (cmd === 'remote') {

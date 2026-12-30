@@ -26,9 +26,10 @@ test('an editor that shows panels keeps the chat, its AI leads, and the sidebar 
   };
   try {
     assert.match((await call('council_open_table')).content[0].text, /call council_open_panel now/, 'no window takes them away from their chat');
-    const [said, guide] = (await call('council_open_panel', { working_on: 'The till' })).content;
+    const opened = await call('council_open_panel', { working_on: 'The till' }), [said, guide] = opened.content;
+    assert.ok(Math.abs(Date.now() - opened.structuredContent.besideAt) < 15000, 'Claude Code has a side pane, and Council asks for it');
     assert.deepEqual((await call('council_live_state', { since_rev: -1 })).structuredContent.chatNow, { what: 'The till', decided: '' }, 'it opens where they are');
-    assert.equal(said.text, 'Council is open beside this chat.');
+    assert.match(said.text, /do not say where/, 'nobody checked where it stands');
     assert.deepEqual(guide.annotations, { audience: ['assistant'] });
     assert.match((await call('council_guide')).content[0].text, /You are the Lead/);
     await call('council_follow', { working_on: 'Prices', decided: 'Euros' });

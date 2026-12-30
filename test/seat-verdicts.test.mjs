@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { notUsed, stepParts, touchesOf, forComparing } from '../src/put-together.mjs';
 import { SEAT_VERDICTS_CSS, SEAT_VERDICTS_JS } from '../src/seat-verdicts.mjs';
+import { JOURNEY_JS } from '../src/journey-page.mjs';
 import { renderInteractiveFlightCard, renderMcpAppHtml } from '../src/card-ui.mjs';
 import { appWith } from './helpers/stand-ins.mjs';
 import fs from 'node:fs';
@@ -147,4 +148,16 @@ test('an answer stands next to the members who gave it, also when others sit the
   const mine = { rawSeats: [{ id: 'codex', provider: 'Codex', model: 'codex-cli' }, { id: 'claude', provider: 'Claude', model: 'claude-cli' }] };
   assert.equal(seatsOf(mine), state.seats, 'who still sits there keeps the place');
   assert.deepEqual(answersAtSeats(mine).map((a) => a.name), ['Claude', 'Codex']);
+});
+
+test('beside a step out of the talk with the Lead stand only the ones who have a part in it', () => {
+  const words = SEAT_VERDICTS_JS.slice(SEAT_VERDICTS_JS.indexOf('function everyoneAsked('), SEAT_VERDICTS_JS.indexOf('/** Where one member stands on the step.'));
+  const part = JOURNEY_JS.slice(JOURNEY_JS.indexOf('/** The seat of whoever does the work.'), JOURNEY_JS.indexOf('/** The seat of whoever looks at the finished work.'));
+  const seats = [['claude', 'claude-cli:claude-opus-5-6'], ['codex', 'codex-cli'], ['gemini', 'gemini-cli'], ['claude', 'claude-cli:claude-sonnet-5-6']].map(([provider, model]) => ({ provider, model }));
+  const { seatsOf } = new Function('state', 'nextOf', words + part + ';return { seatsOf }')({ seats }, () => ({}));
+  const lead = [{ id: 'claude', provider: 'Claude', model: 'claude-opus-5-6', parsed: {} }], work = { status: 'working', by: 'claude', worker: 'Claude Sonnet' };
+  assert.deepEqual(seatsOf({ fromLead: true, rawSeats: lead, work }), [seats[0], seats[3]]);
+  assert.deepEqual(seatsOf({ fromLead: true, rawSeats: lead, work: { ...work, status: 'done', look: { by: 'codex', name: 'Codex' } } }), [seats[0], seats[1], seats[3]], 'and who looks it over');
+  assert.equal(seatsOf({ fromLead: true, rawSeats: lead }), seats, 'before the yes nothing changes');
+  assert.equal(seatsOf({ rawSeats: lead, work }), seats, 'after a question to Council everybody stays');
 });

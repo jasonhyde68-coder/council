@@ -158,6 +158,9 @@ export const LEAD_CSS = String.raw`
 .one-screen :is(.talk-next,.talk-council) small{display:block;color:var(--accent);font-size:11.5px;font-weight:650}
 .one-screen .talk-by{display:block;margin-top:9px;color:var(--muted);font-size:12px}
 .one-screen .talk-wait{color:var(--muted)}
+.one-screen .talk-thought{min-height:44px} /* room for two lines from the start, so nothing moves when a thought comes in */
+.one-screen .talk-thought button{display:block;width:100%;padding:0;border:0;background:none;color:var(--ink);font:inherit;text-align:left;text-wrap:pretty;cursor:pointer}
+.one-screen .talk-thought button:disabled{cursor:default;opacity:1}
 .one-screen .talk-me.yours{font-size:16px;line-height:23px}
 .one-screen .talk-me.long{font-style:normal}
 @container(max-width:680px){
@@ -467,14 +470,29 @@ function renderLeadChat() {
   if (!on) return;
   const turns = state.chat?.turns || [];
   const key = JSON.stringify([state.chat?.id, state.parentRunId, state.chat?.open?.length, turns.length, state.chatAsk, turns.at(-1) && isSaved(turns.at(-1)), turns.at(-1)?.worker?.id, turns.map((t) => (t.workRunId || t.waits) && (workOf(t.workRunId || t.waits)?.state || 'done'))]);
-  if (key === talkShown) return;
+  if (key === talkShown) return leadThinks();
   talkShown = key;
   talk.replaceChildren(...turns.map(drawTurn));
   if (state.chatAsk) {
     const turn = el('article', 'talk-turn');
-    turn.append(mineSaid(state.chatAsk), el('p', 'talk-wait', (state.asking?.[0]?.name || 'Your Lead') + ' is thinking…'));
+    turn.append(mineSaid(state.chatAsk), el('p', 'talk-wait', (state.asking?.[0]?.name || 'Your Lead') + ' is thinking…'), el('div', 'talk-thought'));
     talk.append(turn);
+    leadThinks();
   }
+}
+/** What the Lead is doing right now and its last thought, as its own app tells it. The thoughts before that come up by pointing. */
+function leadThinks() {
+  const turn = document.querySelector('#leadTalk .talk-wait')?.parentElement, now = state.chatAsk && state.liveProgress?.seats?.[0]?.doing;
+  if (!turn || !now) return;
+  const [says, spot] = [turn.querySelector('.talk-wait'), turn.lastChild], words = (state.asking?.[0]?.name || 'Your Lead') + ' ' + (LIVE_DOING[now.part] || LIVE_DOING.thinking) + '…', name = state.asking?.[0]?.name || 'Your Lead';
+  if (says.textContent !== words) says.textContent = words;
+  spot.way = now.way || [];
+  if (!now.words || spot.textContent === now.words) return;
+  const b = el('button', '', now.words);
+  b.type = 'button';
+  b.disabled = spot.way.length < 2;
+  spot.replaceChildren(b.disabled ? b : smallLook(b, () => ({ kind: name, head: 'What it thought so far', rows: spot.way.map((t) => ['', t]) })));
+  if (!restsNow() && !document.hidden) b.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
 }
 
 /** Typing on the glass of a phone, where Enter is the only way to a new line. A narrow window on a computer is not one. */

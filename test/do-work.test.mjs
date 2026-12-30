@@ -6,7 +6,7 @@ import path from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { pageWords } from './helpers/page-words.mjs';
 import { renderInteractiveFlightCard } from '../src/card-ui.mjs';
-import { attachWork, buildWorkPrompt, readWork, startApprovedWork, showWork } from '../src/do-work.mjs';
+import { attachWork, buildWorkPrompt, readWork, startApprovedWork, showWork, testWork } from '../src/do-work.mjs';
 import { prepareNextAction, recommendWorker } from '../src/synthesizer.mjs';
 import { startStandaloneWebApp } from '../src/web-app.mjs';
 import { SONNET, addLabel, git, project, review, write } from './helpers/work-project.mjs';
@@ -65,6 +65,52 @@ test('approved work lands on a separate copy and comes back as three plain lines
   assert.match(heard.prompt, /THE STEP:\nShow the price in euros[^]*WHAT HAPPENED IN THIS PROJECT LATELY[^]*- \d{4}-\d\d-\d\d start\n[^]*Do the whole job[^]*never ask the owner to run, open, copy or send/);
   assert.match(heard.prompt, /Keep the old price format\./);
   assert.deepEqual(readWork(work.runId, { runsDir }), end);
+});
+
+test('only text changed: the tests stay out and it says so, and somebody can still run them', async (t) => {
+  const { repo, runsDir, start } = project(t, { files: { 'IDEAS.md': 'one\n' } });
+  const { work, done } = start((cwd) => write(cwd, 'IDEAS.md', 'one\ntwo\n'));
+  const end = await done;
+  assert.equal(end.details.tests, 'text');
+  assert.equal(end.summary.proof, "Only text changed, so your project's tests were not run.");
+  assert.equal(end.canRetry, false, 'it can be kept');
+  assert.equal(end.log.find((x) => x.id === 'tests').skipped, true);
+
+  const again = testWork({ runId: work.runId, repoPath: repo, runsDir });
+  assert.equal(readWork(work.runId, { runsDir }).status, 'working');
+  assert.throws(() => testWork({ runId: work.runId, repoPath: repo, runsDir }));
+  const tested = await again.done;
+  assert.deepEqual([tested.status, tested.details.tests, tested.summary.proof], ['done', 'passed', "Your project's own tests all pass."]);
+  assert.equal(tested.summary.changed, end.summary.changed);
+  assert.equal(git(repo, 'status', '--porcelain'), '');
+  assert.throws(() => testWork({ runId: work.runId, repoPath: repo, runsDir }), /nothing here/, 'once is enough');
+});
+
+test('text the tests look at is tried out like everything else, and so is text beside code', async (t) => {
+  const read = project(t, { files: { 'IDEAS.md': 'one\n', 'check.test.js': "process.exit(require('fs').readFileSync('IDEAS.md', 'utf8').includes('one') ? 0 : 1);\n" } });
+  assert.equal((await read.start((cwd) => write(cwd, 'IDEAS.md', 'two\n')).done).details.tests, 'failed');
+  const all = project(t, { files: { 'IDEAS.md': 'one\n', 'check.test.js': "const fs = require('fs'); process.exit(fs.readdirSync('.').filter((f) => f.endsWith('.md')).every((f) => fs.readFileSync(f, 'utf8').includes('one')) ? 0 : 1);\n" } });
+  assert.equal((await all.start((cwd) => write(cwd, 'IDEAS.md', 'two\n')).done).details.tests, 'failed', 'a test that goes through all of them counts too');
+  const both = project(t, { files: { 'IDEAS.md': 'one\n' } });
+  assert.equal((await both.start((cwd) => { write(cwd, 'IDEAS.md', 'two\n'); write(cwd, 'price.txt', '6\n'); }).done).details.tests, 'failed');
+});
+
+test('when the tests somebody asked for afterwards fail, it can be tried again and not kept', async (t) => {
+  const { repo, runsDir, start } = project(t, { files: { 'IDEAS.md': 'one\n', 'check.test.js': "const fs = require('fs'); process.exit(fs.readFileSync('IDEAS' + '.' + 'md', 'utf8').includes('one') ? 0 : 1);\n" } });
+  const end = await start((cwd) => write(cwd, 'IDEAS.md', 'two\n')).done;
+  assert.equal(end.details.tests, 'text');
+  const tested = await testWork({ runId: end.runId, repoPath: repo, runsDir }).done;
+  assert.deepEqual([tested.status, tested.details.tests, tested.canRetry], ['done', 'failed', true], 'the same tests passed without the change');
+  assert.equal(git(tested.details.folder, 'branch', '--show-current'), tested.details.branch, 'the copy stands where it stood');
+});
+
+test('a copy somebody changed by hand is not tried out, and nothing in it is lost', async (t) => {
+  const { repo, runsDir, start } = project(t, { files: { 'IDEAS.md': 'one\n' } });
+  const end = await start((cwd) => write(cwd, 'IDEAS.md', 'two\n')).done;
+  write(end.details.folder, 'IDEAS.md', 'mine\n');
+  assert.throws(() => testWork({ runId: end.runId, repoPath: repo, runsDir }), /by hand/);
+  assert.equal(fs.readFileSync(path.join(end.details.folder, 'IDEAS.md'), 'utf8'), 'mine\n');
+  assert.equal(readWork(end.runId, { runsDir }).status, 'done');
 });
 
 test('the proof is what Council saw, never what the worker claims', async (t) => {

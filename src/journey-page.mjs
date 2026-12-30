@@ -55,8 +55,12 @@ ${tones}
 #flow.tree-under .work-steps.live{display:none} /* the headline, the stage and the tree right above say it */
 .calm-mode #flowPane .work-steps :is(li,i){animation:none!important}
 @media (prefers-reduced-motion:reduce){#flowPane .work-steps :is(li,i){animation:none!important}}
-#flowPane #pulse:empty{display:none}
-#flowPane #pulse{margin-top:12px;color:var(--muted);font-size:13.5px;line-height:20px}
+#flow.tall:not(.tree-under) #flowPane #pulse:empty,#flowPane #pulse:empty::before{display:none}
+/* From the yes to a step on, the page grows downwards from one place, and the room for what is still to come is there from the start */
+#flow.at-work:not(.tall) #flowSay{justify-content:flex-start}
+#flow.at-work:not(.tall) #flowSay::before{content:'';flex:0 999 max(0px,calc((100% - 600px)/2))}
+#flow.at-work:not(.tall) .work-steps.live{align-content:start;min-height:180px}
+#flowPane #pulse{min-height:20px;margin-top:12px;color:var(--muted);font-size:13.5px;line-height:20px}
 #flowPane #pulse::before{content:'';display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;background:var(--accent)}
 #flowPane #pulse[data-tone="waits"]::before{background:none;box-shadow:inset 0 0 0 1.5px var(--muted)}
 #flowPane #pulse[data-tone="quiet"]{color:var(--ink)}
@@ -193,9 +197,14 @@ function openStage(id, r = state.review) {
   renderAll();
 }
 /** The seat of whoever does the work. Not everybody who can do it sits at this question. */
-function seatOfWorker(r, by = r.work?.by || nextOf(r).worker?.provider || '', name = r.work?.worker || nextOf(r).worker?.name || '') {
-  const all = seatsOf(r).map((s, i) => [s, i]).filter(([s]) => s.provider === by), first = String(name).replace(/^Claude /, '').split(' ')[0].toLowerCase();
+function seatOfWorker(r, by = r.work?.by || nextOf(r).worker?.provider || '', name = r.work?.worker || nextOf(r).worker?.name || '', seats = seatsOf(r)) {
+  const all = seats.map((s, i) => [s, i]).filter(([s]) => s.provider === by), first = String(name).replace(/^Claude /, '').split(' ')[0].toLowerCase();
   return (all.find(([s]) => first && String(s.model || '').toLowerCase().includes(first)) || all[0] || [])[1] ?? -1;
+}
+/** A step out of the talk with the Lead: the ones at the table who have a part in it. The others were never asked, so they are not shown. */
+function partOfLeadWork(r, seats, at) {
+  const w = r.work, look = w?.looking || w?.look, does = seatOfWorker(r, w?.by, w?.worker, seats), looks = [look && [look.by, look.name], w?.check?.by && [w.check.by, w.check.worker]].filter(Boolean).map(([by, name]) => seatOfWorker(r, by, name, seats));
+  return seats.filter((_, i) => i === 0 || at[i] || i === does || looks.includes(i));
 }
 /** The seat of whoever looks at the finished work. Not everybody who can sits at this question, and it is never the seat that did it. */
 function seatOfLooker(r) {
@@ -264,8 +273,8 @@ function copyable(text) {
   return box;
 }
 /** Which tests run now, in words. No thread leads to them, so it says who does run them. */
-const testingNow = (w) => w?.looking ? [w.looking.name + ' looks at the finished work', 'It did not do it, and it is not told who did. It can only read.'] : ({ setup: ['Your computer gets the copy ready for the tests', 'It installs what your project needs, only in the copy. No AI is at work.'], tests: ['Your computer is running your project\u2019s own tests', 'On the copy, with this change in it. No AI is at work.'],
-  without: ['The tests failed. Now they run without this change', 'Your computer runs them, no AI. That shows whether the change broke them, or whether they failed before.'] })[w?.testing] || ['Council looks at what changed', 'After that your project\u2019s own tests run on the copy.'];
+const testingNow = (w) => w?.looking ? [w.looking.name + ' looks it over', 'It did not do it, and it is not told who did. It can only read.'] : ({ setup: ['Your computer sets up the copy', 'It installs what your project needs, only in the copy. No AI is at work.'], tests: ['Your computer runs the tests', 'Your project\u2019s own tests, on the copy with this change in it. No AI is at work.'],
+  without: ['The tests run without this change', 'Your computer runs them, no AI. That shows whether the change broke them, or whether they failed before.'] })[w?.testing] || ['Council looks at what changed', 'After that your project\u2019s own tests run on the copy.'];
 const ago = (ms) => (ms < 60000 ? '' : Math.floor(ms / 60000) + ' min');
 /**
  * The one line somebody can look away from: how long it has been, the last real sign of life, and whether they are needed.
@@ -282,26 +291,27 @@ function pulseOf(w, c, now = Date.now()) {
  * What was done so far, what goes on now and what comes after, one line for each step. Only what Council knows: it made the copy,
  * it sees which files were read and written there, and it runs the tests itself.
  */
-function workSteps(w, c, now = Date.now()) {
+function workSteps(w, c) {
   const log = new Map((w.log || []).map((x) => [x.id, x])), on = w.status === 'working', d = w.details || {}, who = w.worker, rows = [];
   const names = (list) => { const short = [...new Set(list.map((f) => f.split('/').pop()))]; return short.slice(-3).reverse().join(', ') + (short.length > 3 ? ' and ' + (short.length - 3) + ' more' : ''); };
-  const add = (state, text, small = '', since = '') => rows.push({ state, text, small: [small, state === 'now' && since && ago(now - Date.parse(since))].filter(Boolean).join(' \u00b7 ') });
+  const add = (state, text, small = '') => rows.push({ state, text, small }); // how long it has been stands once, under the list
   const files = (n) => n + (n === 1 ? ' file' : ' files'), tree = treeShows(); // the names stand in the tree then
   const read = log.get('read')?.files || [], wrote = d.changedFiles || [...(c?.files?.keys() || [])], tests = log.get('tests'), again = log.get('without'), copy = log.get('copy');
   if (copy) add('done', 'Made a separate copy'); else if (on) add('now', 'Making a separate copy');
   if (copy) {
     const at = on && !w.trying && !wrote.length;
-    if (read.length) add(at ? 'now' : 'done', at ? (tree ? 'Reading files' : 'Reading: ' + files(read.length) + ' so far') : 'Read ' + files(read.length), tree ? '' : names(read), log.get('read').at);
+    if (read.length) add(at ? 'now' : 'done', at ? (tree ? 'Reading files' : 'Reading: ' + files(read.length) + ' so far') : 'Read ' + files(read.length), tree ? '' : names(read));
     else if (at) add('now', 'At work. No file has changed yet');
     if (wrote.length) add(on && !w.trying ? 'now' : 'done', on && !w.trying ? (tree ? 'Changing files' : 'Changing files: ' + wrote.length + ' so far') : 'Changed ' + files(wrote.length), tree ? '' : names(wrote));
   }
-  if (tests?.end) add(tests.ok ? 'proved' : 'bad', tests.ok ? 'The tests passed' : 'The tests failed');
+  if (tests?.skipped) add('done', 'Only text changed, so no tests ran');
+  else if (tests?.end) add(tests.ok ? 'proved' : 'bad', tests.ok ? 'The tests passed' : 'The tests failed');
   if (again?.end) add('done', again.ok ? 'Without this change they pass' : 'They fail without this change too');
-  if (on && w.trying && !w.looking && !again?.end && !(tests?.end && (tests.ok || !w.testing))) add('now', { setup: 'Getting the copy ready', without: 'Running them without this change' }[w.testing] || 'Running the tests', '', (again || tests)?.at);
+  if (on && w.trying && !w.looking && !again?.end && !(tests?.end && (tests.ok || tests.skipped || !w.testing))) add('now', { setup: 'Getting the copy ready', without: 'Running them without this change' }[w.testing] || 'Running the tests');
   else if (on && !w.trying) add('later', 'The tests');
   const seen = log.get('look')?.files || [];
   if (w.looking) add('now', 'A second look', seen.length ? files(seen.length) + ' read' + (tree ? '' : ': ' + names(seen)) : '');
-  else if (on && w.then && !(tests?.end && !tests.ok && again?.ok)) add('later', 'A second look, by ' + w.then);
+  else if (on && w.then && !(tests?.end && !tests.ok && !tests.skipped && again?.ok)) add('later', 'A second look, by ' + w.then);
   else if (w.look && !w.look.problem) add(w.look.found?.length ? 'flag' : 'done', w.look.name + (w.look.found?.length ? ' found something' : ' found nothing wrong'));
   if (on) add('later', 'You decide');
   return rows;
@@ -377,7 +387,7 @@ function stageSays(id, at, r) {
   }
   if (id === 'next') return w ? 'You said yes to it' : 'Waits for your yes';
   if (id === 'work') return at === 'later' ? 'Starts with your yes. ' + who + ' then does it on a separate copy' : at === 'now' ? who + ' is doing it now' : at === 'bad' ? 'Stopped before it was finished' : at === 'you' ? (w.next ? 'Found one thing to fix' : 'Needs another try') : who + (n ? ' changed ' + fileWord(n) : ' did it');
-  if (id === 'check') return at === 'later' ? 'Starts when the work is done. Your project\u2019s own tests then run on the copy' : at === 'now' ? testingNow(w)[0] : at === 'bad' ? (w.check ? w.check.worker + ' found it' : 'Your project\u2019s own tests found it') : at === 'proved' ? PROVED + (failed ? '. They failed before' : '') : at === 'done' ? (n ? w.look.name + ' looked at it and found nothing wrong. ' + (d.tests === 'already_failing' ? 'The tests failed before this change too' : 'No tests could check it') : 'There was nothing to check') : w.look?.found?.length ? w.look.name + ' found something' : fixesNow(w) ? fixesNow(w).foundBy + ' found something. It is being put right' : 'Not proven';
+  if (id === 'check') return at === 'later' ? 'Starts when the work is done. Your project\u2019s own tests then run on the copy' : at === 'now' ? testingNow(w)[0] : at === 'bad' ? (w.check ? w.check.worker + ' found it' : 'Your project\u2019s own tests found it') : at === 'proved' ? PROVED + (failed ? '. They failed before' : '') : at === 'done' ? (n ? w.look.name + ' looked at it and found nothing wrong. ' + (d.tests === 'already_failing' ? 'The tests failed before this change too' : d.tests === 'text' ? 'Only text changed, so no tests ran' : 'No tests could check it') : 'There was nothing to check') : w.look?.found?.length ? w.look.name + ' found something' : fixesNow(w) ? fixesNow(w).foundBy + ' found something. It is being put right' : 'Not proven';
   return at === 'later' ? 'What is still open is collected here' : at === 'you' ? 'Keep it or not' : at === 'proved' ? 'In your project, and proven' : w?.kept ? (at === 'done' ? 'In your project. ' + w.look.name + ' looked at it' : 'In your project, not proven') : 'Nothing had to change';
 }
 function drawPath(mode) {
@@ -497,7 +507,7 @@ function stagePane(pane, r, id) {
   if (id === 'check') {
     const failed = at === 'bad' && w.status !== 'done' ? null : w;
     if (at === 'later') { by('Not there yet'); head('Council runs your project\u2019s own tests on the copy'); return says('It never takes the word of whoever did the work for it.' + (nextOf(r).worker?.second ? ' ' + nextOf(r).worker.second + ' then looks at it too.' : '')); }
-    if (at === 'now') { head(testingNow(w)[0]); return pulse(); }
+    if (at === 'now') { head(testingNow(w)[0]); says(w.step); return pulse(); }
     if (fixesNow(w)) { by('From the look before'); head(fixesNow(w).foundBy + ' found something'); says(fixesNow(w).found.join(' ')); return says(who + ' is putting it right now. After that it is looked at again.'); }
     const l = w.look, found = (w.status === 'done' && l?.found) || [], passes = d.tests === 'passed' && !d.editedTests;
     by(at === 'bad' ? (w.check ? w.check.worker + ' found it' : 'Your project\u2019s own tests found it') : '');
@@ -653,6 +663,17 @@ async function doNext(r, b, repair = false) {
   renderAll();
 }
 const backToStep = (r) => (consensus(r) ? 'The decision' : 'The next step');
+/** The tests Council left out because only text changed, for somebody who wants to see them pass. */
+async function testAnyway(r) {
+  const res = await callMcpTool('council_finish_work', { run_id: r.runId, session_id: sessionForFolder(currentFolder()), choice: 'test' });
+  if (!res.ok) { setToast(res.error || 'The tests could not be started.'); return renderAll(); }
+  r.work = res.result.structuredContent.work;
+  if (state.review?.runId === r.runId) state.review.work = r.work;
+  Object.assign(flow, { behind: '', stage: null, buttons: '', shown: '' });
+  copySeen(r.runId, { work: r.work, folder: state.repoPath, now: null });
+  watchWork(r.runId);
+  renderAll();
+}
 /** The buttons of a stage. What to do next is the first one, wherever somebody is. */
 function stageButtons(r, id) {
   const w = r.work;
@@ -672,6 +693,7 @@ function stageMore(r) {
   const w = r.work || {}, copy = !w.kept && w.copies?.length, files = w.status === 'done' && w.details?.changedFiles?.length && w.copies?.length;
   return [
     files && !allHere(r) && ['All changes', () => openChanges(r)],
+    files && !w.kept && w.details.tests === 'text' && ['Run the tests', () => testAnyway(r)],
     (w.kept ? leadNow() : copy && !files) && ['Follow up', flowDid('playbackFollowUpBtn')],
     copy && ['Discard', () => { flow.sure = r.runId; flow.stage = { run: r.runId, id: 'done' }; flow.behind = ''; renderAll(); }],
   ].filter(Array.isArray);

@@ -198,6 +198,39 @@ async function runTests(dir, baseManifest, tell = () => {}) {
   return { state: res.code === 0 ? 'passed' : 'failed', output: whatTestsSaid(`${res.out}\n${res.err}`) };
 }
 
+const TEXT_FILE_RE = /\.(?:md|markdown|rst|adoc)$/i;
+/** Whether only text to read has changed, and nothing in the project's tests looks at it. Then a long test run would prove nothing. */
+function onlyText(top, files, script) {
+  if (!files.length || !files.every((f) => TEXT_FILE_RE.test(f)) || /\.md\b|markdown|docs|link|spell|prose/i.test(script)) return false;
+  // By its name, or a test that goes through all files of that kind
+  const names = files.flatMap((f) => [path.basename(f), ...['*', "'", '"', '`', '\\'].map((mark) => mark + path.extname(f))]).flatMap((word) => ['-e', word]);
+  try { return !git(top, 'grep', '-lIF', ...names).split('\n').some((f) => TEST_FILE_RE.test(f)); } catch (err) { return err.status === 1; }
+}
+
+/** Tries finished work out with the project's own tests, and when they fail, once more without the change. */
+async function tryOut({ repoPath, top, base, branch, files, saved = true, save, did, always = false }) {
+  const dir = path.join(top, git(repoPath, 'rev-parse', '--show-prefix').trim()), file = path.join(dir, 'package.json');
+  const script = fs.existsSync(file) ? testScript(fs.readFileSync(file, 'utf8')) : '';
+  if (!always && script && onlyText(top, files, script)) {
+    did('tests', { skipped: true, end: new Date().toISOString() });
+    return { state: 'text' };
+  }
+  let baseManifest = null;
+  try { baseManifest = git(dir, 'show', `${base}:./package.json`); } catch { /* the project had none */ }
+  const tests = await runTests(dir, baseManifest, (testing) => { save({ testing }); if (testing === 'tests') did('tests'); });
+  if (['passed', 'failed'].includes(tests.state)) did('tests', { ok: tests.state === 'passed', end: new Date().toISOString() });
+  if (tests.state === 'failed' && saved) {
+    // Only blame the change if the same tests passed without it
+    git(top, 'checkout', '-q', '--force', '--detach', base);
+    const without = await runTests(dir, null, () => { save({ testing: 'without' }); did('without'); });
+    did('without', { ok: without.state === 'passed', end: new Date().toISOString() });
+    git(top, 'checkout', '-q', '--force', branch);
+    if (without.state !== 'passed') tests.state = 'already_failing';
+  }
+  return tests;
+}
+const outputOf = (tests) => (['failed', 'already_failing', 'setup'].includes(tests.state) ? scanSecrets(tests.output || '', true).text : '');
+
 /** The three lines. Only the first comes from the worker; the proof is always what Council saw itself. */
 export function summarizeWork({ changedFiles, reply, tests, editedTests, brokeRule, saved, next = '' }) {
   const goAhead = next && `Whether to go ahead with this: ${next}`;
@@ -225,6 +258,7 @@ export function summarizeWork({ changedFiles, reply, tests, editedTests, brokeRu
     setup: "Not proven. Council couldn't set up your project to run its tests.",
     rewired: "Not proven. This change altered how your project's tests run.",
     none: 'Not proven. Council found no tests it can run in this project.',
+    text: "Only text changed, so your project's tests were not run.",
   }[tests.state];
   let decide = plainLine(reply.decide) || (tests.state === 'passed'
     ? "Whether to keep it. Your own files haven't been touched."
@@ -248,6 +282,8 @@ export function readWork(runId, { runsDir = getDefaultRunsDir() } = {}) {
   try {
     const work = JSON.parse(fs.readFileSync(file, 'utf8'));
     work.copies ??= work.details?.branch ? [{ folder: work.details.folder, branch: work.details.branch }] : [];
+    // The tests somebody asked for afterwards were cut off: the work is as finished as it was
+    if (work.status === 'working' && !active.has(file) && work.again) return { ...work, status: 'done', testing: undefined, again: undefined };
     // Only the second look was cut off: the work itself was finished and saved
     if (work.status === 'working' && !active.has(file) && work.looking) return { ...work, status: 'done', looking: undefined, look: { ...work.looking, problem: 'Council was closed before the second look was finished.' } };
     return work.status === 'working' && !active.has(file)
@@ -416,18 +452,7 @@ export function startApprovedWork({
         saved = commit.code === 0;
         mine.commit = git(top, 'rev-parse', 'HEAD').trim();
         if (!saved) reason = `The work is in the folder but could not be saved on the branch: ${scanSecrets(commit.err || commit.out, true).text.trim().slice(-400)}`;
-        let baseManifest = null;
-        try { baseManifest = git(dir, 'show', `${base}:./package.json`); } catch { /* the project had none */ }
-        tests = await runTests(dir, baseManifest, (testing) => { save({ testing }); if (testing === 'tests') did('tests'); });
-        if (['passed', 'failed'].includes(tests.state)) did('tests', { ok: tests.state === 'passed', end: new Date().toISOString() });
-        if (tests.state === 'failed' && saved) {
-          // Only blame the change if the same tests passed without it
-          git(top, 'checkout', '-q', '--force', '--detach', base);
-          const without = await runTests(dir, null, () => { save({ testing: 'without' }); did('without'); });
-          did('without', { ok: without.state === 'passed', end: new Date().toISOString() });
-          git(top, 'checkout', '-q', '--force', branch);
-          if (without.state !== 'passed') tests.state = 'already_failing';
-        }
+        tests = await tryOut({ repoPath, top, base, branch, files: changedFiles, saved, save, did });
       }
       delete work.testing; // only while it runs
       delete work.then;
@@ -464,7 +489,7 @@ export function startApprovedWork({
           tests: tests.state,
           editedTests,
           ...(brokeRule ? { brokeRule } : {}),
-          testOutput: ['failed', 'already_failing', 'setup'].includes(tests.state) ? scanSecrets(tests.output || '', true).text : '',
+          testOutput: outputOf(tests),
           leftOut,
           reason,
         },
@@ -616,6 +641,46 @@ async function removeCopy(repoPath, { folder, branch }, { force }) {
     try { git(repoPath, 'branch', '-D', branch); } catch { return false; }
   }
   return true;
+}
+
+/**
+ * Runs the project's tests on finished work where Council left them out because only text changed. Returns at once; `done` settles
+ * when what they said is saved. If they cannot be run after all, the work stays exactly as it was.
+ */
+export function testWork({ runId, repoPath, runsDir = getDefaultRunsDir() }) {
+  const file = workFile(runId, runsDir), work = readWork(runId, { runsDir }), copy = work?.copies.at(-1);
+  if (active.has(file) || work?.status === 'working') throw new Error(BUSY);
+  if (!copy || work.status !== 'done' || work.kept || work.details?.tests !== 'text') throw new Error('There is nothing here to run the tests on.');
+  if (!fs.existsSync(copy.folder)) throw new Error('The copy is no longer on this computer.');
+  if (git(copy.folder, 'status', '--porcelain').trim() || git(copy.folder, 'branch', '--show-current').trim() !== copy.branch) throw new Error('Somebody changed the copy by hand, so the tests would not be about this work any more.');
+  const earlier = structuredClone(work);
+  const save = (patch) => { Object.assign(work, patch); writeJsonAtomic(file, work); return work; };
+  const did = (id, more = {}) => {
+    const had = work.log?.find((x) => x.id === id);
+    if (had) Object.assign(had, more); else work.log = [...(work.log || []), { id, at: new Date().toISOString(), ...more }];
+    save({});
+  };
+  active.add(file);
+  save({ status: 'working', trying: true, again: true, startedAt: new Date().toISOString(), log: (work.log || []).filter((x) => x.id !== 'tests') });
+  const done = (async () => {
+    try {
+      const { changedFiles } = work.details, tests = await tryOut({ repoPath, top: copy.folder, base: work.copy.base, branch: copy.branch, files: changedFiles, save, did, always: true });
+      delete work.testing;
+      delete work.again;
+      save({
+        status: 'done', startedAt: earlier.startedAt, canRetry: tests.state === 'failed' || Boolean(work.details.brokeRule),
+        summary: summarizeWork({ changedFiles, reply: { changed: work.summary.changed, decide: work.note }, tests, saved: true, brokeRule: work.details.brokeRule }),
+        details: { ...work.details, tests: tests.state, testOutput: outputOf(tests) },
+      });
+    } catch (err) {
+      for (const key of Object.keys(work)) delete work[key];
+      save({ ...earlier, details: { ...earlier.details, reason: `The tests could not be run: ${scanSecrets(String(err.message || err), true).text.slice(0, 400)}` } });
+    } finally {
+      active.delete(file);
+    }
+    return work;
+  })();
+  return { work: { ...work }, done };
 }
 
 /** Runs one decision about finished work at a time. */

@@ -68,7 +68,7 @@ test('the check says which tests run, and forgets it when they are over', async 
 
 test('while the tests run it says that the computer does it', () => {
   const { testingNow } = page({});
-  assert.deepEqual(testingNow({ trying: true, testing: 'tests', then: 'Claude Opus' }), ['Your computer is running your project\u2019s own tests', 'On the copy, with this change in it. No AI is at work.']);
+  assert.deepEqual(testingNow({ trying: true, testing: 'tests', then: 'Claude Opus' }), ['Your computer runs the tests', 'Your project\u2019s own tests, on the copy with this change in it. No AI is at work.']);
   assert.match(testingNow({ trying: true, testing: 'without' })[1], /^Your computer runs them, no AI/);
 });
 
@@ -87,11 +87,12 @@ test('the running list says what was done, what goes on and what comes, and only
   const copy = { id: 'copy', at }, read = { id: 'read', at, files: ['src/a.mjs', 'src/b.mjs'] }, c = { files: new Map([['src/a.mjs', 1]]) };
   assert.deepEqual(list({}), ['now | Making a separate copy', 'later | The tests', 'later | A second look, by Opus', 'later | You decide']);
   assert.equal(list({ log: [copy] })[1], 'now | At work. No file has changed yet', 'a member that does not tell what it reads is not made up for');
-  assert.equal(list({ log: [copy, read] })[1], 'now | Reading: 2 files so far | b.mjs, a.mjs \u00b7 10 min');
+  assert.equal(list({ log: [copy, read] })[1], 'now | Reading: 2 files so far | b.mjs, a.mjs');
   assert.deepEqual(list({ log: [copy, read] }, c).slice(1, 3), ['done | Read 2 files | b.mjs, a.mjs', 'now | Changing files: 1 so far | a.mjs']);
   const tried = { trying: true, testing: 'tests' }, failed = { id: 'tests', at, end: at, ok: false };
-  assert.deepEqual(list({ ...tried, log: [copy, { id: 'tests', at }] }, c).slice(2), ['now | Running the tests | 10 min', 'later | A second look, by Opus', 'later | You decide']);
-  assert.deepEqual(list({ trying: true, testing: 'without', log: [copy, failed, { id: 'without', at }] }, c).slice(2, 4), ['bad | The tests failed', 'now | Running them without this change | 10 min']);
+  assert.deepEqual(list({ ...tried, log: [copy, { id: 'tests', at }] }, c).slice(2), ['now | Running the tests', 'later | A second look, by Opus', 'later | You decide']);
+  assert.deepEqual(list({ trying: true, testing: 'without', log: [copy, failed, { id: 'without', at }] }, c).slice(2, 4), ['bad | The tests failed', 'now | Running them without this change']);
+  assert.deepEqual(list({ trying: true, log: [copy, { id: 'tests', at, end: at, skipped: true }] }, c).slice(2), ['done | Only text changed, so no tests ran', 'later | A second look, by Opus', 'later | You decide']);
   assert.ok(!list({ trying: true, testing: 'without', log: [copy, failed, { id: 'without', at, end: at, ok: true }] }, c).join().includes('second look'), 'nobody looks at what goes back anyway');
   assert.equal(list({ trying: true, looking: { name: 'Opus' }, log: [copy, { id: 'tests', at, end: at, ok: true }, { id: 'look', at, files: ['src/a.mjs'] }] }, c)[3], 'now | A second look | 1 file read: a.mjs');
   assert.deepEqual(list({ status: 'done', then: undefined, details: { changedFiles: ['src/a.mjs'] }, look: { name: 'Opus', found: [] }, log: [copy, read, { id: 'tests', at, end: at, ok: true }] }),

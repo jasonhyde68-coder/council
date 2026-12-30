@@ -59,7 +59,7 @@ export const TREE_CSS = String.raw`
 @keyframes flowTreeFresh{0%{background:color-mix(in srgb,var(--who) 34%,transparent)}}
 #flowTree li.tree-foot::before{display:none}
 #flowTree .tree-foot{margin:0;padding:8px 8px 4px 0;color:var(--muted);font-size:12.5px;line-height:17px;overflow-wrap:anywhere}
-#flow.tree-under:not([data-mode="ask"],[data-mode="ideas"]) #flowPane:has(.work-steps.live){flex:none;margin-bottom:auto} /* the box to write in stays where it is while the tree grows */
+#flow.tree-under:not([data-mode="ask"],[data-mode="ideas"]) #flowPane:has(.work-steps.live){flex:none;margin-top:auto} /* the words stand right above the buttons, so the tree grows into the room between and moves nothing */
 #flow.tree-under .find-what:has(+.work-steps.live){display:none} /* narrow: who is at it, what goes on now, and the files */
 #flow.tall.forks #flowTop:has(.copy-box){margin-top:9px}
 .one-screen #folderList[data-look] .look-row b.was{color:var(--rose)}

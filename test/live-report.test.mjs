@@ -10,6 +10,23 @@ const ANSWER = JSON.stringify({ assumes: [{ what: 'Visitors pay in euros. ', che
   bugs_or_risks: [{ location: 'price.txt', issue: 'The font may lack the sign' }], recommended_action: 'Show the price in euros', my_case: 'It is small', confidence: 'high' }, null, 2);
 const upTo = (word) => partNow('```json\n' + ANSWER.slice(0, ANSWER.indexOf(word) + word.length));
 
+test('the talk with the Lead shows what it does right now, without drawing the talk anew', () => {
+  const src = fs.readFileSync(new URL('../src/lead-page.mjs', import.meta.url), 'utf8'), part = src.slice(src.indexOf('function leadThinks() {'), src.indexOf('\n}', src.indexOf('function leadThinks() {')) + 2);
+  const thing = () => ({ textContent: '', kids: 0, replaceChildren(b) { this.kids += 1; this.textContent = b.textContent; this.b = b; }, animate() {} });
+  const says = thing(), spot = thing(), state = { chatAsk: 'x', asking: [{ name: 'Claude' }] };
+  const leadThinks = new Function('state', 'document', 'LIVE_DOING', 'el', 'smallLook', 'restsNow', part + ';return leadThinks')(state,
+    { hidden: true, querySelector: () => ({ parentElement: { querySelector: () => says, lastChild: spot } }) }, { thinking: 'is thinking', other: 'writes its answer' }, (tag, c, text) => ({ ...thing(), textContent: text }), (b) => b, () => true);
+  leadThinks();
+  assert.equal(spot.kids, 0, 'nothing is made up when its app says nothing');
+  const now = (doing) => { state.liveProgress = { seats: [{ doing }] }; leadThinks(); };
+  now({ part: 'thinking', words: 'The tag comes first.', way: ['The tag comes first.'] });
+  assert.deepEqual([says.textContent, spot.textContent, spot.b.disabled], ['Claude is thinking\u2026', 'The tag comes first.', true]);
+  now({ part: 'thinking', words: 'The tag comes first.', way: ['The tag comes first.'] });
+  assert.equal(spot.kids, 1, 'the same thought is not drawn twice');
+  now({ part: 'other', words: '', way: ['The tag comes first.'] });
+  assert.deepEqual([says.textContent, spot.textContent], ['Claude writes its answer\u2026', 'The tag comes first.'], 'the last thought stays');
+});
+
 test('which part a member is in comes from what it has written so far', () => {
   assert.deepEqual(['Visitors pay', 'they know. ', 'Do it', 'One \\"small', 'font may', 'Show the', 'It is small', '"high'].map((w) => upTo(w).part),
     ['assumes', 'case_against', 'verdict', 'key_points', 'bugs_or_risks', 'recommended_action', 'my_case', 'confidence']);

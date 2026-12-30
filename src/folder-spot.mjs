@@ -84,7 +84,7 @@ const filesSeen = () => (folderNote?.busy ? 'Open · looking at its files…' : 
 /** What the place says now. When this changes, it is drawn again. */
 /** What Git says about this folder. Asked again after everything that can change it, never guessed in between. */
 let folderGit = null;
-const testWords = (t) => (t.moved ? 'changed since the tests ran' : t.state === 'passed' ? (!t.same ? 'tests passed before it was merged' : t.rewrote ? 'tests passed, some were rewritten' : 'tests passed') : { failed: 'tests failed', already_failing: 'tests were failing before too', setup: 'tests could not run', rewired: 'changed how tests run' }[t.state] || 'no tests to run');
+const testWords = (t) => (t.moved ? 'changed since the tests ran' : t.state === 'passed' ? (!t.same ? 'tests passed before it was merged' : t.rewrote ? 'tests passed, some were rewritten' : 'tests passed') : { failed: 'tests failed', already_failing: 'tests were failing before too', setup: 'tests could not run', rewired: 'changed how tests run', text: 'only text, not tested' }[t.state] || 'no tests to run');
 /** The hash stands there once the last thing in the project came through Council. With Dev on it always does, with the branch. */
 function gitWords() {
   const g = folderGit, top = g?.landed?.[0];

@@ -78,7 +78,7 @@ Each piece is one change of its own, and the next one waits until the one before
 | D1 | The stages and the closing brief | The five cases: finished, failed check, disagreement, stopped, taken up again |
 | D2 (built) | Keep the name on what is missing. Hold the Lead's step back from the first answers | Every open question on the screen says who asked. No member gets the Lead's step before it has answered |
 | D3 | A small trial of the two fields, on questions the owner really has | At least half of what comes up is worth reading to them, and the answers are no worse. Real AI, so only on their word |
-| D4 | At most one fork in the line of stages, with one sentence and "Explore" | Someone finds it, looks, and is back at the same stage in one press. With nothing exceptional there is no fork |
+| D4 (first part built) | At most one fork in the line of stages, with one sentence and "Explore". It is there for a member that would have done something else, with "Chase this". Not there: a way someone found that nobody had asked for | Someone finds it, looks, and is back at the same stage in one press. With nothing exceptional there is no fork |
 | D5 | Side roads: a thought lines up behind the work that runs | The goal and its stage are the same after three side roads |
 | D6 | What was made of a question, next to the person's own words | They can send their own words with one press |
 | D7 | Measure the ready-made lenses | The owner wanted to use them before they were measured, so they are in, and the window says nobody measured them. One stays only when it beats the same question without it, judged blind. Always a choice |

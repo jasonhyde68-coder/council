@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -10,6 +10,11 @@ import { createDoor } from '../door/door.mjs';
 import { askMembers, keepDoor, outsideDoor, seatsForOutside } from '../src/outside.mjs';
 import { startStandaloneWebApp } from '../src/web-app.mjs';
 import { doorAtHome } from './helpers/door-at-home.mjs';
+
+// Never the members of whoever runs this
+const own = fs.mkdtempSync(path.join(os.tmpdir(), 'council-outside-'));
+Object.assign(process.env, { COUNCIL_HOME: own, COUNCIL_RUNS_DIR: path.join(own, 'runs') });
+after(() => fs.rmSync(own, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
 
 const BACK = 'http://127.0.0.1:9/back';
 const newKey = () => crypto.randomBytes(32).toString('hex');

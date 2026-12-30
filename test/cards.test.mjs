@@ -12,7 +12,7 @@ function page(store = {}, asks = {}) {
   const api = runInNewContext(CARDS_JS + `
     drawEdge = () => {}; slideAway = () => {}; drawWay = () => {}; shoot = () => {};
     function renderAll() { noteCard(); }
-    ({ cards, goHome, cardBack, cardForward, isAhead, openCard, edgeCards, renderAll, cardsAgain })`, {
+    ({ cards, goHome, cardBack, cardForward, isAhead, openCard, edgeCards, renderAll, cardsAgain, waitsAt })`, { workWords: (w) => 'words for ' + w.state,
     state, flow, standaloneCfg: {}, tabRestoring: false, folderLoading: false, folderRevision: 1, console, Date, JSON, queueMicrotask, requestAnimationFrame() {},
     document: { body: { classList: { toggle() {}, contains: () => true } }, getElementById: () => box }, flowEl: () => box, toggleRail() {}, hasFlow: () => true, currentFolder: () => '/shop',
     isIdle: () => state.activity === 'idle', stageOpen: () => (flow.behind ? 'answers' : flow.stage?.id || 'next'),
@@ -118,4 +118,27 @@ test('back never leads into another ask', async () => {
   assert.equal(p.now(), 'Consensus decision');
   await p.cardBack(); await settle();
   assert.equal(p.state.tablePlayback, false, 'home, not the answer to another question');
+});
+
+test('work that goes on by itself stays one card, so Back leads to where it was started', async () => {
+  const p = page();
+  await p.show({ chat: { id: 'c1', turns: [] } });
+  await p.answer('w', {}, { chat: null });
+  p.cards.trail.at(-1).key += '-earlier'; // it was at an earlier stage then
+  await p.show({});
+  assert.equal(p.cards.trail.length, 2, p.now());
+  assert.equal(p.cards.all.length, 2, 'the stage it went past is no card of its own');
+  await p.answer('w', { behind: 'w' });
+  assert.equal(p.cards.trail.length, 3, 'a stage somebody opened is');
+});
+
+test('a card asks for something only while that is really open', async () => {
+  const p = page();
+  const at = (state) => { p.state.left = { waiting: [{ runId: 'r1', state }] }; return p.waitsAt({ runId: 'r1' }); };
+  assert.equal(at('keep'), 'words for keep');
+  assert.equal(at('yes'), 'words for yes');
+  assert.equal(at('working'), '', 'while somebody else is at it, nobody has to do anything');
+  p.state.left = { waiting: [] };
+  assert.equal(p.waitsAt({ runId: 'r1' }), '', 'it was decided');
+  assert.equal(p.waitsAt({ chatId: 'c1' }), '');
 });

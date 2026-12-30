@@ -14,6 +14,7 @@ function shapeOf(a, b, zoom = 1) {
 const shapeAt = (s, p) => ({ translate: s.dx * (1 - p) + 'px ' + s.dy * (1 - p) + 'px', clipPath: 'inset(' + ['top', 'right', 'bottom', 'left'].map((k) => (s[k] * (1 - p) - 40 * Math.min(1, p) ** 4).toFixed(1) + 'px').join(' ') + ' round ' + (s.round + (15 - s.round) * Math.min(1, p)).toFixed(1) + 'px)' });
 function growFrom(panel, from) {
   if (!from?.w || restsNow() || !panel?.getClientRects().length) return; // it can be gone again by now
+  if (panel.dataset?.look) return void panel.animate([{ transform: 'translateX(46px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.23,1,.32,1)' }); // a card comes from the side, where the cards are
   const s = shapeOf(from, boxOf(panel), panel.currentCSSZoom || 1);
   springPlay(SPRINGS.menu, 0, [{ el: panel, draw: (p) => shapeAt(s, p) }]);
   for (const n of panel.children) n.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, delay: 50, fill: 'backwards', easing: 'ease-out' });
@@ -30,12 +31,16 @@ function goInto(box, to, look) {
 }
 const lookOf = (panel) => { const c = getComputedStyle(panel); return { background: c.backgroundColor, border: c.borderTopWidth + ' ' + c.borderTopStyle + ' ' + c.borderTopColor, borderRadius: c.borderTopLeftRadius }; };
 /** For a list that opens as a popover: 'spot' says what it belongs to right now. */
-function growsOutOf(panel, spot) {
+function growsOutOf(panel, spot, goesTo) {
   let from = null;
   panel.addEventListener('beforetoggle', (e) => {
     const at = spot();
     if (e.newState === 'open') { from = at && boxOf(at); queueMicrotask(() => growFrom(panel, from)); } // it has its place by then
-    else if (at?.isConnected && from) goInto(boxOf(panel), from, lookOf(panel));
+    else {
+      const other = goesTo?.();
+      if (other) goInto(boxOf(panel), boxOf(other), lookOf(panel));
+      else if (at?.isConnected && from) goInto(boxOf(panel), from, lookOf(panel));
+    }
   });
 }
 /** A picture of a page, from its small place to the whole one or back. Both show the same part of it. */

@@ -84,7 +84,7 @@ function liveRows() {
   return (state.liveProgress?.seats || []).map((s, k) => {
     const i = only ? only[k]?.chair ?? k : k, seat = seats[i], known = seat?.provider === s.provider, label = known ? formatChairLabels(seat) : { providerLabel: ownName(s.label || aiName(s.provider)) };
     const p = s.said || {}, found = s.status === 'complete' && inRoom(cleanPoint(p.step || p.why), 60);
-    return { i, state: s.status, name: label.providerLabel + (known ? liveNumber(i) : ''), said: p,
+    return { i, told: s, state: s.status, name: label.providerLabel + (known ? liveNumber(i) : ''), said: p,
       text: found || { complete: 'has answered', cooldown: 'is at its limit', failed: 'did not answer' }[s.status] || 'is still at it', opens: Boolean(found && (p.why || p.against)) };
   }).sort((a, b) => (order[a.i] ?? a.i) - (order[b.i] ?? b.i));
 }
@@ -196,7 +196,7 @@ async function stopAsk(b) {
   setToast('Everyone has answered already. Your next step is on its way.');
   renderAll();
 }
-const reading = () => live.open.size + live.peek.size > 0;
+const reading = () => live.open.size + live.peek.size > 0 || doingOpen();
 /** The mouse opens one answer after the other on its way down, and nothing above it moves. They fold when it leaves them all. */
 function setUpLive() {
   const pane = flowEl('flowPane');

@@ -4,11 +4,14 @@
  * A new ask starts without any. String.raw: no backticks or dollar-braces.
  */
 export const CARDS_CSS = String.raw`
-.flow-nav{display:none}
-.one-screen.has-way .flow-nav{display:inline-flex;align-items:center;gap:7px;width:auto;height:36px;margin-left:6px;padding:0 14px 0 10px;border:1px solid var(--line);border-radius:999px;background:none;color:var(--ink);font-size:13px;font-weight:550}
-.flow-nav .ico{width:15px;height:15px}
-.flow-nav:enabled:hover{border-color:var(--accent)!important;color:var(--accent)!important}
+#flowWay{display:none}
+.one-screen.has-way main.workspace>#flowWay{display:flex;order:9;align-self:center;box-sizing:border-box;margin:4px auto 8px;border:1px solid var(--line);border-radius:999px;background:var(--card);overflow:hidden}
+.one-screen .flow-nav{display:grid;place-items:center;width:46px;height:34px;min-height:0;margin:0;padding:0;border:0;border-radius:0;background:none;color:var(--ink)}
+.flow-nav .ico{width:17px;height:17px}
+.flow-nav:enabled:hover{color:var(--accent)!important}
+.one-screen .flow-nav:focus-visible{outline-offset:-3px}
 .one-screen .flow-nav:disabled{opacity:.32;cursor:default}
+@media (pointer:coarse){.one-screen .flow-nav{width:54px;height:44px}}
 /* The pages beside the main screen have the same way back, so the menu from before stays away */
 .one-screen.has-way #navTabs :is([data-view="start"],#tabReview),.one-screen.has-way #navTabs:not(:has(.nav-tab:not(.hidden,[data-view="start"],#tabReview))),.one-screen.has-way:not(.flow-on) #planRow{display:none!important}
 .one-screen.has-way:not(.flow-on) header.topbar>.top-right{margin-left:auto}
@@ -16,8 +19,7 @@ export const CARDS_CSS = String.raw`
 .one-screen #viewReview.calm #reviewPages{display:flex;align-items:center;justify-content:space-between;border:0;background:none}
 .one-screen #reviewPages .btn.more::after{content:'';flex:none;width:6px;height:6px;margin-left:9px;border-right:1.6px solid;border-bottom:1.6px solid;transform:translateY(-2px) rotate(45deg)}
 .one-screen:not(.calm-mode) #cardBack.first{animation:flowBackLit 2.4s ease-out 1}
-@keyframes flowBackLit{0%,55%{border-color:var(--accent);color:var(--accent)}}
-.flow-nav+.flow-nav{margin-left:0!important}
+@keyframes flowBackLit{0%,55%{color:var(--accent)}}
 .one-screen.has-card :is(#backToStartBtn,#directBackBtn,#shipBackBtn,#promptsBackBtn,#shiplistBackBtn,#neededBackBtn,.page-back){display:none}
 .one-screen.has-card #navTabs{display:none} /* Back and Home lead everywhere those did */
 .flow-edge{position:fixed;z-index:30;top:50%;right:0;display:flex;align-items:center;transform:translateY(-50%)}
@@ -31,6 +33,9 @@ export const CARDS_CSS = String.raw`
 .flow-edge.open .flow-fan{display:flex}
 .flow-thumb{flex:none;display:block;box-sizing:border-box;width:100%;padding:7px 7px 8px;border:1px solid var(--line);border-radius:13px;background:var(--card);box-shadow:0 3px 9px rgb(0 0 0/.14);color:var(--ink);font:inherit;text-align:left;cursor:pointer;animation:flow-fans .26s cubic-bezier(.23,1,.32,1) backwards;animation-delay:calc(var(--n)*32ms);transition:transform .16s ease-out,border-color .16s}
 .flow-thumb:is(:hover,:focus-visible){position:relative;border-color:var(--accent);transform:translateX(-6px)}
+.flow-thumb.waits,.flow-thumb.waits:is(:hover,:focus-visible){border-color:var(--amber);box-shadow:0 0 0 1px var(--amber),0 3px 9px rgb(0 0 0/.14)}
+.flow-edge .waits-word{display:block;padding:1px 5px 0;color:var(--amber);font-size:12.5px;font-style:normal;font-weight:600;line-height:17px}
+.flow-edge.waits .flow-grip i{border-color:var(--amber);color:var(--amber)}
 .flow-edge.pulls{opacity:0}
 .flow-thumb small{display:block;padding:0 5px;color:var(--ink);font-size:12.5px;font-weight:600;line-height:17px}
 .flow-thumb small+span{display:-webkit-box;margin:3px 5px 0;overflow:hidden;font:400 16px/1.25 var(--serif);-webkit-box-orient:vertical;-webkit-line-clamp:2}
@@ -44,8 +49,6 @@ export const CARDS_CSS = String.raw`
 .flow-sheet small{display:block;color:var(--muted);font-size:13px}
 .flow-sheet>span:not(.flow-shot){display:-webkit-box;margin-top:10px;overflow:hidden;color:var(--ink);font:400 clamp(26px,3.1vw,42px)/1.14 var(--serif);-webkit-box-orient:vertical;-webkit-line-clamp:5}
 @media (max-width:640px){
-.one-screen.has-way .flow-nav{width:36px;margin:0;padding:0;justify-content:center;border-radius:12px}.flow-nav span{display:none}
-@media (max-width:340px){.one-screen.has-way header.topbar > .header-brand .rail-brand{display:none}}
 .flow-grip{width:24px;height:104px}.flow-grip i{width:9px}.flow-grip i::after{left:3px}.flow-fan{right:20px;width:min(232px,calc(100vw - 40px))}}
 @media (max-height:460px){.flow-fan{max-height:calc(100dvh - 8px);padding-block:6px}.flow-grip{height:96px}}
 @media (prefers-reduced-motion:reduce){.flow-thumb{animation:none;transition:none}.flow-grip i{transition:none}}
@@ -56,6 +59,7 @@ export const CARDS_JS = String.raw`
 /* ---- Back, home, and the edge of every card ---- */
 const cards = { all: [], trail: [], ahead: [], ask: '', still: false, soon: false, asking: false, shown: '' };
 const CARD_PAGES = { review: 'The full answer', needed: 'Still open', changes: 'What changed', session: 'An earlier visit', idea: 'A goal of yours', ideas: 'Ideas', prompts: 'Questions to start from', shiplist: 'Saved ideas', direct: 'The instructions', ship: 'The check' };
+const cardName = (r, at) => (at === 'answers' ? 'All answers' : at === 'next' ? (consensus(r) ? 'Consensus decision' : r.fromLead ? 'From your Lead' : 'Next step') : { ask: 'What was asked', work: 'The work', check: 'The check', done: 'What is done' }[at] || STAGE_WORDS[at]);
 /** The card that is open, as something to come back to. Null at home, and nothing at all while something is on its way. */
 function cardNow() {
   if (state.paused || state.proseMode || folderLoading || !currentFolder()) return undefined;
@@ -77,9 +81,9 @@ function cardNow() {
   }
   if (mode === 'answer' || mode === 'behind') {
     const at = mode === 'answer' ? 'next' : stageOpen(r), who = at === 'answers' ? readsOf(r) : '', find = who ? openFind(r) : null;
-    const label = who ? (find ? 'What only ' : '') + memberName({ seat: who }) + (find ? ' saw' : ' answered') : at === 'answers' ? 'All answers' : at === 'next' ? (consensus(r) ? 'Consensus decision' : r.fromLead ? 'From your Lead' : 'Next step') : { ask: 'What was asked', work: 'The work', check: 'The check', done: 'What is done' }[at] || STAGE_WORDS[at];
+    const label = who ? (find ? 'What only ' : '') + memberName({ seat: who }) + (find ? ' saw' : ' answered') : cardName(r, at);
     const said = who && answersAtSeats(r).find((a) => a?.name === who)?.parsed;
-    return make(['r', r.runId, at, who, find ? find.i : ''].join('|'), label, { runId: r.runId, at, who, find: find ? find.i : null, details: Boolean(state.details),
+    return make(['r', r.runId, at, who, find ? find.i : ''].join('|'), label, { runId: r.runId, at, who, itself: !who && !flow.stage && !flow.behind, find: find ? find.i : null, details: Boolean(state.details),
       head: find ? find.what || '' : said ? said.recommended_action || said.verdict || '' : at === 'ask' ? thoughtOf(r.question) : at === 'answers' ? (consensus(r) && !r.agreedStep ? howSure({}, r).split(' \u00b7 ')[1].replace(/^./, (c) => c.toUpperCase()) : stageSays('answers', '', r)) : r.doFirst || thoughtOf(r.question) });
   }
   if (state.parentRunId) return make('f|' + state.parentRunId, 'Your follow-up', { parentRunId: state.parentRunId, parentRunTitle: state.parentRunTitle, goalId: state.activeGoalId, lens: state.lens || null, words: state.objective, head: state.objective.trim() || state.parentRunTitle });
@@ -121,6 +125,7 @@ function noteNow() {
       else {
         if (cards.ahead.at(-1) === c) cards.ahead.pop(); else cards.ahead = []; // another way was taken, so there is nothing ahead of it any more
         const asks = cards.trail.at(-1);
+        if (asks?.itself && now.itself && asks.runId === now.runId) { cards.trail.pop(); cards.all = cards.all.filter((x) => x !== asks); } // the work went on by itself, so it is still the same card
         if (asks?.parentRunId && !now.parentRunId) { // the follow-up was sent, or left
           cards.trail.pop();
           if (now.runId && now.runId !== asks.parentRunId) cards.all = cards.all.filter((x) => x !== asks);
@@ -141,7 +146,7 @@ function noteNow() {
   if (now) shoot(cards.trail.at(-1));
   keepCards();
 }
-/** Back, Forward and Home keep their places. What leads nowhere right now only goes quiet. */
+/** Back, Home and Forward stand at the bottom, always in the same place, on every page that has somewhere to go. What leads nowhere right now only goes quiet. */
 const isAhead = () => { const c = cards.ahead.at(-1); return c && c.folder === currentFolder() && isIdle() && !state.chatAsk ? c : null; };
 function drawWay() {
   const open = document.body.classList.contains('has-card'), next = isAhead();
@@ -167,6 +172,7 @@ function shoot(c) {
     if (!from?.offsetWidth || !from.attachShadow) return;
     shots.delete(c.key);
     let copy = from.cloneNode(true);
+    copy.querySelector('#flowWay')?.remove(); // the way out is no part of the picture
     copy.style.cssText += ';display:' + getComputedStyle(from).display + '!important;position:absolute;inset:0;margin:0;width:' + from.offsetWidth + 'px;height:' + from.offsetHeight + 'px';
     // What is around it comes along empty, because its look depends on where it stands
     for (let n = from.parentElement; n && n !== document.body; n = n.parentElement) { const around = n.cloneNode(false); around.style.cssText = 'display:contents!important'; around.append(copy); copy = around; }
@@ -259,6 +265,17 @@ function slideAway() {
   const s = sheetOf(c);
   pictureFrom(s, { x: innerWidth - 36, y: innerHeight / 2 - 40, w: 60, h: 80 }, true).then(() => s.remove());
 }
+/** New work comes in on the same screen: what was there steps back and fades, and waits at the edge. */
+function stepBack() {
+  const c = cards.trail.at(-1);
+  if (!c || restsNow() || !shots.has(c.key)) return () => {};
+  const s = sheetOf(c), page = flowEl('flow');
+  s.style.transform = 'none';
+  return () => {
+    s.animate([{ transform: 'none', opacity: 1 }, { transform: 'scale(.955)', opacity: 0 }], { duration: 340, easing: 'cubic-bezier(.3,0,.2,1)' }).finished.catch(() => {}).then(() => s.remove());
+    page.animate([{ transform: 'translateX(54px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, delay: 60, easing: 'cubic-bezier(.23,1,.32,1)', fill: 'backwards' });
+  };
+}
 async function pullOpen(c, s = null, from = 1, small = null) {
   const spot = small?.getClientRects().length ? boxOf(small) : null; // the picture that was pressed becomes the page
   shutFan();
@@ -277,16 +294,20 @@ function edgeCards() {
   const open = cards.trail.at(-1), folder = currentFolder();
   return cards.all.filter((c) => c !== open && c.folder === folder && askOfCard(c) === cards.ask && !(c.key.startsWith('f|') && !c.words?.trim())).slice(-7).reverse();
 }
+/** What somebody has to decide at this card, in words. Nothing while it is being worked on, and nothing once it is decided. */
+const waitsAt = (c) => { const w = c?.runId && (state.left?.waiting || []).find((x) => x.runId === c.runId); return w && ['keep', 'fix', 'stuck', 'yes', 'yours', 'split', 'files', 'blocked'].includes(w.state) ? workWords(w) : ''; };
 let fanWait = 0;
 function shutFan() { clearTimeout(fanWait); const box = flowEl('cardEdge'); box?.classList.remove('open'); box?.firstChild.setAttribute('aria-expanded', 'false'); }
 function openFan() { clearTimeout(fanWait); const box = flowEl('cardEdge'); box.classList.add('open'); box.firstChild.setAttribute('aria-expanded', 'true'); }
 function drawEdge() {
   const box = flowEl('cardEdge');
   if (!box) return;
-  const list = isIdle() && !state.chatAsk ? edgeCards() : [], key = JSON.stringify(list.map((c) => [c.key, c.label, c.head]));
+  const list = isIdle() && !state.chatAsk ? edgeCards() : [], waits = list.map((c, i) => (list.findIndex((x) => x.runId === c.runId) === i ? waitsAt(c) : '')); // several cards of one answer: only the last one asks
+  const key = JSON.stringify(list.map((c, i) => [c.key, c.label, c.head, waits[i]]));
   if (key === cards.shown || (cards.shown && box.classList.contains('open') && box.matches(':hover'))) return; // not under the pointer
   cards.shown = key;
   box.hidden = !list.length;
+  box.classList.toggle('waits', waits.some(Boolean));
   if (!list.length) return shutFan();
   const [grip, fan, big] = box.children;
   big.replaceChildren();
@@ -296,19 +317,24 @@ function drawEdge() {
     b.type = 'button';
     b.style.setProperty('--n', i);
     const head = String(c.head || '').replace(/\s+/g, ' ').slice(0, 160), shot = shotOf(c, innerWidth > 640 ? 218 : 182, .62);
-    b.append(...(shot ? [shot] : []), el('small', '', c.label), ...(head && !shot ? [el('span', '', head)] : []));
-    if (head) b.setAttribute('aria-label', c.label + ': ' + head);
+    b.append(...(shot ? [shot] : []), el('small', '', c.label), ...(head && !shot ? [el('span', '', head)] : []), ...(waits[i] ? [el('em', 'waits-word', waits[i])] : []));
+    if (waits[i]) b.classList.add('waits');
+    if (head) b.setAttribute('aria-label', c.label + ': ' + head + (waits[i] ? '. ' + waits[i] : ''));
     b.onclick = () => pullOpen(c, null, 1, shot);
     // Pointing at one shows it large enough to read
-    const large = (e) => { if (e.pointerType === 'touch' || innerWidth < 900 || !shot) return; big.replaceChildren(shotOf(c, Math.min(720, innerWidth - 420), .7)); big.onclick = () => pullOpen(c, null, 1, big.firstChild); };
+    const large = (e) => { if (e.pointerType === 'touch' || innerWidth < 900 || !shot) return; big.replaceChildren(shotOf(c, Math.min(720, innerWidth - 420), .7)); big.onclick = () => pullOpen(c, null, 1, big.firstChild); big.card = c; };
     b.addEventListener('pointerenter', large);
     b.addEventListener('focus', large);
     return b;
   }));
 }
-function setUpCards(after) {
-  const nav = (id, word, path, go) => { const b = el('button', 'icon-btn flow-nav'); b.type = 'button'; b.id = id; b.title = word; b.setAttribute('aria-label', word); b.innerHTML = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">' + path + '</svg><span>' + word + '</span>'; b.onclick = go; return b; };
-  after.after(nav('cardBack', 'Back', '<path d="m15 5-7 7 7 7"/>', cardBack), nav('cardForward', 'Forward', '<path d="m9 5 7 7-7 7"/>', cardForward), nav('cardHome', 'Home', '<path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/>', goHome));
+function setUpCards(page) {
+  const nav = (id, word, path, go) => { const b = el('button', 'icon-btn flow-nav'); b.type = 'button'; b.id = id; b.title = word; b.setAttribute('aria-label', word); b.innerHTML = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">' + path + '</svg>'; b.onclick = go; return b; };
+  const way = el('nav');
+  way.id = 'flowWay';
+  way.setAttribute('aria-label', 'Back, home and forward');
+  way.append(nav('cardBack', 'Back', '<path d="m15 5-7 7 7 7"/>', cardBack), nav('cardHome', 'Home', '<path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/>', goHome), nav('cardForward', 'Forward', '<path d="m9 5 7 7-7 7"/>', cardForward));
+  page.append(way);
   const box = el('div', 'flow-edge'), grip = el('button', 'flow-grip'), fan = el('div', 'flow-fan'), big = el('div', 'flow-big');
   box.id = 'cardEdge';
   box.hidden = true;
@@ -317,6 +343,7 @@ function setUpCards(after) {
   fan.setAttribute('role', 'group');
   fan.setAttribute('aria-label', 'Cards of this ask');
   big.setAttribute('aria-hidden', 'true');
+  whenMouseSettles(big, 22, () => { const c = big.card; if (c && big.firstChild) goCloser(c, big.firstChild, (pic) => pullOpen(c, null, 1, pic), 2); });
   grip.append(el('i'));
   box.append(grip, fan, big);
   document.body.append(box);

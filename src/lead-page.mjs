@@ -352,7 +352,7 @@ function afterAnswer(t) {
   // One AI said this, and everyone knows that. Only what it did not get is worth a word
   const missed = state.chat.context?.missed || [], by = el('small', 'talk-by', missed.length ? 'It did not get ' + inWords(missed.slice(0, 3)) + ', which did not fit with the rest.' : '');
   const open = (state.chat.open || []).length;
-  if (open) { const more = el('button', 'rail-add', open + ' still needed from this chat'); more.type = 'button'; more.onclick = openNeeded; by.append(' ', more); }
+  if (open) { const more = el('button', 'rail-add', open + ' still needed from this chat'); more.type = 'button'; more.onclick = openNeeded; lookInto(more, { kind: 'Still needed from this chat', lines: () => (state.chat?.open || []).map((o) => ['', o.what]), card: { key: 'v|needed|', label: 'Still open', view: 'needed', runId: '', chatId: '', commit: '', ideaOpen: '', sessionId: '', head: '' } }); by.append(' ', more); }
   const keep = el('button', 'rail-add', 'Save as…'); keep.type = 'button'; keep.title = SAVES; keep.onclick = () => saveSession(keep);
   by.append(' ', keep);
   out.push(by);
@@ -363,6 +363,7 @@ function drawTurn(t, i, all) {
   const turn = el('article', 'talk-turn');
   if (t.runId) {
     turn.append(talkBox('talk-council', 'The Council answered', t.step, 'See the full answer', () => openWork(t), last && !state.parentRunId));
+    lookInto(turn.lastChild.lastChild, { runId: t.runId });
     return turn;
   }
   turn.append(mineSaid(t.ask));
@@ -385,7 +386,9 @@ function leadBrief() {
 function stepBox(t, last) {
   if (t.workRunId) {
     const now = workOf(t.workRunId);
-    return talkBox('talk-next', now ? workWords(now) : 'This was done', t.next, now?.state === 'working' ? 'See how it goes' : now ? 'Look at it' : 'See what was done', () => openWork({ runId: t.workRunId }), ['keep', 'fix', 'stuck'].includes(now?.state));
+    const box = talkBox('talk-next', now ? workWords(now) : 'This was done', t.next, now?.state === 'working' ? 'See how it goes' : now ? 'Look at it' : 'See what was done', () => openWork({ runId: t.workRunId }), ['keep', 'fix', 'stuck'].includes(now?.state));
+    lookInto(box.lastChild, { runId: t.workRunId });
+    return box;
   }
   const save = last && !isSaved(t);
   if (!last || !t.worker) return talkBox('talk-next', isSaved(t) ? 'Next step, saved in your work' : 'Next step', t.next, save ? 'Save for later' : '', (b) => saveStep(t, b));
@@ -395,14 +398,21 @@ function stepBox(t, last) {
   return box;
 }
 const workOf = (runId) => (state.left?.waiting || []).find((w) => w.runId === runId);
+/** Whoever starts work sees it being done, without another press. Not when they went somewhere else in the meantime. */
+const standsAt = () => [currentFolder(), state.view, state.chat?.id, state.chatAsk, state.review?.runId, state.activity].join('|');
+async function showWork(runId, from) {
+  watchWork(runId);
+  if (standaloneCfg && standsAt() === from) await openWork({ runId, slides: true });
+}
 async function doStep(t, button) {
-  button.disabled = true;
+  const from = standsAt();
+  Object.assign(button, { disabled: true, textContent: 'Starting…' });
   const res = await callMcpTool('council_lead', { op: 'do', chat_id: state.chat?.id, at: t.at, worker_id: t.worker.id, goal_id: state.activeGoalId || undefined, ...ideaFolder() });
   const out = res.result?.structuredContent || {};
   if (out.chat && out.chat.id === state.chat?.id) state.chat = out.chat;
   if (out.left) state.left = out.left;
-  if (out.runId) watchWork(out.runId);
-  button.disabled = false;
+  if (out.runId) await showWork(out.runId, from);
+  Object.assign(button, { disabled: false, textContent: 'Do it' });
   renderAll();
   if (!out.runId) setToast(out.blocker || res.error || "The work couldn't be started.");
   else if (out.notLinked) setToast(out.notLinked);
@@ -546,6 +556,7 @@ async function openHere(item) {
   if (revision !== folderRevision || folder !== currentFolder() || turn !== openHere.turn) return;
   const review = res.result?.structuredContent?.review;
   if (!review) return setToast(res.error || 'That answer could not be opened.');
+  const slides = item.slides && stepBack();
   toggleRail(false); // only now: the list goes away from the answer, never from an empty page
   // What is half typed stays. The question of this answer was asked already, so it does not go back into the box
   const typed = state.objective && state.objective !== state.review?.question ? state.objective : '';
@@ -554,6 +565,7 @@ async function openHere(item) {
   document.getElementById('northStar').value = state.objective;
   persistTabState();
   renderAll();
+  slides?.();
   refreshWork();
 }
 const IDEA_STAGE_WORDS = {
@@ -892,7 +904,7 @@ const fixerOf = (p) => nowFixes[p.key] || p.worker || null;
 const canFix = (p) => !p.fixing && Boolean(fixerOf(p)) && (p.kind === 'agreed' || p.kind === 'warned');
 const ticked = new Set();
 async function fixPoints(keys, worker, button, brought = false) {
-  const label = button?.textContent;
+  const label = button?.textContent, from = standsAt();
   if (button) Object.assign(button, { disabled: true, textContent: 'Starting…' });
   const res = await callMcpTool('council_left', { op: 'fix', points: keys, worker_id: worker?.id || '', brought, visit: thisVisit(), ...ideaFolder() });
   const out = res.result?.structuredContent || {};
@@ -900,7 +912,7 @@ async function fixPoints(keys, worker, button, brought = false) {
   if (button) Object.assign(button, { disabled: false, textContent: label });
   if (out.runId) {
     keys.forEach((key) => ticked.delete(key));
-    watchWork(out.runId);
+    await showWork(out.runId, from);
   } else if (out.worker) keys.forEach((key) => { nowFixes[key] = out.worker; });
   redrawLists();
   renderAll();
@@ -909,13 +921,13 @@ async function fixPoints(keys, worker, button, brought = false) {
 }
 /** A step from an answer is started the way "Approve" on that answer does it. */
 async function startStep(p, button) {
-  const label = button.textContent;
+  const label = button.textContent, from = standsAt();
   Object.assign(button, { disabled: true, textContent: 'Starting…' });
   const res = await callMcpTool('council_authorize_next_action', { run_id: p.key, action_type: 'do_work', worker_id: fixerOf(p)?.id, ...ideaFolder() });
   const out = res.result?.structuredContent || {};
+  if (out.work) { await showWork(p.key, from); if (listOpen()) folderList.hidePopover(); } // until it is on the screen the button says so, and cannot start it twice
   Object.assign(button, { disabled: false, textContent: label });
-  if (out.work) watchWork(p.key);
-  else {
+  if (!out.work) {
     if (out.nextAction?.worker) nowFixes[p.key] = out.nextAction.worker;
     setToast(out.blocker || res.error || "The work couldn't be started.");
     redrawLists();
@@ -977,10 +989,11 @@ function pointRow(p, tick) {
   if (p.fixing) words.append(el('em', '', fixingWords(p)));
   else if (p.seen) words.append(seenBy(p.seen));
   row.append(words);
-  if (p.fixing) { row.append(button(p.fixing.state === 'working' ? 'See how it goes' : 'Look at it', () => openWork({ runId: p.fixing.runId }))); return row; }
+  if (p.fixing) { row.append(lookInto(button(p.fixing.state === 'working' ? 'See how it goes' : 'Look at it', () => openWork({ runId: p.fixing.runId })), { runId: p.fixing.runId })); return row; }
   if (canFix(p)) row.append(button('Fix it', (b) => fixPoints([p.key], who, b), doesIt(who)));
   else if (start) row.append(button('Do it', (b) => startStep(p, b), doesIt(who)));
-  else row.append(button(p.kind === 'step' ? 'Open it' : say('Follow up', 'Take it up'), () => (p.kind === 'step' && p.from?.runId ? openWork(p.from) : takeUp(p, p.from || {}))));
+  else if (p.kind === 'step' && p.from?.runId) row.append(lookInto(button('Open it', () => openWork(p.from)), { runId: p.from.runId }));
+  else row.append(button(p.kind === 'step' ? 'Open it' : say('Follow up', 'Take it up'), () => takeUp(p, p.from || {})));
   row.append(small('✓', 'Already done', () => markWork({ key: p.key, why: 'done' })), small('×', 'Not needed any more', () => markWork({ key: p.key, why: 'dropped' })));
   return row;
 }
@@ -1133,7 +1146,7 @@ function renderNeeded() {
     if (String(when || '') > t.at) t.at = String(when);
   };
   waitingHere.forEach((w) => {
-    const b = el('button', 'btn', WORK_WORDS[w.state][2]); b.type = 'button'; b.onclick = () => openWork(w);
+    const b = el('button', 'btn', WORK_WORDS[w.state][2]); b.type = 'button'; b.onclick = () => openWork(w); if (w.runId) lookInto(b, { runId: w.runId });
     const r = row(workWords(w) + (w.createdAt ? ' · ' + dayOf(w.createdAt) : ''), w.step || w.title, b, ...(['keep', 'working'].includes(w.state) ? [] : [small('✓', 'Take it off this list', () => markWork(w))]));
     const path = miniPath(w);
     if (path) r.children[0].append(path);

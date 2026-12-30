@@ -3,14 +3,15 @@ import test from 'node:test';
 import { JOURNEY_JS } from '../src/journey-page.mjs';
 import { whatWent } from '../src/journey.mjs';
 import { synthesizeAndSave } from '../src/synthesizer.mjs';
-import { readWork } from '../src/do-work.mjs';
+import { readWork, whatTestsSaid } from '../src/do-work.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { addLabel, project, write } from './helpers/work-project.mjs';
 
 const page = (state) => new Function('state', `const ownName = (n) => n; const closingBrief = () => [], pointGone = () => false; let flow = {}, copies = new Map();
-  ${JOURNEY_JS.slice(JOURNEY_JS.indexOf('const AI_NAMES'), JOURNEY_JS.indexOf('/** What is kept about a stage once'))}; return { liveStage, testingNow, pulseOf, faultIn };`)(state);
+  const treeShows = () => Boolean(state.tree);
+  ${JOURNEY_JS.slice(JOURNEY_JS.indexOf('const AI_NAMES'), JOURNEY_JS.indexOf('/** What is kept about a stage once'))}; return { liveStage, testingNow, pulseOf, faultIn, workSteps };`)(state);
 
 test('while members answer, a stage says what is known, and nothing where nothing is known', () => {
   const asked = [{ name: 'Claude' }, { name: 'Codex' }, { name: 'Gemini' }];
@@ -30,10 +31,10 @@ test('while members answer, a stage says what is known, and nothing where nothin
 
 test('the line to look away from claims no more than Council can see', () => {
   const { pulseOf } = page({}), at = Date.parse('2026-01-01T10:00:00Z'), w = { startedAt: '2026-01-01T10:00:00Z' }, min = 60000, files = (n) => ({ files: new Map([['a.js', at + n * min]]), limit: 15 });
-  assert.deepEqual(pulseOf(w, null, at + 5000), { tone: 'live', text: 'Just started · Nothing needed from you' });
-  assert.deepEqual(pulseOf(w, files(3.8), at + 4 * min), { tone: 'live', text: '4 min so far · A file changed just now · Nothing needed from you' });
+  assert.deepEqual(pulseOf(w, null, at + 5000), { tone: 'live', text: '' });
+  assert.deepEqual(pulseOf(w, files(3.8), at + 4 * min), { tone: 'live', text: '4 min so far' });
   assert.deepEqual(pulseOf(w, files(1), at + 6 * min), { tone: 'quiet', text: '6 min so far · No file has changed for 5 min. It is still running, and Council stops it after 15 min.' });
-  assert.match(pulseOf({ ...w, trying: true }, files(1), at + 9 * min).text, /Waiting for the tests to finish/);
+  assert.match(pulseOf({ ...w, trying: true }, files(1), at + 9 * min).text, /^9 min so far$/, 'the list above it says what it waits for');
 });
 
 test('a failed check names what failed in the words of the test, or names nothing', () => {
@@ -63,4 +64,36 @@ test('the check says which tests run, and forgets it when they are over', async 
   clearInterval(look);
   assert.equal('testing' in finished, false);
   assert.ok(seen.has('tests') || seen.has('without'), [...seen].join());
+});
+
+test('while the tests run it says that the computer does it', () => {
+  const { testingNow } = page({});
+  assert.deepEqual(testingNow({ trying: true, testing: 'tests', then: 'Claude Opus' }), ['Your computer is running your project\u2019s own tests', 'On the copy, with this change in it. No AI is at work.']);
+  assert.match(testingNow({ trying: true, testing: 'without' })[1], /^Your computer runs them, no AI/);
+});
+
+test('a long report starts at what failed, not at the end of what passed', () => {
+  const passed = Array.from({ length: 300 }, (_, i) => `✔ number ${i} is fine`).join('\n');
+  const said = whatTestsSaid(`${passed}\nℹ tests 301\nℹ pass 300\nℹ fail 1\n\n✖ failing tests:\n\n✖ the price is right\n  expected 5, got 6`);
+  assert.match(said, /^ℹ tests 301[^]*✖ the price is right[^]*got 6$/);
+  assert.equal(whatTestsSaid('x'.repeat(5000)).length, 3000, 'a report of another kind keeps its end');
+});
+
+test('the running list says what was done, what goes on and what comes, and only what is known', () => {
+  const { workSteps } = page({}), now = Date.parse('2026-01-01T10:10:00Z'), at = '2026-01-01T10:00:00Z', w = { status: 'working', worker: 'Sonnet', then: 'Opus' };
+  const list = (more, c) => workSteps({ ...w, ...more }, c, now).map((x) => [x.state, x.text, x.small].filter(Boolean).join(' | '));
+  const beside = page({ tree: true }).workSteps({ ...w, log: [{ id: 'copy', at }, { id: 'read', at, files: ['src/a.js'] }], details: { changedFiles: ['src/b.js'] } }, null, now);
+  assert.deepEqual(beside.slice(1, 3).map((x) => x.small.replace(/ ?·? ?\d+ min.*/, '')), ['', ''], 'names that stand in the tree are not said again');
+  const copy = { id: 'copy', at }, read = { id: 'read', at, files: ['src/a.mjs', 'src/b.mjs'] }, c = { files: new Map([['src/a.mjs', 1]]) };
+  assert.deepEqual(list({}), ['now | Making a separate copy', 'later | The tests', 'later | A second look, by Opus', 'later | You decide']);
+  assert.equal(list({ log: [copy] })[1], 'now | At work. No file has changed yet', 'a member that does not tell what it reads is not made up for');
+  assert.equal(list({ log: [copy, read] })[1], 'now | Reading: 2 files so far | b.mjs, a.mjs \u00b7 10 min');
+  assert.deepEqual(list({ log: [copy, read] }, c).slice(1, 3), ['done | Read 2 files | b.mjs, a.mjs', 'now | Changing files: 1 so far | a.mjs']);
+  const tried = { trying: true, testing: 'tests' }, failed = { id: 'tests', at, end: at, ok: false };
+  assert.deepEqual(list({ ...tried, log: [copy, { id: 'tests', at }] }, c).slice(2), ['now | Running the tests | 10 min', 'later | A second look, by Opus', 'later | You decide']);
+  assert.deepEqual(list({ trying: true, testing: 'without', log: [copy, failed, { id: 'without', at }] }, c).slice(2, 4), ['bad | The tests failed', 'now | Running them without this change | 10 min']);
+  assert.ok(!list({ trying: true, testing: 'without', log: [copy, failed, { id: 'without', at, end: at, ok: true }] }, c).join().includes('second look'), 'nobody looks at what goes back anyway');
+  assert.equal(list({ trying: true, looking: { name: 'Opus' }, log: [copy, { id: 'tests', at, end: at, ok: true }, { id: 'look', at, files: ['src/a.mjs'] }] }, c)[3], 'now | A second look | 1 file read: a.mjs');
+  assert.deepEqual(list({ status: 'done', then: undefined, details: { changedFiles: ['src/a.mjs'] }, look: { name: 'Opus', found: [] }, log: [copy, read, { id: 'tests', at, end: at, ok: true }] }),
+    ['done | Made a separate copy', 'done | Read 2 files | b.mjs, a.mjs', 'done | Changed 1 file | a.mjs', 'proved | The tests passed', 'done | Opus found nothing wrong']);
 });

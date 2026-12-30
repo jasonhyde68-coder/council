@@ -242,7 +242,8 @@ function askRow(a, here) {
   const lead = a.parts.findLast((p) => p.kind === 'lead');
   press.append(askSign(a.council ? { council: true } : lead || {}), words);
   press.onclick = () => { hideGlance(); box.classList.add('opening'); Promise.resolve(openAsk(a)).finally(() => box.classList.remove('opening')); };
-  if (!open) press.glance = () => glanceAt(a); // unfolded, it is all there already
+  if (!open && a.row?.runId) lookInto(press, { runId: a.row.runId }); // it waits for something, so the card has the button for it
+  else if (!open) press.glance = () => glanceAt(a); // unfolded, it is all there already
   const more = el('button', 'ask-more');
   more.type = 'button';
   more.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
@@ -296,9 +297,10 @@ function setUpGlance(list) {
   askGlance.setAttribute('popover', 'manual');
   askGlance.setAttribute('aria-hidden', 'true'); // it repeats what a press opens
   document.body.append(askGlance);
-  list.addEventListener('pointermove', (e) => {
+  const areas = [list, document.getElementById('workFoot')].filter(Boolean);
+  for (const area of areas) area.addEventListener('pointermove', (e) => {
     if (e.pointerType !== 'mouse' || e.buttons || !(e.movementX || e.movementY)) return;
-    const press = e.target.closest('.ask-open');
+    const press = e.target.closest('.ask-open,.done-row');
     if (!press?.glance) return hideGlance();
     if (press === glancing.from || press === glancing.next) return;
     clearTimeout(glancing.wait);
@@ -306,7 +308,7 @@ function setUpGlance(list) {
     // The first one waits a moment, so nothing pops up on the way through. From one to the next it goes along
     glancing.wait = setTimeout(() => { if (press.isConnected) showGlance(press); else hideGlance(); }, glancing.from ? 40 : 220);
   });
-  for (const type of ['pointerleave', 'pointerdown', 'scroll', 'wheel']) list.addEventListener(type, hideGlance, { passive: true });
+  for (const area of areas) for (const type of ['pointerleave', 'pointerdown', 'scroll', 'wheel']) area.addEventListener(type, hideGlance, { passive: true });
 }
 /** In a narrow window the list lies over the page. It slides in, and slides off what was opened from it. */
 function slideRail(rail, opens) {
@@ -366,12 +368,12 @@ function drawAsks(list) {
 function renderYourWork() {
   const foot = document.getElementById('workFoot');
   if (!foot || !standaloneCfg) return;
-  const waiting = (state.left?.waiting || []).filter((w) => !['working', 'keep', 'stuck', 'fix'].includes(w.state)).length, open = allOpen().filter((p) => !p.fixing).length;
+  const steps = (state.left?.waiting || []).filter((w) => !['working', 'keep', 'stuck', 'fix'].includes(w.state)), points = allOpen().filter((p) => !p.fixing), waiting = steps.length, open = points.length;
   const last = state.left?.sessions?.[0] || null, done = last ? doneIn(last).length : 0, rows = [];
-  const line = (text, n, go) => { const b = el('button', 'done-row'); b.type = 'button'; b.append(el('span', '', text), el('b', '', n)); b.onclick = go; rows.push(b); };
-  if (waiting + open) line('Everything still open', String(waiting + open), openNeeded);
+  const line = (text, n, go, few) => { const b = el('button', 'done-row'); b.type = 'button'; b.append(el('span', '', text), el('b', '', n)); b.onclick = () => { hideGlance(); go(); }; if (few?.length) b.glance = () => [...few.slice(0, 6).map((t) => el('p', '', inRoom(String(t || ''), 22))), ...(few.length > 6 ? [el('p', '', 'and ' + (few.length - 6) + ' more')] : [])]; rows.push(b); };
+  if (waiting + open) line('Everything still open', String(waiting + open), openNeeded, [...steps.map((w) => w.step || w.title), ...points.map((p) => p.what)]);
   else if (state.left?.wants?.length) line('What you want this to be', '', openNeeded);
-  if (done) line(last.now ? 'Done this session' : 'Done last time, ' + dayOf(last.from), String(done), () => openSession(last.id));
+  if (done) line(last.now ? 'Done this session' : 'Done last time, ' + dayOf(last.from), String(done), () => openSession(last.id), doneIn(last).map((d) => d.text));
   if (state.takenOff && !state.takenOff.key) rows.push(undoLine());
   foot.replaceChildren(...rows);
   document.getElementById('railNeededCount').textContent = open;

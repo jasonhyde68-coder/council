@@ -83,10 +83,10 @@ test('the copy tells which files were really written, and is quiet once the work
 
 test('one dot for each file that was written, none for a look that finds nothing new, and the copy leaves when it is kept', () => {
   const page = renderInteractiveFlightCard();
-  const js = page.slice(page.indexOf('/** The latest about one piece of work.'), page.indexOf('/** After a yes the main screen comes back'));
-  const copies = new Map(), dots = [];
-  const { copySeen, copyGone } = runInNewContext(js + '; ({ copySeen, copyGone })', { copies, Map, bringPiece: (c) => dots.push(c.last), drawFlow() {}, drawCopy() {}, drawPulse() {} });
-  const see = (now, work = { status: 'working', worker: 'Sonnet', by: 'claude' }) => { dots.length = 0; copySeen('r1', { work, folder: '/shop', now }); return [copies.get('r1')?.at, copies.get('r1')?.count, dots.length]; };
+  const js = page.slice(page.indexOf('/** The latest about one piece of work.'), page.indexOf('/** After a yes the work itself'));
+  const copies = new Map(), dots = [], between = [];
+  const { copySeen, copyGone } = runInNewContext(js + '; ({ copySeen, copyGone })', { copies, Map, bringPiece: (c) => dots.push(c.last), drawFlow() {}, drawCopy() {}, drawPulse() {}, copyHere: () => copies.get('r1'), copyBox: { classList: { add: (c) => between.push(c), remove() {} } }, setTimeout() {}, clearTimeout() {} });
+  const see = (now, work = { status: 'working', worker: 'Sonnet', by: 'claude' }) => { dots.length = 0; copySeen('r1', { work, folder: '/shop', now }); assert.equal(between.splice(0).length, dots.length ? 1 : 0, 'the dots between the folders blink only when a file really went across'); return [copies.get('r1')?.at, copies.get('r1')?.count, dots.length]; };
   assert.deepEqual(see(null), ['making', 0, 0]);
   assert.deepEqual(see({ files: [] }), ['open', 0, 0]);
   assert.deepEqual(see({ files: [['a.js', 1], ['b/c.js', 2]] }), ['open', 2, 2]);

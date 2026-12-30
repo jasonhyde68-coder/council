@@ -48,6 +48,7 @@ import { addToTrail, dropTrail } from './trail.mjs';
 import { dropNote, keepNote, notesScript, pageNotes } from './page-notes.mjs';
 import { addToStep, alonePoints, approveStep, tweakStep, findsForPage, lookUpFinds, whoLooks, withAdded } from './finds.mjs';
 import { lookAtWork } from './second-look.mjs';
+import { fileChange, workTree } from './work-tree.mjs';
 import { attachWork, canCopy, checkerFor, WORK_LIMIT_MIN, checkPoints, commitChanges, copyNow, copyToOpen, discardWork, keepWork, showWork, someoneWorks, startApprovedWork, readWork, workChanges, workerFor, workerReady } from './do-work.mjs';
 import { askAnswered, nameAsk, startAsk } from './asks.mjs';
 import { changeNotes, putAway, putBack } from './sessions.mjs';
@@ -1177,6 +1178,13 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       if (run.workspacePath && run.workspacePath !== '__general__') resolveRepo(run.workspacePath);
       const work = showWork(run, canWork);
       return { structuredContent: { work, folder: run.workspacePath || '', ...(args.look ? { now: await copyNow(work), limit: WORK_LIMIT_MIN } : {}) } };
+    }
+
+    if (name === 'council_tree') {
+      const run = loadSavedRun(args.run_id);
+      if (!run.workspacePath || run.workspacePath === '__general__') throw new Error('This was not asked about a folder.');
+      const repoPath = resolveRepo(run.workspacePath);
+      return { structuredContent: args.file ? { change: await fileChange({ run, repoPath, file: String(args.file) }) } : await workTree({ run, repoPath, ready: canWork.ready }) };
     }
 
     if (name === 'council_finds') {

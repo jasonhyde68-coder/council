@@ -28,6 +28,7 @@ export const FOLDER_SPOT_CSS = String.raw`
 .one-screen .copy-dots{flex:none;display:flex;gap:6px}
 .one-screen .copy-dots i{width:5px;height:5px;border-radius:50%;background:var(--accent);opacity:.4}
 .one-screen .copy-box[data-at="making"] .copy-dots i{animation:copyDots 1.2s calc(var(--n)*.14s) infinite}
+.one-screen .copy-box.brings .copy-dots i{animation:copyDots 1s calc(var(--n)*.14s) infinite}
 .one-screen .copy-box[data-at="kept"] .copy-dots i{animation:copyDots 1s calc((3 - var(--n))*.14s) 2 backwards}
 @keyframes copyDots{0%,60%,100%{opacity:.25}25%{opacity:1}}
 #flowTop .copy-spot{flex:0 1 auto;gap:9px;box-sizing:border-box;min-height:48px;padding:4px 15px 4px 11px;border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,var(--card) 62%,transparent);color:var(--ink);text-align:left;transition:border-color .5s,background-color .5s,opacity .3s}
@@ -112,7 +113,12 @@ function folderSpot() {
 }
 // ---- The separate copy: only of work that goes on now, and gone again once it is kept or thrown away ----
 const copies = new Map();
-const copyHere = () => (state.scope === 'repo' ? [...copies.values()].reverse().find((c) => folderKey(c.folder) === currentFolder()) : null);
+/** The copy of the work that is open, and otherwise the latest one of this folder. */
+const copyHere = () => {
+  if (state.scope !== 'repo') return null;
+  const all = [...copies.values()].reverse().filter((c) => folderKey(c.folder) === currentFolder()), open = ['ask', 'ideas'].includes(flow.mode) ? '' : state.review?.runId;
+  return all.find((c) => c.runId === open) || all[0] || null;
+};
 const copyBox = el('span', 'copy-box');
 copyBox.innerHTML = '<span class="copy-dots" aria-hidden="true">' + [0, 1, 2, 3].map((n) => '<i style="--n:' + n + '"></i>').join('') + '</span><button type="button" class="copy-spot">' + FOLDER_ICO + '</svg><span><b>Working copy</b><small role="status"></small></span></button>';
 const copySpot = copyBox.querySelector('.copy-spot');
@@ -126,7 +132,7 @@ function drawCopy() {
   if (copyBox.dataset.at === 'making' && c.at === 'open') { copyBox.classList.remove('comes'); void copyBox.offsetWidth; copyBox.classList.add('comes'); }
   copyBox.dataset.at = c.at;
   copyBox.style.setProperty('--by', 'var(--ai-' + (c.by || 'other') + ')');
-  const n = c.count, words = { making: 'Being made', open: c.last ? c.last + (n > 1 ? ' · ' + fileWord(n) : '') : c.worker + ' is reading', trying: (c.looks ? c.looks + ' looks at it' : 'Trying it out') + (n ? ' · ' + fileWord(n) : ''), done: fileWord(n) + (c.tests.state === 'none' ? '' : ' · ' + testWords(folderGit?.waiting?.find((w) => w.runId === c.runId)?.tests || c.tests)), stuck: 'Did not finish', kept: (c.hash ? c.hash + ' · ' : '') + 'kept' }[c.at];
+  const n = c.count, words = { making: 'Being made', open: n ? 'Changing · ' + fileWord(n) : c.read ? 'Reading · ' + fileWord(c.read) : 'At work', trying: c.looks ? 'Second look' : 'Trying it out', done: ((said) => (said === 'tests passed' ? 'Not kept yet' : said[0].toUpperCase() + said.slice(1)))(testWords(folderGit?.waiting?.find((w) => w.runId === c.runId)?.tests || c.tests)), stuck: 'Did not finish', kept: (c.hash ? c.hash + ' · ' : '') + 'kept' }[c.at];
   const small = copySpot.querySelector('small');
   if (small.textContent !== words) small.textContent = words;
   copySpot.title = c.at === 'kept' ? '' : c.worker + ' works in this copy. Your own files stay as they are until you keep it.';
@@ -166,6 +172,8 @@ function copySeen(runId, { work: w, folder, now, limit }) {
   if (w.status === 'done' && !w.details?.changedFiles?.length) return copyGone(runId, false);
   Object.assign(c, { worker: w.worker, by: w.by, at: w.status === 'failed' ? 'stuck' : w.status === 'done' ? 'done' : now?.trying ? 'trying' : now ? 'open' : 'making' });
   c.looks = now?.looking || '';
+  c.work = w;
+  c.read = (w.log || []).find((x) => x.id === 'read')?.files?.length || 0;
   copies.set(runId, c);
   c.tests = { state: w.details?.tests || 'none', rewrote: Boolean(w.details?.editedTests), same: true };
   const fresh = (now?.files || []).filter(([name, at]) => c.files.get(name) !== at).sort((a, b) => a[1] - b[1]);
@@ -178,6 +186,13 @@ function copySeen(runId, { work: w, folder, now, limit }) {
   drawCopy();
   drawPulse();
   fresh.slice(-6).forEach((_, i) => bringPiece(c, i * 170));
+  if (fresh.length && copyHere() === c) bringsNow();
+}
+/** The dots between the two folders blink while files are being written, and stand still as soon as nothing goes across. */
+function bringsNow() {
+  copyBox.classList.add('brings');
+  clearTimeout(bringsNow.ends);
+  bringsNow.ends = setTimeout(() => copyBox.classList.remove('brings'), 2400); // the next look comes after a second and a half
 }
 /** Kept: the dots run back and the folder itself lights up, because now something went into it. Thrown away: only the copy goes. */
 function copyGone(runId, kept, work = null) {
@@ -189,12 +204,13 @@ function copyGone(runId, kept, work = null) {
   drawFlow();
   drawCopy();
 }
-/** After a yes the main screen comes back, because that is where the copy can be seen filling up. */
-function watchFromHome(r) {
+/** After a yes the work itself is on the screen, whichever button said it. */
+function seeItDone(r) {
   if (!standaloneCfg || r.work?.status !== 'working' || state.review?.runId !== r.runId) return;
   copySeen(r.runId, { work: r.work, folder: state.repoPath, now: null });
   watchWork(r.runId);
-  document.getElementById('railNewBtn').click();
+  Object.assign(flow, { behind: '', stage: null });
+  Object.assign(state, { saidBy: null, proseMode: false });
 }
 const atFolder = () => inSight(document.getElementById('folderSpot'));
 /** Why it did not open, next to where someone looks for it. It stays until they try again. */
@@ -214,7 +230,7 @@ folderList.setAttribute('aria-label', 'Folders');
 document.body.append(folderList);
 folderList.addEventListener('toggle', (e) => {
   const spot = listFrom?.spot.isConnected ? listFrom.spot : document.getElementById('folderSpot'), open = e.newState === 'open';
-  spot?.setAttribute('aria-expanded', String(open));
+  if (!spot?.looks) spot?.setAttribute('aria-expanded', String(open)); // a quick look is no menu
   if (!open && (folderList.contains(document.activeElement) || (document.activeElement === document.body && !peek.on))) spot?.focus({ preventScroll: true });
   if (!open) peek.on = false;
 });
@@ -231,7 +247,7 @@ function peekAt(from, box, close) { peekPanel = { from, box, close, shut: 0 }; }
 function peekLeaves(target) {
   const p = peekPanel;
   if (!p) return;
-  if (target && (p.from.contains(target) || p.box.contains(target))) { clearTimeout(p.shut); p.shut = 0; return; }
+  if (target && (p.from.contains(target) || p.box.contains(target) || (listOpen() && (folderList.contains(target) || inCloser(target)) && p.box.contains(listFrom?.spot)))) { clearTimeout(p.shut); p.shut = 0; return; }
   if (!p.shut) p.shut = setTimeout(() => { p.shut = 0; if (peekPanel !== p || p.box.contains(document.activeElement)) return; peekPanel = null; p.close(); }, 220);
 }
 document.addEventListener('pointermove', (e) => {
@@ -242,7 +258,7 @@ document.addEventListener('pointermove', (e) => {
   peekLeaves(e.target);
   let n = e.target.closest?.('button,.depth-trigger,summary') || null;
   if (n && !n.peeks && n.tagName !== 'SUMMARY') n = null;
-  const inside = folderList.contains(e.target) || (listOpen() && n === listFrom?.spot);
+  const inside = folderList.contains(e.target) || inCloser(e.target) || (listOpen() && n === listFrom?.spot);
   if (inside || !peek.on) { clearTimeout(peek.shut); peek.shut = 0; }
   else if (listOpen() && !peek.shut) peek.shut = setTimeout(() => { peek.shut = 0; if (peek.on && !folderList.contains(document.activeElement)) folderList.hidePopover(); }, 220);
   for (const d of document.querySelectorAll('details[data-peek]')) if (!d.contains(e.target)) { delete d.dataset.peek; d.open = false; }
@@ -400,20 +416,38 @@ function openList(spot, draw, peeks = false) {
   if (again && listFrom?.spot === spot && peek.on && !peeks) { peek.on = false; return focus(); } // it stood open for the mouse, and now it stays
   if (again) { if (listFrom?.spot === spot && peeks) return; folderList.hidePopover(); if (listFrom?.spot === spot) return; }
   listFrom = { spot, draw };
+  delete folderList.dataset.look;
+  delete folderList.dataset.waits;
   draw();
   folderList.showPopover();
   placeList();
   peek.on = peeks;
+  clearTimeout(peek.shut); // the mouse went straight on from another button: that one's closing is not for this list
+  peek.shut = 0;
   if (!peeks) focus(); // nobody loses the place they type in because the mouse went by
   seeFolder();
 }
 function placeList() {
   const spot = listFrom.spot, zoom = spot.currentCSSZoom || 1, from = spot.getBoundingClientRect();
   const under = from.bottom + 6, room = innerHeight - under - 8;
-  folderList.style.maxHeight = room >= 220 ? Math.min(460, room / zoom) + 'px' : ''; // what was pressed stays in sight, and a long list scrolls
+  folderList.style.maxHeight = room >= 220 && !folderList.dataset.look ? Math.min(460, room / zoom) + 'px' : ''; // what was pressed stays in sight, and a long list scrolls
   const w = folderList.offsetWidth * zoom, h = folderList.offsetHeight * zoom;
   folderList.style.left = Math.max(8, Math.min(from.left, innerWidth - w - 8)) / zoom + 'px';
-  folderList.style.top = Math.max(8, Math.min(under, innerHeight - h - 8)) / zoom + 'px';
+  const rail = folderList.dataset.look && spot.closest('#rail')?.getBoundingClientRect();
+  if (rail && innerWidth - rail.right > w + 16) { // beside the list, so the next row stays in sight
+    folderList.style.left = (rail.right + 8) / zoom + 'px';
+    folderList.style.top = Math.max(8, Math.min(from.top, innerHeight - h - 8)) / zoom + 'px';
+    return;
+  }
+  const tree = spot.closest('#flowTree.beside')?.getBoundingClientRect();
+  if (tree && tree.left > w + 16) { // the same beside the files
+    folderList.style.left = (tree.left - w - 8) / zoom + 'px';
+    folderList.style.top = Math.max(8, Math.min(from.top - 8, innerHeight - h - 8)) / zoom + 'px';
+    return;
+  }
+  const above = folderList.dataset.look && h > room && from.top - 14 >= Math.min(h, 160); // a quick look never covers the button that a press is meant for
+  if (above && h > from.top - 14) folderList.style.maxHeight = (from.top - 14) / zoom + 'px';
+  folderList.style.top = (above ? from.top - 6 - folderList.offsetHeight * zoom : Math.max(8, Math.min(under, innerHeight - h - 8))) / zoom + 'px';
 }
 function openFolderList(peeks = false) {
   const spot = document.getElementById('folderSpot');

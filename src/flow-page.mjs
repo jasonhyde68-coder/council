@@ -120,7 +120,7 @@ body.one-screen.flow-on main.workspace>#flow{display:flex;flex:1 1 0;min-height:
 @media (max-width:1440px){#flow:not(.tall) .flow-model{font-size:13px;letter-spacing:-.01em}}
 #flow.close #flowStage{--words:48%;--names:2.1fr;--rest:3.1fr;width:98%}
 #flow.close .flow-name{white-space:normal}
-#flow.close .flow-name i{display:block;margin:0;line-height:13px}
+#flow:is(.close,.led) .flow-name i{display:block;margin:0;line-height:13px} /* what is left of the plan is never cut off */
 .flow-is{font-size:12.5px;font-weight:600;line-height:17px;color:var(--muted)}
 .flow-is:empty{display:none}
 .flow-is.warn{color:var(--amber)}
@@ -1132,6 +1132,8 @@ function fitFlow() {
   drawSlimBar();
   page.classList.toggle('close', room > 900 && room < 1160);
   const cut = () => page.matches('.tall') && [...page.querySelectorAll(shortNow() ? '.flow-name,.flow-ai' : '.flow-name')].some((name) => name.scrollWidth > name.clientWidth + 1);
+  page.classList.remove('led');
+  if (!page.matches('.tall,.brief,.close') && [...page.querySelectorAll('.flow-name')].some((name) => name.querySelector('i') && name.scrollWidth > name.clientWidth + 1)) page.classList.add('led');
   page.classList.toggle('many', !shortNow() && room / Math.max(1, count) < 64);
   page.classList.remove('stair', 'snug', 'low', 'lower', 'lowest');
   if (cut()) page.classList.add(page.matches('.many') ? 'stair' : 'snug'); // every name stays whole
@@ -1339,7 +1341,7 @@ function holdPath({ x, y, top, bottom, left, right }) {
 function lightThread() {
   const svg = flowEl('flowLines'), reads = [...document.querySelectorAll('.flow-seat')].findIndex((b) => b.getAttribute('aria-pressed') === 'true');
   const words = flow.said && flow.said.isConnected && flow.said.offsetParent ? flow.said : reads >= 0 && flow.mode === 'behind' ? flowEl('flowPane') : null;
-  const said = !words ? [] : words.dataset.by ? words.dataset.by.split(',').map(Number) : [reads];
+  const said = !words ? [] : words.dataset.by ? words.dataset.by.split(',').map(Number) : reads >= 0 ? [reads] : [];
   lightPath();
   const near = flow.near && flow.journey ? tookPart(flow.near) : [];
   const picks = flow.pick >= 0 ? [flow.pick] : near.length ? near : said, says = words && flow.mode !== 'work' && (flow.pick < 0 || said.includes(flow.pick)) ? said : [];

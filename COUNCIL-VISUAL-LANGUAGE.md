@@ -34,7 +34,7 @@ about working with them stays.
 | Eye in the color of a member | It looked at the finished work and found nothing wrong | Proof. Only the checkmark is that |
 | A picture that grows under the mouse | A closer look at a page that was open before. Nothing happens in it until a click makes it the real page | The page itself, or something new |
 | Yellow rim on a card | This one waits for the person, and the card says for what. It goes once that is decided | A warning, or something new |
-| Tinted band under the step | One result: green agrees, rose would do something else, amber only one saw it. Its member's thread runs into it when it opens | An error, or something to fix |
+| Tinted band under the step | One result: green agrees, rose would do something else, amber only one saw it, or they see it differently. Its member's thread runs into it when it opens | An error, or something to fix |
 | Small arrow | There is more behind this. Pointing shows it, a press keeps it | A way to another page |
 | Italic serif | The person's own words, everywhere | Anything an AI or Council says. The one exception is the small motto in the header |
 | Small picture of two folders, on a narrow home page | How Council works, shown once. The one thing that may move without work, and only when it opens or is pointed at | That something is being done now |

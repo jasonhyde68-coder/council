@@ -250,7 +250,7 @@ const followStop = () => { follow.speed = 0; cancelAnimationFrame(follow.frame);
 /** The closest thing around it that really scrolls, but never the page itself. */
 function scrollsAround(n) {
   for (; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
-    if (/^(TEXTAREA|INPUT|SELECT)$/.test(n.tagName)) return null;
+    if (/^(TEXTAREA|INPUT|SELECT)$/.test(n.tagName) || n.matches?.('#flowBands.opens')) return null; // an open band has a way of its own
     if (n.scrollHeight > n.clientHeight + 4 && n.clientHeight > 60 && /auto|scroll/.test(getComputedStyle(n).overflowY)) return n;
   }
   return null;

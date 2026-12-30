@@ -85,13 +85,14 @@ const VERDICT_LIGHT = { agrees: '#2fb574', partly: '#2fb574', against: '#e5484d'
 /** Everyone who was asked, also someone who has left the table since. */
 function everyoneAsked(r) {
   return [
-    ...(r?.rawSeats || []).map((a) => ({ name: a.provider || a.id, id: a.id, model: a.model, answeredBy: a.answeredBy, service: a.service, lens: a.roleLens, parsed: a.parsed || {} })),
-    ...(r?.failures || []).map((f) => ({ name: f.seatLabel || f.label || f.provider || f.id, id: f.id || f.seatKey, model: f.model, lens: f.roleLens, parsed: {}, failed: f })),
+    ...(r?.rawSeats || []).map((a) => ({ name: a.provider || a.id, id: a.id, place: a.id, model: a.model, answeredBy: a.answeredBy, service: a.service, lens: a.roleLens, parsed: a.parsed || {} })),
+    ...(r?.failures || []).map((f) => ({ name: f.seatLabel || f.label || f.provider || f.id, id: f.id || f.seatKey, place: f.seatKey, model: f.model, lens: f.roleLens, parsed: {}, failed: f })),
   ];
 }
 /**
  * Which answer came from which seat. Two members can be from the same AI, seats can be moved, and someone can sit there who was not asked.
- * So: the same AI with the same model and job first, then the same model, and by its place only when the app did not name a model.
+ * So: the same AI with the same model and job first, then the same model. Several can have the very same model: then the seat it was
+ * asked at decides, never who was first to answer.
  */
 function answersAtSeats(r = state.review, seats = seatsOf(r)) {
   const first = (text) => String(text || '').toLowerCase().split(/[ #(:-]/)[0];
@@ -101,10 +102,11 @@ function answersAtSeats(r = state.review, seats = seatsOf(r)) {
   const known = (a, s) => model(a.model) && model(s.model);
   const sameModel = (a, s) => known(a, s) && (model(a.model).startsWith(model(s.model)) || model(s.model).startsWith(model(a.model)));
   const sameJob = (a, s) => (a.lens || 'neutral') === (s.roleLens || 'neutral');
+  const sameSeat = (a, s) => Boolean(a.place && s.id) && (a.place === s.id || String(a.place).startsWith(s.id + '-')), sameTurn = (a, s) => Number(String(a.place || '').match(/-(\d+)$/)?.[1]) === seats.indexOf(s) + 1;
   const out = seats.map(() => null);
-  for (const fits of [(a, s) => sameModel(a, s) && sameJob(a, s), sameModel, (a, s) => !known(a, s) && sameJob(a, s), (a, s) => !known(a, s)]) {
+  for (const [like, fits] of [sameModel, (a, s) => !known(a, s)].flatMap((like) => [sameJob, () => true].map((fits) => [like, fits])).flatMap(([like, fits]) => [sameSeat, sameTurn, () => true].map((at) => [(a, s) => like(a, s) && at(a, s), fits]))) {
     seats.forEach((s, i) => {
-      const at = out[i] ? -1 : left.findIndex((a) => sameAi(a, s) && fits(a, s));
+      const at = out[i] ? -1 : left.findIndex((a) => sameAi(a, s) && like(a, s) && fits(a, s));
       if (at >= 0) out[i] = left.splice(at, 1)[0];
     });
   }
@@ -118,7 +120,7 @@ function seatsOf(r) {
   const now = state.seats || [], all = everyoneAsked(r);
   if (answersAtSeats(r, now).filter(Boolean).length === all.length) return now;
   const known = (text) => { const ai = String(text || '').toLowerCase().split(/[ #(:/-]/)[0]; return ['claude', 'codex', 'gemini', 'openrouter', 'cursor', 'custom'].includes(ai) ? ai : ''; };
-  const own = all.sort((a, b) => String(a.name).localeCompare(String(b.name))).map((a) => ({ provider: known(a.id) || known(a.name) || String(a.name).toLowerCase(), model: a.model || '', roleLens: a.lens || 'neutral', then: true }));
+  const own = all.sort((a, b) => String(a.name).localeCompare(String(b.name))).map((a) => ({ provider: known(a.id) || known(a.name) || String(a.name).toLowerCase(), model: a.model || '', roleLens: a.lens || 'neutral', ...(a.place ? { id: a.place } : {}), then: true }));
   // The first one has the middle row, and the others come in turn above and below it
   const rows = own.map((_, i) => i), fromTop = [...rows.filter((i) => i % 2).reverse(), ...rows.filter((i) => i % 2 === 0)], seats = [];
   fromTop.forEach((i, n) => { seats[i] = own[n]; });

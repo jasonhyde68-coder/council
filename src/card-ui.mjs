@@ -2509,7 +2509,7 @@ ${FLOW_HTML}    <!-- VIEW 1: CALM OPENING COMPOSER -->
                       <span>Files from this project</span>
                       <small>Council picks the ones your question is about, and you can change them</small>
                     </button>
-                    <button id="ctxLensBtn" class="ctx-item hidden" role="menuitem">
+                    <button id="ctxLensBtn" class="ctx-item" role="menuitem">
                       <span>Lens</span>
                       <small>A way of looking that goes along with your question</small>
                     </button>
@@ -6427,7 +6427,8 @@ document.getElementById('copyPrompt').onclick = async () => {
       parent_run_id: state.parentRunId || undefined,
       goal_id: state.activeGoalId || undefined,
       ...(standaloneCfg && chasedFrom() ? { came_from: chasedFrom().key } : {}),
-      ...(standaloneCfg ? {context_summary:askContext(), lead_step:leadStep(), chat_id:state.chat?.id, lens_id:lensId()} : {}),
+      ...(standaloneCfg ? {context_summary:askContext(), lead_step:leadStep(), chat_id:state.chat?.id} : {}),
+      lens_id: lensId(),
       diff_mode: state.scope === 'repo' && state.attachDiff ? 'head' : 'none',
       images: Array.isArray(state.attachedImages) && state.attachedImages.length > 0 ? state.attachedImages : undefined,
       ...(standaloneCfg ? { scope: state.scope, ...context } : {}),
@@ -9793,6 +9794,7 @@ function applyStructuredPayload(payload, { autoSwitchView = false } = {}) {
   if (typeof payload.paused === 'boolean') state.paused = payload.paused;
   if (payload.layoutMode === 'inline' || payload.layoutMode === 'sidebar' || payload.layoutMode === 'fullscreen') state.layoutMode = payload.layoutMode;
   if (payload.hostIde) state.hostIde = payload.hostIde;
+  if (payload.hostIde && inEditor && typeof drawPanelSize === 'function') drawPanelSize(); // its words depend on the app
   if (Array.isArray(payload.seats) && payload.seats.length > 0) state.seats = payload.seats;
   if (typeof payload.quorum === 'number') state.quorum = payload.quorum;
   if (Array.isArray(payload.boundaries)) state.boundaries = payload.boundaries;

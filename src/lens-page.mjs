@@ -78,7 +78,7 @@ async function openLenses() {
       }
     };
     group('', all.filter((l) => !l.own && l.form !== 'lead-chat'));
-    group('For a talk with your Lead', all.filter((l) => l.form === 'lead-chat'));
+    if (!inEditor) group('For a talk with your Lead', all.filter((l) => l.form === 'lead-chat'));
     group('Your own', all.filter((l) => l.own));
     const chosen = all.find((l) => l.id === now);
     if (chosen) {
@@ -90,7 +90,7 @@ async function openLenses() {
         if (chosen.form !== 'lead-chat') add('p', 'Only for members: ' + chosen.members, fold);
         add('p', (chosen.form === 'lead-chat' ? '' : 'For putting the answers together, or for your Lead: ') + chosen.combining, fold);
       }
-      if (chosen.own) {
+      if (chosen.own && !inEditor) {
         const more = add('div', '', fold, 'lens-more');
         button('Change it', () => write(chosen), more);
         button('Remove it', async (e) => {
@@ -104,10 +104,10 @@ async function openLenses() {
         }, more);
       }
     }
-    add('small', 'The ready-made ones are new. Whether they make answers better has not been measured yet.', body);
+    add('small', 'The ready-made ones are new. Whether they make answers better has not been measured yet.' + (inEditor ? ' You can write your own in Council\u2019s window.' : ''), body);
     if (typeof scrollArea === 'function') scrollArea(body);
     const foot = add('footer', '');
-    button('Write your own', () => write(null), foot);
+    if (!inEditor) button('Write your own', () => write(null), foot);
     button(now ? 'Ask without a lens' : 'Close', () => (now ? pick(null) : back()), foot);
     (dialog.querySelector('[aria-checked=true]') || dialog.querySelector('.lens'))?.focus();
   }
@@ -144,6 +144,5 @@ async function openLenses() {
   if (!res.ok) { add('p', res.error || 'The lenses could not be opened just now.'); button('Close', back, add('footer', '')); return; }
   list();
 }
-document.getElementById('ctxLensBtn')?.classList.toggle('hidden', !standaloneCfg);
 document.getElementById('ctxLensBtn')?.addEventListener('click', openLenses);
 `;

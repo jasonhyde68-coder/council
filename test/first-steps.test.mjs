@@ -105,7 +105,7 @@ test('the sidebar introduces itself once, and after that goes on from what the c
 test('the sidebar fills the editor where that is allowed, and opens the window with the same answer where it is not', async () => {
   const code = FLOW_JS.slice(FLOW_JS.indexOf('const panelIsFull = '), FLOW_JS.indexOf('async function openSetUp()'));
   const panel = (hostContext, answer = { ok: true, result: { mode: 'fullscreen' } }) => {
-    const did = [], button = { setAttribute() {}, removeAttribute() {}, getAttribute: () => null }, state = { review: { runId: 'r-1', question: 'Euros?', doFirst: 'Show euros' } };
+    const did = [], button = { setAttribute() {}, removeAttribute() {}, getAttribute: () => null, classList: { toggle() {} } }, state = { review: { runId: 'r-1', question: 'Euros?', doFirst: 'Show euros' } };
     const api = new Function('hostContext', 'hostCapabilities', 'state', 'askHost', 'callMcpTool', 'flowEl', 'tellEditor', 'setToast', 'inEditor', 'isIdle', 'consensus', code + 'toldChat = ""; return { growPanel, drawPanelSize, tellChat }')(
       hostContext, { updateModelContext: {} }, state, async (method, params) => { did.push([method, params]); return answer; }, async (name, args) => { did.push([name, args]); return { ok: true }; }, () => button, () => {}, () => {}, true, () => true, () => false);
     return { ...api, did, button, hostContext, state };
@@ -116,6 +116,12 @@ test('the sidebar fills the editor where that is allowed, and opens the window w
   await can.growPanel();
   assert.deepEqual(can.did, [['ui/request-display-mode', { mode: 'fullscreen' }]]);
   assert.equal(can.button.title, 'Back into the chat');
+  const inClaude = panel({ displayMode: 'inline', availableDisplayModes: ['inline', 'fullscreen'] });
+  inClaude.state.hostIde = { name: 'claude-code' };
+  inClaude.drawPanelSize();
+  assert.match(inClaude.button.innerHTML, /<span>Open at the side<\/span>/, 'Claude Code moves it only on a press, so the button says it in words');
+  await inClaude.growPanel();
+  assert.doesNotMatch(inClaude.button.innerHTML, /<span>/);
   const refused = panel({ displayMode: 'inline', availableDisplayModes: ['inline', 'fullscreen'] }, { ok: true, result: { mode: 'inline' } });
   await refused.growPanel();
   assert.equal(refused.button.title, 'More room', 'a no leaves it in the chat, with the button still there');

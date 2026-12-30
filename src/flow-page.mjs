@@ -471,6 +471,8 @@ body.one-screen[data-surface="companion"] :is(#companionOverview,#mobileActionDo
 [data-surface="companion"] .panel-recent button>:first-child{min-width:0}
 [data-surface="companion"] .companion-recent{gap:0;margin-top:4px}
 .one-screen[data-surface="companion"] header.topbar>#panelSize{display:inline-flex;align-items:center;justify-content:center;flex:none;box-sizing:border-box;width:38px;height:36px;margin-left:auto;border:1px solid var(--line);border-radius:12px;background:none;color:var(--ink)}
+.one-screen[data-surface="companion"] header.topbar>#panelSize.says{width:auto;gap:8px;padding:0 12px;font:inherit;font-size:13.5px;white-space:nowrap}
+@media (max-width:479px){.one-screen[data-surface="companion"] header.topbar>#panelSize.says{width:38px;padding:0}#panelSize.says span{display:none}}
 .one-screen[data-surface="companion"] #panelSize[aria-busy="true"]{opacity:.45}
 .one-screen[data-surface="companion"] header.topbar>.plan-row:not(:empty)~#panelSize,.one-screen[data-surface="companion"] header.topbar>#panelSize~#phoneMenuBtn{margin-left:0}
 `;
@@ -520,9 +522,12 @@ const canFill = () => (hostContext.availableDisplayModes || []).includes('fullsc
 function drawPanelSize() {
   const b = flowEl('panelSize'), full = panelIsFull();
   if (!b) return;
-  b.title = full ? 'Back into the chat' : canFill() ? 'More room' : 'Open in its own window'; // true in every app: in one it is the whole editor, in another the side pane
+  // Claude Code opens its side pane only on a press, so there the button says so in words
+  const side = !full && canFill() && /^claude-code/i.test(state.hostIde?.name || '');
+  b.title = full ? 'Back into the chat' : side ? 'Open at the side' : canFill() ? 'More room' : 'Open in its own window';
+  b.classList.toggle('says', side);
   b.setAttribute('aria-label', b.title);
-  b.innerHTML = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="' + (full ? 'M10 4v6H4M14 20v-6h6M10 10 4 4M14 14l6 6' : canFill() ? 'M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7' : 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5') + '"/></svg>';
+  b.innerHTML = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="' + (full ? 'M10 4v6H4M14 20v-6h6M10 10 4 4M14 14l6 6' : canFill() ? 'M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7' : 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5') + '"/></svg>' + (side ? '<span>Open at the side</span>' : '');
   tellEditor();
 }
 async function growPanel() {

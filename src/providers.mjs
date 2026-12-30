@@ -8,6 +8,7 @@ import { asksIn, designGuideFor, withGuide } from './design-taste.mjs';
 import { keyFile } from './key-file.mjs';
 import { chatAddress, ownService, serviceHeaders } from './own-service.mjs';
 import { forgetPlanModels, getPlanModels, openRouterPrices, refreshPlanModels } from './plan-models.mjs';
+import { liveReport, readsAlong } from './live-report.mjs';
 import { currentPricing, estimateAskCost, normalizeUsage, planPays, recordProviderUsage, whoPays } from './usage.mjs';
 
 export { formatResetTime };
@@ -986,7 +987,7 @@ export function noteClaudeUsage(said, { usualModel = false } = {}) {
 const SWITCH_UNKNOWN = /unknown (option|flag|argument)|flag provided but not defined|unexpected argument/i;
 
 /** Runs an app in an empty folder and hands back everything it said. */
-function runApp(exe, args, { room, signal, input = '', name }) {
+function runApp(exe, args, { room, signal, input = '', name, onLine = null }) {
   const shell = process.platform === 'win32' && /\.(cmd|bat)$/i.test(exe);
   const quote = (s) => (shell && (!s || /\s/.test(s)) ? `"${s}"` : s);
   return new Promise((resolve, reject) => {
@@ -1000,7 +1001,11 @@ function runApp(exe, args, { room, signal, input = '', name }) {
     if (signal) signal.addEventListener('abort', onAbort, { once: true });
     let stdout = '';
     let stderr = '';
-    child.stdout.setEncoding('utf8').on('data', (d) => (stdout += d));
+    let read = 0;
+    child.stdout.setEncoding('utf8').on('data', (d) => {
+      stdout += d;
+      for (let end; onLine && (end = stdout.indexOf('\n', read)) >= 0; read = end + 1) onLine(stdout.slice(read, end));
+    });
     child.stderr.setEncoding('utf8').on('data', (d) => (stderr += d));
     child.on('error', reject);
     child.on('close', (code) => {
@@ -1014,7 +1019,7 @@ function runApp(exe, args, { room, signal, input = '', name }) {
 
 async function callClaudeCli(
   packetText,
-  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, modelOverride, reasoningEffort, validImages = [] } = {}
+  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, modelOverride, reasoningEffort, validImages = [], report = null } = {}
 ) {
   const exe = findLocalClaudeExe();
   if (!exe) throw new Error('Claude Code CLI (`claude`) not found. Install it or set ANTHROPIC_API_KEY.');
@@ -1031,10 +1036,12 @@ async function callClaudeCli(
     const imgNote = savedImgs.length > 0
       ? `\n\n# ATTACHED SCREENSHOTS\nInspect these local screenshot files in the current directory before answering: ${savedImgs.map((x) => x.fileName).join(', ')}\n`
       : '';
-    const run = (args) => runApp(exe, args, { room, signal, input: `${systemPrompt}\n\n${packetText}${imgNote}`, name: 'Claude CLI' });
+    const run = (args) => runApp(exe, args, { room, signal, input: `${systemPrompt}\n\n${packetText}${imgNote}`, name: 'Claude CLI', onLine: readsAlong('claude', report) });
     // A reviewer only reads what it is handed. Leaving its tools and connections out uses about a tenth of the plan.
-    let out = await run(['-p', 'JSON', '--output-format', 'stream-json', '--verbose', '--tools', savedImgs.length ? 'Read' : '',
-      '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence', ...(effort ? ['--effort', effort] : []), ...model]);
+    const asked = ['-p', 'JSON', '--output-format', 'stream-json', '--verbose', '--tools', savedImgs.length ? 'Read' : '',
+      '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence', ...(effort ? ['--effort', effort] : []), ...model];
+    let out = await run(report ? [...asked, '--include-partial-messages', '--thinking-display', 'summarized'] : asked);
+    if (report && out.code && SWITCH_UNKNOWN.test(out.stderr)) out = await run(asked); // it answers all the same, without saying what it is doing
     let text;
     let failed;
     if (out.code && SWITCH_UNKNOWN.test(out.stderr)) { // an older Claude app
@@ -1064,7 +1071,7 @@ async function callClaudeCli(
 
 async function callGeminiCli(
   packetText,
-  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, modelOverride, reasoningEffort, validImages = [] } = {}
+  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, modelOverride, reasoningEffort, validImages = [], report = null } = {}
 ) {
   const exe = findLocalGeminiExe();
   if (!exe) throw new Error('Antigravity CLI (`agy`) or Gemini CLI not found. Install `agy` or set GEMINI_API_KEY.');
@@ -1084,7 +1091,7 @@ async function callGeminiCli(
       ? `\n\n# ATTACHED SCREENSHOTS\nInspect these local screenshot files in the current directory before answering: ${savedImgs.map((x) => x.fileName).join(', ')}\n`
       : '';
     const fullPrompt = `${systemPrompt}\n\n${packetText}${imgNote}`;
-    const run = (args, input) => runApp(exe, args, { room, signal, input, name });
+    const run = (args, input) => runApp(exe, args, { room, signal, input, name, onLine: isAgy ? readsAlong('antigravity', report) : null });
     let out;
     let text;
     let failed;
@@ -1118,14 +1125,14 @@ async function callGeminiCli(
 
 export async function callClaude(
   packetText,
-  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, modelOverride, reasoningEffort, temperature, images = [] } = {}
+  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, modelOverride, reasoningEffort, temperature, images = [], report = null } = {}
 ) {
   const validImages = validateImages(images);
   const claudeExe = findLocalClaudeExe();
   const wantsClaudeCli = (typeof modelOverride === 'string' && (modelOverride === 'claude-cli' || modelOverride.startsWith('claude-cli:')))
     || (process.env.COUNCIL_CLAUDE_MODE !== 'api' && !modelOverride && Boolean(claudeExe) && (process.env.COUNCIL_CLAUDE_MODE === 'cli' || checkCliSignedIn('claude')));
   if (wantsClaudeCli) {
-    return callClaudeCli(packetText, { signal, systemPrompt, modelOverride, reasoningEffort, validImages });
+    return callClaudeCli(packetText, { signal, systemPrompt, modelOverride, reasoningEffort, validImages, report });
   }
   const temp = typeof temperature === 'number' && Number.isFinite(temperature)
     ? Math.max(0, Math.min(1, temperature))
@@ -1135,7 +1142,7 @@ export async function callClaude(
     const orKey = resolveSecretKey(['OPENROUTER_API_KEY']);
     if (!orKey) {
       if (process.env.COUNCIL_CLAUDE_MODE !== 'api' && claudeExe) {
-        return callClaudeCli(packetText, { signal, systemPrompt, reasoningEffort, validImages });
+        return callClaudeCli(packetText, { signal, systemPrompt, reasoningEffort, validImages, report });
       }
       throw new Error('ANTHROPIC_API_KEY (or OPENROUTER_API_KEY / claude CLI) not found');
     }
@@ -1234,7 +1241,7 @@ export async function callClaude(
 
 async function callCodexCli(
   packetText,
-  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, modelOverride, reasoningEffort, validImages = [] } = {}
+  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, modelOverride, reasoningEffort, validImages = [], report = null } = {}
 ) {
   const exe = findLocalCodexExe();
   if (!exe) throw new Error('Codex CLI not found');
@@ -1270,50 +1277,29 @@ async function callCodexCli(
     '-',
   ];
 
-  return new Promise((resolve, reject) => {
-    const child = spawn(
-      exe,
-      cliArgs,
-      {
-        cwd: room,
-        windowsHide: true,
-        shell: process.platform === 'win32' && /\.(cmd|bat)$/i.test(exe),
-        env: { ...process.env, COUNCIL_ACTIVE: '1' },
-      }
-    );
+  try {
+    const run = (args) => runApp(exe, args, { room, signal, input: fullPrompt, name: 'Codex', onLine: readsAlong('codex', report) });
+    let out = await run(report ? ['exec', '--json', '--reasoning-summary', 'auto', ...cliArgs.slice(1)] : cliArgs);
+    if (report && out.code && SWITCH_UNKNOWN.test(out.stderr)) out = await run(cliArgs); // an older Codex answers all the same
+    const { text, log } = codexSaid(out, fs.existsSync(outFile) ? fs.readFileSync(outFile, 'utf8') : '');
+    inspectCliOutputForWarnings('codex', log, text, Boolean(out.code || !text), fullPrompt);
+    if (out.code || !text) throw new Error(`Codex CLI failed (${out.code}): ${ownWords(log, fullPrompt).trim().slice(-240)}`);
+    return { provider: 'Codex', model: 'codex-cli', rawText: text, parsed: readAnswer(text, { model: 'codex-cli' }), usage: null, billing: 'subscription' };
+  } finally {
+    try { fs.rmSync(room, { recursive: true, force: true }); } catch { /* the system clears its own temp folder */ }
+  }
+}
 
-    const onAbort = () => {
-      child.kill();
-      reject(new Error('Codex timed out'));
-    };
-    if (signal) signal.addEventListener('abort', onAbort, { once: true });
-
-    let stderr = '';
-    child.stderr.on('data', (d) => (stderr += d));
-    child.on('error', (err) => {
-      try { fs.rmSync(room, { recursive: true, force: true }); } catch {}
-      reject(err);
-    });
-    child.on('close', (code) => {
-      if (signal) signal.removeEventListener('abort', onAbort);
-      const text = fs.existsSync(outFile) ? fs.readFileSync(outFile, 'utf8').trim() : '';
-      try { fs.rmSync(room, { recursive: true, force: true }); } catch {}
-      inspectCliOutputForWarnings('codex', stderr, text, Boolean(code || !text), fullPrompt);
-      if (code || !text) return reject(new Error(`Codex CLI failed (${code}): ${ownWords(stderr, fullPrompt).trim().slice(-240)}`));
-      try {
-        resolve({ provider: 'Codex', model: 'codex-cli', rawText: text, parsed: readAnswer(text, { model: 'codex-cli' }), usage: null, billing: 'subscription' });
-      } catch (e) {
-        reject(e);
-      }
-    });
-    child.stdin.on('error', () => {});
-    child.stdin.end(fullPrompt);
-  });
+/** The answer, and what went wrong. With its reports on, Codex says a limit there and no longer in its error output. */
+export function codexSaid({ stdout = '', stderr = '' }, file = '') {
+  const said = eachJson(stdout), wrong = said.flatMap((m) => [m.type === 'error' && m.message, m.type === 'turn.failed' && m.error?.message, m.item?.type === 'error' && m.item.message]).filter(Boolean);
+  const last = said.filter((m) => m.type === 'item.completed' && m.item?.type === 'agent_message').at(-1)?.item.text;
+  return { text: String(file || last || '').trim(), log: [stderr, ...new Set(wrong)].filter(Boolean).join('\n') };
 }
 
 export async function callCodex(
   packetText,
-  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, modelOverride, reasoningEffort, temperature, images = [] } = {}
+  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, modelOverride, reasoningEffort, temperature, images = [], report = null } = {}
 ) {
   const validImages = validateImages(images);
   const temp = typeof temperature === 'number' && Number.isFinite(temperature)
@@ -1322,12 +1308,12 @@ export async function callCodex(
   const localExe = findLocalCodexExe();
   const wantsCodexCli = !modelOverride || modelOverride === 'codex-cli' || (typeof modelOverride === 'string' && modelOverride.startsWith('codex-cli:'));
   if (process.env.COUNCIL_CODEX_MODE !== 'api' && localExe && wantsCodexCli) {
-    return callCodexCli(packetText, { signal, systemPrompt, modelOverride, reasoningEffort, validImages });
+    return callCodexCli(packetText, { signal, systemPrompt, modelOverride, reasoningEffort, validImages, report });
   }
   const apiKey = resolveSecretKey(['OPENAI_API_KEY']);
   if (!apiKey) {
     if (localExe) {
-      return callCodexCli(packetText, { signal, systemPrompt, modelOverride, reasoningEffort, validImages });
+      return callCodexCli(packetText, { signal, systemPrompt, modelOverride, reasoningEffort, validImages, report });
     }
     throw new Error('Codex CLI not found and OPENAI_API_KEY not set');
   }
@@ -1386,14 +1372,14 @@ export async function callCodex(
 
 export async function callGemini(
   packetText,
-  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, modelOverride, reasoningEffort, temperature, images = [] } = {}
+  { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, modelOverride, reasoningEffort, temperature, images = [], report = null } = {}
 ) {
   const validImages = validateImages(images);
   const geminiExe = findLocalGeminiExe();
   const wantsGeminiCli = (typeof modelOverride === 'string' && (modelOverride === 'gemini-cli' || modelOverride.startsWith('gemini-cli:')))
     || (process.env.COUNCIL_GEMINI_MODE !== 'api' && !modelOverride && Boolean(geminiExe) && (process.env.COUNCIL_GEMINI_MODE === 'cli' || checkCliSignedIn('gemini')));
   if (wantsGeminiCli) {
-    return callGeminiCli(packetText, { signal, systemPrompt, modelOverride, reasoningEffort, validImages });
+    return callGeminiCli(packetText, { signal, systemPrompt, modelOverride, reasoningEffort, validImages, report });
   }
   const temp = typeof temperature === 'number' && Number.isFinite(temperature)
     ? Math.max(0, Math.min(1.5, temperature))
@@ -1401,7 +1387,7 @@ export async function callGemini(
   const apiKey = resolveSecretKey(['GEMINI_API_KEY', 'GOOGLE_API_KEY']);
   if (!apiKey) {
     if (process.env.COUNCIL_GEMINI_MODE !== 'api' && geminiExe) {
-      return callGeminiCli(packetText, { signal, systemPrompt, reasoningEffort, validImages });
+      return callGeminiCli(packetText, { signal, systemPrompt, reasoningEffort, validImages, report });
     }
     throw new Error('GEMINI_API_KEY (or gemini CLI) not found');
   }
@@ -1726,6 +1712,7 @@ export async function fanOutBlind(
         item.durationMs = durationMs;
         if (note) item.note = note;
         if (said) item.said = said;
+        delete item.doing; // from here on its answer speaks
       }
     }
     try {
@@ -1764,6 +1751,8 @@ export async function fanOutBlind(
       const hardTimer = setTimeout(() => ctrl.abort(), REVIEW_TIME_MS);
       stop?.addEventListener('abort', () => ctrl.abort(), { once: true });
       const t0 = Date.now();
+      const row = activeSeatProgress.find((s) => s.seatKey === seat.seatKey);
+      const report = typeof onProgress === 'function' ? liveReport((doing) => { row.doing = doing; emitProgress(); }) : null;
       const systemPrompt = withGuide(promptFor ? promptFor(seat) : buildSeatSystemPrompt(REVIEWER_SYSTEM_PROMPT, seat.roleLens), guide, lens);
       try {
         const res = await baseCallers[seat.providerKey](packetText, {
@@ -1775,7 +1764,8 @@ export async function fanOutBlind(
           roleLens: seat.roleLens,
           label: seat.seatLabel,
           images: validImages,
-        }).catch((err) => {
+          report,
+        }).finally(() => report?.end()).catch((err) => {
           const parsed = !ctrl.signal.aborted && err?.answer && readPlain?.(err.answer.rawText);
           if (!parsed) throw err;
           return { provider: seat.providerKey[0].toUpperCase() + seat.providerKey.slice(1), ...err.answer, parsed };

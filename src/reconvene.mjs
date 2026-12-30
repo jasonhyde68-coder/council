@@ -352,7 +352,7 @@ export function readPlainReply(text) {
 }
 
 /** Shows the seats the others' points. Each one is also told which position was its own. */
-function askSecondRound({ preview, parent, seats, customCallers, onProgress = null }) {
+function askSecondRound({ preview, parent, seats, customCallers, onProgress = null, stop = null }) {
   const own = new Map(preview.reminders.map((r) => [r.seatId, r]));
   return fanOutBlind(
     preview.anonymizedBrief,
@@ -370,7 +370,9 @@ function askSecondRound({ preview, parent, seats, customCallers, onProgress = nu
 SECOND ROUND: you now see the other reviewers' points, without their names. In Round 1 you were ${me.label}${me.said ? ` and your position was: "${me.said}"` : ''}.
 Change your position only if another point is better supported, never just to agree.`;
     },
-    readPlainReply
+    readPlainReply,
+    null,
+    stop
   );
 }
 
@@ -384,6 +386,9 @@ export async function executeReconvene({
   runsDir = undefined,
   customCallers = null,
   detailLevel = 'technical',
+  onProgress = null,
+  onCompare = null,
+  stop = null, // the person took it back while members were at it
 }) {
   if (!approved) {
     throw new Error('Reconvene requires explicit user approval after reviewing recipients and estimated cost.');
@@ -393,11 +398,11 @@ export async function executeReconvene({
     throw new Error(preview.reason || 'Run is not eligible for Reconvene.');
   }
   const parent = loadSavedRun(runId, runsDir ? { runsDir } : {});
-  const fan = await askSecondRound({ preview, parent, seats: preview.seats, customCallers });
+  const fan = await askSecondRound({ preview, parent, seats: preview.seats, customCallers, onProgress, stop });
   if (fan.results.length === 0) {
     throw new Error(`Reconvene failed: ${fan.failures.map((f) => `${f.id}: ${f.error}`).join('; ')}`);
   }
-  return saveSecondRound({ parent, preview, ...fan, runsDir, customCallers, detailLevel });
+  return saveSecondRound({ parent, preview, ...fan, runsDir, customCallers, detailLevel, onCompare });
 }
 
 /**
@@ -445,7 +450,7 @@ export async function askMissedInSecondRound({ run, missed, runsDir = undefined,
 }
 
 /** Compares the second-round answers and saves them next to the first round, which stays as it was. */
-async function saveSecondRound({ parent, preview, results, failures, totalDurationMs, replaces = '', runsDir, customCallers, detailLevel }) {
+async function saveSecondRound({ parent, preview, results, failures, totalDurationMs, replaces = '', runsDir, customCallers, detailLevel, onCompare = null }) {
   const own = new Map(preview.reminders.map((r) => [r.seatId, r]));
   // Models only ever see "Reviewer A". People see who that was.
   const names = Object.fromEntries(preview.reminders.map((r) => [r.label, r.name]));
@@ -468,6 +473,7 @@ async function saveSecondRound({ parent, preview, results, failures, totalDurati
   ].join('\n');
 
   const saved = await synthesizeAndSave({
+    onCompare,
     lens: parent.lens,
     safeQuestion: `Second round: ${parent.question || parent.runId}`,
     manifest: {

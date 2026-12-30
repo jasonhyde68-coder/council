@@ -320,13 +320,13 @@ function followBubble() {
 }
 function setUpBubble() {
   const from = (e) => e.target.closest?.(HAS_BUBBLE);
-  // A short wait, so nothing pops up along the way of the pointer. From one orb to the next there is none
+  // A short wait, so nothing pops up along the way of the pointer. From one orb to the next it is shorter
   const points = (e) => {
     const at = from(e);
     if (!at || e.pointerType === 'touch' || e.buttons || Date.now() - carry.done < 600) return; // not right after an orb was put down
     clearTimeout(bubble.timer);
     if (bubble.at === at) return;
-    bubble.timer = setTimeout(() => at.isConnected && openBubble(at), bubble.at || Date.now() - bubble.closed < 250 ? 0 : 130);
+    bubble.timer = onceAtRest(() => at.isConnected && openBubble(at), bubble.at || Date.now() - bubble.closed < 250 ? 60 : 240);
   };
   // A page that changed under a mouse that lies still points at nobody. The first real movement does
   let missed = false;

@@ -7,7 +7,7 @@ description: Read this before you design, change or judge anything people look a
 
 Read this before you design, change or judge a screen. It works for any project. If the project has its own look, follow that look. Use this for everything the look does not decide.
 
-It is drawn from the official design systems of Apple, Google, Microsoft, IBM, Atlassian and Ant Design, with some points from two design skills, named at the end. Lines marked ◆ are our own judgment.
+It is drawn from the official design systems of Apple, Google, Microsoft, IBM, Atlassian and Ant Design, with some points from two design skills, named at the end. Lines marked ◆ are our own judgment. The part named "The owner's taste" comes from the owner, who used the screens and said what was wrong and what was right. **Where it differs from anything after it, the owner's taste wins.**
 
 ## Four questions, before you draw and before you keep it ◆
 
@@ -15,6 +15,54 @@ It is drawn from the official design systems of Apple, Google, Microsoft, IBM, A
 2. What can disappear until it is needed?
 3. Does this part explain something? If it only decorates, it goes.
 4. Would someone who is here for the first time know what to do, without a manual?
+
+## The owner's taste
+
+*"Make consuming the info the user's choice."* The screen is calm at first, and everything is there for whoever goes closer.
+
+**The mouse does the work**
+
+- Pointing looks, a press changes something. Everything on the screen can be looked through without a single press. Pointing alone never sends, spends, deletes or decides. It takes a mouse that rests there: the first touch opens nothing, and one movement never sets off a string of others.
+- Going closer shows more, in steps: a glance, a small picture, the whole page. Leaving folds it back. A press keeps it open, so there is time to read and to press what is in it. A settings menu always goes when the mouse leaves.
+- What is longer than its place scrolls inside it, and goes on by itself while the mouse is near its end. No "read more", no second page, no trip to the scroll bar.
+- Whatever works by pointing also works with a finger and with the keyboard.
+
+**Stay in one place**
+
+- Nobody has to leave the page to find something out. It opens where it stands, and one can see what it belongs to: a line, a color, the thing it grew out of.
+- Home, back and forward are one press away and never change their place. The main button does not move while someone reads.
+- Every arrow in the product does the same thing. It is learned once.
+- Anything serious shows in one fixed place on every page. Never a second dot, bar or window with an alert of its own.
+
+**See it before reading it**
+
+- As few words as possible. A mark, a color or a movement first, and the sentence behind it for whoever points. Words stay for news, for what costs money, and for what was not proven.
+- Green with a checkmark means proven, and nothing else. A yellow rim means: this one waits for you.
+- What the person wrote has one look of its own everywhere, so it needs no label.
+- Each fact, and each way to somewhere, exists once. A new idea takes the place of something. It never stands beside it.
+- Small words are bright and easy to read, never gray on gray.
+
+**One next step**
+
+- A button is a short action of one or two words: "Keep it", "Next step". What needs explaining stands beside it or comes by pointing.
+- What to do now is in sight. Everything else waits behind one arrow. Many choices make people wonder which ones matter.
+- The reason for a step stands right by its button.
+
+**Show the work**
+
+- What someone starts shows itself at once, with who is at it and what is done so far. Nobody presses anything to find out whether something is happening, or whether it is finished.
+- Show the real thing: their own folder, the lines that changed, a picture of the real page. That says more than a sentence about it.
+- Light travels only when something arrives.
+
+**How it feels**
+
+- Smooth, like gliding over things. What opens grows out of what was touched and goes back into it. One shape turns into the next.
+- Alive, but not busy. Nothing jumps, zooms or flickers, nothing has a halo, and nothing moves that nobody caused.
+- Flat and quiet, with depth only where it means something. More empty space rather than more things. One serif headline, and the rest plain.
+- Nothing looks like an accident, from the first moment on: no half-drawn page, no old layout flashing by, nothing under the edge of the window.
+- Try every screen as full as it can get, not with three neat examples.
+
+**Test:** can someone who has never seen it say in a few seconds what happens here and what to do now, with only the mouse and without leaving the page?
 
 ## 1. Start with what the screen is for
 
@@ -96,7 +144,7 @@ In code: move and fade only (`transform` and `opacity`), not width, height or ma
 
 - Area to press: at least 44 by 44 for fingers, 28 high for a mouse. The area may be larger than what you see.
 - Draw every state: normal, under the pointer, pressed, reached by keyboard, off, busy.
-- A label is a verb and what it acts on: "Save the answer", not "Continue" or "OK".
+- A label says what happens, in one or two words: "Save", "Keep it", not "Continue" or "OK". Only what cannot be taken back is said in full: "Delete the project".
 - An icon without words needs a name on hover. If people have to guess, write the word.
 - Do not switch a button off without showing what is missing.
 - What someone typed is never lost: not when sending fails, not when a window closes.
@@ -162,6 +210,7 @@ Pick one per project and keep to it:
 
 ## Sources
 
+- The owner's taste: what the owner said while using Council, from 25 to 30 December 2026.
 - Apple: [motion](https://developer.apple.com/design/human-interface-guidelines/motion), [materials](https://developer.apple.com/design/human-interface-guidelines/materials), [color](https://developer.apple.com/design/human-interface-guidelines/color), [buttons](https://developer.apple.com/design/human-interface-guidelines/buttons), [accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility)
 - Google: [movement](https://m3.material.io/styles/motion/overview/how-it-works), [transitions](https://m3.material.io/styles/motion/transitions/transition-patterns), [buttons](https://m3.material.io/components/buttons/guidelines), [structure](https://m3.material.io/foundations/designing/structure)
 - Microsoft: [motion](https://fluent2.microsoft.design/motion), [material](https://fluent2.microsoft.design/material), [typography](https://fluent2.microsoft.design/typography), [layout](https://fluent2.microsoft.design/layout), [waiting](https://fluent2.microsoft.design/wait-ux)

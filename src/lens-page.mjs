@@ -23,9 +23,14 @@ export const LENS_CSS = String.raw`
 
 export const LENS_JS = String.raw`
 const lensId = () => state.lens?.id || null;
-const takeLens = (lens) => { state.lens = lens ? { id: lens.id, name: lens.name, form: lens.form || '' } : null; };
+const takeLens = (lens) => {
+  state.lens = lens ? { id: lens.id, name: lens.name, form: lens.form || '' } : null;
+  if (lensForTalk() && state.picked?.members.length) state.picked = { ...state.picked, members: [] }; // the Lead answers this one
+};
 /** A lens that asks one question at a time has nothing to say to a whole Council. */
 const lensForTalk = () => state.lens?.form === 'lead-chat';
+/** So with one of those every way to ask goes to the Lead, and the button says so before anybody presses it. */
+const talkOnly = () => lensForTalk() && state.askMode !== 'ideas' && Boolean(leadNow());
 function lensChip() {
   if (!state.lens) return null;
   const chip = document.createElement('span'), name = document.createElement('button'), off = document.createElement('button');
@@ -33,7 +38,7 @@ function lensChip() {
   name.type = off.type = 'button';
   name.className = 'chip-name';
   name.textContent = 'Lens: ' + state.lens.name;
-  name.title = 'See what it adds, or choose another';
+  name.title = lensForTalk() ? 'It asks one question at a time, in a talk with your Lead' : 'See what it adds, or choose another';
   name.onclick = () => openLenses();
   off.textContent = '\u00D7';
   off.setAttribute('aria-label', 'Take the lens off');

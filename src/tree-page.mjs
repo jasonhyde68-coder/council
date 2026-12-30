@@ -322,12 +322,12 @@ function setUpTree() {
     clearTimeout(wait);
     next = dir;
     if (!dir || !t || e.target.closest('[data-dir]').getAttribute('aria-expanded') === 'true') return;
-    wait = setTimeout(() => { t.peek.add(dir); drawFlow(); }, 220);
+    wait = onceAtRest(() => { t.peek.add(dir); drawFlow(); });
   });
   // The one line of a narrow window: pointing opens it, leaving closes it, a press keeps it
   const says = box.querySelector('.tree-says'), out = (on, held = false) => { box.classList.toggle('out', on); box.classList.toggle('held', on && held); says.setAttribute('aria-expanded', String(on)); if (on) showMore({ el: list }); }, list = box.querySelector('.tree-list');
   list.addEventListener('scroll', () => showMore({ el: list }), { passive: true });
-  says.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && box.classList.contains('folds') && !box.classList.contains('out')) wait = setTimeout(() => out(true), 180); });
+  says.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && box.classList.contains('folds') && !box.classList.contains('out')) wait = onceAtRest(() => out(true)); });
   says.onclick = () => { if (box.classList.contains('folds')) { clearTimeout(wait); out(!box.classList.contains('held'), true); } };
   document.addEventListener('pointerdown', (e) => { if (box.classList.contains('out') && !box.contains(e.target) && !folderList.contains(e.target)) out(false); });
   box.addEventListener('keydown', (e) => { if (e.key === 'Escape' && box.classList.contains('out')) { e.stopPropagation(); out(false); says.focus(); } });

@@ -7,6 +7,7 @@
 #noteRoom button{font:600 14px/20px system-ui,sans-serif;cursor:pointer;pointer-events:auto}
 #noteBar{position:absolute;right:16px;bottom:16px;display:flex;gap:6px}
 #noteBar button{padding:9px 16px;border-radius:999px;border:0;background:#ffd166;color:#1b1500;box-shadow:0 4px 18px #0006}
+#noteMadeUp{padding:9px 16px;border-radius:999px;background:#1b1500;color:#ffd166;font:600 14px/20px system-ui,sans-serif}
 #noteBar button.on{background:#1b1500;color:#ffd166;outline:2px solid #ffd166}
 #noteFrame{position:absolute;border:2px solid #ffd166;border-radius:8px;background:#ffd16622;display:none}
 #noteBox{position:absolute;width:min(320px,calc(100vw - 24px));padding:14px;border-radius:14px;background:#fff9e8;color:#1b1500;box-shadow:0 12px 40px #000a;pointer-events:auto;display:none}
@@ -18,11 +19,13 @@
 .notePin{position:absolute;width:24px;height:24px;padding:0!important;border:0;border-radius:50%;background:#ffd166;color:#1b1500;box-shadow:0 2px 8px #0008}
 #noteList{position:absolute;right:16px;bottom:66px;width:min(340px,calc(100vw - 24px));max-height:60vh;overflow:auto;padding:12px 14px;border-radius:14px;background:#fff9e8;color:#1b1500;box-shadow:0 12px 40px #000a;pointer-events:auto;display:none}
 #noteList p{margin:0;padding:8px 0;border-bottom:1px solid #e6d9aa;overflow-wrap:anywhere}#noteList p:last-child{border:0}#noteList small{display:block;color:#6a5a28}
-@media(max-width:600px){#noteBar{bottom:auto;top:62px;right:8px}#noteBar button{padding:5px 11px;font-size:12.5px}#noteList{bottom:auto;top:100px;right:8px}}`;
+@media(max-width:600px){#noteBar{bottom:auto;top:62px;right:8px}#noteBar button,#noteMadeUp{padding:5px 11px;font-size:12.5px}#noteList{bottom:auto;top:100px;right:8px}}
+@media(max-width:420px){#noteBar{top:6px;right:60px;flex-direction:column-reverse;align-items:flex-end;gap:1px}#noteBar button{padding:2px 10px;font-size:12px;white-space:nowrap}#noteCount{display:none!important}#noteMadeUp{padding:0 6px;font-size:11px;line-height:16px;white-space:nowrap}#noteList{top:60px}}`;
   const cross = document.createElement('style'); cross.textContent = 'body.noting,body.noting *{cursor:crosshair!important}#noteHost{position:absolute;width:0;height:0;margin:0;padding:0;border:0}'; document.head.append(cross);
   const own = document.createElement('div'); own.id = 'noteRoom'; own.setAttribute('popover', 'manual'); room.append(css, own); css.textContent += '#noteRoom:popover-open{width:auto;height:auto;margin:0;padding:0;border:0;background:none;color:inherit;overflow:visible}';
   const make = (tag, id, text) => { const n = document.createElement(tag); if (id) n.id = id; if (text) n.textContent = text; return n; };
   const bar = make('div', 'noteBar'), add = make('button', 'noteAdd', 'Leave a note'), count = make('button', 'noteCount'), frame = make('div', 'noteFrame'), box = make('div', 'noteBox'), list = make('div', 'noteList'), pins = make('div', 'notePins');
+  if (window.madeUpMembers) bar.append(make('span', 'noteMadeUp', 'Made-up answers'));
   bar.append(count, add); own.append(pins, frame, box, list, bar); own.showPopover();
   let notes = [], on = false, over = null;
   const tidy = (t) => String(t || '').replace(/\s+/g, ' ').trim();

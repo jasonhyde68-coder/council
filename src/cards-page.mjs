@@ -323,7 +323,9 @@ function drawEdge() {
     b.onclick = () => pullOpen(c, null, 1, shot);
     // Pointing at one shows it large enough to read
     const large = (e) => { if (e.pointerType === 'touch' || innerWidth < 900 || !shot) return; big.replaceChildren(shotOf(c, Math.min(720, innerWidth - 420), .7)); big.onclick = () => pullOpen(c, null, 1, big.firstChild); big.card = c; };
-    b.addEventListener('pointerenter', large);
+    let near = 0;
+    b.addEventListener('pointerenter', (e) => { near = onceAtRest(() => large(e), 120); });
+    b.addEventListener('pointerleave', () => clearTimeout(near));
     b.addEventListener('focus', large);
     return b;
   }));
@@ -347,9 +349,9 @@ function setUpCards(page) {
   grip.append(el('i'));
   box.append(grip, fan, big);
   document.body.append(box);
-  box.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && !e.buttons) { clearTimeout(fanWait); fanWait = setTimeout(openFan, 90); } });
+  box.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && !e.buttons) { clearTimeout(fanWait); fanWait = onceAtRest(openFan, 160); } });
   fan.addEventListener('scroll', () => big.replaceChildren(), { passive: true });
-  box.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { clearTimeout(fanWait); fanWait = setTimeout(shutFan, 260); } });
+  box.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { clearTimeout(fanWait); fanWait = setTimeout(shutFan, LEAVE_MS); } });
   box.addEventListener('focusin', (e) => { if (e.target.matches(':focus-visible')) openFan(); });
   box.addEventListener('focusout', (e) => { if (!box.contains(e.relatedTarget)) shutFan(); });
   box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); shutFan(); } });

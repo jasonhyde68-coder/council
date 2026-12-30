@@ -74,8 +74,9 @@ body.one-screen.flow-on .footer{border:0;background:none;backdrop-filter:none}
 body.one-screen.flow-on .footer>div{display:none!important} /* the keys are under the question mark in the menu */
 body.one-screen .footer .toast{color:var(--muted);font-family:inherit;font-size:12.5px}
 body.one-screen.flow-on .footer .toast{margin:0 auto}
-@media (max-width:480px){body.one-screen:has(#flow:is([data-mode="answer"],[data-mode="behind"],[data-mode="work"])) header.topbar{padding-bottom:7px}}
-@media (max-width:480px){body.one-screen #memberPulseGrid{top:72px}} /* under the motto, which stands lower here */
+body.one-screen.flow-on:has(#flowBands.opens) .footer .toast{visibility:hidden} /* an open band needs that room */
+body.one-screen.flow-on.went-wrong:has(#flowBands.opens) .footer .toast{visibility:visible;padding:6px 12px;border-radius:10px;background:var(--card);color:var(--ink);pointer-events:none}
+@media (max-width:480px){body.one-screen:has(#flow) header.topbar{padding-bottom:7px}}
 @media (max-width:600px){body.one-screen.went-wrong .footer{display:flex;position:fixed;inset:auto 10px 10px;z-index:30;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);pointer-events:none}body.one-screen.went-wrong .footer>:not(.toast){display:none!important}body.one-screen.went-wrong .footer .toast{margin:0;color:var(--ink);white-space:normal}}
 /* Quiet words are still words to read: closer to the color of the text than on the pages around it */
 body.one-screen{--quiet:var(--muted)}
@@ -115,12 +116,12 @@ body.one-screen.flow-on main.workspace>#flow{display:flex;flex:1 1 0;min-height:
 .flow-model{color:var(--muted);font-size:14px;font-weight:450;line-height:19px}
 /* Once an ask is under way, a model that is not confirmed is said when somebody points at the member. An exact one always stands there */
 #flow:is([data-mode="answer"],[data-mode="behind"],[data-mode="work"]) .flow-model[data-unsure]{display:none}
-.one-screen:has(#flow:is([data-mode="answer"],[data-mode="behind"],[data-mode="work"])) header.topbar>.header-brand .motto{position:absolute;visibility:hidden} /* the front page has it */
+.one-screen:has(#flow:is(.tall,[data-mode="answer"],[data-mode="behind"],[data-mode="work"])) header.topbar>.header-brand .motto{position:absolute;visibility:hidden} /* the front page has it */
 #flow:not(.tall) .flow-model{line-height:17px;white-space:normal;text-wrap:balance} /* the exact model is never cut */
 @media (max-width:1440px){#flow:not(.tall) .flow-model{font-size:13px;letter-spacing:-.01em}}
 #flow.close #flowStage{--words:48%;--names:2.1fr;--rest:3.1fr;width:98%}
 #flow.close .flow-name{white-space:normal}
-#flow:is(.close,.led) .flow-name i{display:block;margin:0;line-height:13px} /* what is left of the plan is never cut off */
+#flow:is(.close,.led) .flow-name i,#flow:not(.tall,.brief) .flow-name:has(.flow-left) i{display:block;margin:0;line-height:13px} /* what is left of the plan is never cut off */
 .flow-is{font-size:12.5px;font-weight:600;line-height:17px;color:var(--muted)}
 .flow-is:empty{display:none}
 .flow-is.warn{color:var(--amber)}
@@ -207,7 +208,9 @@ body.one-screen.flow-on main.workspace>#flow{display:flex;flex:1 1 0;min-height:
 #flowTop:has(>.asked){align-items:flex-start}
 #flowTop .certain{flex:none;display:inline-flex;align-items:center;gap:7px;color:var(--ink);font-weight:600}
 #flowTop .certain::before{content:'';width:8px;height:8px;border-radius:50%;background:var(--sure,var(--muted))}
-#flowTop .asked{min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+/* What somebody asked stands there whole. Only a very long one is cut off, and scrolls where it stands */
+#flowTop .asked{flex:0 1 auto;min-width:0;max-height:min(127px,20dvh);overflow-wrap:anywhere;text-wrap:pretty}
+#flowTop .asked.scrolls:not([data-more]){overflow:visible!important}
 #flowTop .asked button{display:inline;padding:0;border:0;background:none;color:var(--ink);font:inherit;font-weight:500;text-align:left}
 #flowTop .asked button:hover{color:var(--accent)}
 #flowTop button{display:inline-flex;align-items:center;gap:7px;min-width:0;max-width:100%;padding:0;border:0;background:none;color:inherit;font:inherit}
@@ -216,7 +219,7 @@ body.one-screen.flow-on main.workspace>#flow{display:flex;flex:1 1 0;min-height:
 /* What the person wrote stands in one look everywhere, so nobody needs a label to know it: italic, in the serif, in the full color of the text */
 .one-screen .yours{color:var(--ink);font-family:var(--serif);font-style:italic;font-weight:400;letter-spacing:0}
 #flowTop .asked .yours{font-size:15.5px;line-height:21px}
-#flowTop .asked button.yours{font-weight:400}
+#flowTop .asked button.yours{font-family:var(--serif);font-style:italic;font-weight:400}
 #flowHead.yours{font-style:italic;letter-spacing:-.025em}
 #flowHead{color:var(--ink);font:400 var(--head,clamp(30px,3.1vw,44px))/1.12 var(--serif);letter-spacing:-.032em;text-wrap:balance;overflow-wrap:anywhere;white-space:pre-line;outline:none}
 #flowHead.scrolls[data-more]{text-wrap:wrap}
@@ -373,6 +376,7 @@ body.one-screen.flow-on main.workspace>#flow{display:flex;flex:1 1 0;min-height:
 #flow.tall.many .flow-seat[data-verdict] .flow-is:not(:empty)::before{content:'●';font-size:13px}
 #flow.tall.many .flow-seat[data-verdict="partly"] .flow-is:not(:empty)::before{content:'≈'}
 #flow.tall.many .flow-seat[data-verdict="against"] .flow-is:not(:empty)::before{content:'✕'}
+#flow.tall.many .flow-seat:is([data-verdict="flag"],[data-verdict="found"]) .flow-is:not(:empty)::before{content:'!';color:var(--amber);font-weight:700} /* the sign it has at its check as well */
 #flow.tall.many .flow-is{font-size:10px;line-height:12px}
 #flow.tall #flowGap{flex:none;height:var(--gap,clamp(26px,9dvh,84px))}
 #flow.tall #flowLines{z-index:1}
@@ -779,7 +783,7 @@ function drawFlowSeats(mode) {
   seats.forEach((seat, i) => {
     const b = box.children[i], is = flowSeat(seat, i, mode, only, at), pays = paidBy(seat);
     const works = only?.find((m) => m.chair === i);
-    const { providerLabel: ai, modelLabel } = formatChairLabels(works?.model ? { ...seat, model: works.model } : seat, at?.[i]), providerLabel = ai + (lineOpen() ? liveNumber(i) : numbered(at?.[i]));
+    const { providerLabel: ai, modelLabel } = formatChairLabels(works?.model ? { ...seat, model: works.model } : seat, at?.[i]), providerLabel = ai + (lineOpen() ? liveNumber(i) : ['ask', 'ideas', 'chat', 'work'].includes(mode) ? tableNumber(i) : numbered(at?.[i]));
     const lead = i === 0 && !seat.then;
     const [name, model, says] = b.firstChild.children;
     const extra = pays === 'credits' ? 'Credits' : pays === 'plan' || seat.provider === 'cursor' ? '' : 'API';
@@ -927,7 +931,7 @@ function flowWords(mode) {
     const done = seats.filter((s) => s.status === 'complete').length;
     const joining = state.activity === 'synthesizing' || state.liveProgress?.phase === 'synthesizing';
     // Asked in the chat beside the panel, the question comes along with the news of who has answered
-    return { joining, head: (state.liveProgress?.question || state.objective).trim() || 'A question from your chat', sub: lineOpen() ? '' : joining ? say('Everyone has answered. Converging on one direction', 'Everyone has answered. Making one next step of it')
+    return { joining, head: (roundHere()?.question || state.liveProgress?.question || state.objective).trim() || 'A question from your chat', sub: lineOpen() ? '' : joining ? say('Everyone has answered. Converging on one direction', 'Everyone has answered. Making one next step of it')
       : state.askMode === 'ideas' ? 'Thinking of many, keeping the best three' : state.asking?.length === 1 ? state.asking[0].name + ' is answering' : done + ' of ' + total + ' have answered' };
   }
   const table = inEditor && mode === 'setup' ? panelSetUp() : tableSays();
@@ -939,7 +943,7 @@ function flowWords(mode) {
   if (table) return { head: 'What are you trying to decide?', sub: met ? '' : alone || table[1], buttons: table[2], met };
   // In the middle of their work: nothing to introduce, only what they want looked at
   return { head: inEditor && !state.firstVisit ? SECOND_LOOK : 'What are you trying to decide?', met,
-    sub: met && !(inEditor && state.chatNow?.what) ? '' : alone || besideChat() || say('Every member answers blind. You get one next step.', 'Each member answers on its own. You get one next step.') };
+    sub: met && !(inEditor && state.chatNow?.what) ? '' : (typeof talkOnly === 'function' && talkOnly() ? leadNow().name + ' asks you one question at a time.' : '') || (typeof namedWords === 'function' && namedWords() ? 'Only ' + namedWords() + (namedChairs().length > 1 ? ' answer.' : ' answers.') : '') || alone || besideChat() || say('Every member answers blind. You get one next step.', 'Each member answers on its own. You get one next step.') };
 }
 /** "Asked yesterday · ", so an earlier answer is never taken for the one to a question just asked. */
 const sinceWhen = (at) => { const when = at ? keptWhen(at) : ''; return when && when !== 'earlier today' ? 'Asked ' + (/^\d/.test(when) ? 'on ' : /day$/.test(when) && when !== 'yesterday' ? 'on ' : '') + when + ' \u00b7 ' : ''; };
@@ -951,15 +955,16 @@ function beganWith(r) {
 }
 /** What was asked. In a follow-up what it all began with stands in front, so nobody loses it on the way. */
 function askedLine(w) {
-  const line = el('span', 'asked'), from = /^Came from: /.exec(w.began || '')?.[0] || '';
-  line.append(w.since || '', el('span', 'yours', w.asked));
+  const line = el('span', 'asked'), from = /^Came from: /.exec(w.began || '')?.[0] || '', again = w.asked.startsWith('Second round: ');
+  if (again && w.began && !from) line.append('Second round'); // the question itself stands in front already
+  else line.append(w.since || '', el('span', 'yours', w.asked.replace(/^Second round: /, '')), again ? ' \u203a Second round' : '');
   if (w.began) {
     const back = el('button', 'yours', w.began.slice(from.length));
     back.type = 'button';
     back.onclick = () => openKey(w.beganAt);
     line.prepend(from, back, ' \u203a ');
   }
-  line.title = [w.began, (w.since || '') + w.asked].filter(Boolean).join('\n');
+  scrollArea(line);
   return line;
 }
 const SURE_TONE = { high: 'var(--green)', medium: 'var(--amber)', low: 'var(--rose)' };
@@ -1059,6 +1064,8 @@ const canApprove = (r) => Boolean(standaloneCfg && !r.work && !extractReviewDeli
 /** Changing its words makes sense while nothing was done with it, and only where there is something to say yes to. */
 const canTweak = (r) => !r.work && !extractReviewDeliverable(r) && Boolean(r.doFirst) && (canApprove(r) || !standaloneCfg || nextOf(r).type === 'your_step');
 const straightOn = (r) => (standaloneCfg && nextOf(r).executable && !r.work && !extractReviewDeliverable(r) ? { do_work: 'Approve →', create_directive: r.finds?.approved ? '' : 'Approve →', reconvene: 'Let them respond to each other \u2192', your_step: 'I\u2019ve done this \u2192' }[nextOf(r).type] || '' : '');
+/** Most are behind the step and somebody is not: a yes is there right away, and so is hearing them out. */
+const asksRound = (r) => Boolean(nextOf(r).askAgain && !r.work && !r.finds?.approved && !extractReviewDeliverable(r) && r.decisionBrief?.againstStep?.length);
 const flowDid = (id) => () => document.getElementById(id).click();
 function drawFlowButtons(mode) {
   const box = flowEl('flowDo'), r = state.review;
@@ -1071,6 +1078,7 @@ function drawFlowButtons(mode) {
     ['Cancel', () => { flow.tweak = null; renderAll(); }, 'plain'],
   ].filter(Boolean) : find ? findButtons(r, find) : flow.journey && mode === 'behind' && stageOpen(r) !== 'answers' ? stageButtons(r, stageOpen(r)) : mode === 'answer' ? [
     byHand ? ['Copy', copy, 'primary'] : straightOn(r) ? [straightOn(r), (b) => (canApprove(r) ? approveStep(r, b) : takeTheStep(r, b)), 'primary', nextOf(r).worker?.reason || ''] : [r.finds?.approved && nextOf(r).type === 'create_directive' ? 'Get the instructions →' : yesIsNext(r) ? 'Continue →' : document.getElementById('playbackSendBtn').textContent, flowDid('playbackSendBtn'), 'primary'],
+    asksRound(r) && ['Let them respond', () => askThemAgain(r), '', 'They see each other\u2019s points, without names, and keep or change their view. It uses your plans once more.'],
     ['More', openMore, 'more'],
   ].filter(Array.isArray) : mode === 'behind' ? (readsOf(r) ? memberButtons(r) : [
     ...(r.work ? [] : [canApprove(r) ? ['Approve →', (b) => approveStep(r, b), 'primary'] : ['To the ' + (consensus(r) ? 'decision' : 'next step') + ' →', () => openStage('next'), 'primary']]),
@@ -1501,6 +1509,7 @@ function setUpFlow() {
   dev.onclick = () => showDetails(!state.details);
   flowEl('flowFoot').append(dev);
   setUpSlimBar();
+  setUpBox();
   scrollArea(flowEl('flowHead'), () => flow.words);
   scrollArea(flowEl('flowPane'), () => flow.shown);
   scrollArea(flowEl('flowBands'), () => flowEl('flowBands').dataset.shown);
@@ -1515,14 +1524,17 @@ function setUpFlow() {
   if (standaloneCfg) setUpGlance(document.getElementById('railHistory'));
   document.addEventListener('close', haveMet, true); // a window of Council was open, so they have looked around
   const seats = flowEl('flowSeats');
-  const point = (e) => { flow.pick = [...seats.children].indexOf(e.target.closest?.('.flow-seat:not(.free,[data-state="off"])')); lightThread(); };
-  const leave = () => { flow.pick = -1; lightThread(); };
+  // The threads follow a mouse that points, not one that passes by: otherwise all of them flicker on its way
+  let lights = 0;
+  const lightSoon = (e, go) => { clearTimeout(lights); if (e.type === 'pointerover') lights = onceAtRest(go, 120); else go(); };
+  const point = (e) => { const i = [...seats.children].indexOf(e.target.closest?.('.flow-seat:not(.free,[data-state="off"])')); lightSoon(e, () => { flow.pick = i; lightThread(); }); };
+  const leave = (e) => lightSoon(e, () => { flow.pick = -1; lightThread(); });
   seats.addEventListener('pointerover', point);
   seats.addEventListener('focusin', (e) => { if (e.target.matches(':focus-visible')) point(e); });
   seats.addEventListener('pointerleave', leave);
   seats.addEventListener('focusout', leave);
   // Pointing at words shows who said them
-  const words = (e) => { if (lying && flow.mode === 'work' && e.type === 'pointerover') return; flow.said = (e.type === 'pointerleave' ? null : e.target.closest?.('[data-by]')) || bandRow(unfolded.id) || null; lightThread(); };
+  const words = (e) => { if (lying && flow.mode === 'work' && e.type === 'pointerover') return; const by = e.type === 'pointerleave' ? null : e.target.closest?.('[data-by]'); lightSoon(e, () => { flow.said = (by?.isConnected && by) || bandRow(unfolded.id) || null; lightThread(); }); };
   for (const box of [flowEl('flowPane'), flowEl('flowBands')]) ['pointerover', 'pointerleave', 'focusin'].forEach((when) => box.addEventListener(when, words));
   flowEl('flowPane').addEventListener('scroll', () => { if (flow.said) lightThread(); }, { capture: true, passive: true });
   const watch = new ResizeObserver(() => { if (flow.on && flow.now) drawThreads(flow.now); });

@@ -21,6 +21,17 @@ function bar({ stored = '', mode = 'ask', everyone = false, tall = true } = {}) 
   return { page, node, kept, hint: () => node('northStar').placeholder };
 }
 
+test('with a lens that is for a talk every way to ask goes to the Lead, and choosing the Council takes it off out loud', () => {
+  const b = bar({ everyone: true }), said = [];
+  Object.assign(b.page, { talkOnly: () => b.page.state.lens?.form === 'lead-chat', takeLens: (l) => { b.page.state.lens = l; }, refuse: (words) => said.push(words), renderAll: () => said.push('drawn') });
+  b.page.state.lens = { name: 'AI for my business', form: 'lead-chat' };
+  b.page.drawSlimBar();
+  assert.deepEqual([b.page.askTo(), b.hint()], ['lead', 'Ask Claude…'], 'the button never offers what it would not do');
+  b.page.pickAskTo('council');
+  assert.deepEqual([b.page.askTo(), b.page.state.lens, said.length], ['council', null, 2], 'and the whole page is drawn again, so the button of the Council is back');
+  assert.match(said[0], /for a talk with your Lead, so it came off/);
+});
+
 test('one bar sends to whoever is picked, and says who that is before anything is sent', () => {
   const b = bar();
   assert.deepEqual([b.page.askTo(), b.hint(), b.node('flow').dataset.to], ['lead', 'Ask Claude…', 'lead'], 'the Lead is where every day starts');
@@ -32,6 +43,13 @@ test('one bar sends to whoever is picked, and says who that is before anything i
   b.page.flow.mode = 'ask';
   b.page.drawSlimBar();
   assert.equal(b.page.askTo(), 'lead', 'the next question starts with the Lead again');
+  b.page.pickAskTo('council');
+  b.page.state.objective = 'Which one?';
+  for (const mode of ['work', 'ask']) { b.page.flow.mode = mode; b.page.drawSlimBar(); }
+  assert.equal(b.page.askTo(), 'council', 'a question taken back is still for the same ones');
+  b.page.flow.mode = 'work'; b.page.drawSlimBar();
+  b.page.state.objective = 'Something else'; b.page.flow.mode = 'ask'; b.page.drawSlimBar();
+  assert.equal(b.page.askTo(), 'lead', 'another question is not');
   assert.equal(bar({ stored: 'council' }).page.askTo(), 'lead', 'also for who picked everyone before this changed');
   assert.match(SLIM_BAR_CSS, /\[data-to="lead"\] #copyPrompt,#flow\.slim\[data-to="council"\] #askLeadBtn\{display:none!important\}/);
 });
@@ -118,4 +136,12 @@ test('beside a chat the folder opens the folders and nothing else, and a new one
   rows[3].go();
   assert.equal(JSON.stringify(called), '[["council_open_table",{"window":true}]]');
   assert.match(FLOW_JS, /b\.onclick = \(\) => openList\(b, drawPanelFolders\)/);
+});
+
+test('in a narrow window more than one line gets the whole width as well', () => {
+  const b = bar(), field = b.node('northStar');
+  Object.assign(field, { value: 'Prices, and what about the old receipts', clientHeight: 60 });
+  b.page.fitWords();
+  assert.ok(b.node('composerCard').on.has('wraps'));
+  assert.match(SLIM_BAR_CSS, /#flow\.slim #composerCard\.wraps>#northStar\{grid-column:1\/-1/);
 });

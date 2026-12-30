@@ -167,7 +167,7 @@ export const guideText = () =>
 /** Where things stand on the screen somebody has in front of them. The Lead gets it with every message, so it never has to guess or read code to find a button. */
 export const screenMap = (narrow = false) => howWords(`WHERE THINGS ARE in Council, on the ${narrow ? 'narrow screen, such as the side panel,' : 'wide screen'} they have open now
 ${[
-  `What waits for them and all they asked: ${narrow ? '"{Work}" at the bottom of the home page. On other pages it is the button with a number at the top left' : '"{Your work}" at the top left. Pointing at it opens it'}. "{Waiting for you}" comes first in it, with finished work that needs their yes. "{Everything you asked}" is under that.`,
+  `What waits for them and all they asked: ${narrow ? '"{Work}" at the bottom of the home page. On other pages it is the button with a number at the top left' : '"{Your work}" at the top left. Pointing at it opens it'}. "{Waiting for you}" comes first in it, with finished work that needs their yes. "{Going on now}" is what somebody is still at. "{Everything you asked}" is under that.`,
   'Finished work: it opens from there. "{Keep it}" puts it in their project, "{Discard}" throws it away.',
   'The next step of a Council answer: "{Approve →}" right under it. "{More}" beside it changes its words.',
   `Members: ${narrow ? 'in a row at the top' : 'down the left side'}. Pressing one changes it, the plus adds one.`,

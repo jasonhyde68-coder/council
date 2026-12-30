@@ -148,6 +148,7 @@ test('the screen says Checking before it says Connected, and what is wrong comes
     say: (dev, plain) => plain, closeGuideDialog() {}, setToast() {}, callMcpTool: (name) => new Promise((done) => answers.push([name, done])),
   });
   vm.runInContext(CONNECT_JS, page);
+  page.drawConnectKey = () => {}; // the space for a key has its own tests
   const shown = () => [parts.connectApps.kids.map((box) => box.kids[1].textContent), parts.connectSays.textContent, parts.connectAllBtn.classList.set.has('hidden') ? '' : parts.connectAllBtn.textContent];
   const answer = async (apps) => { answers.shift()[1](apps && { ok: true, result: { structuredContent: { apps, failed: [] } } }); await new Promise(setImmediate); };
   const [claude, codex] = [{ id: 'claude', name: 'Claude Code', state: 'works' }, { id: 'codex', name: 'Codex', state: 'works' }];
@@ -192,6 +193,7 @@ test('ChatGPT is connected by following one button, which is always the next ste
     },
   });
   vm.runInContext(CONNECT_JS, page);
+  page.drawConnectKey = () => {};
   const settle = () => new Promise(setImmediate);
   const orange = () => ['connectAllBtn', 'gptBtn', 'connectCopyBtn'].filter((id) => parts[id].classList.set.has('primary')).map((id) => parts[id].textContent);
   const press = async () => { did.length = 0; parts.gptBtn.onclick(); await settle(); return did; };

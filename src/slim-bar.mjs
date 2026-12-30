@@ -18,6 +18,7 @@ export const SLIM_BAR_CSS = String.raw`
 #flow.close .ask-pair{gap:4px}
 #flow.close .ask-pair .btn{padding:8px 11px;font-size:13px}
 #flow.close .ask-pair .btn svg{display:none}
+#flow.slim #composerCard.wraps>#northStar{grid-column:1/-1;grid-row:8;padding:9px 12px 3px} /* the whole width here as well */
 #flow:not(.tall) #composerCard.wraps>#northStar{grid-column:1/-1;grid-row:8;max-height:min(232px,30dvh);padding:10px 14px 4px;line-height:24px} /* two buttons leave room for one short line, so more gets the whole width */
 #flow:is(.slim,:not(.tall)) #composerCard>:is(#imageCompatNotice,#diffManifestChip,#contextChipsBar,#startLine){margin:6px 8px 4px}
 #flow.slim #attachDiffBtn{width:38px;height:38px}
@@ -65,15 +66,22 @@ body.one-screen.flow-on:has(#flow.slim) #railToggleBtn{display:none} /* it is in
 
 export const SLIM_BAR_JS = String.raw`
 /* ---- One slim bar in a narrow window ---- */
-let askPick = { to: 'lead', about: '' }, slimMode = '';
+let askPick = { to: 'lead', about: '' }, slimMode = '', askWas = null;
 /** What the question belongs to. A follow-up for everyone starts out with everyone, whoever was asked last. */
-const slimAbout = () => JSON.stringify([state.parentRunId || '', state.activeGoalId || '', isBroughtIn(state.objective)]);
+const slimAbout = () => JSON.stringify([state.parentRunId || '', state.activeGoalId || '', isBroughtIn(state.objective), ...(typeof namedChairs === 'function' ? namedChairs() : [])]);
 const slimNow = () => Boolean(flowEl('flow')?.classList.contains('slim'));
 function askTo() {
   if (state.askMode === 'ideas' || !leadNow()) return 'council';
+  if (typeof talkOnly === 'function' && talkOnly()) return 'lead';
   return forTheCouncil() && askPick.about !== slimAbout() ? 'council' : askPick.to;
 }
 function pickAskTo(to) {
+  if (state.picked?.members.length) { state.picked = { ...state.picked, members: [] }; renderContextAttachments(); } // the tab says who it is for now
+  if (to === 'council' && typeof talkOnly === 'function' && talkOnly()) {
+    refuse('\u201C' + state.lens.name + '\u201D is for a talk with your Lead, so it came off.');
+    takeLens(null);
+    renderAll(); // its button comes back
+  }
   askPick = { to, about: slimAbout() };
   if (to === 'lead' && state.askMode === 'ideas') setAskMode('review');
   drawFlow();
@@ -83,13 +91,14 @@ function pickAskTo(to) {
 function slimHint() {
   if (state.askMode === 'ideas') return 'Ideas for…';
   if (askTo() === 'lead') return (inChat() ? 'Reply to ' : 'Ask ') + leadNow().name + '…';
-  const n = whoIsAsked().length;
+  const n = whoIsAsked().length, named = typeof namedWords === 'function' && namedWords();
+  if (named) return 'Ask ' + named + '…';
   return n > 1 ? 'Ask all ' + n + '…' : 'Ask Council…';
 }
-/** In a wide window what is written goes above the buttons once it no longer fits beside them, and stays there until the box is empty. */
+/** What is written goes above the buttons once it no longer fits beside them, and stays there until the box is empty. */
 function fitWords() {
   const card = flowEl('composerCard'), field = flowEl('northStar');
-  if (!field.value || flowEl('flow').classList.contains('tall')) card.classList.remove('wraps');
+  if (!field.value) card.classList.remove('wraps');
   else if (field.clientHeight > 50) card.classList.add('wraps');
 }
 function drawSlimBar() {
@@ -97,8 +106,11 @@ function drawSlimBar() {
   if (!page || !standaloneCfg) return;
   if (slimMode !== flow.mode) {
     // Every new question starts with the Lead, whoever got the last one, so nothing reaches everyone by accident
+    // Taken back before anyone had it, it is still the same question, for the same ones
+    const words = state.objective.trim(), was = askWas;
+    if (flow.mode === 'work') askWas = { mode: slimMode, words, pick: askPick };
     slimMode = flow.mode;
-    askPick = { to: 'lead', about: slimMode === 'chat' ? slimAbout() : '' };
+    askPick = was && was.mode === slimMode && words && was.words === words ? was.pick : { to: 'lead', about: slimMode === 'chat' ? slimAbout() : '' };
   }
   const slim = page.classList.contains('tall') && ['ask', 'chat', 'ideas'].includes(flow.mode), to = askTo();
   page.classList.toggle('slim', slim);

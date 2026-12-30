@@ -56,6 +56,15 @@ test('the left side has one entry per ask: what waits stands first, and nothing 
   assert.match(nodes.workFoot.textContent, /Everything still open 2.*Done this session 1/);
 });
 
+test('what somebody is still at does not count as waiting, and has a heading of its own', () => {
+  const asks = [theAsk('going', { state: 'working', row: { runId: 'going', state: 'working', step: 'x' } }), theAsk('mine', { state: 'keep', row: { runId: 'mine', state: 'keep', step: 'x' } })];
+  const { drawAsks, waitCount } = app({ asks, waiting: [{ runId: 'going', state: 'working', step: 'x' }, { runId: 'mine', state: 'keep', step: 'x' }] });
+  const list = makeEl();
+  drawAsks(list);
+  assert.match(list.textContent, /Waiting for you.*Ask mine.*Going on now.*Ask going/);
+  assert.equal(waitCount(), 1);
+});
+
 test('the empty box says what was asked last, and only then', () => {
   const { nodes, drawLast, state } = app({ asks: [theAsk('new'), theAsk('old')] });
   drawLast('ask');

@@ -245,7 +245,7 @@ const listOpen = () => folderList.matches(':popover-open');
  * right at the edge. Leaving the edge, a press, the wheel or the end stops it. It starts only for a mouse that moved there, and never
  * while it points at a button that does something, so nobody presses what just slid under the mouse.
  */
-const follow = { list: null, speed: 0, frame: 0, before: 0, at: 0 };
+const follow = { list: null, speed: 0, frame: 0, before: 0, from: 0, at: 0 };
 const followStop = () => { follow.speed = 0; cancelAnimationFrame(follow.frame); follow.frame = 0; };
 /** The closest thing around it that really scrolls, but never the page itself. */
 function scrollsAround(n) {
@@ -259,6 +259,8 @@ function followStep(now) {
   const { list } = follow, max = list.scrollHeight - list.clientHeight, passed = Math.min(40, now - (follow.before || now));
   follow.before = now;
   if (!follow.speed || !list.isConnected) return followStop();
+  follow.from ||= now;
+  if (now - follow.from < 120) return void (follow.frame = requestAnimationFrame(followStep)); // only crossing the edge scrolls nothing
   if (Math.abs(follow.at - list.scrollTop) > 3) follow.at = list.scrollTop; // it was drawn anew meanwhile
   follow.at = Math.max(0, Math.min(max, follow.at + follow.speed * passed / 1000));
   list.scrollTop = follow.at;
@@ -274,13 +276,33 @@ function followMouse(e) {
   if (deep <= 0 || e.clientX > r.right - 14) return followStop(); // on the bar they scroll by hand
   follow.speed = (low > high ? 1 : -1) * (SLOW + (FAST - SLOW) * Math.min(1, deep) ** 2);
   if (follow.frame) return;
-  follow.before = 0;
+  follow.before = follow.from = 0;
   follow.at = list.scrollTop;
   follow.frame = requestAnimationFrame(followStep);
 }
 document.addEventListener('pointermove', followMouse, { passive: true });
 for (const type of ['pointerdown', 'wheel', 'keydown']) document.addEventListener(type, followStop, { passive: true, capture: true });
 document.documentElement.addEventListener('pointerleave', followStop);
+/**
+ * The one rule for everything that opens by pointing: the mouse has been on it for a moment and has come to rest. Passing over opens
+ * nothing, also not slowly, because each thing that opens moves the next one under the mouse. Gives a number, so clearTimeout calls it off.
+ */
+const mouseRest = { at: 0, x: 0, y: 0 };
+document.addEventListener('pointermove', (e) => {
+  if (e.pointerType !== 'mouse' || Math.hypot(e.screenX - mouseRest.x, e.screenY - mouseRest.y) < 6) return;
+  Object.assign(mouseRest, { at: performance.now(), x: e.screenX, y: e.screenY });
+}, { capture: true, passive: true });
+function onceAtRest(go, least = 240) {
+  const from = performance.now(), id = setInterval(() => {
+    const now = performance.now();
+    if (now - from < least || now - mouseRest.at < 110) return;
+    clearInterval(id);
+    go();
+  }, 30);
+  return id;
+}
+/** Leaving by a hair is not leaving. */
+const LEAVE_MS = 320;
 function peekStop() { clearTimeout(peek.wait); peek.from = null; }
 /** For a panel of its own, like the menu: it stands open for the mouse until the mouse has left it and what it came from. */
 let peekPanel = null;
@@ -295,7 +317,7 @@ function peekLeaves(target) {
   const p = peekPanel;
   if (!p) return;
   if (target && (p.from.contains(target) || p.box.contains(target) || (listOpen() && (folderList.contains(target) || inCloser(target)) && p.box.contains(listFrom?.spot)))) { clearTimeout(p.shut); p.shut = 0; return; }
-  if (!p.shut) p.shut = setTimeout(() => { p.shut = 0; if (peekPanel !== p || (p.box.contains(document.activeElement) && inUse(document.activeElement, p.goes))) return; peekPanel = null; p.close(); }, p.goes ? 380 : 220);
+  if (!p.shut) p.shut = setTimeout(() => { p.shut = 0; if (peekPanel !== p || (p.box.contains(document.activeElement) && inUse(document.activeElement, p.goes))) return; peekPanel = null; p.close(); }, p.goes ? 420 : LEAVE_MS);
 }
 document.addEventListener('pointermove', (e) => {
   if (e.pointerType !== 'mouse' || e.buttons) return;
@@ -307,14 +329,14 @@ document.addEventListener('pointermove', (e) => {
   if (n && !n.peeks && n.tagName !== 'SUMMARY') n = null;
   const inside = folderList.contains(e.target) || inCloser(e.target) || (listOpen() && n === listFrom?.spot);
   if (inside || !peek.on) { clearTimeout(peek.shut); peek.shut = 0; }
-  else if (listOpen() && !peek.shut) peek.shut = setTimeout(() => { peek.shut = 0; if (peek.on && !folderList.contains(document.activeElement)) folderList.hidePopover(); }, 220);
+  else if (listOpen() && !peek.shut) peek.shut = setTimeout(() => { peek.shut = 0; if (peek.on && !folderList.contains(document.activeElement)) folderList.hidePopover(); }, LEAVE_MS);
   for (const d of document.querySelectorAll('details[data-peek]')) if (!d.contains(e.target)) { delete d.dataset.peek; d.open = false; }
   if (!n || n.disabled || inside || (listOpen() && !peek.on)) return peekStop();
   if (n === peek.from) return;
   peekStop();
   if (n.tagName === 'SUMMARY' && (n.parentElement.open || !(standaloneCfg || n.closest('#flow,dialog')))) return; // inside a chat the page below would jump
   peek.from = n;
-  peek.wait = setTimeout(() => { peek.from = null; if (!n.isConnected) return; if (n.peeks) n.peeks(); else { n.parentElement.open = true; n.parentElement.dataset.peek = '1'; } }, 140);
+  peek.wait = onceAtRest(() => { peek.from = null; if (!n.isConnected) return; if (n.peeks) n.peeks(); else { n.parentElement.open = true; n.parentElement.dataset.peek = '1'; } });
 });
 document.documentElement.addEventListener('pointerleave', () => { peekStop(); peekLeaves(null); if (peek.on && listOpen()) folderList.hidePopover(); });
 document.addEventListener('pointerdown', (e) => { peekStop(); if (listOpen() && !folderList.contains(e.target) && !listFrom?.spot.contains(e.target)) folderList.hidePopover(); }, true);

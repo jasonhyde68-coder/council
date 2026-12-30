@@ -264,17 +264,32 @@ function placeTree(zero) {
     line.setAttribute('d', 'M' + sx + ' ' + sy + (Math.abs(sx - ends[0]) < 3 ? '' : 'Q' + sx + ' ' + mid + ' ' + (sx + way * r) + ' ' + mid + 'H' + (ends[0] - way * r) + 'Q' + ends[0] + ' ' + mid + ' ' + ends[0] + ' ' + (mid + r)) + 'V' + ends[1] + (folds ? 'q0 7 7 7h3' : ''));
   }
 }
-/** The first change in a file as before and now, and how much more there is. */
+const MOST_ROWS = 300;
+/** Lines as they stand in the file, without the room in front that all of them share. */
+function asWritten(lines) {
+  const full = lines.map((l) => l.text.replace(/\t/g, '  ').trimEnd()), front = Math.min(...full.filter(Boolean).map((t) => t.length - t.trimStart().length), 80);
+  return full.map((t) => t.slice(front).slice(0, 400)).join('\n').replace(/^\n+|\n+$/g, '');
+}
+/** Every change in a file as before and now, one after the other. Only a very long one is cut, and then it says how much more there is. */
 function changeRows(change) {
   if (!change) return [['', 'The lines cannot be shown any more.']];
   if (change.state === 'gone') return [['', 'This file was taken out.']];
   const lines = change.lines, first = lines.findIndex((l) => l.kind === 'added' || l.kind === 'removed');
   if (first < 0) return [['', change.state === 'new' ? 'A new file, without text to show.' : 'Changed, without text to show.']];
-  let end = first;
-  while (end < lines.length && (lines[end].kind === 'added' || lines[end].kind === 'removed')) end++;
-  const part = lines.slice(first, end), of = (kind) => part.filter((l) => l.kind === kind), all = change.added + change.removed, cut = (list) => list.slice(0, 3).map((l) => l.text.trim().slice(0, 160)).filter(Boolean).join('\n');
-  const before = cut(of('removed')), now = cut(of('added')), shown = Math.min(3, of('removed').length) + Math.min(3, of('added').length);
-  return [...(before ? [['Before', before]] : []), ...(now ? [[change.state === 'new' ? 'New' : 'Now', now]] : !before ? [['', 'Only empty lines changed.']] : [['Now', 'taken out']]), ...(all > shown ? [['', 'and ' + (all - shown) + ' more changed ' + (all - shown === 1 ? 'line' : 'lines')]] : [])];
+  const rows = [], all = change.added + change.removed, turned = (l) => l?.kind === 'added' || l?.kind === 'removed';
+  let shown = 0;
+  for (let at = first; at < lines.length && shown < MOST_ROWS; at++) {
+    if (!turned(lines[at])) continue;
+    const part = [];
+    while (turned(lines[at]) && shown < MOST_ROWS) { part.push(lines[at++]); shown++; }
+    const of = (kind) => asWritten(part.filter((l) => l.kind === kind)), before = of('removed'), now = of('added');
+    if (before) rows.push(['Before', before]);
+    if (now || before) rows.push([change.state === 'new' ? 'New' : 'Now', now || 'taken out']);
+    at--;
+  }
+  if (!rows.length) rows.push(['', 'Only empty lines changed.']);
+  if (all > shown) rows.push(['', 'and ' + (all - shown) + ' more changed ' + (all - shown === 1 ? 'line' : 'lines')]);
+  return rows;
 }
 async function fileLook(b, at, file, m, words = '', stays = false) {
   const t = trees.get(at.runId), kind = file.split('/').pop() + ' \u00b7 ' + { changed: 'changed by ', new: 'new, by ', gone: 'deleted by ' }[m.mark] + m.who.name, w = at.w || {};
@@ -284,7 +299,7 @@ async function fileLook(b, at, file, m, words = '', stays = false) {
     folderList.setAttribute('aria-label', 'What changed in ' + file);
     const body = lookBox('', kind, words, rows || []);
     body.forEach((n) => { const name = n.querySelector?.('b'); if (name?.textContent === 'Before') name.className = 'was'; else if (/^(Now|New)$/.test(name?.textContent || '')) name.className = 'now'; });
-    folderList.replaceChildren(...body, ...(rows ? at.r && w.status === 'done' && !w.kept ? lookAside(['All changed lines', 'Opens the changes, file by file', () => openChanges(at.r, file)]) : [] : [el('p', 'look-wait', 'Opening\u2026')]));
+    folderList.replaceChildren(...body, ...(rows ? at.r && w.status === 'done' && !w.kept && /^and \d+ more/.test(rows.at(-1)[1]) ? lookAside(['All changed lines', 'Opens the changes, file by file', () => openChanges(at.r, file)]) : [] : [el('p', 'look-wait', 'Opening\u2026')]));
   };
   if (listFrom?.spot === b && listOpen()) { if (stays) peek.on = false; return; }
   openList(b, draw, !stays);

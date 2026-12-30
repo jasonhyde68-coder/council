@@ -73,9 +73,6 @@ export const LEAD_CSS = String.raw`
 .one-screen .needed-row.here{border-color:var(--blaze)}
 .one-screen .needed-row .later{color:var(--muted)}
 .one-screen #viewSession>.idea-page-top h2{flex:1;margin:0;font-size:20px}
-.one-screen .kept-thing{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:13.5px}
-.one-screen .kept-thing p{margin:0 0 8px}
-.one-screen .kept-thing div{display:flex;flex-wrap:wrap;gap:8px}
 @media (max-width:640px){.one-screen .needed-row{flex-wrap:wrap}.one-screen .needed-row>span{flex:1 1 240px}.one-screen #viewSession>.idea-page-top{flex-wrap:wrap}.one-screen #viewSession>.idea-page-top .sub{order:3;flex-basis:100%}}
 .one-screen .needed-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px}
 .one-screen .needed-top>div{flex:1 1 260px}
@@ -247,7 +244,7 @@ async function askLead(text = state.objective.trim(), more = {}) {
   }
   const job = { kind: 'lead', question: text, chatId: state.chat?.id || '', members: [{ chair: lead.chair, model: lead.model, name: lead.name }] };
   const args = {
-    question: text, chat_id: job.chatId || undefined, goal_id: state.activeGoalId || undefined, seats: state.seats, ...ideaFolder(), ...(standaloneCfg ? { lens_id: lensId() } : {}),
+    question: text, narrow: slimNow() || undefined, chat_id: job.chatId || undefined, goal_id: state.activeGoalId || undefined, seats: state.seats, ...ideaFolder(), ...(standaloneCfg ? { lens_id: lensId() } : {}),
     parent_run_id: state.parentRunId || undefined, came_from: chasedFrom(text)?.key, context_summary: previousRecommendation() || undefined,
     images: state.attachedImages?.length ? state.attachedImages : undefined, diff_mode: along.diff_mode, files: along.files, kept_back: along.kept_back, ...more,
   };
@@ -339,7 +336,7 @@ function afterAnswer(t) {
     b.onclick = () => { if (fresh) HOW_GO.new(); setTimeout(HOW_GO[how.go[1]], 0); };
     out.push(b);
   }
-  if (t.read?.length) out.push(talkBox('talk-council', 'Could change this answer', inWords(t.read), 'Show ' + (t.read.length === 1 ? 'it' : 'them') + ' to ' + t.by, () => askLead(say('Read ', 'Have a look at ') + inWords(t.read) + '.', { read_asked: true })));
+  if (t.read?.length) out.push(talkBox('talk-council', t.by + ' has not read this yet. It could change the answer', inWords(t.read), 'Show ' + (t.read.length === 1 ? 'it' : 'them'), () => askLead(say('Read ', 'Have a look at ') + inWords(t.read) + '.', { read_asked: true })));
   if (t.council) {
     const cBox = talkBox('talk-council', 'Worth more than one opinion' + (t.council.why ? ': ' + t.council.why : ''), t.council.ask, 'Ask Council', () => askCouncilFromChat());
     const moveBtn = el('button', 'btn', 'Move to Council ↓');
@@ -362,7 +359,7 @@ function drawTurn(t, i, all) {
   const last = i === all.length - 1 && !state.chatAsk;
   const turn = el('article', 'talk-turn');
   if (t.runId) {
-    turn.append(talkBox('talk-council', 'The Council answered', t.step, 'See the full answer', () => openWork(t), last && !state.parentRunId));
+    turn.append(talkBox('talk-council', 'The Council answered', t.step, 'Open', () => openWork(t), last && !state.parentRunId));
     lookInto(turn.lastChild.lastChild, { runId: t.runId });
     return turn;
   }
@@ -384,10 +381,11 @@ function leadBrief() {
 }
 /** The step the Lead left. A change to the project can be done from right here, and then the box says how that is going. */
 function stepBox(t, last) {
-  if (t.workRunId) {
-    const now = workOf(t.workRunId);
-    const box = talkBox('talk-next', now ? workWords(now) : 'This was done', t.next, now?.state === 'working' ? 'See how it goes' : now ? 'Look at it' : 'See what was done', () => openWork({ runId: t.workRunId }), ['keep', 'fix', 'stuck'].includes(now?.state));
-    lookInto(box.lastChild, { runId: t.workRunId });
+  const there = t.workRunId || t.waits; // done from this chat, or work that was waiting already
+  if (there) {
+    const now = workOf(there);
+    const box = talkBox('talk-next', now ? workWords(now) : 'This was done', t.next, now?.state === 'working' ? 'Watch' : 'Look at it', () => openWork({ runId: there }), ['keep', 'fix', 'stuck'].includes(now?.state));
+    lookInto(box.lastChild, { runId: there });
     return box;
   }
   const save = last && !isSaved(t);
@@ -466,7 +464,7 @@ function renderLeadChat() {
   document.getElementById('northStar').placeholder = boxHint();
   if (!on) return;
   const turns = state.chat?.turns || [];
-  const key = JSON.stringify([state.chat?.id, state.parentRunId, state.chat?.open?.length, turns.length, state.chatAsk, turns.at(-1) && isSaved(turns.at(-1)), turns.at(-1)?.worker?.id, turns.map((t) => t.workRunId && (workOf(t.workRunId)?.state || 'done'))]);
+  const key = JSON.stringify([state.chat?.id, state.parentRunId, state.chat?.open?.length, turns.length, state.chatAsk, turns.at(-1) && isSaved(turns.at(-1)), turns.at(-1)?.worker?.id, turns.map((t) => (t.workRunId || t.waits) && (workOf(t.workRunId || t.waits)?.state || 'done'))]);
   if (key === talkShown) return;
   talkShown = key;
   talk.replaceChildren(...turns.map(drawTurn));
@@ -523,7 +521,7 @@ function costOfBoth(everyone) {
 // ---- Your work: what waits for its owner in this project ----
 const WORK_WORDS = {
   keep: ['Work finished: keep or discard', 'Done, and waiting for your yes', 'Look at it'],
-  working: ['In progress', 'Being worked on now', 'See how it goes'],
+  working: ['In progress', 'Being worked on now', 'Watch'],
   stuck: ['Work failed', 'This did not finish', 'See why'],
   fix: ['Follow-up fix', 'One thing left to fix', 'See it'],
   yes: ['Next step, not started', 'Your next step', 'Open it'],
@@ -989,7 +987,7 @@ function pointRow(p, tick) {
   if (p.fixing) words.append(el('em', '', fixingWords(p)));
   else if (p.seen) words.append(seenBy(p.seen));
   row.append(words);
-  if (p.fixing) { row.append(lookInto(button(p.fixing.state === 'working' ? 'See how it goes' : 'Look at it', () => openWork({ runId: p.fixing.runId })), { runId: p.fixing.runId })); return row; }
+  if (p.fixing) { row.append(lookInto(button(p.fixing.state === 'working' ? 'Watch' : 'Look at it', () => openWork({ runId: p.fixing.runId })), { runId: p.fixing.runId })); return row; }
   if (canFix(p)) row.append(button('Fix it', (b) => fixPoints([p.key], who, b), doesIt(who)));
   else if (start) row.append(button('Do it', (b) => startStep(p, b), doesIt(who)));
   else if (p.kind === 'step' && p.from?.runId) row.append(lookInto(button('Open it', () => openWork(p.from)), { runId: p.from.runId }));
@@ -1023,7 +1021,7 @@ function nameFixButton() {
   document.getElementById('neededLeadBtn').classList.toggle('primary', !picked.length);
 }
 
-// ---- One kept thing at a time, right after work was kept. The table itself never brings up earlier work ----
+// ---- One warning at a time, the most serious one. The page itself never brings up earlier work ----
 function keptWhen(at) {
   const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86400000);
   return days < 1 ? 'earlier today' : days === 1 ? 'yesterday' : days < 7 ? new Date(at).toLocaleDateString(undefined, { weekday: 'long' }) : dayOf(at, { month: 'long' });
@@ -1042,23 +1040,23 @@ function bringUp() {
     state.takenOff = null;
     renderAll();
   };
-  return ['Kept from ' + keptWhen(p.createdAt) + ': ' + p.what,
+  return ['Warned ' + keptWhen(p.createdAt) + ': ' + p.what,
     POINT_WORDS[p.kind](p) + (p.where ? ' · ' + p.where : '') + (who ? '. ' + who.name + ' can fix it on a separate copy.' : '.'), [
       who ? ['Fix it', (e) => fixPoints([p.key], who, e?.currentTarget, true), 'primary'] : [say('Follow up', 'Take it up'), () => takeUp(p, p), 'primary'],
       ['Later', answer('later'), 'ghost'],
       ['Not needed', answer('done', 'dropped'), 'ghost'],
     ]];
 }
-/** The same, quietly under work that was just kept. */
-function keptThing() {
-  const up = bringUp();
-  if (!up) return null;
-  const box = el('div', 'kept-thing');
-  const row = el('div');
-  up[2].forEach(([text, go, look]) => { const b = el('button', 'btn' + (look === 'ghost' ? ' ghost' : ''), text); b.type = 'button'; b.onclick = go; row.append(b); });
-  box.append(el('p', '', up[0]), row);
-  return box;
+/**
+ * Everything serious that is not an ask of its own: a member who cannot answer before somebody does something, and the most
+ * serious warning nobody dealt with. It stands first in "Your work" and counts there, and shows nowhere else.
+ */
+function needsYou() {
+  const up = bringUp(), out = (state.seatTrouble || []).map((s) => ({ key: 'seat:' + s.id, title: s.signIn ? s.name + ' needs you to sign in' : s.name + ' cannot answer', small: 'It cannot answer until then', why: '', acts: [s.signIn ? ['Sign in', () => pressSignIn(s.id), 'primary'] : ['Look', openHealth, 'primary']] }));
+  if (up) out.push({ key: 'bring', title: state.left.bring.what, small: 'Warned ' + keptWhen(state.left.bring.createdAt), why: up[1], acts: up[2] });
+  return out;
 }
+const waitCount = () => (state.left?.waiting?.length || 0) + needsYou().length, urgent = () => workNeeds() + needsYou().length;
 /** Puts one point in the question box, linked to where it came from. Nothing is sent yet. */
 async function takeUp(p, s) {
   if (s.chatId) await openChat(s.chatId); else newChat();
@@ -1245,14 +1243,14 @@ function wordRailButton() {
   const word = document.getElementById('railWord');
   if (!standaloneCfg || !word) return;
   const open = button.getAttribute('aria-expanded') === 'true';
-  const count = state.left?.waiting?.length || 0;
+  const count = waitCount(), serious = needsYou().length;
   word.textContent = open ? 'Close' : say('Sidebar', 'Your work');
   button.title = open ? say('Close sidebar', 'Close your work') : say('Open sidebar', 'Open your work');
-  button.setAttribute('aria-label', button.title + (!open && count ? ' (' + count + ' waiting' + needsWords(workNeeds()) + ')' : ''));
+  button.setAttribute('aria-label', button.title + (!open && count ? ' (' + count + ' waiting' + needsWords(workNeeds()) + (serious ? ', ' + serious + ' serious' : '') + ')' : ''));
   const badge = document.getElementById('railCount');
   badge.textContent = count;
   badge.classList.toggle('hidden', open || !count);
-  badge.classList.toggle('needs', workNeeds() > 0);
+  badge.classList.toggle('needs', urgent() > 0);
   if (!state.left) return;
   const last = state.left.sessions?.[0];
   const there = [...(state.left.waiting || []).map((w) => w.runId), ...allOpen().map((p) => p.key), ...(typeof dueCheckIn === 'function' && dueCheckIn() ? ['asks'] : []), ...(last ? doneIn(last).map((d) => d.hash || d.text) : [])];
@@ -1374,22 +1372,25 @@ function setUpPhoneMenu() {
   const show = (on) => {
     const was = header.classList.contains('menu-open'), box = was && !on && inside.getClientRects().length ? boxOf(inside) : null;
     if (box) look = lookOf(inside);
+    if (!on && peekPanel?.from === menu) peekPanel = null;
     header.classList.toggle('menu-open', on); menu.setAttribute('aria-expanded', String(on));
     if (on && !was) growFrom(inside, boxOf(menu));
     else if (box) goInto(box, boxOf(menu), look);
   };
+  // It goes when the mouse leaves, also after a press in it: nobody has to put settings away
+  const opens = (pressed) => { show(true); peekAt(menu, inside, () => { byId('prefsMenu').classList.add('hidden'); show(false); }, true); peekPanel.pressed = pressed; };
   menu.onclick = () => {
-    if (peekPanel?.from === menu) { peekPanel = null; return; } // it stood open for the mouse, and now it stays
+    if (peekPanel?.from === menu && !peekPanel.pressed) { peekPanel.pressed = true; return; } // pointing opened it a moment ago
     byId('prefsMenu').classList.add('hidden');
-    show(!header.classList.contains('menu-open'));
+    if (header.classList.contains('menu-open')) show(false); else opens(true);
   };
-  menu.peeks = () => { if (header.classList.contains('menu-open')) return; show(true); peekAt(menu, inside, () => { byId('prefsMenu').classList.add('hidden'); show(false); }); };
+  menu.peeks = () => { if (!header.classList.contains('menu-open')) opens(false); };
   header.append(menu);
+  menuLooks();
   byId('modeBadge').dataset.word = 'Members';
   byId('healthTogglePill').dataset.word = 'Member health';
   document.addEventListener('click', (e) => {
     const at = e.target.closest?.('.top-right, #phoneMenuBtn');
-    if (at === inside && peekPanel?.from === menu) peekPanel = null; // whoever uses it wants it to stay
     // Settings open in the same place, so the menu stays for those
     if (!at || (at === inside && e.target.closest('.icon-btn:not(#prefsBtn), .seg-btn:not(.prefs-menu *), .page-does button'))) show(false);
   });

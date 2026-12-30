@@ -83,7 +83,7 @@ export function asksOf({ runs = [], chats = [], goals = [], waiting = [], earlie
     const mine = c.turns.filter((t) => !t.runId);
     if (c.aboutRun) join(`c:${c.id}`, `r:${c.aboutRun}`);
     for (const t of c.turns) for (const id of [t.runId, t.workRunId]) if (id) join(`r:${id}`, `c:${c.id}`);
-    if (mine.length) things.push({ key: `c:${c.id}`, chatId: c.id, at: first.at || c.at, last: c.turns.at(-1).at || c.at, words: first.ask, title: short(first.ask), kind: 'lead', by: mine.at(-1).provider || '', turns: mine.length });
+    if (mine.length) things.push({ key: `c:${c.id}`, chatId: c.id, at: first.at || c.at, last: c.turns.at(-1).at || c.at, words: first.ask, title: short(first.ask), kind: 'lead', by: mine.at(-1).provider || '', turns: mine.length, back: short(mine.findLast((t) => t.ask && !(t.ask.startsWith('Have a look at ') && mine[mine.indexOf(t) - 1]?.read?.length))?.ask || first.ask) });
   }
   for (const g of goals) {
     if (g.stage === 'dropped') continue;

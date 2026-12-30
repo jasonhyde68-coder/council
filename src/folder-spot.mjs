@@ -240,15 +240,62 @@ folderList.addEventListener('toggle', (e) => {
  */
 const peek = { on: false, wait: 0, shut: 0, at: null, from: null };
 const listOpen = () => folderList.matches(':popover-open');
+/**
+ * Everything that is longer than its room goes on by itself while the mouse is near its lower or upper end: slowly at first, faster
+ * right at the edge. Leaving the edge, a press, the wheel or the end stops it. It starts only for a mouse that moved there, and never
+ * while it points at a button that does something, so nobody presses what just slid under the mouse.
+ */
+const follow = { list: null, speed: 0, frame: 0, before: 0, at: 0 };
+const followStop = () => { follow.speed = 0; cancelAnimationFrame(follow.frame); follow.frame = 0; };
+/** The closest thing around it that really scrolls, but never the page itself. */
+function scrollsAround(n) {
+  for (; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+    if (/^(TEXTAREA|INPUT|SELECT)$/.test(n.tagName)) return null;
+    if (n.scrollHeight > n.clientHeight + 4 && n.clientHeight > 60 && /auto|scroll/.test(getComputedStyle(n).overflowY)) return n;
+  }
+  return null;
+}
+function followStep(now) {
+  const { list } = follow, max = list.scrollHeight - list.clientHeight, passed = Math.min(40, now - (follow.before || now));
+  follow.before = now;
+  if (!follow.speed || !list.isConnected) return followStop();
+  if (Math.abs(follow.at - list.scrollTop) > 3) follow.at = list.scrollTop; // it was drawn anew meanwhile
+  follow.at = Math.max(0, Math.min(max, follow.at + follow.speed * passed / 1000));
+  list.scrollTop = follow.at;
+  if (follow.at <= 0 && follow.speed < 0 || follow.at >= max && follow.speed > 0) return followStop();
+  follow.frame = requestAnimationFrame(followStep);
+}
+function followMouse(e) {
+  if (e.pointerType !== 'mouse' || e.buttons || !(e.movementX || e.movementY)) return;
+  const EDGE = 54, SLOW = 40, FAST = 360, list = e.target.closest?.('.btn') ? null : scrollsAround(e.target);
+  if (list !== follow.list) { followStop(); follow.list = list; }
+  if (!list) return;
+  const r = list.getBoundingClientRect(), edge = Math.min(EDGE, r.height / 4), low = edge - (r.bottom - e.clientY), high = edge - (e.clientY - r.top), deep = Math.max(low, high) / edge;
+  if (deep <= 0 || e.clientX > r.right - 14) return followStop(); // on the bar they scroll by hand
+  follow.speed = (low > high ? 1 : -1) * (SLOW + (FAST - SLOW) * Math.min(1, deep) ** 2);
+  if (follow.frame) return;
+  follow.before = 0;
+  follow.at = list.scrollTop;
+  follow.frame = requestAnimationFrame(followStep);
+}
+document.addEventListener('pointermove', followMouse, { passive: true });
+for (const type of ['pointerdown', 'wheel', 'keydown']) document.addEventListener(type, followStop, { passive: true, capture: true });
+document.documentElement.addEventListener('pointerleave', followStop);
 function peekStop() { clearTimeout(peek.wait); peek.from = null; }
 /** For a panel of its own, like the menu: it stands open for the mouse until the mouse has left it and what it came from. */
 let peekPanel = null;
-function peekAt(from, box, close) { peekPanel = { from, box, close, shut: 0 }; }
+function peekAt(from, box, close, goes = false) {
+  const was = peekPanel;
+  peekPanel = { from, box, close, goes, shut: 0 };
+  if (was && was.from !== from) { clearTimeout(was.shut); was.close(); } // one at a time
+}
+/** Somebody is typing in it, has a list of it open, or goes through it with the keyboard. */
+const inUse = (at, goes) => !goes || at.matches(':focus-visible') || (at.tagName === 'SELECT' && CSS.supports('selector(:open)') && at.matches(':open'));
 function peekLeaves(target) {
   const p = peekPanel;
   if (!p) return;
   if (target && (p.from.contains(target) || p.box.contains(target) || (listOpen() && (folderList.contains(target) || inCloser(target)) && p.box.contains(listFrom?.spot)))) { clearTimeout(p.shut); p.shut = 0; return; }
-  if (!p.shut) p.shut = setTimeout(() => { p.shut = 0; if (peekPanel !== p || p.box.contains(document.activeElement)) return; peekPanel = null; p.close(); }, 220);
+  if (!p.shut) p.shut = setTimeout(() => { p.shut = 0; if (peekPanel !== p || (p.box.contains(document.activeElement) && inUse(document.activeElement, p.goes))) return; peekPanel = null; p.close(); }, p.goes ? 380 : 220);
 }
 document.addEventListener('pointermove', (e) => {
   if (e.pointerType !== 'mouse' || e.buttons) return;
@@ -265,7 +312,7 @@ document.addEventListener('pointermove', (e) => {
   if (!n || n.disabled || inside || (listOpen() && !peek.on)) return peekStop();
   if (n === peek.from) return;
   peekStop();
-  if (n.tagName === 'SUMMARY' && (n.parentElement.open || !n.closest('#flow,dialog'))) return;
+  if (n.tagName === 'SUMMARY' && (n.parentElement.open || !(standaloneCfg || n.closest('#flow,dialog')))) return; // inside a chat the page below would jump
   peek.from = n;
   peek.wait = setTimeout(() => { peek.from = null; if (!n.isConnected) return; if (n.peeks) n.peeks(); else { n.parentElement.open = true; n.parentElement.dataset.peek = '1'; } }, 140);
 });
@@ -366,7 +413,7 @@ function drawFolderList() {
 function drawCopyList(c) {
   const w = folderGit?.waiting?.find((x) => x.runId === c.runId), rows = [];
   folderList.setAttribute('aria-label', 'Working copy');
-  const see = folderRow({ done: 'See the work', stuck: 'See why it did not finish' }[c.at] || 'See how it goes', c.worker + (c.at === 'done' ? ' did it · not kept yet' : c.at === 'stuck' ? ' worked on it' : ' does it'), () => selectFolder(state.repoPath, c.runId), { look: 'first' });
+  const see = folderRow({ done: 'See the work', stuck: 'See why it did not finish' }[c.at] || 'Watch', c.worker + (c.at === 'done' ? ' did it · not kept yet' : c.at === 'stuck' ? ' worked on it' : ' does it'), () => selectFolder(state.repoPath, c.runId), { look: 'first' });
   rows.push(see);
   const files = w ? w.files : [...c.files.keys()].map((file) => ({ file }));
   const editors = ['done', 'stuck'].includes(c.at) ? editorButtons(c.runId) : [];
@@ -437,6 +484,13 @@ function placeList() {
   if (rail && innerWidth - rail.right > w + 16) { // beside the list, so the next row stays in sight
     folderList.style.left = (rail.right + 8) / zoom + 'px';
     folderList.style.top = Math.max(8, Math.min(from.top, innerHeight - h - 8)) / zoom + 'px';
+    return;
+  }
+  const menu = folderList.dataset.look && spot.closest('.top-right')?.getBoundingClientRect();
+  if (menu) { // beside the menu, or in a narrow window at the end the mouse is not at, so the next rows stay free
+    const beside = menu.left > w + 16;
+    folderList.style.left = (beside ? menu.left - w - 8 : Math.max(8, (innerWidth - w) / 2)) / zoom + 'px';
+    folderList.style.top = (beside ? Math.max(8, Math.min(from.top, innerHeight - h - 8)) : from.top + from.height / 2 > innerHeight / 2 ? Math.max(8, Math.min(from.top - h - 60, menu.top)) : Math.max(from.bottom + 8, innerHeight - h - 8)) / zoom + 'px';
     return;
   }
   const tree = spot.closest('#flowTree.beside')?.getBoundingClientRect();

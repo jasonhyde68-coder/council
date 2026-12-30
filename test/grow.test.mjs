@@ -23,5 +23,5 @@ test('a list smaller than its button is never asked for more than it has', () =>
 test('an answer has two buttons, and tweaking is the first thing under More', () => {
   const page = renderInteractiveFlightCard();
   assert.equal(page.match(/\['Tweak it'/g).length, 1);
-  assert.ok(page.indexOf("['Tweak it'") > page.indexOf('function moreRows(') && page.indexOf("['Tweak it'") < page.indexOf("['Ask a follow-up', flowDid"));
+  assert.ok(page.indexOf("['Tweak it'") > page.indexOf('function moreRows(') && page.indexOf("['Tweak it'") < page.indexOf("['Follow up', flowDid"));
 });

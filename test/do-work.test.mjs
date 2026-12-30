@@ -276,9 +276,9 @@ test('the screen shows three lines, with everything technical under Details', as
   await new Promise(setImmediate);
   app.renderWork(refused);
   assert.match(text(box), /Not now\./, 'the reason stays next to the buttons');
-  for (const [work, shows] of [[{ canRetry: true }, ['Discard']], [{ status: 'failed' }, ['Discard']], [{ kept: true }, ['Ask your Lead what comes next']], [{ status: 'working' }, []],
+  for (const [work, shows] of [[{ canRetry: true }, ['Discard']], [{ status: 'failed' }, ['Discard']], [{ kept: true }, ['Next step →']], [{ status: 'working' }, []],
     [{ details: { changedFiles: ['a.js'] } }, ['Keep it', 'See what changed', 'Discard']],
-    [{ copies: [] }, ['Ask a follow-up']], [{ copies: [], next: 'Fix it.' }, ['Go ahead →']], [{ canRetry: true, next: 'Fix it.' }, ['Go ahead →', 'Discard']]]) {
+    [{ copies: [] }, ['Follow up']], [{ copies: [], next: 'Fix it.' }, ['Go ahead →']], [{ canRetry: true, next: 'Fix it.' }, ['Go ahead →', 'Discard']]]) {
     app.renderWork({ work: { ...finished, ...work } });
     assert.deepEqual(labels(), shows, JSON.stringify(work));
   }

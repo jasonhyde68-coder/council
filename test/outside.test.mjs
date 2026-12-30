@@ -215,6 +215,7 @@ test('the day has a limit, and answers do not stay at the door', async (t) => {
 
 test('a question from outside goes to Council\'s own members, without a project', async () => {
   const plan = { billingType: 'plan', cliAvailable: true, cliSignedIn: true, ready: true };
+  process.env.COUNCIL_HOME = fs.mkdtempSync(path.join(own, 'nobody-chosen-')); // the app started above saves the members of this computer
   const shown = await askMembers({ question: 'Boat or car?', background: 'Two people.' }, { providers: { claude: plan, codex: plan }, preview: true });
   assert.match(shown, /claude/i);
   assert.match(shown, /codex/i);

@@ -146,7 +146,6 @@ body.one-screen header.topbar{position:relative;align-items:flex-start;gap:0 var
 .one-screen:not(.no-table) #phoneMenuBtn{display:inline-flex;flex:none;width:38px;height:36px;border-color:var(--line);border-radius:12px;background:none;color:var(--ink)}
 .one-screen #phoneMenuBtn[data-needs]::before{content:attr(data-needs);position:absolute;top:-6px;right:-6px;box-sizing:border-box;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#ffc44d;color:#221600;font-size:12px;font-weight:700;line-height:18px;text-align:center}
 .one-screen #phoneMenuBtn[data-stopped]::before{background:#ff6257;color:#260300}
-.one-screen #phoneMenuBtn[data-fine]:not([data-needs])::before{content:'';position:absolute;top:-3px;right:-3px;width:10px;height:10px;border-radius:50%;background:var(--green);box-shadow:0 0 0 2px var(--paper)}
 /* Something in "Your work" went wrong: its number says so, and there is no second mark */
 .one-screen :is(#railToggleBtn,#tabWork) b.needs{background:#ffc44d;color:#221600}
 .one-screen:not(.no-table) header.topbar .top-right{display:none;position:absolute;top:calc(100% + 6px);right:12px;z-index:40;box-sizing:border-box;width:410px;margin:0;flex-wrap:wrap;gap:var(--s-2);padding:var(--s-3);background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--sh-2)}

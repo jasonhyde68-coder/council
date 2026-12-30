@@ -214,7 +214,7 @@ function line(answers) {
   page.document.querySelector = (what) => (what.includes('.plan-chip') ? null : page.document.body.querySelector(what));
   const context = {
     document: page.document, state, standaloneCfg: {}, navigator: { platform: 'Win32' }, renderAll() {},
-    window: { open: (url) => opened.push(url), addEventListener() {} }, innerWidth: 1280, ORB_COLORS: {}, orbKind: (id) => id, isIdle: () => true,
+    flow: { on: true, mode: 'ask' }, window: { open: (url) => opened.push(url), addEventListener() {} }, innerWidth: 1280, ORB_COLORS: {}, orbKind: (id) => id, isIdle: () => true,
     leftNow: (seat) => ({ signIn: state.providers[seat.provider]?.cliSignedIn === false }),
     setToast: (words) => said.push(words), copyReviewText: async (words) => said.push(words), say: (dev, plain) => plain || dev,
     memberName: ({ seat }) => ({ claude: 'Claude', codex: 'Codex', gemini: 'Antigravity' })[seat],

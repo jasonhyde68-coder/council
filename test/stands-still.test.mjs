@@ -55,12 +55,12 @@ function buttons(work, { lines, worker = { name: 'Codex' }, lead = true } = {}) 
 const file = (n, cut = 0) => ({ file: 'a.js', cut, lines: Array.from({ length: n }, () => ({ kind: 'added', text: 'x' })) });
 
 test('after work there are two buttons at most, and the rest is behind the arrow', () => {
-  assert.deepEqual(buttons({}), [['Keep it', 'More'], ['See all changes', 'Discard']]);
+  assert.deepEqual(buttons({}), [['Keep it', 'More'], ['All changes', 'Discard']]);
   assert.deepEqual(buttons({}, { lines: [file(3)] })[0], ['Keep it', 'Discard'], 'with every line on the page there is nothing more to open');
   assert.deepEqual(buttons({}, { lines: [file(9)] })[0], ['Keep it', 'More']);
   assert.deepEqual(buttons({}, { lines: [file(3, 40)] })[0], ['Keep it', 'More'], 'a file that was cut is not all of it');
-  assert.deepEqual(buttons({ look: { found: [{}] } }), [['Fix it →', 'More'], ['Keep it as it is', 'See all changes', 'Discard']]);
-  assert.deepEqual(buttons({ kept: true, copies: [] })[0], ['Ask your Lead what comes next', 'Ask a follow-up']);
+  assert.deepEqual(buttons({ look: { found: [{}] } }), [['Fix it →', 'More'], ['Keep it', 'All changes', 'Discard']]);
+  assert.deepEqual(buttons({ kept: true, copies: [] })[0], ['Next step →', 'More'], 'one step, and the rest behind the arrow');
   assert.deepEqual(buttons({ status: 'failed', canRetry: true })[0].length <= 2, true);
 });
 
@@ -69,10 +69,10 @@ test('work nobody checked says so, and asks to read it', () => {
   assert.equal(words, 'No tests could check this. Nobody else looked at it either. Read it before you keep it.');
 });
 
-test('the menu opens for the mouse like every arrow, and a press or using it keeps it open', () => {
-  const waits = [];
+test('what opened for the mouse closes when it leaves, and the menu does so after a press in it too', () => {
+  const waits = [], at = { activeElement: null };
   const { peekAt, peekLeaves, now } = runInNewContext(between(FOLDER_SPOT_JS, 'let peekPanel', 'document.addEventListener') + ';({ peekAt, peekLeaves, now: () => peekPanel })', {
-    setTimeout: (f) => waits.push(f), clearTimeout: (n) => { waits[n - 1] = null; }, document: { activeElement: null }, listOpen: () => false });
+    setTimeout: (f) => waits.push(f), clearTimeout: (n) => { waits[n - 1] = null; }, document: at, CSS: { supports: () => true }, listOpen: () => false });
   const has = (...names) => ({ contains: (n) => names.includes(n) }), run = () => waits.splice(0).forEach((f) => f?.());
   let closed = 0;
   peekAt(has('button'), has('row'), () => closed++);
@@ -83,7 +83,19 @@ test('the menu opens for the mouse like every arrow, and a press or using it kee
   peekLeaves('page');
   run();
   assert.deepEqual([closed, now()], [1, null]);
-  assert.match(page, /if \(peekPanel\?\.from === menu\) \{ peekPanel = null; return; \}/);
+  // Pressed something in it: a list stays for that, the menu does not. Whoever types in it or has a list open keeps it
+  const button = has('button');
+  for (const [goes, held, stays] of [[false, '', true], [true, '', false], [true, ':focus-visible', true], [true, ':open', true]]) {
+    closed = 0;
+    at.activeElement = { tagName: 'SELECT', matches: (s) => s === held };
+    peekAt(button, has('row', at.activeElement), () => closed++, goes);
+    peekLeaves('page');
+    run();
+    assert.equal(closed, stays ? 0 : 1, goes + held);
+  }
+  closed = 0;
+  peekAt(has('another'), has('list'), () => {});
+  assert.equal(closed, 1, 'opening something else puts away what stood open');
 });
 
 test('the words that explain Council go once someone has asked or looked around, and news from the chat stays', () => {

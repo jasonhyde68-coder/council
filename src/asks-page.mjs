@@ -14,10 +14,14 @@ export const ASKS_CSS = String.raw`
 .one-screen .ask-open{flex:1;display:flex;gap:9px;min-width:0;padding:8px 2px 8px 9px;border:0;background:none;color:var(--ink);font:inherit;text-align:left}
 .one-screen .ask-sign{flex:none;display:grid;place-items:center;width:20px;height:20px;margin-top:-1px}
 .one-screen .ask-sign svg{width:20px;height:20px}
+.one-screen .ask-sign.flag{border-radius:50%;background:#ffd166;color:#1d1400;font-size:13px;font-weight:750;line-height:1}
+.one-screen .flag-does{display:flex;flex-wrap:wrap;gap:8px;padding:2px 8px 10px 36px}
+.one-screen .flag-does p{flex:1 1 100%;margin:0;font-size:13.5px;line-height:19px}
 .one-screen .ask-sign svg.orb{width:26px;height:26px;margin:-3px}
 .one-screen .ask-dot{width:8px;height:8px;border:1.5px solid var(--muted);border-radius:50%}
 .one-screen .ask-words{flex:1;min-width:0}
 .one-screen .ask-title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13px;font-weight:600;line-height:18px;overflow-wrap:anywhere}
+.one-screen .ask.whole .ask-title{-webkit-line-clamp:none}
 .one-screen .ask-title.yours{font-size:15px;font-weight:400;line-height:19px}
 .one-screen .ask-part .yours{font-size:14.5px;line-height:18px}
 .one-screen #askGlance .yours{font-size:15px}
@@ -256,6 +260,33 @@ function askRow(a, here) {
   box.append(top, ...(open ? [askParts(a, here)] : []));
   return box;
 }
+/** Something serious. Its buttons are behind the arrow, like everything that came of an ask. */
+function flagRow(f) {
+  const open = askPeek === f.key || Boolean(asksOpen.get(f.key)), box = el('div', 'ask' + (open ? ' whole' : '')), top = el('div', 'ask-top'), press = el('button', 'ask-open'), words = el('span', 'ask-words');
+  const turn = () => { asksOpen.set(f.key, askPeek === f.key || !open); askPeek = ''; renderRailAndRecent(); };
+  box.dataset.waits = 'serious';
+  press.type = 'button';
+  words.append(el('span', 'ask-title', f.title), el('span', 'ask-says', f.small));
+  press.append(el('span', 'ask-sign flag', '!'), words);
+  press.onclick = turn;
+  top.append(press);
+  box.append(top);
+  const more = el('button', 'ask-more'), show = () => { if (askPeek !== f.key && !asksOpen.get(f.key)) { askPeek = f.key; renderRailAndRecent(); } };
+  more.type = 'button';
+  more.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+  more.setAttribute('aria-expanded', String(open));
+  more.setAttribute('aria-label', (open ? 'Fold up: ' : 'What you can do: ') + f.title);
+  more.onclick = turn;
+  if (!open) press.peeks = more.peeks = show;
+  box.onpointerleave = (e) => { if (e.pointerType === 'mouse' && askPeek === f.key) { askPeek = ''; renderRailAndRecent(); } };
+  top.append(more);
+  if (open) {
+    const does = el('div', 'flag-does');
+    does.append(...(f.why ? [el('p', '', f.why)] : []), ...f.acts.map(([text, go, look]) => { const b = el('button', 'btn' + (look === 'primary' ? ' primary' : ' ghost'), text); b.type = 'button'; b.onclick = go; return b; }));
+    box.append(does);
+  }
+  return box;
+}
 /* ---- A quick look at an ask, without opening it ---- */
 let askGlance = null;
 const glancing = { from: null, next: null, wait: 0 };
@@ -330,15 +361,16 @@ function slideRail(rail, opens) {
 function drawLast(mode) {
   const box = flowEl('flowLast'), empty = mode === 'ask' && !state.parentRunId && !state.objective.trim() && state.askMode !== 'ideas';
   const a = empty && allAsks().find((x) => x.parts.some((p) => p.kind !== 'goal')), run = empty && !a && !standaloneCfg ? (state.recentRuns || [])[0] : null;
-  const p = a && a.parts.findLast((x) => !['goal', 'work'].includes(x.kind)), words = a ? (a.named && a.parts.length === 1 ? a.title : (p || a).title) : run ? run.question || run.title : '';
+  const p = a && a.parts.findLast((x) => !['goal', 'work'].includes(x.kind)), words = a ? (a.named && a.parts.length === 1 ? a.title : p?.back || (p || a).title) : run ? run.question || run.title : '';
   const says = !words ? '' : p?.pending === 'unanswered' ? 'No answer came: ' : p?.pending ? 'Being answered now: ' : 'Last asked: ';
   box.hidden = !words;
-  if (box.dataset.shown !== says + words) {
-    box.dataset.shown = says + words;
-    // Its look says whose words these are. Only news still needs words of its own
-    box.replaceChildren(...(says === 'Last asked: ' ? [] : [says]), el('b', 'yours', words));
-    box.title = words;
-    box.setAttribute('aria-label', says + words);
+  const when = says === 'Last asked: ' ? askWhen(a ? a.last : run.createdAt) : '', back = '\u21a9 ' + (when ? when + '\u2002' : '');
+  if (box.dataset.shown !== says + when + words) {
+    box.dataset.shown = says + when + words;
+    // It leads back to where they left off, and looks like it: nobody takes their own old words for something to press next
+    box.replaceChildren(says === 'Last asked: ' ? back : says, el('b', 'yours', words));
+    box.title = 'Back to where you left off: ' + words;
+    box.setAttribute('aria-label', (says === 'Last asked: ' ? 'Back to where you left off, ' + when + ': ' : says) + words);
   }
   box.onclick = () => (a ? openAsk(a) : openHistoricalRun(run.runId));
 }
@@ -347,7 +379,7 @@ function drawAsks(list) {
   if (askNaming && list.contains(document.activeElement) && document.activeElement.matches('.ask-name')) return; // someone is typing a name
   const asks = allAsks(), here = askHere(), checking = state.left?.checking?.busy ? state.left.checking : null, asksHow = dueCheckIn();
   const now = [here?.key, state.chat?.id, state.review?.runId, state.parentRunId, inChat()];
-  const key = JSON.stringify([asks, now, [...asksOpen], askPeek, askNaming, checking, asksHow, state.details, new Date().toDateString()]);
+  const flags = needsYou(), key = JSON.stringify([asks, now, flags, [...asksOpen], askPeek, askNaming, checking, asksHow, state.details, new Date().toDateString()]);
   if (list.dataset.asks === key && list.childElementCount) return;
   list.dataset.asks = key;
   const waits = asks.filter((a) => WAITS_FOR_YOU.includes(a.state)), rest = asks.filter((a) => !waits.includes(a)), rows = [];
@@ -355,6 +387,7 @@ function drawAsks(list) {
   if (checking) rows.push(line(checking.by + ' is looking which of ' + plural(checking.n, 'thing') + ' are already solved', 'Being checked now', openNeeded));
   if (asksHow) rows.push(line(checkInWords(asksHow), 'You kept this', openNeeded));
   rows.push(...waits.map((a) => askRow(a, a === here)));
+  rows.unshift(...flags.map(flagRow));
   if (rows.length) rows.unshift(el('div', 'ask-head', 'Waiting for you'));
   if (rest.length) rows.push(...(rows.length ? [el('div', 'ask-head', 'Everything you asked')] : []), ...rest.map((a) => askRow(a, a === here)));
   if (!rows.length) rows.push(el('div', 'work-none', 'What you ask is kept here from the moment you send it, with everything that comes of it.'));

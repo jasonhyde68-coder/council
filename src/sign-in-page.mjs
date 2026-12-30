@@ -70,7 +70,7 @@ let signFirst = true; // until someone says not now
 /** Before the first question: whoever sits here and still has to sign in, one after the other. */
 function firstSignIn() {
   const waits = (id) => state.providers?.[id]?.cliAvailable && state.providers[id].cliSignedIn === false && state.seats.some((seat) => seat.provider === id && leftNow(seat).signIn);
-  const calm = isIdle() && state.view === 'start' && !document.body.classList.contains('no-table');
+  const calm = isIdle() && state.view === 'start' && (!flow.on || flow.mode === 'ask') && !document.body.classList.contains('no-table');
   const asked = [...signing.values()].find((job) => job.state === 'first');
   if (asked && (!calm || !waits(asked.id))) asked.end('replaced');
   if (!standaloneCfg || !signFirst || !calm || signing.size || document.querySelector('dialog[open]')) return;

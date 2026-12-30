@@ -133,8 +133,8 @@ export const PLAIN_WORDS = {
   'Possible secret detected. Remove it before sending.': 'This looks like it holds a password or a secret key. Take it out before sending.',
   'Check selection': 'Fix this first',
   'Only your question. No code is sent.': 'Only your question is sent.',
-  'Send with code': 'Send with these files',
-  'Send question only': 'Send only my question',
+  'Send with code': 'Send',
+  'Send question only': 'Send',
 
   // Chairs
   '★ Orchestrator': '★ Lead',
@@ -229,7 +229,7 @@ export const PLAIN_WORDS = {
 
   // The answer
   'Inspect reasoning': 'See why',
-  'Challenge decision': 'Ask a follow-up',
+  'Challenge decision': 'Follow up',
   'Ready-to-use consensus prompt': 'Ready to copy',
   'Copy prompt': 'Copy',
   'Copied ready-to-use prompt to clipboard.': 'Copied.',

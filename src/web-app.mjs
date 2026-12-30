@@ -1971,8 +1971,9 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       const heard = (s) => (s.runId ? saw(s.runId) : s.chatId ? s.chatId !== chat?.id && chats.find((c) => c.id === s.chatId)?.turns.every((t) => t.runId || t.provider === seat.provider) : true);
       const RAISED = { said: 'Their own idea, never picked up: ', idea: 'An idea they saved: ', step: 'A next step never taken: ', agreed: 'Several members warned, not dealt with as far as Council knows: ' };
       const left = now.needed.filter(heard).flatMap((s) => s.points.map((p) => (RAISED[p.kind] || 'One member warned, not dealt with as far as Council knows: ') + p.what.slice(0, 220))).slice(0, args.whole ? 40 : 10);
-      const standing = now.waiting.filter((w) => w.goalId || saw(w.runId)).slice(0, 6)
-        .map((w) => ({ goal: 'A goal they set: ', keep: 'Work is finished and waits for them to keep it or not: ', working: 'Being worked on now: ', stuck: 'Work that did not finish: ', fix: 'Left to fix: ' }[w.state] || 'Not acted on yet, from a Council answer: ') + String(w.step).slice(0, 300)).concat(left);
+      const waiting = now.waiting.filter((w) => w.goalId || saw(w.runId)).slice(0, 6);
+      const standing = waiting
+        .map((w) => ({ goal: 'A goal they set: ', keep: 'Work is finished and waits for them to keep it or not: ', working: 'Being worked on now: ', stuck: 'Work that did not finish: ', fix: 'Left to fix: ' }[w.state] || 'Not acted on yet, from a Council answer: ') + String(w.step).slice(0, 300)).concat(left, now.earlier.filter((e) => e.state === 'kept' && e.step && saw(e.runId)).slice(0, 5).map((e) => 'Done, and in their project now: ' + String(e.step).slice(0, 300)));
       const dropped = Object.keys(loadJournalMeta(councilHome).done).filter((k) => chat && k.startsWith(`${chat.id}#`)).map((k) => k.slice(chat.id.length + 1)).slice(-12);
       const live = (patch) => publishLive({ owner: args.session_id || null, workspacePath: repo, ...patch });
       live({ activity: 'reviewing', activityMessage: `${seat.name} is answering...` });
@@ -1990,13 +1991,16 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       const aboutText = [args.context_summary || '', goalCtx].filter(Boolean).join('\n\n');
       const ask = startAsk({ repo, councilHome, question: args.question, parentRunId: args.parent_run_id || '', chatId: chat?.id || '', goalId: args.goal_id || '', cameFrom: args.came_from, lead: true });
       try {
-        const { turn, open, wants, you } = await talkToLead({
+        const { turn, open, wants, you, waits } = await talkToLead({
           lens: selectedLens(args, repo, chat?.turns.at(-1)?.lens),
-          question: args.question, seat, turns: chat?.turns.filter((t) => !t.runId || saw(t.runId)), open: chat?.open, wants: now.wants, you: now.you, dropped, standing, about: aboutText, images, check,
+          question: args.question, seat, turns: chat?.turns.filter((t) => !t.runId || saw(t.runId)), open: chat?.open, wants: now.wants, you: now.you, dropped, standing, about: aboutText, images, narrow: args.narrow === true, check,
           repoPath: isGeneral ? process.cwd() : repo, diffMode: context?.diffMode || 'none', files: context?.files || [], others: context?.files.length ? otherFiles(repo, [...context.files, ...letRead(repo, councilHome, seat.provider).back, ...(args.kept_back || [])]) : [], guided: args.guided !== false, callers,
           onProgress: (liveProgress) => live({ activity: 'reviewing', liveProgress }),
         });
         changeYou({ councilHome, ...you });
+        // A step about work that is there already opens that work. It is never done a second time
+        const there = waiting[waits - 1];
+        if (there?.runId && ['keep', 'working', 'stuck', 'fix'].includes(there.state)) { turn.waits = there.runId; delete turn.canDo; }
         // Who may do it is settled now: the AIs at the table when it was said
         if (turn.canDo) turn.canDo = !isGeneral && canCopy(repo) ? [...new Set(seats.map((s) => s.provider))] : undefined;
         const savedChat = addToChat({ repo, councilHome, chatId: args.chat_id, turn, context, open, wants, aboutRun: args.parent_run_id });

@@ -24,10 +24,13 @@ const running = (port) => new Promise((done) => {
   const door = net.connect(port, '127.0.0.1', () => { door.destroy(); done(true); }).on('error', () => done(false));
 });
 
-/** Asks a running Council to make room if it is an older one. One from before this was possible does not understand, and stays. */
+/**
+ * Asks a running Council to make room if it is an older one. One from before this was possible does not understand, and stays.
+ * On a busy computer the answer can take long, and it leaves all the same: whoever stops waiting too soon opens a window onto nothing.
+ */
 async function askToMakeRoom(port) {
   try {
-    const res = await fetch(`http://127.0.0.1:${port}/api/newest`, { method: 'POST', headers: { 'x-council-opening': '1' }, signal: AbortSignal.timeout(2000) });
+    const res = await fetch(`http://127.0.0.1:${port}/api/newest`, { method: 'POST', headers: { 'x-council-opening': '1' }, signal: AbortSignal.timeout(12_000) });
     return res.ok && (await res.json()).leaving === true;
   } catch {
     return false;
@@ -38,7 +41,7 @@ async function askToMakeRoom(port) {
 export async function bringUp(port, { root = path.join(src, '..'), env = process.env } = {}) {
   let there = await running(port);
   if (there && (await askToMakeRoom(port))) {
-    for (const from = Date.now(); there && Date.now() - from < 5000; there = await running(port)) await wait(25);
+    for (const from = Date.now(); there && Date.now() - from < 12_000; there = await running(port)) await wait(25);
   }
   if (there) return;
   spawn(process.execPath, ['--no-warnings', path.join(root, 'src', 'cli.mjs'), 'ui', '--port', String(port), '--no-open'], {

@@ -539,7 +539,6 @@ function stagePane(pane, r, id) {
   for (const i of last) if (i.act === 'changes' && !allWell(w)) pane.append(el('p', i.needed && !faults.length ? 'find-open' : 'find-what', i.text)); // why nothing is proven, once
   if (r.workProblem) says(r.workProblem);
   briefPane(pane, r, at);
-  if (w?.kept && keptThing()) pane.append(keptThing());
 }
 /** The changed lines themselves, right under what they do, so nobody has to go and look for them. */
 const linesHere = new Map(), MOST_LINES = 8, changedIn = (f) => f.lines.filter((l) => l.kind === 'added' || l.kind === 'removed');
@@ -656,11 +655,11 @@ function stageButtons(r, id) {
   const w = r.work;
   const settle = (choice) => async () => { flow.sure = ''; const row = flowEl('flowDo'); await finishWork(r, choice, row); flow.buttons = flow.shown = ''; flow.stage = null; renderAll(); };
   if (flow.sure === r.runId) return [['Yes, discard it', settle('discard'), 'primary'], ['Go back', () => { flow.sure = ''; renderAll(); }]];
-  const ask = ['Ask a follow-up', flowDid('playbackFollowUpBtn')];
+  const ask = ['Follow up', flowDid('playbackFollowUpBtn')];
   if (!standaloneCfg) return [[backToStep(r), () => openStage('next')]];
-  if (w.status === 'working') return [['Ask something else', flowDid('railNewBtn')]];
-  const first = w.kept ? (leadNow() ? ['Ask your Lead what comes next', () => whatIsNext(r), 'primary'] : [...ask, 'primary']) : w.next ? ['Go ahead \u2192', (b) => doNext(r, b), 'primary', w.nextWorker ? doesIt(w.nextWorker) : ''] : w.canRetry ? ['Try again \u2192', (b) => doNext(r, b), 'primary'] : w.copies?.length ? ['Keep it', settle('keep'), 'primary'] : [...ask, 'primary'];
-  const rest = stageMore(r), more = rest.length > 1 ? ['More', openMore, 'more'] : rest.length && [...rest[0].slice(0, 2), 'plain'];
+  if (w.status === 'working') return [['New question', flowDid('railNewBtn')]];
+  const first = w.kept ? (leadNow() ? ['Next step \u2192', () => whatIsNext(r), 'primary', 'Your Lead says what comes next'] : [...ask, 'primary']) : w.next ? ['Go ahead \u2192', (b) => doNext(r, b), 'primary', w.nextWorker ? doesIt(w.nextWorker) : ''] : w.canRetry ? ['Try again \u2192', (b) => doNext(r, b), 'primary'] : w.copies?.length ? ['Keep it', settle('keep'), 'primary'] : [...ask, 'primary'];
+  const rest = stageMore(r), more = rest.length > 1 || (w.kept && rest.length) ? ['More', openMore, 'more'] : rest.length && [...rest[0].slice(0, 2), 'plain'];
   // Something was found: having it put right comes first, and keeping it as it is stays possible
   if (first[0] === 'Keep it' && w.look?.found?.length && nextOf(r).worker) return [['Fix it \u2192', (b) => doNext(r, b, true), 'primary', doesIt(nextOf(r).worker)], more];
   return [first, more].filter(Array.isArray);
@@ -669,9 +668,9 @@ function stageButtons(r, id) {
 function stageMore(r) {
   const w = r.work || {}, copy = !w.kept && w.copies?.length, files = w.status === 'done' && w.details?.changedFiles?.length && w.copies?.length;
   return [
-    copy && w.status === 'done' && !w.canRetry && w.look?.found?.length && nextOf(r).worker && ['Keep it as it is', async () => { await finishWork(r, 'keep', flowEl('flowDo')); flow.buttons = flow.shown = ''; flow.stage = null; renderAll(); }],
-    files && !allHere(r) && ['See all changes', () => openChanges(r)],
-    (w.kept ? leadNow() : copy && !files) && ['Ask a follow-up', flowDid('playbackFollowUpBtn')],
+    copy && w.status === 'done' && !w.canRetry && w.look?.found?.length && nextOf(r).worker && ['Keep it', async () => { await finishWork(r, 'keep', flowEl('flowDo')); flow.buttons = flow.shown = ''; flow.stage = null; renderAll(); }],
+    files && !allHere(r) && ['All changes', () => openChanges(r)],
+    (w.kept ? leadNow() : copy && !files) && ['Follow up', flowDid('playbackFollowUpBtn')],
     copy && ['Discard', () => { flow.sure = r.runId; flow.stage = { run: r.runId, id: 'done' }; flow.behind = ''; renderAll(); }],
   ].filter(Array.isArray);
 }

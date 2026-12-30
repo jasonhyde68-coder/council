@@ -95,11 +95,11 @@ export function closingBrief(r, gone = () => false) {
       const key = r.runId + '#look' + i;
       if (!gone(key)) more.push({ needed: true, key, act: !w.kept ? 'look' : r.fixers?.look?.[i] ? 'fix' : 'keep', text: f.what, by: look.name, where: f.where || '' });
     });
-    const seen = !look ? (d.tests === 'none' ? 'Nobody else looked at it either.' : '') : look.problem ? look.problem : clean ? look.name + ' looked at it and found nothing wrong.' : '';
+    const seen = !look ? (d.tests === 'none' ? 'Nobody else looked at it either.' : '') : look.problem ? look.problem : clean && d.tests === 'passed' ? look.name + ' looked at it and found nothing wrong.' : ''; // its eye already says so next to a reason that nothing is proven
     const open = d.tests !== 'passed' ? {
-      already_failing: 'The tests of your project already failed before this change, so they prove nothing about it.',
-      setup: 'Council could not set up your project to run its tests.',
-      rewired: 'This change altered how your tests run, so a pass would prove nothing.',
+      already_failing: 'Not proven: your tests already failed before this change.',
+      setup: 'Not proven: the tests could not be set up.',
+      rewired: 'Not proven: this change altered how your tests run.',
     }[d.tests] || 'No tests could check this.'
       : d.editedTests ? 'The tests pass, but this change rewrote or removed some of them.'
       : w.kept && d.testedAsKept === false ? 'Your project changed after the tests ran. Run them once more.' : '';

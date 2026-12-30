@@ -268,7 +268,7 @@ body.one-screen.flow-on main.workspace>#flow{display:flex;flex:1 1 0;min-height:
 #flowFoot{display:flex;flex-direction:column;gap:4px;color:var(--muted);font-size:14px;line-height:19px}
 #flowFoot>*{margin:0!important;padding:0!important;text-align:left}
 #flowFoot :is(#estMeta,#availNote){font-size:14px}
-#flowFoot #estMeta[data-fine]{display:none} /* nothing to pay: the green dot on the menu says it */
+#flowFoot #estMeta[data-fine]{display:none} /* nothing to pay: only what costs something is said */
 #flowFoot{position:relative}
 #flow:not(.tall) #flowFoot{min-height:25px} /* room for Dev, also when nothing else stands there */
 #flowFoot #devSwitch{position:absolute;right:0;top:-7px;display:flex;align-items:center;gap:6px;box-sizing:border-box;min-height:32px;padding:0 12px 0 9px!important;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--muted);font:inherit;font-weight:600;cursor:pointer;transition:color .16s,border-color .16s,background-color .16s}
@@ -1070,7 +1070,7 @@ function drawFlowButtons(mode) {
     canApprove(r) && ['Save it, not yet approved', () => keepTweak(r, flow.tweak.text)],
     ['Cancel', () => { flow.tweak = null; renderAll(); }, 'plain'],
   ].filter(Boolean) : find ? findButtons(r, find) : flow.journey && mode === 'behind' && stageOpen(r) !== 'answers' ? stageButtons(r, stageOpen(r)) : mode === 'answer' ? [
-    byHand ? ['Copy this step for my chat', copy, 'primary'] : straightOn(r) ? [straightOn(r), (b) => (canApprove(r) ? approveStep(r, b) : takeTheStep(r, b)), 'primary', nextOf(r).worker?.reason || ''] : [r.finds?.approved && nextOf(r).type === 'create_directive' ? 'Get the instructions →' : yesIsNext(r) ? 'Continue →' : document.getElementById('playbackSendBtn').textContent, flowDid('playbackSendBtn'), 'primary'],
+    byHand ? ['Copy', copy, 'primary'] : straightOn(r) ? [straightOn(r), (b) => (canApprove(r) ? approveStep(r, b) : takeTheStep(r, b)), 'primary', nextOf(r).worker?.reason || ''] : [r.finds?.approved && nextOf(r).type === 'create_directive' ? 'Get the instructions →' : yesIsNext(r) ? 'Continue →' : document.getElementById('playbackSendBtn').textContent, flowDid('playbackSendBtn'), 'primary'],
     ['More', openMore, 'more'],
   ].filter(Array.isArray) : mode === 'behind' ? (readsOf(r) ? memberButtons(r) : [
     ...(r.work ? [] : [canApprove(r) ? ['Approve →', (b) => approveStep(r, b), 'primary'] : ['To the ' + (consensus(r) ? 'decision' : 'next step') + ' →', () => openStage('next'), 'primary']]),

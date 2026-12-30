@@ -212,7 +212,9 @@ async function checkReviewContext(q, lead = '', leadId = '') {
   if (typeof scrollArea === 'function') scrollArea(body);
   const footer = add('footer','');
   action(say('Back to draft'), () => dialog.close(), false, footer);
-  let key, version = 0;
+  let key, version = 0, shownAt = 0;
+  // Enter says yes to the list once it has been there to read. A key still held down from the question does nothing
+  dialog.onkeydown = (e) => { if (e.key === 'Enter' && (e.repeat || !shownAt || Date.now() - shownAt < 600)) e.preventDefault(); };
   const selected = new Set(fits);
   // New files are in no list of changes, so they come along by name
   if (along && !along.startsWith('HEAD~')) work.freshToSend.forEach(f => selected.add(f));
@@ -286,6 +288,7 @@ async function checkReviewContext(q, lead = '', leadId = '') {
     manifest.replaceChildren();
     after.replaceChildren();
     if (!res.ok || !m?.previewKey) {
+      shownAt ||= Date.now();
       add('p',say(res.error) || say('Choose an authorized repository to preview.'),manifest);
       return;
     }
@@ -321,6 +324,7 @@ async function checkReviewContext(q, lead = '', leadId = '') {
     key = m.previewKey;
     send.textContent = blocked ? say('Check selection') : hasCode ? say('Send with code') : say('Send question only');
     send.disabled = Boolean(blocked);
+    if (!shownAt) { shownAt = Date.now(); if (!blocked) send.focus?.(); }
   }
   dialog.showModal();
   refresh();
@@ -6484,6 +6488,7 @@ function syncPulseGridVisibility() {
   let alertCount = 0;
   let warnCount = 0;
   let signInNeededCount = 0;
+  const trouble = new Map();
   (state.seats || []).forEach((seat) => {
     const id = String(seat.provider || '').toLowerCase();
     const info = provs[id] || {};
@@ -6495,11 +6500,13 @@ function syncPulseGridVisibility() {
     const pq = planLeft(seat);
     const money = creditLeft(seat);
     const hasCliWarn = Boolean(info.sessionWarning || money?.low); // a plan that runs low says so at its seat, and can still answer
+    if (needsSignIn || info.ready === false) trouble.set(id, { id, name: String(info.name || id).replace(/^./, (c) => c.toUpperCase()), signIn: Boolean(needsSignIn) });
     if (needsSignIn) { alertCount += 1; signInNeededCount += 1; }
     else if (info.cooldownUntil || pq?.backAtIso || info.ready === false || money?.low === 3) alertCount += 1;
     else if (hasCliWarn || (rl !== null && rl <= 25) || spendPct >= 75) warnCount += 1;
   });
-  const hasAttention = alertCount > 0 || warnCount > 0;
+  state.seatTrouble = [...trouble.values()];
+  const hasAttention = alertCount > 0 || warnCount > 0, ownPlace = typeof standaloneCfg !== 'undefined' && standaloneCfg; // "Your work" says it there
   const pill = document.getElementById('healthTogglePill');
   const pillLbl = document.getElementById('healthPillLabel');
   if (pill && pillLbl) {
@@ -6509,14 +6516,13 @@ function syncPulseGridVisibility() {
     pillLbl.textContent = issueN > 0 ? String(issueN) : '';
     const menu = document.getElementById('phoneMenuBtn'); // closed, it still says how many members need something
     if (menu) {
-      if (issueN) menu.dataset.needs = issueN; else delete menu.dataset.needs;
+      if (issueN && !ownPlace) menu.dataset.needs = issueN; else delete menu.dataset.needs;
     }
     const unknown = !issueN && (!state.seats.length || state.seats.some(s => typeof provs[String(s.provider).toLowerCase()]?.ready !== 'boolean'));
     // One dot for all of it: green when everyone can answer and nothing costs extra, a red number when someone cannot
     const free = !issueN && !unknown && state.seats.every(onPlan);
     if (menu) {
-      if (free) menu.dataset.fine = '1'; else delete menu.dataset.fine;
-      if (alertCount) menu.dataset.stopped = alertCount; else delete menu.dataset.stopped;
+      if (alertCount && !ownPlace) menu.dataset.stopped = alertCount; else delete menu.dataset.stopped;
       menu.setAttribute('aria-label', 'Menu' + (issueN ? ', ' + issueN + (issueN === 1 ? ' member needs you' : ' members need you') : free ? '. Everyone is ready, and your plans cover it' : ''));
     }
     pill.classList.toggle('unknown', unknown);
@@ -8904,7 +8910,7 @@ function addWords(parent, tag, text) {
 /** "What do I do here?" depends on what is on the screen. It never brings up earlier work: that waits under "Your work". */
 function whatNow() {
   if (!leadMember()) return { say: ['Council needs at least one AI that can answer. One you already have is enough.'], go: ['Choose members', 'members'] };
-  if (state.view === 'review' && state.review) return { say: ['This is your answer, with the next step at the top.', 'You can say yes to it, ask a follow-up, or ask something new.'], go: ['Ask a follow-up', () => beginFollowUp()] };
+  if (state.view === 'review' && state.review) return { say: ['This is your answer, with the next step at the top.', 'You can say yes to it, ask a follow-up, or ask something new.'], go: ['Follow up', () => beginFollowUp()] };
   if (state.unreadReview && state.review) return { say: ['Your last answer is ready, and you have not opened it yet.'], go: ['Open the answer', () => toAnswer(state.review)[1]()] };
   return null;
 }
@@ -10895,7 +10901,7 @@ function renderWork(r) {
     const choices = () => {
       row.innerHTML = '';
       if (w.next) button('Go ahead →', 'primary', () => goAhead(r, row));
-      else if (deadEnd) button('Ask a follow-up', 'primary', () => beginFollowUp());
+      else if (deadEnd) button('Follow up', 'primary', () => beginFollowUp());
       else if (w.status === 'done' && !w.canRetry) button('Keep it', 'primary', () => finishWork(r, 'keep', row));
       if (copies && w.status === 'done' && w.details?.changedFiles?.length) button('See what changed', '', () => openChanges(r));
       return copies && button('Discard', 'ghost', () => {
@@ -10908,11 +10914,9 @@ function renderWork(r) {
     choices();
     if (r.workProblem) add(box, 'div', r.workProblem, 'work-line work-problem');
   } else if (standaloneCfg && w.kept && leadNow()) {
-    const next = add(add(box, 'div', '', 'guided-auth-row'), 'button', say('Ask the Orchestrator what is next', 'Ask your Lead what comes next'), 'btn primary');
+    const next = add(add(box, 'div', '', 'guided-auth-row'), 'button', say('Ask the Orchestrator what is next', 'Next step \u2192'), 'btn primary');
     next.type = 'button';
     next.onclick = () => whatIsNext(r);
-    const kept = keptThing();
-    if (kept) box.appendChild(kept);
   }
   const d = w.details || {};
   const facts = [
@@ -11260,7 +11264,7 @@ let reviewPageRun = '';
 /** Only what to do stands there. Everything else is behind one arrow, as on the main screen. */
 function calmPages(bar, pages) {
   const words = (id, label) => say(label, { decision: 'What to do', findings: 'Everything they noticed' }[id]), here = pages.find(([id]) => id === reviewPage), more = el('button', 'btn more', 'More');
-  const rows = [...pages.filter(([id]) => id !== reviewPage).map(([id, label]) => [words(id, label), () => openReviewPage(id)]), ['Ask a follow-up', flowDid('challengeDecisionBtn')], ['Save as\u2026', flowDid('exportReviewBtn')], ['Save this prompt', flowDid('saveReviewPromptBtn')]];
+  const rows = [...pages.filter(([id]) => id !== reviewPage).map(([id, label]) => [words(id, label), () => openReviewPage(id)]), ['Follow up', flowDid('challengeDecisionBtn')], ['Save as\u2026', flowDid('exportReviewBtn')], ['Save this prompt', flowDid('saveReviewPromptBtn')]];
   const open = (peeks) => openList(more, () => { folderList.setAttribute('aria-label', 'More'); folderList.replaceChildren(...rows.map(([label, go]) => { const row = el('button', 'more-row', label); row.type = 'button'; row.onclick = () => { folderList.hidePopover(); go(); }; return row; })); }, peeks);
   more.type = 'button';
   more.setAttribute('aria-expanded', 'false');

@@ -24,7 +24,7 @@ about working with them stays.
 | Movement | Somebody is at it this moment | Decoration |
 | Light | This waits for you | |
 | Amber with ! | This deserves a look, and it goes on | An error |
-| Yellow number | So many things need the person: members at the menu button, work at "Your work" | How many things are new |
+| Yellow number | At "Your work", and only there: so many things wait, and one of them is serious | How many things are new |
 | Red with ✕ | This went wrong, right here | Somebody disagreeing with the step gets ✕ at the name as well, but never on a stage |
 | Fork in the line at Answers, in the color of a member and with its name | That member would have gone another way than the step that was taken. It stands still and waits for nobody | That something is wrong, or that the other way is better |
 | Small line with a time, while members answer | The last thing that really happened. Pointing at it shows all of it | A promise, or a guess at how long it takes |
@@ -38,7 +38,6 @@ about working with them stays.
 | Small arrow | There is more behind this. Pointing shows it, a press keeps it | A way to another page |
 | Italic serif | The person's own words, everywhere | Anything an AI or Council says. The one exception is the small motto in the header |
 | Small picture of two folders, on a narrow home page | How Council works, shown once. The one thing that may move without work, and only when it opens or is pointed at | That something is being done now |
-| Dot at the menu | Green: everyone is ready and nothing costs extra. Yellow or red with a number: that many need a look, or cannot answer | News, or a count of messages |
 | Checkmark on a stage | There is evidence: the project's own tests passed | "Agrees", "Answered", "Kept" |
 | Brief | What is still there at the end, and who can settle it | |
 

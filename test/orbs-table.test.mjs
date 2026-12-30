@@ -224,7 +224,7 @@ test('while the left side is closed, its button lights up for what waits there a
   const els = {};
   const el = (id) => (els[id] ??= { on: new Set(), open: 'false', getAttribute() { return this.open; }, setAttribute() {}, classList: { toggle(name, want) { if (want) els[id].on.add(name); else els[id].on.delete(name); } } });
   const state = {};
-  const word = new Function('document', 'state', 'standaloneCfg', 'say', 'allOpen', 'doneIn', `${code}; return wordRailButton;`)(
+  const word = new Function('document', 'state', 'standaloneCfg', 'say', 'allOpen', 'doneIn', `const needsYou = () => [], waitCount = () => state.left?.waiting?.length || 0, urgent = () => workNeeds();${code}; return wordRailButton;`)(
     { getElementById: el }, state, {}, (dev, plain) => plain, () => [], (s) => s.done);
   const lit = () => { word(); return [...els.railToggleBtn.on].sort(); };
   assert.deepEqual(lit(), [], 'nothing is known yet');

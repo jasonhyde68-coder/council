@@ -48,7 +48,7 @@ test('nothing found: said as the word of one member, never as a checkmark', asyn
   assert.notEqual(work.details.tests, 'passed');
   assert.equal(checkOf(work), 'done', 'behind them, but not proven');
   const [item] = closingBrief({ runId: run.runId, work }).flatMap((g) => g.items);
-  assert.match(item.text, /Codex looked at it and found nothing wrong\.$/);
+  assert.equal(item.text, 'No tests could check this.', 'its eye on the page says that it found nothing, so the words do not');
   assert.equal(item.needed, false);
 });
 

@@ -335,8 +335,8 @@ function moreRows(r) {
   const words = () => String(extractReviewDeliverable(r) || r.doFirst || '').trim(), byHand = inEditor && !hostCapabilities?.message;
   return [
     canTweak(r) && ['Tweak it', () => { flow.tweak = { run: r.runId, text: r.doFirst }; openStage('next'); }],
-    ['Ask a follow-up', flowDid('playbackFollowUpBtn')],
-    canBringIn(r) && state.seats.length < 7 && ['Bring in another member', () => bringIn()],
+    ['Follow up', flowDid('playbackFollowUpBtn')],
+    canBringIn(r) && state.seats.length < 7 && ['Ask one more', () => bringIn()],
     r.agreedStep && canTweak(r) && ['Put theirs back', () => keepTweak(r, '')],
     byHand || ['Copy the step', () => copyReviewText(words()).then(() => setToast('Copied.'))],
     standaloneCfg && ['Save as\u2026', (b) => saveSession(b, r.runId)],

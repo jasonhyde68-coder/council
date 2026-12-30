@@ -84,7 +84,7 @@ test('the panel has the same screen as the app, without what only the app can do
   const panel = renderMcpAppHtml();
   assert.ok(panel.includes(strandsSvg()));
   assert.match(panel, /<title>Council<\/title>|<title>Council/);
-  assert.match(page, /byHand \? \['Copy this step for my chat', copy, 'primary'\]/, 'an editor that takes no messages still has a next step');
+  assert.match(page, /byHand \? \['Copy', copy, 'primary'\]/, 'an editor that takes no messages still has a next step');
   assert.match(page, /cb\(\{ ok: !msg\.error, result: msg\.result, cause: msg\.error \}\)/, 'an error of the editor is never put on the screen as it is');
   const server = fs.readFileSync(new URL('../src/server.mjs', import.meta.url), 'utf8');
   assert.match(server, /"Set up my Council"/);

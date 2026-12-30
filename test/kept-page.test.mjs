@@ -30,8 +30,8 @@ function app(left = {}, { developer = false, state: more = {}, tool = async () =
   const nodes = {}, sent = [], opened = [];
   const lines = { on: false };
   const state = { view: 'start', askMode: 'review', activity: 'idle', objective: '', seats: [], left: { waiting: [], earlier: [], needed: [], wants: [], you: [], away: [], sessions: [], ...left }, ...more };
-  const api = runInNewContext(LEAD_JS + ASKS_JS + '\n({ renderYourWork, renderNeeded, renderSessionPage, drawAsks, drawLast, askOf, asksOpen, bringUp, keptThing, pointRow, awayRow, pointNow, fixPoints, doneIn, nameFixButton, ticked, openWork, openNeeded, AWAY_WORDS, POINT_WORDS })', {
-    doesIt: (w) => w.name + ' does it.', flow: {}, flowEl: (id) => (nodes[id] ??= makeEl()), memberFace: () => '', renderRailAndRecent() {}, miniPath: () => null, opensOn: () => (lines.on ? { view: 'start', tablePlayback: true } : null),
+  const api = runInNewContext(LEAD_JS + ASKS_JS + '\n({ renderYourWork, renderNeeded, renderSessionPage, drawAsks, drawLast, askOf, asksOpen, bringUp, needsYou, waitCount, pointRow, awayRow, pointNow, fixPoints, doneIn, nameFixButton, ticked, openWork, openNeeded, AWAY_WORDS, POINT_WORDS })', {
+    doesIt: (w) => w.name + ' does it.', openHealth() {}, pressSignIn() {}, flow: {}, flowEl: (id) => (nodes[id] ??= makeEl()), memberFace: () => '', renderRailAndRecent() {}, miniPath: () => null, opensOn: () => (lines.on ? { view: 'start', tablePlayback: true } : null),
     lookInto: (b) => b, state, standaloneCfg: {}, ownName: (name) => name, say: (words, plain) => (developer ? words : plain ?? words), document: { getElementById: (id) => (nodes[id] ??= makeEl()), createElement: makeEl },
     callMcpTool: async (name, args) => { sent.push([name, args]); return tool(name, args); }, setToast: (t) => sent.push(['toast', t]), renderAll() {}, toggleRail() {}, currentFolder: () => 'x', folderLoading: false, folderRevision: 0, persistTabState() {}, refreshWork() {}, ideaFolder: () => ({}), sessionForFolder: () => '',
     isIdle: () => true, selectFolder: (...a) => opened.push(a), openHistoricalRun: (id) => opened.push([id]), scrollArea() {}, layoutScreen() {}, watchWork: (id) => opened.push(['watch', id]), sessionStorage: { getItem: () => JSON.stringify({ id: 'visit-1', seen: Date.now() }), setItem() {} },
@@ -60,7 +60,10 @@ test('the empty box says what was asked last, and only then', () => {
   const { nodes, drawLast, state } = app({ asks: [theAsk('new'), theAsk('old')] });
   drawLast('ask');
   assert.equal(nodes.flowLast.hidden, false);
-  assert.match(nodes.flowLast.textContent, /Ask new/);
+  assert.match(nodes.flowLast.textContent, /^\u21a9 .*Ask new/, 'it leads back, and looks like it');
+  const talk = app({ asks: [theAsk('talk', { council: false, parts: [{ key: 'c:1', chatId: '1', at: ago(1), title: 'Tell me about it', back: 'Where is that work?', kind: 'lead' }] })] });
+  talk.drawLast('ask');
+  assert.match(talk.nodes.flowLast.textContent, /Where is that work\?/, 'what they said last is where it opens');
   for (const [mode, more] of [['answer', {}], ['ask', { objective: 'Something new' }], ['ask', { objective: '', parentRunId: 'x' }]]) {
     Object.assign(state, more);
     drawLast(mode);
@@ -140,22 +143,39 @@ test('several that are ticked go together, and a refusal says why and changes no
   assert.match(no.pointRow(point('a')).textContent, /Codex can fix this/, 'the next press goes to who can');
 });
 
-test('one kept thing at a pause: with a day, three answers, and never from what they are in the middle of', async () => {
+test('one warning at a time, first in "Your work": with a day, three answers, and never from what they are in the middle of', async () => {
   const bring = { ...point('a', { kind: 'agreed' }), runId: 'old' };
-  const { bringUp, keptThing, sent } = app({ bring });
+  const { bringUp, needsYou, waitCount, drawAsks, asksOpen, sent } = app({ bring });
   const [words, small, choices] = bringUp();
-  assert.match(words, /^Kept from .+: What a says$/);
+  assert.match(words, /^Warned .+: What a says$/);
   assert.match(small, /Sonnet can fix it on a separate copy/);
   assert.deepEqual([...choices].map((c) => c[0]), ['Fix it', 'Later', 'Not needed']);
   assert.deepEqual([...choices].map((c) => c[2]), ['primary', 'ghost', 'ghost'], 'one orange button');
-  assert.deepEqual(names(keptThing()), ['Fix it', 'Later', 'Not needed']);
-  assert.ok(buttons(keptThing()).every((b) => !/primary/.test(b.className)), 'quiet under work that was just kept');
+  assert.deepEqual([needsYou().length, waitCount()], [1, 1], 'it counts in the number');
+  const list = makeEl();
+  drawAsks(list);
+  assert.match(list.textContent, /^Waiting for you.*What a says/);
+  assert.doesNotMatch(names(list).join(), /Fix it|Later/, 'what can be done is behind the arrow');
+  asksOpen.set('bring', true);
+  drawAsks(list);
+  assert.deepEqual(names(list).slice(-3), ['Fix it', 'Later', 'Not needed']);
   await choices[1][1]();
   assert.equal(sent[0][1].op, 'later');
   assert.equal(sent[0][1].brought, true);
   assert.equal(app({ bring, answeredIn: sent[0][1].visit }).bringUp(), null, 'once a visit');
   assert.equal(app({ bring, sessions: [session('s', 0, { now: true, asked: [{ runId: 'old', at: ago(0.1), title: 'x' }] })] }).bringUp(), null);
   assert.equal(app().bringUp(), null);
+});
+
+test('a member who cannot answer stands in the same place, and nowhere twice', () => {
+  const { needsYou, waitCount, drawAsks } = app({}, { state: { seatTrouble: [{ id: 'codex', name: 'Codex', signIn: true }] } });
+  assert.equal(waitCount(), 1);
+  assert.equal(needsYou()[0].title, 'Codex needs you to sign in');
+  const list = makeEl();
+  drawAsks(list);
+  assert.match(list.textContent, /^Waiting for you.*Codex needs you to sign in/);
+  assert.equal(names(list).length, 2, 'the row and its arrow');
+  assert.deepEqual([...needsYou()[0].acts].map((a) => a[0]), ['Sign in']);
 });
 
 test('a session shows what was asked, every saved version with its hash, and what is still open', () => {

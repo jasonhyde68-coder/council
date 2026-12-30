@@ -110,6 +110,17 @@ test('a long chat sends its newest messages, and a broken file starts over', () 
   assert.deepEqual([loadChats(own, councilHome), loadWants(own, councilHome)], [[], []]);
 });
 
+test('the next step belongs to the question, and work that is waiting is only named by its number', async () => {
+  let sent = '', given = {};
+  const talk = (more) => { given = more; return talkToLead({ question: 'Do you know your role?', seat: { provider: 'claude', name: 'Claude' }, repoPath: own, standing: ['Work is finished and waits for them to keep it or not: the fix', 'Left to fix: the page'], callers: { claude: async (...a) => { sent = JSON.stringify(a); return { parsed: { answer: 'Yes.', next: '', ...given } }; } } }); };
+  assert.deepEqual([(await talk({})).waits, (await talk({ waits: 2 })).waits], [0, 0], 'no step, so nothing to open');
+  assert.match(sent, /1\. Work is finished[^]*2\. Left to fix/);
+  assert.match(sent, /always comes from what they just asked/);
+  assert.match(sent, /WHERE THINGS ARE[^]*Your work[^]*at the top left/, 'it knows the screen without anybody naming Council');
+  assert.equal((await talk({ next: 'Keep the fix', waits: 1 })).waits, 1);
+  assert.equal((await talk({ next: 'Keep the fix', waits: 'the first' })).waits, 0);
+});
+
 test('the app does it end to end: chat, keep what was passed over, tick it off, and never mix two projects', async (t) => {
   const asked = [];
   let reply = {};

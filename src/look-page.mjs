@@ -92,6 +92,30 @@ function lookAside(go) {
   row.append(b);
   return [row];
 }
+/**
+ * What is behind each row of the menu, to read by pointing at it. A press on the row opens the real thing, where it can be changed.
+ * What only switches something on or off has nothing to show, so it waits for a press.
+ */
+function menuLooks() {
+  const MOST = 7, few = (rows, none) => (rows.length ? [...rows.slice(0, MOST), ...(rows.length > MOST ? [['', 'and ' + (rows.length - MOST) + ' more']] : [])] : [['', none]]);
+  const seats = () => state.seats || [], name = (s) => formatChairLabels(s).providerLabel;
+  const shown = (n) => n.getAttribute('hidden') === null && !n.classList.contains('hidden');
+  const looks = {
+    modeBadge: ['Members', () => few(seats().map((s, i) => [name(s), formatChairLabels(s).modelLabel, leadNow()?.chair === i ? 'Lead' : '']), 'Nobody yet.')],
+    healthTogglePill: ['Member health', () => few(seats().map((s) => [name(s), leftNow(s).parts.map((p) => [p[0], p[1], p[3]].filter(Boolean).join(' ')).join(', '), leftNow(s).needs ? 'needs you' : '']), 'Nobody yet.')],
+    activityBtn: ['Messages', () => few((state.activityLog || []).map((m) => [m.at, m.title]), 'No messages.')],
+    railShiplistBtn: ['Goals & ideas', () => few(openGoals().map((g) => ['', g.title || g.objective || g.words || '']), 'None saved yet.')],
+    railPromptsBtn: ['Saved prompts', () => few((state.prompts || []).map((p) => ['', p.title]), 'None saved yet.')],
+    guideBtn: ['How Council works', () => few(HOW_TO.map((t) => ['', t.ask]), '')],
+    prefsBtn: ['Settings', () => [['Colors', document.querySelector('#prefsMenu .style-pick[aria-pressed="true"]')?.innerText.trim() || document.querySelector('#prefsMenu .style-pick[aria-pressed="true"]')?.textContent.trim() || ''], ...[...document.querySelectorAll('#prefsMenu .prefs-row')].filter((n) => shown(n) && getComputedStyle(n).display !== 'none').map((n) => ['', n.firstElementChild.firstChild.textContent.trim()])]],
+  };
+  for (const [id, [kind, rows]] of Object.entries(looks)) {
+    const b = document.getElementById(id);
+    if (!b) continue;
+    b.looks = true;
+    b.peeks = () => openList(b, () => { folderList.dataset.look = '1'; folderList.setAttribute('aria-label', kind); folderList.replaceChildren(...lookBox('', kind, '', rows())); }, true);
+  }
+}
 /** Asks for it once, and again only when it can have changed. Nothing is started by it. */
 async function runFor(runId) {
   if (state.review?.runId === runId) return state.review;

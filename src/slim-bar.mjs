@@ -116,10 +116,10 @@ function drawSlimBar() {
   flowEl('tabLead').classList.toggle('hidden', !leadNow());
   flowEl('tabLead').setAttribute('aria-pressed', String(to === 'lead'));
   flowEl('tabCouncil').setAttribute('aria-pressed', String(to === 'council'));
-  const waits = state.left?.waiting?.length || 0, count = flowEl('tabWork').querySelector('b');
+  const waits = waitCount(), count = flowEl('tabWork').querySelector('b');
   count.textContent = waits;
   count.classList.toggle('hidden', !waits);
-  count.classList.toggle('needs', workNeeds() > 0);
+  count.classList.toggle('needs', urgent() > 0);
   flowEl('tabWork').setAttribute('aria-label', 'Work' + (waits ? ' (' + waits + ' waiting' + needsWords(workNeeds()) + ')' : ''));
 }
 function setUpSlimBar() {

@@ -303,8 +303,8 @@ test('standalone Health shows readiness, warnings, sign-in and missing status, a
   const draw = new Function('document','state','appLook','nameIcon','onPlan','creditLeft','planLeft','say',
     body+';return syncPulseGridVisibility')(document,state,true,()=>{},()=>true,()=>null,()=>info.planQuota,x=>x);
   draw();
-  assert.equal(label.textContent,'All ready, no extra charge','the words behind the green dot');
-  assert.equal(control.dataset.fine,'1');
+  assert.equal(label.textContent,'All ready, no extra charge','in the menu itself');
+  assert.equal(control.dataset.fine,undefined,'when all is well nothing asks for a look');
   assert.equal(control.dataset.needs,undefined,'no number at the menu when nobody needs anything');
   info.planQuota={lowWarning:'18% left'};
   draw();

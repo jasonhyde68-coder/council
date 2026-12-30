@@ -199,7 +199,7 @@ test('your code goes along by itself, and you see it before it is sent', async (
   put(repo, 'src/new.mjs', 'export const fresh = 1;\n');
   const mine = await sendingWindow(t, repo, 'Review my changes');
   assert.deepEqual(mine.rows, ['[x] My latest changes · 1 file', '[ ] All my work that is not in the main project yet · 1 file', '[x] notes.md', '[x] src/new.mjs · new'], 'what the project says about itself goes along too');
-  assert.equal(mine.button, 'Send with these files');
+  assert.equal(mine.button, 'Send');
   const sent = await mine.send();
   assert.deepEqual([sent.diff_mode, [...sent.files], typeof sent.preview_key], ['head', ['notes.md', 'src/new.mjs'], 'string']);
 
@@ -219,7 +219,7 @@ test('your code stays here when you say so, or when the question is about someth
   put(repo, 'src/cart.mjs', 'export const total = 1;\n');
   const out = await sendingWindow(t, repo, 'Any bugs in this?', { workAlong: false });
   assert.ok(out.rows.every((r) => r.startsWith('[ ]')), out.rows.join());
-  assert.equal(out.button, 'Send only my question');
+  assert.equal(out.button, 'Send');
   assert.equal((await out.send()).diff_mode, 'none');
   const asked = await sendingWindow(t, repo, 'What is a good gift for my mum?', { workAlong: true });
   assert.match(asked.rows[0], /^\[x\] My latest changes/);
@@ -258,7 +258,7 @@ test('the Lead gets the project from the first message on, and a chat is stopped
   const first = await sendingWindow(t, repo, q, {}, lead);
   assert.deepEqual(first.rows.sort(), ['[x] README.md', '[x] src/list.mjs', '[x] src/page.mjs']);
   assert.match(first.words, /What Claude will see[^]*so Claude knows what this is about[^]*Choose what goes along[^]*You see this again only for files that are new to Claude[^]*one plan/);
-  assert.equal(first.button, 'Send with these files');
+  assert.equal(first.button, 'Send');
   assert.equal(first.folded, true, 'the names at a glance, the ticks only when asked for');
   await first.tick(2, false);
   const sent = await first.send();

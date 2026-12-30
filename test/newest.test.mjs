@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -52,6 +53,19 @@ test('a Council that was not opened by the shortcut is never ended this way', as
   } finally {
     app.server.close();
   }
+});
+
+test('an older one that is slow to answer and leaves after all is still replaced', async () => {
+  const root = path.join(own, 'slow');
+  fs.mkdirSync(path.join(root, 'src'), { recursive: true });
+  // Stands in for the new Council: it only has to be there, and goes by itself
+  fs.writeFileSync(path.join(root, 'src', 'cli.mjs'), "import net from 'node:net'; net.createServer((s) => s.destroy()).listen(Number(process.argv[4]), '127.0.0.1'); setTimeout(() => process.exit(), 4000);");
+  const old = http.createServer((req, res) => setTimeout(() => { res.end('{"leaving":true}'); old.close(); old.closeAllConnections(); }, 2600));
+  await new Promise((up) => old.listen(0, '127.0.0.1', up));
+  const { port } = old.address();
+  await bringUp(port, { root });
+  await new Promise((next) => setTimeout(next, 900));
+  assert.equal(await new Promise((done) => { const s = net.connect(port, '127.0.0.1', () => { s.destroy(); done(true); }).on('error', () => done(false)); }), true, 'somebody is there when the window opens');
 });
 
 test('opening Council after an update gives the new one, and without an update the same one', async () => {

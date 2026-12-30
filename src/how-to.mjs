@@ -20,7 +20,7 @@ export const HOW_TO = [
   { id: 'private', ask: 'Who sees my questions and files?', say: ['Your question, and only the files you choose, go to the companies behind your members.', 'Your Lead also gets your chat with it, what is still open in the project, and its own short notes on how you like to work. What you said a project has to be goes along with every question. All of it is on the {Still open} page, where you can remove any line.', 'Your questions and answers are saved on this computer. If something looks like a password or a secret key, Council stops and asks you.'], go: ['Read more', 'privacy'] },
   { id: 'safe', ask: 'Can it change my files?', say: ['Asking never changes your files.', 'Work you say yes to is done on a separate copy. Only {Keep it} adds it to your project.'], go: ['Read more', 'privacy'] },
   { id: 'work', ask: 'Can Council do the work for me?', say: ['Yes, in a project that uses Git. {Approve →} on an answer hands its next step to one of your AIs. {Tweak it}, under {More}, lets you change its words first.', 'The work is done on a separate copy. If another of your AIs is free, it looks the work over, and then you decide: {Keep it} or {Discard}.'], go: ['Ask a question', 'ask'] },
-  { id: 'past', ask: 'Where are my old answers?', say: ['They are on the left, session by session, under {Earlier}, with a search. A session shows what you asked, what was saved in your project, and what it left open.', 'Each project has its own list.'], go: ['Find an old answer', 'past'] },
+  { id: 'past', ask: 'Where are my old answers?', say: ['They are on the left, under {Everything you asked}. Each one shows what you asked, what was saved in your project, and what it left open.', 'Each project has its own list.'], go: ['Find an old answer', 'past'] },
   { id: 'needed', ask: 'What did I leave unfinished?', say: ['Council keeps that list for you, project by project: next steps not taken, warnings nobody dealt with, and ideas you moved on from. The most serious ones come first, and {Fix it} hands one to a member.', 'What you solve in your editor goes off that list by itself, with the reason and a way to put it back.', 'What you said a project has to be is kept there too, in your own words, so new ideas can be held up against it.'], go: ['See what is still open', 'needed'] },
   { id: 'idea_path', ask: 'How does Council follow an idea?', say: ['Every goal on the left keeps your first words, how the idea changed, and links to its chats, Council answers, and kept work.', 'After work is kept, your Lead asks once on a later visit whether it did what you wanted.'], go: ['See what is still open', 'needed'] },
   { id: 'talk', ask: 'When do I ask my Lead, and when the Council?', say: ['{Ask your Lead} is a chat with one member: quick, and easy on your plans. It takes a position, and says so when a plan has a weak spot.', '{Ask Council} puts the question to everyone at once. That is worth it when a decision is expensive or hard to undo.'], go: ['Ask a question', 'ask'] },
@@ -29,7 +29,7 @@ export const HOW_TO = [
   { id: 'details', ask: 'Where are the file names, evidence and costs?', say: ['Under {More} at an answer, then {Details}: what was found in which file and line, what went along, the exact models with their time, and the cost.', 'Once open it stays open, until you close it.'], go: ['Open Details', 'details'] },
   { id: 'who', ask: 'Who are these members?', say: ['Each one is an AI, such as Claude, Codex or Gemini. They all get your question and answer on their own.', 'The one marked {Lead} also compares the answers for you.'], go: ['Choose members', 'members'] },
   { id: 'time', ask: 'How long does it take?', say: ['Most answers take a minute or two. The list next to {Add files or pictures} sets how hard members think, and shows how long that can take.', 'You can keep using Council while you wait.'], go: ['Ask a question', 'ask'] },
-  { id: 'again', ask: 'How do I ask something new?', say: ['{Home} is at the top of everything that is open. What you had open waits in the tab at the right edge, and what you asked before is in {Your work}.'], go: ['New question', 'new'] },
+  { id: 'again', ask: 'How do I ask something new?', say: ['{Home} is at the bottom of everything that is open. What you had open waits in the tab at the right edge, and what you asked before is in {Your work}.'], go: ['New question', 'new'] },
   { id: 'elsewhere', ask: 'Can I use it in my other AI apps?', say: ['Yes. {/council} followed by your question works in Claude Code, Codex, Antigravity and Cursor on this computer. One button connects them.', 'Chats that run elsewhere, such as Muse or ChatGPT, cannot reach your computer. For those there is a message to paste, and you bring the answer back here to be checked.'], go: ['Connect your apps', 'connect'] },
   { id: 'pause', ask: 'How do I turn Council off?', say: ['The switch is under {Settings} in the menu at the top right, next to {Turn Council off or on}.', 'Your other AI apps go on as usual.'], go: ['Open Settings', 'settings'] },
 ];
@@ -163,6 +163,18 @@ Return ONLY valid JSON: { "answer": "...", "topic": "the id from the GUIDE whose
 export const guideText = () =>
   `# GUIDE\nCouncil asks several AIs the same question at the same time, compares their answers, and gives one clear next step. It runs on this computer and opens in a browser. The folder window of {+ Add folder} works on Windows.\n${HOW_TO.map((t) => `- ${t.id}: ${t.ask} ${t.say.join(' ')}`).join('\n')}`
     .replace(/\{([^{}]+)\}/g, (all) => `"${howWords(all)}"`);
+
+/** Where things stand on the screen somebody has in front of them. The Lead gets it with every message, so it never has to guess or read code to find a button. */
+export const screenMap = (narrow = false) => howWords(`WHERE THINGS ARE in Council, on the ${narrow ? 'narrow screen, such as the side panel,' : 'wide screen'} they have open now
+${[
+  `What waits for them and all they asked: ${narrow ? '"{Work}" at the bottom of the home page. On other pages it is the button with a number at the top left' : '"{Your work}" at the top left. Pointing at it opens it'}. "{Waiting for you}" comes first in it, with finished work that needs their yes. "{Everything you asked}" is under that.`,
+  'Finished work: it opens from there. "{Keep it}" puts it in their project, "{Discard}" throws it away.',
+  'The next step of a Council answer: "{Approve →}" right under it. "{More}" beside it changes its words.',
+  `Members: ${narrow ? 'in a row at the top' : 'down the left side'}. Pressing one changes it, the plus adds one.`,
+  'The project folder: above the question on the home page. Files and pictures: the plus in the question box.',
+  narrow ? 'Who gets the question: "{Lead}" and "{Council}" at the bottom of the home page.' : 'Who gets the question: "{Ask your Lead}" and "{Ask Council}" in the question box.',
+  '"{Settings}", colors and "{Ideas}": in the menu at the top right. Back, "{Home}" and Forward: at the bottom.',
+].map((s) => `- ${s}`).join('\n')}`);
 
 /**
  * What the AI in someone's own chat has to know to be a good Lead there: how Council works from a chat, and the same guide

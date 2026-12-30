@@ -505,6 +505,7 @@ test('provider ceiling & live MCP stdio + CLI entry points enforce authorization
         'council_guide',
         'council_handoff',
         'council_inspect',
+        'council_lenses',
         'council_live_state',
         'council_merge',
         'council_open_panel',

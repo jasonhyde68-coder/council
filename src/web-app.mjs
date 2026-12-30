@@ -111,8 +111,7 @@ import { checkRounds, prepareProjectCheck, runProjectCheck, whoChecks } from './
 import { aboutMyFiles, filesRead } from './your-work.mjs';
 import { openBrowserUrl } from './open-table.mjs';
 import { askWhoIsSignedIn, signInDesk } from './sign-in.mjs';
-import { deleteLens, findLens, listLenses, saveLens, snapshotLens } from './lenses.mjs';
-import { OUR_LENSES } from './our-lenses.mjs';
+import { chosenLens, deleteLens, forCouncil, lensesToPick, saveLens } from './lenses.mjs';
 import { getOpenRouterModels, openRouterPrices } from './plan-models.mjs';
 import {
   addTrustedWorkspace,
@@ -538,29 +537,18 @@ document.getElementById('pairForm').onsubmit = async (e) => {
 
   /** The lens somebody chose. One they removed since then still counts for the talk or answer it was chosen for. */
   function selectedLens(args, repo, previous = null) {
-    let before = previous;
-    if (args.parent_run_id) {
-      const parent = loadSavedRun(args.parent_run_id);
-      if (parent.lens && sameFolder(repo, parent.workspacePath)) before = parent.lens;
-    }
-    if (!Object.hasOwn(args, 'lens_id')) return snapshotLens(before);
-    try {
-      return findLens(args.lens_id, councilHome);
-    } catch (err) {
-      const kept = [previous, before].find((l) => l?.id === args.lens_id);
-      if (kept) return snapshotLens(kept);
-      throw err;
-    }
+    const parent = args.parent_run_id ? loadSavedRun(args.parent_run_id) : null;
+    const before = [parent?.lens && sameFolder(repo, parent.workspacePath) && parent.lens, previous];
+    return chosenLens({ said: Object.hasOwn(args, 'lens_id'), id: args.lens_id, before, home: councilHome });
   }
   const myMembers = () => { const { preferredSeats, preferredSeatsAt } = loadDeveloperMemory(councilHome); return { preferredSeats, preferredSeatsAt }; };
-  const lensesForPage = () => [...OUR_LENSES, ...listLenses(councilHome).map((l) => ({ ...l, own: true }))];
   async function dispatchTool(name, args = {}) {
     if (name === 'council_lenses') {
       const { op = 'list', id, version, name: title, text } = args;
       if (op === 'save') return { structuredContent: { lens: saveLens({ id, version, name: title, text }, councilHome) } };
       if (op === 'delete') deleteLens(id, version, councilHome);
       else if (op !== 'list') throw new Error('Unknown lens action.');
-      return { structuredContent: { lenses: lensesForPage() } };
+      return { structuredContent: { lenses: lensesToPick(councilHome) } };
     }
     if (name === 'council_workspace_view') {
       const repo = args.scope === 'general' ? '__general__' : resolveRepo(args.repo_path);
@@ -951,7 +939,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         mode: args.mode || 'quick',
         allowRedact: Boolean(args.allow_redact),
       });
-      if (packet.lens?.form === 'lead-chat') throw new Error(`“${packet.lens.name}” asks one question at a time, so it is for a talk with your Lead. Choose another lens, or ask without one.`);
+      forCouncil(packet.lens);
       if (args.preview) { // only a look: nobody is asked, and nothing counts as seen
         const cost = describeAskCost({ seats: activeSeats, selectedModels, providers, packetTokens: packet.manifest.estimatedTokens });
         return { content: [{ type: 'text', text: formatPreviewManifest(packet.manifest, selectedModels, cost) }], structuredContent: { preview: true, manifest: packet.manifest, cost } };

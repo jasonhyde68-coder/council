@@ -8,6 +8,7 @@ import { RootsListChangedNotificationSchema } from '@modelcontextprotocol/sdk/ty
 import { z } from 'zod';
 import { buildContextPacket, formatPreviewManifest } from './context.mjs';
 import { DESIGN_GUIDE } from './design-taste.mjs';
+import { chosenLens, forCouncil, lensesToPick } from './lenses.mjs';
 import { buildVarianceSeats, checkProviderStatus, describeAskCost, fanOutBlind, reviewWithoutProject, ROLE_LENS_PROMPTS } from './providers.mjs';
 import { rememberAsk } from './ask-again.mjs';
 import { chatGuide } from './how-to.mjs';
@@ -114,6 +115,20 @@ function publishLiveUi(patch = {}) {
 
 /** Someone who picked no members and asked nothing yet. */
 const firstVisit = () => !loadDeveloperMemory().preferredSeats && !listRecentRuns({ limit: 1 }).length;
+
+/** A follow-up keeps the lens of the answer it goes on from, within the same project. */
+function lensBefore(runId, repo) {
+  if (!runId) return null;
+  const place = (p) => (p === '__general__' ? p : path.resolve(String(p || '')).toLowerCase());
+  try {
+    const run = loadSavedRun(runId);
+    return place(run.workspacePath) === place(repo) ? run.lens : null;
+  } catch {
+    return null; // an answer that is gone has no lens to keep
+  }
+}
+/** What the page shows of a lens: its name, not its text. */
+const lensOnPage = (lens) => (lens ? { id: lens.id, name: lens.name, form: lens.form || '' } : null);
 
 const COUNCIL_APP_URI = 'ui://council/app.html';
 // The same page under its own name for opening Council: only this one says it belongs beside the chat, so a card another tool draws stays where it is
@@ -439,6 +454,16 @@ server.registerTool(
   }
 );
 
+/* App-only: the lenses someone can pick in the panel. Writing or removing one stays in Council's own window. */
+server.registerTool(
+  'council_lenses',
+  { description: 'App-only list of lenses for the Council panel.', inputSchema: {}, _meta: { ui: { visibility: ['app'] } } },
+  async () => {
+    const lenses = lensesToPick();
+    return { content: [{ type: 'text', text: `${lenses.length} lenses` }], structuredContent: { lenses } };
+  }
+);
+
 /* 0b. App-only user preference tool (Plain English / Technical, Layout, On / Off) */
 server.registerTool(
   'council_set_prefs',
@@ -520,6 +545,7 @@ server.registerTool(
       runId: run.runId,
       parentRunId: run.parentRunId || null,
       question: run.question || '',
+      lens: lensOnPage(run.lens),
       respondedCount: run.results?.length || 0,
       totalSeats,
       failures: run.failures || [],
@@ -1039,6 +1065,7 @@ server.registerTool(
         .describe('Shorthand to run the exact same model N times blind on this single issue for variance.'),
       temperature: z.number().min(0).max(1.5).optional().describe('Optional sampling temperature applied to all seats in this run.'),
       quorum: z.number().int().min(2).max(7).optional(),
+      lens_id: z.string().nullable().optional().describe('The lens the user picked in Council\'s panel. Leave it out: a lens is never chosen for them.'),
       preview: z.boolean().optional().default(false),
       allow_redact: z.boolean().optional().default(false),
     },
@@ -1114,7 +1141,14 @@ server.registerTool(
       }
     }
 
+    let lens;
+    try {
+      lens = forCouncil(chosenLens({ said: args.lens_id !== undefined, id: args.lens_id, before: [lensBefore(args.parent_run_id, repo)] }));
+    } catch (err) {
+      return failed(`Nothing was sent: ${err.message}`);
+    }
     const packet = buildContextPacket({
+      lens,
       question: args.question,
       contextSummary: args.context_summary || '',
       repoPath: isGeneral ? process.cwd() : repo,
@@ -1161,7 +1195,7 @@ server.registerTool(
       activeSeats,
       quorum,
       (prog) => publishLiveUi({ activity: 'reviewing', liveProgress: { ...prog, question: packet.safeQuestion, sent: whatWent(packet.manifest) } }),
-      [], isGeneral ? reviewWithoutProject : null
+      [], isGeneral ? reviewWithoutProject : null, null, lens
     );
     if (fan.results.length === 0) {
       ask.failed();
@@ -1178,6 +1212,7 @@ server.registerTool(
 
     const saved = await synthesizeAndSave({
       onCompare: (compare) => publishLiveUi({ activity: 'synthesizing', liveProgress: { ...liveUiState.liveProgress, phase: 'synthesizing', compare } }),
+      lens,
       sentCode: packet.sentCode,
       safeQuestion: packet.safeQuestion,
       manifest: packet.manifest,
@@ -1212,6 +1247,7 @@ server.registerTool(
       workstreamId: args.workstream_id || state.task?.taskId || null,
       allowedProviders: selectedModels,
       manifest: packet.manifest || null,
+      lens: lensOnPage(lens),
       totalDurationMs: saved.totalDurationMs,
       question: packet.safeQuestion,
       respondedCount: fan.results.length,

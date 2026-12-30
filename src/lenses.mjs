@@ -53,6 +53,27 @@ export function findLens(id, home) {
   return lens;
 }
 
+/** The lens for one question. Whoever says nothing keeps the one from before, and one removed since then still counts where it was chosen. */
+export function chosenLens({ said, id, before = [], home }) {
+  const kept = before.filter(Boolean);
+  if (!said) return snapshotLens(kept[0]);
+  try {
+    return findLens(id, home);
+  } catch (err) {
+    const same = kept.find((l) => l.id === id);
+    if (same) return snapshotLens(same);
+    throw err;
+  }
+}
+
+export const lensesToPick = (home) => [...OUR_LENSES, ...listLenses(home).map((l) => ({ ...l, own: true }))];
+
+/** A lens that asks one question at a time has nothing to say to a whole Council. */
+export function forCouncil(lens) {
+  if (lens?.form === 'lead-chat') throw new Error(`“${lens.name}” asks one question at a time, so it is for a talk with your Lead. Choose another lens, or ask without one.`);
+  return lens;
+}
+
 export function saveLens({ id, name, text, version }, home = getCouncilHome()) {
   const lenses = listLenses(home);
   const old = id && lenses.find((l) => l.id === id);

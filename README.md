@@ -87,6 +87,7 @@ How it was built and tested is in [CASE_STUDY.md](./CASE_STUDY.md). What is read
 | `council_status` | Show active task, live member presence, cooldowns, and provider readiness. |
 | `council_open_points` | What a project still has open; an editor chat says here what it solved or what is no longer needed, so Council's list stays true. |
 | `council_guide` | How Council works, for the AI in your chat to answer questions about it. Asks no AI. |
+| `council_lenses` | Lets Council's sidebar show the lenses you can pick. Asks no AI. |
 | `council_follow` | Shows in Council's sidebar what the chat beside it is about. Asks no AI. |
 
 ---

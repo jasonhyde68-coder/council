@@ -783,7 +783,7 @@ function drawFlowSeats(mode) {
   seats.forEach((seat, i) => {
     const b = box.children[i], is = flowSeat(seat, i, mode, only, at), pays = paidBy(seat);
     const works = only?.find((m) => m.chair === i);
-    const { providerLabel: ai, modelLabel } = formatChairLabels(works?.model ? { ...seat, model: works.model } : seat, at?.[i]), providerLabel = ai + (lineOpen() ? liveNumber(i) : ['ask', 'ideas', 'chat', 'work'].includes(mode) ? tableNumber(i) : numbered(at?.[i]));
+    const { providerLabel: ai, modelLabel } = formatChairLabels(works?.model ? { ...seat, model: works.model } : seat, at?.[i]), providerLabel = ai + (lineOpen() ? liveNumber(i) : ['ask', 'ideas', 'chat', 'work'].includes(mode) ? tableNumber(i) : numbered(at?.[i]) || (state.review?.fromLead ? tableNumber(state.seats.indexOf(seat)) : ''));
     const lead = i === 0 && !seat.then;
     const [name, model, says] = b.firstChild.children;
     const extra = pays === 'credits' ? 'Credits' : pays === 'plan' || seat.provider === 'cursor' ? '' : 'API';
@@ -1399,6 +1399,7 @@ function drawFlow() {
   if (state.review?.work?.status === 'working' && (mode === 'answer' || mode === 'behind')) watchWork(state.review.runId);
   drawSlimBar();
   drawFlowWords(mode);
+  page.classList.toggle('at-work', mode === 'behind' && Boolean(state.review?.work));
   page.classList.toggle('docks', flowEl('flowTop').firstElementChild?.id === 'folderSpot' && !flowEl('flowTop').querySelector('.copy-box'));
   drawFlowButtons(mode);
   drawTree();

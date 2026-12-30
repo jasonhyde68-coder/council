@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { startApprovedWork } from '../../src/do-work.mjs';
 
 export const SONNET = { id: 'sonnet', provider: 'claude', model: 'sonnet', name: 'Sonnet' };
@@ -18,7 +19,7 @@ after(() => fs.rmSync(templates, { recursive: true, force: true }));
 
 /** Builds each kind of project once; tests then get a plain copy, which is far quicker than asking git again. */
 function template(files) {
-  const repo = path.join(templates, Buffer.from(JSON.stringify(files)).toString('hex').slice(-40) || 'plain');
+  const repo = path.join(templates, createHash('sha256').update(JSON.stringify(files)).digest('hex').slice(0, 40));
   if (fs.existsSync(repo)) return repo;
   fs.mkdirSync(repo);
   const all = {

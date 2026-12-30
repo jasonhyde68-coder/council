@@ -100,6 +100,7 @@ export function closingBrief(r, gone = () => false) {
       already_failing: 'Not proven: your tests already failed before this change.',
       setup: 'Not proven: the tests could not be set up.',
       rewired: 'Not proven: this change altered how your tests run.',
+      text: 'Only text changed, so no tests ran.',
     }[d.tests] || 'No tests could check this.'
       : d.editedTests ? 'The tests pass, but this change rewrote or removed some of them.'
       : w.kept && d.testedAsKept === false ? 'Your project changed after the tests ran. Run them once more.' : '';

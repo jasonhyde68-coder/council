@@ -49,7 +49,7 @@ import { dropNote, keepNote, notesScript, pageNotes } from './page-notes.mjs';
 import { addToStep, alonePoints, approveStep, tweakStep, findsForPage, lookUpFinds, whoLooks, withAdded } from './finds.mjs';
 import { lookAtWork } from './second-look.mjs';
 import { fileChange, workTree } from './work-tree.mjs';
-import { attachWork, canCopy, checkerFor, WORK_LIMIT_MIN, checkPoints, commitChanges, copyNow, copyToOpen, discardWork, keepWork, showWork, someoneWorks, startApprovedWork, readWork, workChanges, workerFor, workerReady } from './do-work.mjs';
+import { attachWork, canCopy, checkerFor, WORK_LIMIT_MIN, checkPoints, commitChanges, copyNow, copyToOpen, discardWork, keepWork, showWork, someoneWorks, startApprovedWork, readWork, testWork, workChanges, workerFor, workerReady } from './do-work.mjs';
 import { askAnswered, nameAsk, startAsk } from './asks.mjs';
 import { changeNotes, putAway, putBack } from './sessions.mjs';
 import { splitPoint } from './still-needed.mjs';
@@ -1284,9 +1284,10 @@ document.getElementById('pairForm').onsubmit = async (e) => {
 
     if (name === 'council_finish_work') {
       const finish = { keep: keepWork, discard: discardWork }[args.choice];
-      if (!finish) throw new Error('Choose keep or discard.');
+      if (!finish && args.choice !== 'test') throw new Error('Choose keep or discard.');
       const run = loadSavedRun(args.run_id);
       const repo = resolveRepo(run.workspacePath);
+      if (!finish) return { structuredContent: { work: testWork({ runId: run.runId, repoPath: repo }).work } };
       const state = resumeWorkspaceTask({
         repoPath: repo,
         sessionId: args.session_id || '',

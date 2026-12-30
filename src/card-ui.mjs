@@ -41,6 +41,7 @@ import { CARRY_ORBS_CSS, CARRY_ORBS_JS } from './carry-orbs.mjs';
 import { SEAT_VERDICTS_CSS, SEAT_VERDICTS_JS } from './seat-verdicts.mjs';
 import { FINDS_CSS, FINDS_JS } from './finds-page.mjs';
 import { JOURNEY_CSS, JOURNEY_JS } from './journey-page.mjs';
+import { LIVE_CSS, LIVE_JS } from './live-page.mjs';
 import { LENS_CSS, LENS_JS } from './lens-page.mjs';
 import { FLOW_CSS, FLOW_HTML, FLOW_JS, OFF_CSS, PANEL_CSS, strandsSvg } from './flow-page.mjs';
 import { aboutMyCode, checkInDue, CODE_WORDS, filesRead, workFor } from './your-work.mjs';
@@ -1773,7 +1774,7 @@ body.dev-inspector-open main.workspace{margin-right:390px}
 #railToggleBtn{position:fixed;top:8px;left:12px;z-index:21;width:34px;height:34px;padding:0;justify-content:center}
 .rail-brand{padding-left:44px;margin-top:-6px}
 body.rail-closed main.workspace{margin-left:0}
-@media (min-width:900px){body.rail-closed aside.rail{display:none}body.rail-closed:not([data-surface="companion"]) .top-left{padding-left:38px}}
+@media (min-width:900px){body.rail-closed:not(.rail-peek) aside.rail{display:none}body.one-screen.rail-peek aside.rail,body.one-screen aside.rail.leaving{display:flex;grid-area:2/1/3/-1;position:absolute;inset:0 auto 0 0;z-index:31;width:300px;box-shadow:0 18px 60px rgb(0 0 0 / .45)}body.rail-closed:not([data-surface="companion"]) .top-left{padding-left:38px}}
 @media (max-width:899px){body:not([data-surface="companion"]) .top-left{padding-left:44px}}
 .bb-section{padding:10px 12px;margin-bottom:10px;border-radius:10px;border:1px solid var(--line);background:var(--side);-webkit-box-decoration-break:clone;box-decoration-break:clone}
 .bb-section>*+*{margin-top:6px}
@@ -2113,7 +2114,7 @@ ${SMOOTH_CSS}
 ${LONG_TABLE_CSS}
 ${FLOW_CSS}${SLIM_BAR_CSS}${DEMO_CSS}
 ${FINDS_CSS}
-${JOURNEY_CSS}
+${JOURNEY_CSS}${LIVE_CSS}
 ${LENS_CSS}
 ${PANEL_CSS}
 ${OFF_CSS}
@@ -3450,6 +3451,7 @@ function toggleRail(open) {
   const rail = document.getElementById('rail');
   const bd = document.getElementById('railBackdrop');
   const next = typeof open === 'boolean' ? open : !rail.classList.contains('open'), was = rail.classList.contains('open');
+  document.body.classList.remove('rail-peek');
   rail.classList.toggle('open', next);
   if (was !== next && !isWide() && typeof slideRail === 'function') slideRail(rail, next);
   bd.classList.toggle('open', next);
@@ -3468,7 +3470,10 @@ function syncRailButton() {
 }
 /** Closes the sidebar, or brings it back. Every session starts with it closed; on a narrow window it slides over the page. */
 function pressRailButton() {
-  if (!isWide()) return toggleRail();
+  const peeks = typeof peekPanel === 'object' && peekPanel?.from.id === 'railToggleBtn';
+  if (peeks) peekPanel = null; // it stood open for the mouse, and now it stays
+  if (!isWide()) return peeks ? undefined : toggleRail();
+  document.body.classList.remove('rail-peek');
   document.body.classList.toggle('rail-closed');
   syncRailButton();
 }
@@ -5629,6 +5634,17 @@ document.getElementById('advancedPanel')?.addEventListener('toggle', syncPulseGr
 
 // --- Event Listeners ---
 document.getElementById('railToggleBtn').onclick = pressRailButton;
+/** Pointing at it lays the sidebar over the page, so nothing moves aside for a look. A press gives it a place of its own. */
+document.getElementById('railToggleBtn').peeks = () => {
+  const button = document.getElementById('railToggleBtn'), rail = document.getElementById('rail'), wide = isWide();
+  if (button.getAttribute('aria-expanded') === 'true' || document.body.classList.contains('rail-peek')) return;
+  if (wide) {
+    document.body.classList.add('rail-peek'); // its button still says what a press does
+    if (typeof slideRail === 'function') slideRail(rail, true);
+    if (typeof fitRail === 'function') fitRail();
+  } else toggleRail(true);
+  peekAt(button, rail, () => { if (wide) { document.body.classList.remove('rail-peek'); if (typeof slideRail === 'function') slideRail(rail, false); } else toggleRail(false); });
+};
 document.body.classList.add('rail-closed'); // the table comes first; the button says when something waits there
 window.addEventListener('resize', syncRailButton);
 syncRailButton();
@@ -6061,6 +6077,7 @@ document.getElementById('northStar').oninput = (e) => {
   state.ideaProblem = '';
   if (state.cameFrom && !state.parentRunId && !state.activeGoalId) document.getElementById('followUpPill')?.classList.toggle('hidden', !chasedFrom());
   if (!state.objective.trim()) state.workAlong = null;
+  if (inEditor) keepPanelPlace('ask');
   syncPrompt();
   renderAskCost();
   renderWorkStart();
@@ -6276,7 +6293,7 @@ const JOBS = {
     begin() { Object.assign(state, { askMode: 'review', activityMessage: say('Council is reviewing...') }); },
     done(res, job, here) {
       const payload = res.ok && res.result?.structuredContent;
-      if (!payload) return setToast(res.error || 'Review failed or timed out — check provider status.', ['See members', openHealth]);
+      if (!payload) return job.stopped ? setToast('Stopped. Your question is back in the box.') : setToast(res.error || 'Review failed or timed out — check provider status.', ['See members', openHealth]);
       if (!here) return arrivedLate(payload, job);
       state.vibeSteering = '';
       state.attachedImages = [];
@@ -6367,6 +6384,7 @@ async function followJob(ticket, job, answer) {
     res = await callMcpTool('council_collect', {}, ticket);
   }
   clearInterval(tick);
+  if (job.kind === 'review' && res.ok && res.result?.structuredContent?.review && jobIsHere(job) && typeof whileReading === 'function') await whileReading(job);
   waiting.delete(ticket);
   const here = jobIsHere(job);
   if (here && JOBS[job.kind].word) Object.assign(state, { activity: 'idle', activityMessage: '', liveProgress: null, asking: null });
@@ -6431,7 +6449,7 @@ document.getElementById('copyPrompt').onclick = async () => {
       lens_id: lensId(),
       diff_mode: state.scope === 'repo' && state.attachDiff ? 'head' : 'none',
       images: Array.isArray(state.attachedImages) && state.attachedImages.length > 0 ? state.attachedImages : undefined,
-      ...(standaloneCfg ? { scope: state.scope, ...context } : {}),
+      ...(standaloneCfg ? { scope: state.scope, ...context } : panelPlace.id ? { panel_id: panelPlace.id } : {}),
       seats: whoIsAsked(),
       temperature: state.temperature,
       quorum: whoIsAsked().length > 1 ? state.quorum : undefined,
@@ -9104,6 +9122,7 @@ ${FLOW_JS}
 ${BANDS_JS}
 ${GROW_JS}
 ${JOURNEY_JS}
+${LIVE_JS}
 ${LENS_JS}
 ${SLIM_BAR_JS}
 ${DEMO_JS}
@@ -9856,6 +9875,7 @@ window.addEventListener('message', (event) => {
   if (msg.method === 'ui/notifications/tool-result') {
     mcpHostReady = true;
     const payload = msg.params?.structuredContent || msg.params;
+    if (inEditor && payload?.panelId && payload.panelId !== panelPlace.id) return void openAgain(payload);
     if (inEditor && payload?.review) toldChat = payload.review.runId; // the chat got this one itself
     applyStructuredPayload(payload, { autoSwitchView: true });
     if (inEditor && state.review) answerOnLines();
@@ -9881,7 +9901,10 @@ async function pollLiveLoop() {
         const next = res.result.structuredContent;
         const ran = !isIdle(), shown = state.review?.runId;
         if (inEditor && next.review && !waiting.size) toldChat = next.review.runId;
-        if (!standaloneCfg) applyStructuredPayload(next);
+        if (!standaloneCfg) {
+          if (next.activity === 'idle' && ran) await whileReading({ folder: currentFolder() });
+          applyStructuredPayload(next);
+        }
         if (inEditor && ran && isIdle() && !waiting.size && state.review && state.review.runId !== shown) answeredInChat();
         else if (revision === folderRevision && ['reviewing','synthesizing'].includes(state.activity)
           && ['reviewing','synthesizing'].includes(next.activity)) applyStructuredPayload(next);

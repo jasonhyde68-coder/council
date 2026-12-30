@@ -18,7 +18,7 @@
 export const STAGES = ['ask', 'answers', 'next', 'work', 'check', 'done'];
 
 /**
- * @param q.asking   while members answer: 'hold' (it can still be taken back), 'answers' or 'joining'
+ * @param q.asking   while members answer: 'hold' (it can still be taken back), 'answers', 'joining', or 'ready' (it waits for who is reading)
  * @param q.next     the type of the next step, as the answer has it
  * @param q.differ   whether members still disagree about the step
  * @param q.work     what became of the approved step, or null
@@ -36,9 +36,9 @@ export function journeyOf({ asking = '', next = '', differ = false, work = null 
   const say = (here) => ({ at: here, long, stages: (long ? ['ask', 'answers', 'next', 'work', 'check', 'done'] : ['ask', 'answers', 'next']).map((id) => ({ id, state: at[id] })) });
   if (asking) {
     at.ask = asking === 'hold' ? 'you' : 'done';
-    at.answers = asking === 'answers' ? 'now' : asking === 'joining' ? 'done' : 'later';
-    at.next = asking === 'joining' ? 'now' : 'later';
-    return say(asking === 'hold' ? 'ask' : asking === 'joining' ? 'next' : 'answers');
+    at.answers = asking === 'answers' ? 'now' : asking === 'hold' ? 'later' : 'done';
+    at.next = asking === 'joining' ? 'now' : asking === 'ready' ? 'you' : 'later';
+    return say({ hold: 'ask', answers: 'answers' }[asking] || 'next');
   }
   if (!w) return say('next');
   at.next = 'done';

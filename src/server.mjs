@@ -57,6 +57,7 @@ import { whatWent } from './journey.mjs';
 import { heldStep } from './put-together.mjs';
 import { markDone } from './journal.mjs';
 import { putAway, putBack } from './sessions.mjs';
+import { askedFrom, keepPlace, newPanel, placeOf } from './panel-place.mjs';
 import { weight } from './still-needed.mjs';
 import { detectTaskTopic, loadVerifyStats, recordVerificationOutcome } from './model-intel.mjs';
 import { renderMcpAppHtml } from './card-ui.mjs';
@@ -406,6 +407,28 @@ function chosenSeats({ preferredSeats, preferredSeatsAt } = {}, providers, state
   return seats.map((s, i) => ({ id: `seat-${i + 1}`, roleLens: 'neutral', reasoningEffort: 'medium', ...s }));
 }
 
+/** What is known about a project for the panel, also when it is none or may not be opened. */
+function panelState(repo_path) {
+  try {
+    const repo = authorizedRepo(repo_path);
+    return resumeWorkspaceTask({
+      repoPath: repo,
+      scope: repo === '__general__' ? 'general' : 'repo',
+      fallbackToLastActive: false,
+      readOnly: true,
+      allowedWorkspaces: startupAllowedWorkspaces.length ? startupAllowedWorkspaces : null,
+    });
+  } catch {
+    const devMem = loadDeveloperMemory();
+    return {
+      paused: devMem.paused,
+      detailLevel: devMem.detailLevel,
+      snapshot: { repoName: 'General Workspace', branch: 'general', headSha: 'none', diffHash: 'general', snapshotComplete: true },
+      effectiveConstraints: [],
+    };
+  }
+}
+
 /* 0a. App-only live state polling tool (invisible to model, 0ms, zero LLM cost) */
 server.registerTool(
   'council_live_state',
@@ -424,32 +447,48 @@ server.registerTool(
         structuredContent: { unchanged: true, liveRev: liveUiState.rev },
       };
     }
-    const providers = checkProviderStatus();
-    let state;
-    try {
-      const repo = authorizedRepo(repo_path);
-      state = resumeWorkspaceTask({
-        repoPath: repo,
-        scope: repo === '__general__' ? 'general' : 'repo',
-        fallbackToLastActive: false,
-        readOnly: true,
-        allowedWorkspaces: startupAllowedWorkspaces.length ? startupAllowedWorkspaces : null,
-      });
-    } catch {
-      const devMem = loadDeveloperMemory();
-      state = {
-        paused: devMem.paused,
-        detailLevel: devMem.detailLevel,
-        snapshot: { repoName: 'General Workspace', branch: 'general', headSha: 'none', diffHash: 'general', snapshotComplete: true },
-        effectiveConstraints: [],
-      };
-    }
+    const providers = checkProviderStatus(), state = panelState(repo_path);
     const structured = buildAppStructuredContent(state, providers);
     // A panel where nobody could answer yet asks again and again (since -1): these are the members who can now
     const seats = since_rev === -1 ? chosenSeats(loadDeveloperMemory(), providers, state) : null;
     return {
       content: [{ type: 'text', text: 'synced' }],
       structuredContent: { unchanged: false, ...structured, ...(seats ? { seats } : {}) },
+    };
+  }
+);
+
+/* App-only: a chat that was left and opened again draws its panel anew. This is where it was. */
+server.registerTool(
+  'council_panel_place',
+  {
+    description: 'App-only: keeps where a Council panel was, and gives it back when its chat is opened again.',
+    inputSchema: {
+      panel_id: z.string().regex(/^panel-[\w-]{8,60}$/),
+      repo_path: z.string().optional(),
+      keep: z.object({
+        run_id: z.string().max(200).optional().default(''),
+        typed: z.string().max(100000).optional().default(''),
+        follow_up: z.boolean().optional().default(false),
+        lens: z.object({ id: z.string().max(100), name: z.string().max(200), form: z.string().max(40).optional().default('') }).nullable().optional().default(null),
+      }).optional(),
+    },
+    _meta: { ui: { visibility: ['app'] } },
+  },
+  async ({ panel_id, repo_path, keep }) => {
+    if (keep) {
+      keepPlace(panel_id, { runId: keep.run_id, typed: keep.typed, followUp: keep.follow_up, lens: keep.lens });
+      return { content: [{ type: 'text', text: 'kept' }], structuredContent: { kept: true } };
+    }
+    const place = placeOf(panel_id);
+    let review = null;
+    try {
+      if (place.runId) review = savedReview(place.runId);
+    } catch { /* an answer that is gone, or in a folder that may not be opened now: the panel starts fresh */ }
+    const providers = checkProviderStatus(), state = panelState(repo_path);
+    return {
+      content: [{ type: 'text', text: 'synced' }],
+      structuredContent: { ...buildAppStructuredContent(state, providers, { view: 'start', review, seats: chosenSeats(loadDeveloperMemory(), providers, state) }), place },
     };
   }
 );
@@ -525,6 +564,41 @@ server.registerTool(
   }
 );
 
+/** A saved answer the way the page takes it. */
+function savedReview(run_id) {
+  const run = loadSavedRun(run_id);
+  if (run.workspacePath && run.workspacePath !== '__general__') {
+    authorizedRepo(run.workspacePath);
+  }
+  return {
+    runId: run.runId,
+    parentRunId: run.parentRunId || null,
+    question: run.question || '',
+    lens: lensOnPage(run.lens),
+    respondedCount: run.results?.length || 0,
+    totalSeats: (run.results?.length || 0) + (run.failures?.length || 0),
+    failures: run.failures || [],
+    evidenceProvenance: run.evidenceProvenance || null,
+    decisionBrief: renderDecisionBrief(run, 'founder'),
+    integrityNotes: run.integrityNotes || [],
+    doFirst: run.synthesis?.do_first || '',
+    onlyOne: run.synthesis?.only_one || [],
+    conflicts: run.synthesis?.conflicts || [],
+    agree: run.synthesis?.agree || [],
+    rawSeats: (run.results || []).map((r) => ({
+      id: r.seatKey || r.id,
+      provider: r.seatLabel || r.provider,
+      model: r.model,
+      answeredBy: r.answeredBy,
+      service: r.service,
+      roleLens: r.roleLens || 'neutral',
+      temperature: r.temperature,
+      durationMs: r.durationMs || 0,
+      parsed: r.parsed || {},
+    })),
+  };
+}
+
 /* 0c. App-only historical review loader (opens any saved run in the Review view) */
 server.registerTool(
   'council_open_run',
@@ -536,38 +610,7 @@ server.registerTool(
     _meta: { ui: { visibility: ['app'] } },
   },
   async ({ run_id }) => {
-    const run = loadSavedRun(run_id);
-    if (run.workspacePath && run.workspacePath !== '__general__') {
-      authorizedRepo(run.workspacePath);
-    }
-    const totalSeats = (run.results?.length || 0) + (run.failures?.length || 0);
-    const reviewPayload = {
-      runId: run.runId,
-      parentRunId: run.parentRunId || null,
-      question: run.question || '',
-      lens: lensOnPage(run.lens),
-      respondedCount: run.results?.length || 0,
-      totalSeats,
-      failures: run.failures || [],
-      evidenceProvenance: run.evidenceProvenance || null,
-      decisionBrief: renderDecisionBrief(run, 'founder'),
-      integrityNotes: run.integrityNotes || [],
-      doFirst: run.synthesis?.do_first || '',
-      onlyOne: run.synthesis?.only_one || [],
-      conflicts: run.synthesis?.conflicts || [],
-      agree: run.synthesis?.agree || [],
-      rawSeats: (run.results || []).map((r) => ({
-        id: r.seatKey || r.id,
-        provider: r.seatLabel || r.provider,
-        model: r.model,
-        answeredBy: r.answeredBy,
-        service: r.service,
-        roleLens: r.roleLens || 'neutral',
-        temperature: r.temperature,
-        durationMs: r.durationMs || 0,
-        parsed: r.parsed || {},
-      })),
-    };
+    const reviewPayload = savedReview(run_id);
     publishLiveUi({
       view: 'review',
       activity: 'idle',
@@ -575,7 +618,7 @@ server.registerTool(
       review: reviewPayload,
     });
     return {
-      content: [{ type: 'text', text: `Loaded review ${run.runId}` }],
+      content: [{ type: 'text', text: `Loaded review ${reviewPayload.runId}` }],
       structuredContent: {
         liveRev: liveUiState.rev,
         view: 'review',
@@ -920,7 +963,7 @@ server.registerTool(
     const providers = checkProviderStatus();
     return {
       content: [{ type: 'text', text: 'Council is open, and the user sees it. The app decides whether it stands inside this chat or beside it, so do not say where.' }, guideForTheChat(firstVisit())],
-      structuredContent: buildAppStructuredContent(state, providers, { seats: chosenSeats(loadDeveloperMemory(), providers, state) }),
+      structuredContent: { ...buildAppStructuredContent(state, providers, { seats: chosenSeats(loadDeveloperMemory(), providers, state) }), panelId: newPanel() },
     };
   }
 );
@@ -1066,6 +1109,7 @@ server.registerTool(
       temperature: z.number().min(0).max(1.5).optional().describe('Optional sampling temperature applied to all seats in this run.'),
       quorum: z.number().int().min(2).max(7).optional(),
       lens_id: z.string().nullable().optional().describe('The lens the user picked in Council\'s panel. Leave it out: a lens is never chosen for them.'),
+      panel_id: z.string().regex(/^panel-[\w-]{8,60}$/).optional().describe('Set by Council\'s own panel. Leave it out.'),
       preview: z.boolean().optional().default(false),
       allow_redact: z.boolean().optional().default(false),
     },
@@ -1187,6 +1231,7 @@ server.registerTool(
 
     const quorum = args.quorum ?? state.task?.quorum ?? null;
     const ask = startAsk({ repo, councilHome: undefined, question: args.question, parentRunId: args.parent_run_id || '' });
+    const back = askedFrom(args.panel_id, packet.safeQuestion, args.parent_run_id || '');
     const fan = await fanOutBlind(
       packet.text,
       selectedModels,
@@ -1196,9 +1241,10 @@ server.registerTool(
       quorum,
       (prog) => publishLiveUi({ activity: 'reviewing', liveProgress: { ...prog, question: packet.safeQuestion, sent: whatWent(packet.manifest) } }),
       [], isGeneral ? reviewWithoutProject : null, null, lens
-    );
+    ).catch((err) => { back(); throw err; });
     if (fan.results.length === 0) {
       ask.failed();
+      back();
       publishLiveUi({ activity: 'idle', activityMessage: '', liveProgress: null });
       const errs = fan.failures.map((f) => `- ${f.id}: ${f.error}`).join('\n');
       return { isError: true, content: [{ type: 'text', text: `All Council models failed:\n${errs}` }] };
@@ -1228,8 +1274,9 @@ server.registerTool(
       leadStep,
       asked: rememberAsk(packet, { contextSummary: args.context_summary, diffMode: isGeneral ? 'none' : args.diff_mode, files: isGeneral ? [] : args.files, mode: args.mode }),
       detailLevel: loadDeveloperMemory().detailLevel || 'plain',
-    }).catch((err) => { ask.failed(); throw err; });
+    }).catch((err) => { ask.failed(); back(); throw err; });
     ask.answered();
+    back(saved.runId);
 
     if (state.task?.taskId) {
       appendTaskDecision(repo, state.task.taskId, {

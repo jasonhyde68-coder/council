@@ -1603,6 +1603,14 @@ export function buildVarianceSeats({
  * with automatic quota-cooldown skipping. Every seat gets the full time: quorum only says whether
  * enough of them answered, and never cuts off a slower one.
  */
+/** What one member found, short, for the screen of whoever asked. It goes to nobody else: the other members never get it. */
+function saidInShort(parsed) {
+  const cut = (text, most) => { const t = String(text || '').trim(); return t.length > most ? t.slice(0, most).replace(/\s+\S*$/, '') + '\u2026' : t; };
+  const step = cut(parsed?.recommended_action, 500), why = cut(parsed?.my_case || parsed?.verdict, 900);
+  const open = (Array.isArray(parsed?.assumes) ? parsed.assumes : []).filter((a) => a?.what && !String(a.checked || '').trim()).slice(0, 2).map((a) => a.what).join(' ');
+  return step || why ? { step, why, against: cut(parsed.case_against, 600), open: cut(open, 400) } : null;
+}
+
 /** Kept with a failure, so the same member can be asked again exactly as before. */
 const sameSeat = (s) => ({ label: s.seatLabel, model: s.model, roleLens: s.roleLens, reasoningEffort: s.reasoningEffort, temperature: s.temperature });
 
@@ -1617,7 +1625,8 @@ export async function fanOutBlind(
   images = [],
   promptFor = null, // other work than a review: gives each seat its own instructions
   readPlain = null, // reads an answer in ordinary sentences, or returns null when it is not one
-  lens = null // a way of looking somebody chose, the same for every seat
+  lens = null, // a way of looking somebody chose, the same for every seat
+  stop = null // a signal: the person took the question back while members were at it
 ) {
   const validImages = validateImages(images);
   if (process.env.COUNCIL_ACTIVE === '1') {
@@ -1708,14 +1717,15 @@ export async function fanOutBlind(
       status: 'reviewing',
       durationMs: 0,
     }));
-  const emitProgress = (seatKey, status, durationMs = 0, note = '') => {
-    if (typeof onProgress !== 'function') return;
+  const emitProgress = (seatKey, status, durationMs = 0, note = '', said = null) => {
+    if (typeof onProgress !== 'function' || stop?.aborted) return;
     if (seatKey) {
       const item = activeSeatProgress.find((s) => s.seatKey === seatKey);
       if (item) {
         item.status = status;
         item.durationMs = durationMs;
         if (note) item.note = note;
+        if (said) item.said = said;
       }
     }
     try {
@@ -1752,6 +1762,7 @@ export async function fanOutBlind(
 
       const ctrl = new AbortController();
       const hardTimer = setTimeout(() => ctrl.abort(), REVIEW_TIME_MS);
+      stop?.addEventListener('abort', () => ctrl.abort(), { once: true });
       const t0 = Date.now();
       const systemPrompt = withGuide(promptFor ? promptFor(seat) : buildSeatSystemPrompt(REVIEWER_SYSTEM_PROMPT, seat.roleLens), guide, lens);
       try {
@@ -1782,7 +1793,7 @@ export async function fanOutBlind(
           imagesDelivered: validImages.length,
           durationMs,
         });
-        emitProgress(seat.seatKey, 'complete', durationMs);
+        emitProgress(seat.seatKey, 'complete', durationMs, '', saidInShort(res.parsed));
         if (!customCallers) {
           try {
             const estPrompt = Math.ceil(String(packetText || '').length / 4);
@@ -1839,7 +1850,8 @@ export async function fanOutBlind(
       }
     });
 
-  await Promise.all(promises);
+  await (stop ? Promise.race([Promise.all(promises), new Promise((r) => { if (stop.aborted) r(); else stop.addEventListener('abort', r, { once: true }); })]) : Promise.all(promises));
+  if (stop?.aborted) throw new Error('You stopped this question.');
 
   return {
     results,

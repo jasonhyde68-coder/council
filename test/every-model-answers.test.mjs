@@ -155,3 +155,19 @@ test('a team says when only part of it answered', () => {
   assert.doesNotMatch(withTeam(seated, 'card', { results: [{}, {}, {}], failures: [] }), /answered/);
   assert.doesNotMatch(withTeam(seated, 'preview'), /answered/);
 });
+
+test('an AI that stalls while comparing does not use up the turn of the next one', async (t) => {
+  const runsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'council-turns-'));
+  t.after(() => fs.rmSync(runsDir, { recursive: true, force: true }));
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const tried = [], review = (p) => ({ id: p, provider: p, seatLabel: p, model: 'mock', parsed: { verdict: 'Yes', recommended_action: 'Do it', key_points: [], bugs_or_risks: [], missing_context: [] } });
+  const stuck = (_p, { signal }) => new Promise((_, reject) => { tried.push('gemini'); signal.addEventListener('abort', () => reject(new Error('too long'))); });
+  const does = async () => { tried.push('codex'); return { provider: 'Codex', model: 'mock', parsed: { do_first: 'Do it', agree: [], only_one: [], conflicts: [], missing_context: [] } }; };
+  const saved = synthesizeAndSave({ safeQuestion: 'q', manifest: { repoPath: runsDir, estimatedTokens: 10, diffMode: 'none', diffHunks: 0, includedFiles: [] },
+    results: [review('gemini'), review('codex')], failures: [], totalDurationMs: 1, allowedProviders: ['gemini', 'codex'], customCallers: { gemini: stuck, codex: does }, workspacePath: runsDir, runsDir });
+  await flush();
+  t.mock.timers.tick(60_000);
+  const run = (await saved).run || (await saved);
+  assert.deepEqual(tried, ['gemini', 'codex']);
+  assert.match(JSON.stringify(run.judgeModel || run), /Codex \(mock\)/);
+});

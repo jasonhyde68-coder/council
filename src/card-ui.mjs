@@ -50,6 +50,7 @@ import { MARKS_CSS, MARKS_JS } from './marks-page.mjs';
 import { FORK_CSS, FORK_JS } from './fork-page.mjs';
 import { LIVE_CSS, LIVE_JS } from './live-page.mjs';
 import { LENS_CSS, LENS_JS } from './lens-page.mjs';
+import { AT_SLASH_CSS, AT_SLASH_JS } from './at-slash.mjs';
 import { FLOW_CSS, FLOW_HTML, FLOW_JS, OFF_CSS, PANEL_CSS, strandsSvg } from './flow-page.mjs';
 import { aboutMyCode, checkInDue, CODE_WORDS, filesRead, workFor } from './your-work.mjs';
 
@@ -132,6 +133,8 @@ async function checkReviewContext(q, lead = '', leadId = '') {
   const codeQuestion = Boolean(state.parentRunId) || aboutMyCode(q);
   const preview = (more) => callMcpTool('council_preview', {repo_path:repo, question:q, context_summary:askContext(), check_context:true, lens_id:lensId(), ...more});
   const wanted = state.attachDiff || state.workAlong;
+  const named = typeof namedFiles === 'function' ? namedFiles() : []; // with "@" in the box: they are shown once more before they go
+  if (named.length) state.pickFiles = true;
   /** Questions about the work take the work along: finished on this branch, not committed yet, or both. */
   const pickWork = (work, files = []) => {
     if (!work || (state.workAlong === false && !state.attachDiff)) return null;
@@ -158,14 +161,14 @@ async function checkReviewContext(q, lead = '', leadId = '') {
     if (found.seen && found.suggested?.length && found.diffMode === (along || 'none') && !found.secretCount && !found.droppedFiles.length) return { diff_mode: found.diffMode, files: found.suggested };
   }
   // What the project says about itself goes along with every question in it. Its names were seen once, so nobody is stopped for them again.
-  const onlyNotes = !lead && !found.about && Boolean(found.suggested?.length);
+  const onlyNotes = !lead && !named.length && !found.about && Boolean(found.suggested?.length);
   if (!lead && !target && !wanted && !aboutMyCode(q) && !state.pickFiles && !along && (!found.about || (state.parentRunId && found.seen))) {
     if (found.alone && !codeQuestion) return {};
     if (found.seen && !found.secretCount && !found.droppedFiles.length) return { diff_mode: 'none', files: found.suggested };
   }
   // One press on "Review them" means the changes, not files that happen to share a word with it
   const notes = found.notes || [];
-  const fits = typeof state.workAlong === 'string' && along ? notes : (found.suggested || []).filter(f => state.workAlong !== false || !notes.includes(f)); // kept their work back: then nothing goes along by itself
+  const fits = named.length ? [...new Set([...named, ...(lead ? [] : notes)])] : typeof state.workAlong === 'string' && along ? notes : (found.suggested || []).filter(f => state.workAlong !== false || !notes.includes(f)); // kept their work back: then nothing goes along by itself
   let mode = along || 'none';
   const dialog = document.createElement('dialog');
   dialog.className = 'context-check sends';
@@ -295,6 +298,7 @@ async function checkReviewContext(q, lead = '', leadId = '') {
     if (!options.children.length) {
       const fresh = codeQuestion || wanted || along ? (work?.fresh || []).filter(f => !fits.includes(f)) : [];
       about.textContent = (along ? 'This goes along with your question.'
+        : named.length ? 'What you picked from ' + name + (fits.length > named.length ? ', and what it says about itself.' : '.')
         : selected.size ? (lead ? 'From ' + name + ', so ' + lead + ' knows what this is about.'
           : onlyNotes ? 'What ' + name + ' says about itself, so members know its rules and where it stands.'
           : 'Files from ' + name + ' that fit your question' + (found.notes?.length ? ', and what it says about itself' : '') + '.')
@@ -2127,6 +2131,7 @@ ${FLOW_CSS}${SLIM_BAR_CSS}${DEMO_CSS}
 ${FINDS_CSS}
 ${JOURNEY_CSS}${LIVE_CSS}
 ${LENS_CSS}
+${AT_SLASH_CSS}
 ${PANEL_CSS}
 ${OFF_CSS}
 
@@ -2933,6 +2938,8 @@ ${FLOW_HTML}    <!-- VIEW 1: CALM OPENING COMPOSER -->
       <div style="display:flex;justify-content:space-between;align-items:center;"><span>Restart &amp; re-sync Council</span><kbd style="font-family:ui-monospace,monospace;font-size:11.5px;border:1px solid var(--line);border-radius:5px;padding:2px 7px;background:var(--side);">Alt + R</kbd></div>
       <div style="display:flex;justify-content:space-between;align-items:center;"><span>New review</span><kbd style="font-family:ui-monospace,monospace;font-size:11.5px;border:1px solid var(--line);border-radius:5px;padding:2px 7px;background:var(--side);">Alt + N</kbd></div>
       <div style="display:flex;justify-content:space-between;align-items:center;"><span>Chat in the whole window</span><kbd style="font-family:ui-monospace,monospace;font-size:11.5px;border:1px solid var(--line);border-radius:5px;padding:2px 7px;background:var(--side);">Alt + Enter</kbd></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;"><span>Name a member or a file, in the box</span><kbd style="font-family:ui-monospace,monospace;font-size:11.5px;border:1px solid var(--line);border-radius:5px;padding:2px 7px;background:var(--side);">@</kbd></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;"><span>Pick a lens or a move, in the box</span><kbd style="font-family:ui-monospace,monospace;font-size:11.5px;border:1px solid var(--line);border-radius:5px;padding:2px 7px;background:var(--side);">/</kbd></div>
       <div style="display:flex;justify-content:space-between;align-items:center;"><span>Close menus / modals</span><kbd style="font-family:ui-monospace,monospace;font-size:11.5px;border:1px solid var(--line);border-radius:5px;padding:2px 7px;background:var(--side);">Esc</kbd></div>
       <div style="display:flex;justify-content:space-between;align-items:center;"><span>Show / hide this cheatsheet</span><kbd style="font-family:ui-monospace,monospace;font-size:11.5px;border:1px solid var(--line);border-radius:5px;padding:2px 7px;background:var(--side);">?</kbd></div>
     </div>
@@ -3458,6 +3465,12 @@ function setToast(words, news = false) {
   else announceAccessible(msg);
 }
 
+/** Why a press did nothing. It is always in sight, also in a narrow window, where other messages have no room. */
+function refuse(words, news) {
+  setToast(words, news);
+  document.body.classList.add('went-wrong');
+}
+
 function toggleRail(open) {
   const rail = document.getElementById('rail');
   const bd = document.getElementById('railBackdrop');
@@ -3574,6 +3587,8 @@ function knowPrice(m) {
 }
 /** Who gets the next question: everyone at the table, or the one member a follow-up is meant for. */
 function whoIsAsked() {
+  const named = typeof namedMembers === 'function' ? namedMembers() : []; // with "@" in the box
+  if (named.length) return named;
   const one = state.parentRunId && state.onlyFor?.run === state.parentRunId && seatOf(state.onlyFor.who);
   return one ? [one] : state.seats || [];
 }
@@ -3908,7 +3923,7 @@ async function selectFolder(path, runId='', transferDraft=false) {
   const empty = { activeGoalId:'', ideaOpen:'', parkedDraft:'', objective:'', view:'start', review:null, directive:null, verification:null,
     parentRunId:'', parentRunTitle:'', proseMarkdown:'', proseMode:false, chamberReady:false,
     unreadReview:false, unreadDirect:false, unreadShip:false, activeRawSeatIdx:0,
-    diffManifest:null, attachDiff:false, workAlong:null, pickFiles:false, dismissedResume:false, scroll:0, ideaBoard:null, ideaProblem:'', chat:null, chatAsk:'' };
+    diffManifest:null, attachDiff:false, workAlong:null, pickFiles:false, picked:null, dismissedResume:false, scroll:0, ideaBoard:null, ideaProblem:'', chat:null, chatAsk:'' };
   if (!folderLoading && currentFolder()) {
     const saved = {};
     for (const k of Object.keys(empty)) saved[k] = state[k];
@@ -4628,7 +4643,7 @@ function renderSides(r) {
     if (d.silent && d.silent.length) add(el, 'sub', d.silent.join(' and ') + " didn't take a side.");
     if (d.settleCheck) add(el, 'sides-settle', 'To settle it: ' + d.settleCheck);
   });
-  if (splits.length && brief.nextAction?.askAgain && !r.work) {
+  if (splits.length && brief.nextAction?.askAgain && !r.work && !asksRound(r)) {
     const again = document.createElement('button');
     again.type = 'button';
     again.className = 'btn';
@@ -5534,7 +5549,7 @@ function renderAll() {
     const hasInput = hasQuestion() || (state.scope === 'repo' && state.attachDiff && !forIdeas) || (typeof chatQuestion === 'function' && Boolean(chatQuestion()));
     askBtn.disabled = busy || Boolean(state.chatAsk) || !hasInput || Boolean(state.paused);
     if (!busy) {
-      document.getElementById('askBtnText').textContent = forIdeas ? 'Get ideas' : state.parentRunId ? (state.onlyFor && whoIsAsked().length === 1 ? 'Ask ' + memberName({ seat: state.onlyFor.who }) : 'Send follow-up') : 'Ask Council';
+      document.getElementById('askBtnText').textContent = forIdeas ? 'Get ideas' : typeof namedWords === 'function' && namedWords() ? 'Ask ' + namedWords() : state.parentRunId ? (state.onlyFor && whoIsAsked().length === 1 ? 'Ask ' + memberName({ seat: state.onlyFor.who }) : 'Send follow-up') : 'Ask Council';
     }
   }
 
@@ -5675,7 +5690,7 @@ document.getElementById('railNewBtn').onclick = () => {
   state.chat = null;
   const typed = state.objective.trim();
   const unsent = typed && typed !== String(state.review?.question || '').trim() ? state.objective : '';
-  Object.assign(state, { objective: '', attachDiff: false, workAlong: null, lens: null });
+  Object.assign(state, { objective: '', attachDiff: false, workAlong: null, lens: null, picked: null });
   document.getElementById('northStar').value = '';
   toggleRail(false);
   renderAll();
@@ -5905,7 +5920,8 @@ function renderContextAttachments() {
   const imgs = Array.isArray(state.attachedImages) ? state.attachedImages : [];
   const hasCode = state.scope === 'repo' && Boolean(state.attachDiff);
   const lens = typeof lensChip === 'function' && lensChip();
-  if (!hasCode && !lens && imgs.length === 0) {
+  const tags = typeof boxTags === 'function' ? boxTags() : [];
+  if (!hasCode && !lens && !tags.length && imgs.length === 0) {
     bar.classList.add('hidden');
     if (compatEl) compatEl.classList.add('hidden');
     return;
@@ -5931,6 +5947,7 @@ function renderContextAttachments() {
     chip.append(txt, rm);
     bar.appendChild(chip);
   }
+  bar.append(...tags);
   if (lens) bar.appendChild(lens);
   imgs.forEach((img, idx) => {
     const chip = document.createElement('span');
@@ -6225,6 +6242,7 @@ function presentAnswer(payload, submitted, parent) {
     state.parkedDraft = '';
     document.getElementById('northStar').value = state.objective;
     state.lens = null; // a follow-up takes it along again
+    state.picked = null;
     state.attachDiff = false;
     state.workAlong = null;
     state.diffManifest = null;
@@ -6269,7 +6287,8 @@ function presentAnswer(payload, submitted, parent) {
     }
     state.chamberReady = true;
     applyStructuredPayload(payload, {autoSwitchView:false});
-    setToast(say('Answer ready.', 'Your answer is ready.'), toAnswer(payload.review));
+    if (!document.hidden && flowMode() === 'answer') announceAccessible('Your answer is ready.'); // it stands right there
+    else setToast(say('Answer ready.', 'Your answer is ready.'), toAnswer(payload.review));
   }
 }
 /** A review that came in while another project was open. It waits there, with a notice here. */
@@ -6308,6 +6327,7 @@ const JOBS = {
       if (!here) return arrivedLate(payload, job);
       state.vibeSteering = '';
       state.attachedImages = [];
+      state.picked = null;
       if (typeof renderContextAttachments === 'function') renderContextAttachments();
       presentAnswer(payload, job.submitted, job.parent);
       if (payload.review?.notLinked) setToast(payload.review.notLinked);
@@ -6340,6 +6360,7 @@ const JOBS = {
     begin() { Object.assign(state, { askMode: 'review', activityMessage: "Members are looking at each other's points..." }); },
     done(res, job, here) {
       const payload = res.ok && res.result?.structuredContent;
+      if (!payload && job.stopped) { Object.assign(state, opensOn(state.review)); return setToast('Stopped. Your answer is as it was.'); }
       if (!payload) return setToast(res.error || 'The second round did not work.', ['See members', openHealth]);
       if (!here) return arrivedLate(payload, job);
       state.vibeSteering = '';
@@ -6378,7 +6399,7 @@ function countUp(job) {
 function doJob(job, name, args) {
   const ticket = Date.now().toString(36) + Math.random().toString(36).slice(2);
   Object.assign(job, { folder: currentFolder(), since: Date.now() });
-  if (args.seats && !job.members) job.asked = args.seats.map((s, i) => ({ seatKey: s.id || 's' + i, provider: s.provider,
+  if (args.seats && (!job.members || job.kind === 'review')) job.asked = args.seats.map((s, i) => ({ seatKey: s.id || 's' + i, provider: s.provider,
     label: s.label || s.provider[0].toUpperCase() + s.provider.slice(1), status: 'reviewing', durationMs: 0 }));
   waiting.set(ticket, job);
   return followJob(ticket, job, callMcpTool(name, args, ticket));
@@ -6414,7 +6435,8 @@ document.getElementById('copyPrompt').onclick = async () => {
   const how = howToFor();
   if (how) return how === 'lead' ? askTheLead(state.objective.trim()) : showHowTo(how, { asked: state.objective.trim() });
   if (state.askMode === 'ideas') return getIdeas();
-  if (lensForTalk()) return setToast('\u201C' + state.lens.name + '\u201D asks one question at a time, so it is for a talk with your Lead.', ['Ask your Lead', () => askLead()]);
+  if (talkOnly()) return askLead();
+  if (lensForTalk()) return refuse('\u201C' + state.lens.name + '\u201D is for a talk with your Lead, and none of your members can answer right now.', ['See members', openHealth]);
   const invokeCmd = buildInvokeCommand();
   const q = state.objective.trim() || (state.attachDiff ? say('Review my current git diff for bugs, risks, and improvements.') : '');
   if (q.length < 3) {
@@ -6424,7 +6446,7 @@ document.getElementById('copyPrompt').onclick = async () => {
   if (mcpHostReady) {
     let context = {};
     const waits = typeof holdOn === 'function' && forEveryMember();
-    const before = () => JSON.stringify([folderRevision, state.scope, state.repoPath, state.objective, state.parentRunId, state.seats, state.attachDiff, lensId()]);
+    const before = () => JSON.stringify([folderRevision, state.scope, state.repoPath, state.objective, state.parentRunId, state.seats, state.attachDiff, lensId(), state.picked]);
     const original = before();
     if (standaloneCfg && state.scope === 'repo') {
       if (waits) {
@@ -6447,9 +6469,10 @@ document.getElementById('copyPrompt').onclick = async () => {
     state.holding = null;
     if (standaloneCfg && state.scope === 'repo' && before() !== original) {
       renderAll();
-      return setToast('Context changed. Check your draft and try again.');
+      return refuse('Context changed. Check your draft and try again.');
     }
-    await doJob({ kind: 'review', submitted: state.objective, parent: state.parentRunId }, 'council_ask', {
+    const some = typeof namedChairs === 'function' && namedChairs().length ? namedChairs().map((chair) => ({ chair, model: state.seats[chair].model, name: chairName(chair) })) : undefined;
+    await doJob({ kind: 'review', submitted: state.objective, parent: state.parentRunId, members: some }, 'council_ask', {
       question: q,
       repo_path: state.scope === 'general' ? undefined : state.repoPath || undefined,
       session_id: sessionForFolder(),
@@ -6463,7 +6486,7 @@ document.getElementById('copyPrompt').onclick = async () => {
       ...(standaloneCfg ? { scope: state.scope, ...context } : panelPlace.id ? { panel_id: panelPlace.id } : {}),
       seats: whoIsAsked(),
       temperature: state.temperature,
-      quorum: whoIsAsked().length > 1 ? state.quorum : undefined,
+      quorum: whoIsAsked().length > 1 ? Math.min(state.quorum || 2, whoIsAsked().length) : undefined,
     });
     return;
   }
@@ -6730,11 +6753,11 @@ function chooseChair(index, openAt, whenReady) {
     let waits = false;
     const stop = () => { clearTimeout(timer); waits = false; };
     // Only a pointer that really moves here opens it, not a window that changed under one that lies still
-    now.addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse' || shown || waits) return; stop(); waits = true; timer = setTimeout(() => { waits = false; open(); }, 140); });
+    now.addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse' || shown || waits) return; stop(); waits = true; timer = onceAtRest(() => { waits = false; open(); }); });
     for (const el of [now, list]) {
       el.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') stop(); });
       // Someone who is typing or choosing with the keyboard in it keeps it open
-      el.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'mouse') return; stop(); timer = setTimeout(() => { if (!stays && !list.contains(document.activeElement)) close(); }, 220); });
+      el.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'mouse') return; stop(); timer = setTimeout(() => { if (!stays && !list.contains(document.activeElement)) close(); }, LEAVE_MS); });
     }
     part.append(h, now, list);
     box.appendChild(part);
@@ -6886,76 +6909,19 @@ function chooseChair(index, openAt, whenReady) {
     if (whenReady) return whenReady();
     if (adding && !document.querySelector('dialog[open]')) chooseChair(index, key);
   }
-  /** Where a key goes: into this space, and from here into Council's own file on this computer. It never comes back to the page. */
   function keySpace(words, kind, places, had) {
-    const box = document.createElement('form'), p = document.createElement('p'), input = document.createElement('input'), save = document.createElement('button'), said = document.createElement('p');
-    box.className = 'pick-next pick-key';
-    p.textContent = words;
-    Object.assign(input, { type: 'password', autocomplete: 'off', spellcheck: false, maxLength: 500, placeholder: 'Paste your key here' });
-    input.setAttribute('aria-label', 'Your key');
-    input.setAttribute('data-1p-ignore', '');
-    input.setAttribute('data-lpignore', 'true');
-    save.className = 'main';
-    save.textContent = 'Save';
-    said.className = 'pick-said';
-    said.setAttribute('role', 'status');
-    const stays = 'It stays in a file on this computer. Only the company it belongs to gets it.';
-    said.textContent = stays;
-    const tell = (text) => { said.textContent = text; said.classList.toggle('no', text !== stays); };
-    input.oninput = () => tell(stays);
-    const busy = (on, word) => { for (const b of box.querySelectorAll('button')) b.disabled = on; input.readOnly = on; save.textContent = on ? word : 'Save'; };
-    const send = async (args, word) => {
-      busy(true, word);
-      const res = await callMcpTool('council_key', args);
-      if (!dialog.isConnected) return null;
-      busy(false);
-      if (!res.ok) { tell(res.error || 'That did not work. Try it once more.'); input.focus(); input.select(); return null; }
-      input.value = '';
-      const out = res.result.structuredContent;
-      state.providers = out.providers;
-      return out.key;
-    };
-    box.onsubmit = async (e) => {
-      e.preventDefault();
-      if (save.disabled) return;
-      if (!input.value.trim()) return input.focus();
-      const key = await send({ op: 'save', kind, key: input.value }, 'Checking…');
-      if (!key) return;
-      setToast(key.other ? 'Saved, but another ' + key.name + ' key is set on this computer, and that one goes first.' : key.checked ? key.name + ' accepts your key.' : 'Saved. ' + key.name + ' could not be asked about it just now.');
-      return whenReady ? checkAgain('', '') : checkAgain(key.id, key.name === 'ChatGPT' ? 'Codex' : key.name);
-    };
-    box.append(p, input, save, said);
-    for (const [name, url] of places) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.textContent = name + ' ↗';
-      b.onclick = () => { window.open(url, '_blank', 'noopener'); input.focus(); };
-      box.append(b);
-    }
-    if (had) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.textContent = 'Remove this key';
-      b.onclick = async () => {
-        const key = await send({ op: 'remove', kind }, 'Save');
-        if (!key) return;
-        setToast(key.other ? 'This key is set somewhere else on this computer, so Council still finds it.' : 'Your ' + key.name + ' key is gone from this computer.');
-        checkAgain(kind, key.name);
-      };
-      box.append(b);
-    }
+    const { box, input } = keyField({ words, kind, places, had, open: () => dialog.isConnected, removed: (key) => checkAgain(kind, key.name),
+      saved: (key) => (whenReady ? checkAgain('', '') : checkAgain(key.id, key.name === 'ChatGPT' ? 'Codex' : key.name)) });
     dialog.appendChild(box);
     return input;
   }
   function keys() {
     start('Use a key');
-    const input = keySpace('One space for a key from OpenRouter, Claude, ChatGPT or Gemini. Council sees whose it is. You pay per question.', '', [
-      ['OpenRouter', KEY_PLACE], ['Claude', 'https://platform.claude.com/settings/keys'], ['ChatGPT', 'https://platform.openai.com/api-keys'], ['Gemini', 'https://aistudio.google.com/apikey']]);
+    const input = keySpace(KEY_WORDS, '', KEY_PLACES);
     foot(['Cancel', () => dialog.close()]);
     done();
     input.focus();
   }
-  const KEY_PLACE = 'https://openrouter.ai/settings/keys';
   function otherKey() {
     start('OpenRouter', 'openrouter');
     const input = keySpace('A new key takes the place of the one Council has now.', 'openrouter', [['Get a key', KEY_PLACE]], true);
@@ -8893,7 +8859,7 @@ function howToFor(question = state.objective) {
 function onlyThese() {
   if (!standaloneCfg || state.view !== 'start' || state.tablePlayback) return null;
   if (state.activity && state.activity !== 'idle') return state.asking || null;
-  if (state.askMode !== 'ideas') return null;
+  if (state.askMode !== 'ideas') return typeof namedChairs === 'function' && namedChairs().length ? namedChairs().map((chair) => ({ chair })) : null;
   const { cast } = castForIdeas(state.objective.trim());
   return cast.length ? cast : null;
 }
@@ -9137,6 +9103,7 @@ ${GROW_JS}
 ${JOURNEY_JS}
 ${LIVE_JS}
 ${LENS_JS}
+${AT_SLASH_JS}
 ${SLIM_BAR_JS}
 ${DEMO_JS}
 const CHAT_MESSAGE = ${JSON.stringify(CHAT_MESSAGE)};
@@ -9577,7 +9544,7 @@ document.getElementById('reconveneBtn')?.addEventListener('click', async () => {
   runBtn.textContent = 'Let them respond to each other';
   runBtn.onclick = () => {
     dialog.close();
-    return doJob({ kind: 'round2' }, 'council_reconvene', { op: 'run', run_id: state.review.runId, approved: true });
+    return doJob({ kind: 'round2', second: true, question: thoughtOf(state.review.question).replace(/^Second round: /, '').trim() }, 'council_reconvene', { op: 'run', run_id: state.review.runId, approved: true });
   };
   footer.append(cancelBtn, runBtn);
   dialog.append(h, meta, disc, pre, footer);
@@ -9774,6 +9741,7 @@ document.addEventListener('keydown', (e) => {
     state.chamberReady = false;
     state.chat = null;
     state.lens = null;
+    state.picked = null;
     state.view = 'start';
     renderAll();
     document.getElementById('northStar').focus();
@@ -11106,9 +11074,10 @@ function takeStep(args, message) {
     state.tablePlayback = false;
     state.view = 'start';
   }
-  return doJob({ kind: 'step', message, args }, 'council_authorize_next_action', args);
+  const asked = thoughtOf(state.review?.question || '').replace(/^Second round: /, '').trim();
+  return doJob({ kind: 'step', message, args, question: asked, second: args.action_type === 'reconvene' }, 'council_authorize_next_action', args);
 }
-function showStep(res, { message, args, folder }, here) {
+function showStep(res, { message, args, folder, stopped }, here) {
   const data = res.result?.structuredContent || {};
   if (!here) {
     if (res.ok && !data.blocked) return arrivedLate(data, { folder });
@@ -11118,6 +11087,7 @@ function showStep(res, { message, args, folder }, here) {
     Object.assign(state, { view: 'review', ...(typeof opensOn === 'function' && opensOn(state.review)) });
     if (data.nextAction && state.review?.runId === args.run_id && state.review.decisionBrief) state.review.decisionBrief.nextAction = data.nextAction;
     renderAll();
+    if (stopped) return setToast('Stopped. Your answer is as it was.');
     if (!args.allow_redact && /BLOCKED BY SECRET GATE/i.test(String(res.error || ''))) {
       const okRedact = window.confirm
         ? window.confirm(say(res.error + '\\n\\nRedact detected secrets and proceed with the authorized review?', 'These files seem to hold a password or a secret key. Hide it, and show the members the rest?'))

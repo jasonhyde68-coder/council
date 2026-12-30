@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { runInNewContext } from 'node:vm';
 import fs from 'node:fs';
 import { renderInteractiveFlightCard, renderMcpAppHtml } from '../src/card-ui.mjs';
-import { appIcon, strandsSvg } from '../src/flow-page.mjs';
+import { FLOW_CSS, FLOW_JS, appIcon, strandsSvg } from '../src/flow-page.mjs';
 import { openingHtml } from '../src/opening.mjs';
 
 const page = renderInteractiveFlightCard();
@@ -156,4 +156,11 @@ test('the words of one member hang on its own thread, also when it disagrees, an
   assert.deepEqual(light({ pick: 1 }).says, [], 'pointing at a member opens no words');
   assert.deepEqual(light({ pick: 1 }).lit, [1]);
   assert.deepEqual(light({}).lit, [], 'words of everyone keep all threads');
+});
+
+test('what somebody asked stands above its answer whole, and only a very long one scrolls there', () => {
+  const css = FLOW_CSS.slice(FLOW_CSS.indexOf('#flowTop .asked{'), FLOW_CSS.indexOf('#flowTop .asked button{'));
+  assert.match(css, /max-height:min\(127px,20dvh\)/);
+  assert.doesNotMatch(css, /line-clamp|ellipsis/);
+  assert.match(FLOW_JS.slice(FLOW_JS.indexOf('function askedLine('), FLOW_JS.indexOf('const SURE_TONE')), /scrollArea\(line\)/);
 });

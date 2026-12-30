@@ -231,3 +231,15 @@ test('Guided shows the second round in plain words', () => {
   assert.match(old, /could not compare.*first round.*Still open\|Links or passwords/);
   assert.doesNotMatch(old, /needs settling/);
 });
+
+test('a second round says who has answered, and can be stopped with the first answers left as they are', async (t) => {
+  const { runId, runsDir } = firstRound(t), seen = [];
+  await executeReconvene({ runId, approved: true, runsDir, customCallers: cast({ claude: 'KEEP: links.', gemini: 'REVISE: links.', writeUp: WRITE_UP }).customCallers, onProgress: (p) => seen.push(p.seats.filter((s) => s.status === 'complete').length) });
+  assert.deepEqual([seen[0], seen.at(-1)], [0, 2]);
+  const before = fs.readdirSync(runsDir).length, stop = new AbortController();
+  const never = () => new Promise((_, no) => { setTimeout(no, 300, new Error('too late')); });
+  const going = executeReconvene({ runId, approved: true, runsDir, customCallers: { claude: never, gemini: never }, stop: stop.signal });
+  stop.abort();
+  await assert.rejects(going, /You stopped this question/);
+  assert.equal(fs.readdirSync(runsDir).length, before, 'nothing was saved for it');
+});

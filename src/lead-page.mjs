@@ -228,10 +228,10 @@ async function askLead(text = state.objective.trim(), more = {}) {
   const field = document.getElementById('northStar');
   if (!text || folderLoading || checkingContext || state.paused || !isIdle()) return;
   const lead = leadNow(); // also for a question about Council itself: who asks the Lead gets the Lead
-  if (!lead) return setToast('None of your members can answer right now.', ['See members', openHealth]);
+  if (!lead) return refuse('None of your members can answer right now.', ['See members', openHealth]);
   let along = {};
   // An open project is what the chat is about. Its files are looked at once per chat, and after that the same ones stay with it.
-  const code = !more.read_asked && !howToFor(text) && (state.attachDiff || state.pickFiles || state.workAlong || (!state.chat?.context && (!more.whole || aboutMyCode(text))));
+  const code = !more.read_asked && !howToFor(text) && (state.attachDiff || state.pickFiles || (typeof namedFiles === 'function' && namedFiles().length) || state.workAlong || (!state.chat?.context && (!more.whole || aboutMyCode(text))));
   if (state.scope === 'repo' && code) {
     checkingContext = true;
     try {
@@ -250,6 +250,7 @@ async function askLead(text = state.objective.trim(), more = {}) {
   };
   if (state.objective.trim() === text) { state.objective = ''; field.value = ''; }
   state.view = 'start';
+  state.tellLead = state.parentRunId; // from here on this is a talk with the Lead: what they say next is a reply, not a question for everyone
   await doJob(job, 'council_lead', args);
   field.focus();
 }
@@ -267,7 +268,7 @@ function showLeadReply(res, job, here) {
     state.left = out.left;
     return setToast('Your Lead has answered.', ['Read it', () => openChat(out.chat.id)]);
   }
-  Object.assign(state, { chat: out.chat, left: out.left, attachedImages: [], attachDiff: false, workAlong: null });
+  Object.assign(state, { chat: out.chat, left: out.left, attachedImages: [], picked: null, attachDiff: false, workAlong: null });
   if (out.providers) state.providers = out.providers;
   renderContextAttachments();
   if (out.notLinked) setToast(out.notLinked);
@@ -284,6 +285,7 @@ async function openChat(id, quiet = false, goalId = '') {
   if (!chat) return quiet || setToast('That chat could not be opened.');
   // Coming back after a refresh changes nothing. Opening another chat leaves the idea the last one was about.
   Object.assign(state, { chat, chatAsk: '', askMode: 'review', tablePlayback: false, ...(quiet ? {} : { parentRunId: '', parentRunTitle: '', activeGoalId: goalId || goalOfChat(id) }) });
+  if (state.parentRunId && chat.turns?.at(-1) && !chat.turns.at(-1).runId) state.tellLead = state.parentRunId; // the Lead spoke last, also after coming back
   takeLens(chat.turns?.filter((t) => !t.runId).at(-1)?.lens);
   if (!quiet) {
     // An answer that was open puts its question in the box. That one was asked already.
@@ -453,7 +455,7 @@ async function saveStep(t, button) {
 const IDEA_HINT = 'A name for my bakery, a birthday surprise, ways to find my first customers…';
 function boxHint() {
   if (state.askMode === 'ideas') return IDEA_HINT;
-  return inChat() ? 'Reply…' : say('Ask a question, compare approaches, or describe a decision…', 'Ask anything…');
+  return inChat() ? 'Reply…' : say('Ask a question, compare approaches, or describe a decision…', 'Ask anything…' + (typeof signHint === 'function' ? signHint() : ''));
 }
 function renderLeadChat() {
   const talk = document.getElementById('leadTalk');
@@ -479,7 +481,8 @@ function renderLeadChat() {
 const onGlass = () => Boolean(window.matchMedia?.('(hover:none) and (pointer:coarse)').matches);
 /** They already chose everyone: an answer from another AI app to check, "Ask Council" on an idea, or a follow-up on a Council answer. */
 function forTheCouncil() {
-  return isBroughtIn(state.objective) || Boolean((state.parentRunId && state.tellLead !== state.parentRunId) || (state.forEveryone && state.forEveryone === state.activeGoalId && !state.chat));
+  if (typeof talkOnly === 'function' && talkOnly()) return false;
+  return (typeof namedChairs === 'function' && namedChairs().length > 0) || isBroughtIn(state.objective) || Boolean((state.parentRunId && state.tellLead !== state.parentRunId) || (state.forEveryone && state.forEveryone === state.activeGoalId && !state.chat));
 }
 /** The Lead comes first, and the Council is there for what matters. */
 function renderAskPair() {
@@ -487,10 +490,11 @@ function renderAskPair() {
   const council = document.getElementById('copyPrompt');
   if (!lead || !standaloneCfg) return;
   const ideas = state.askMode === 'ideas';
-  lead.classList.toggle('hidden', ideas || !leadNow());
+  lead.classList.toggle('hidden', ideas || !leadNow() || (typeof namedChairs === 'function' && namedChairs().length > 0)); // somebody else was named
   const checking = forTheCouncil();
   lead.classList.toggle('primary', !checking && !ideas);
   council.classList.toggle('primary', ideas || checking);
+  council.classList.toggle('hidden', typeof talkOnly === 'function' && talkOnly()); // a lens that is for a talk
   const last = inChat() && lastSaid();
   council.classList.toggle('called', Boolean(last?.council && isIdle() && last === state.chat.turns.at(-1)));
   if (!isIdle()) { lead.disabled = true; return; }
@@ -1056,7 +1060,7 @@ function needsYou() {
   if (up) out.push({ key: 'bring', title: state.left.bring.what, small: 'Warned ' + keptWhen(state.left.bring.createdAt), why: up[1], acts: up[2] });
   return out;
 }
-const waitCount = () => (state.left?.waiting?.length || 0) + needsYou().length, urgent = () => workNeeds() + needsYou().length;
+const waitCount = () => (state.left?.waiting || []).filter((w) => w.state !== 'working').length + needsYou().length, urgent = () => workNeeds() + needsYou().length;
 /** Puts one point in the question box, linked to where it came from. Nothing is sent yet. */
 async function takeUp(p, s) {
   if (s.chatId) await openChat(s.chatId); else newChat();

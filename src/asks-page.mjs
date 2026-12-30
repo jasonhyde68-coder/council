@@ -96,7 +96,7 @@ function chasedFrom(text = state.objective) {
 function chaseThis({ thought, asked = '', answer = '', key, title, lens = null }) {
   const typed = state.objective.trim(), unsent = typed && !chasedFrom() && typed !== String(state.review?.question || '').trim() ? state.objective : '';
   const end = (words) => words + (/[.?!\u2026]$/.test(words) ? '' : '.');
-  Object.assign(state, { proseMode: false, askMode: 'review', view: 'start', tablePlayback: false, chamberReady: false, chat: null, chatAsk: '', parentRunId: '', parentRunTitle: '', activeGoalId: '', onlyFor: null, tellLead: '', attachDiff: false, workAlong: null, diffManifest: null, cameFrom: { key, title, thought } });
+  Object.assign(state, { proseMode: false, askMode: 'review', view: 'start', tablePlayback: false, chamberReady: false, chat: null, chatAsk: '', parentRunId: '', parentRunTitle: '', activeGoalId: '', onlyFor: null, picked: null, tellLead: '', attachDiff: false, workAlong: null, diffManifest: null, cameFrom: { key, title, thought } });
   takeLens(lens);
   toggleRail(false);
   fillAsk(end(thought) + '\n\n' + (asked ? 'This came up when we asked: "' + asked + '" ' : '') + (answer ? 'The answer to it so far: "' + answer + '" What did that miss, and what is the next step?' : 'What does it take, what could go wrong, and what is the first step?'));
@@ -115,7 +115,7 @@ function askSign(p) {
   sign.setAttribute('aria-hidden', 'true');
   return sign;
 }
-const WAITS_FOR_YOU = ['unanswered', 'keep', 'stuck', 'fix', 'blocked', 'yours', 'files', 'split', 'asking', 'working'];
+const WAITS_FOR_YOU = ['unanswered', 'keep', 'stuck', 'fix', 'blocked', 'yours', 'files', 'split'], GOES_ON = ['asking', 'working'];
 /** When something was, short: the hour today, the day before that. */
 const askWhen = (at) => (!Date.parse(at) ? '' : new Date(at).toDateString() === new Date().toDateString() ? hourOf(at) : dayOf(at));
 function askSays(a) {
@@ -235,7 +235,7 @@ async function forgetAsk(p) {
   renderAll();
 }
 function askRow(a, here) {
-  const waits = a.state === 'yes' || a.state === 'goal' || WAITS_FOR_YOU.includes(a.state), open = askPeek === a.key || (asksOpen.get(a.key) ?? here);
+  const waits = a.state === 'yes' || a.state === 'goal' || WAITS_FOR_YOU.includes(a.state) || GOES_ON.includes(a.state), open = askPeek === a.key || (asksOpen.get(a.key) ?? here);
   const box = el('div', 'ask' + (here ? ' here' : '')), top = el('div', 'ask-top'), press = el('button', 'ask-open'), words = el('span', 'ask-words'), says = el('span', 'ask-says'), title = el('span', 'ask-title yours', a.title);
   if (waits) box.dataset.waits = a.state;
   press.type = 'button';
@@ -336,8 +336,8 @@ function setUpGlance(list) {
     if (press === glancing.from || press === glancing.next) return;
     clearTimeout(glancing.wait);
     glancing.next = press;
-    // The first one waits a moment, so nothing pops up on the way through. From one to the next it goes along
-    glancing.wait = setTimeout(() => { if (press.isConnected) showGlance(press); else hideGlance(); }, glancing.from ? 40 : 220);
+    // The first one waits a moment, so nothing pops up on the way through. From one to the next it is shorter
+    glancing.wait = onceAtRest(() => { if (press.isConnected) showGlance(press); else hideGlance(); }, glancing.from ? 60 : 240);
   });
   for (const area of areas) for (const type of ['pointerleave', 'pointerdown', 'scroll', 'wheel']) area.addEventListener(type, hideGlance, { passive: true });
 }
@@ -382,13 +382,15 @@ function drawAsks(list) {
   const flags = needsYou(), key = JSON.stringify([asks, now, flags, [...asksOpen], askPeek, askNaming, checking, asksHow, state.details, new Date().toDateString()]);
   if (list.dataset.asks === key && list.childElementCount) return;
   list.dataset.asks = key;
-  const waits = asks.filter((a) => WAITS_FOR_YOU.includes(a.state)), rest = asks.filter((a) => !waits.includes(a)), rows = [];
+  const waits = asks.filter((a) => WAITS_FOR_YOU.includes(a.state)), goes = asks.filter((a) => GOES_ON.includes(a.state)), rest = asks.filter((a) => !waits.includes(a) && !goes.includes(a)), rows = [], going = [];
   const line = (text, small, go) => { const b = el('button', 'ask-open'); b.type = 'button'; const w = el('span', 'ask-words'); w.append(el('span', 'ask-title', text), el('span', 'ask-says', small)); b.append(el('span', 'ask-sign'), w); b.onclick = go; const box = el('div', 'ask'); box.append(b); return box; };
-  if (checking) rows.push(line(checking.by + ' is looking which of ' + plural(checking.n, 'thing') + ' are already solved', 'Being checked now', openNeeded));
+  if (checking) going.push(line(checking.by + ' is looking which of ' + plural(checking.n, 'thing') + ' are already solved', 'Being checked now', openNeeded));
   if (asksHow) rows.push(line(checkInWords(asksHow), 'You kept this', openNeeded));
   rows.push(...waits.map((a) => askRow(a, a === here)));
   rows.unshift(...flags.map(flagRow));
   if (rows.length) rows.unshift(el('div', 'ask-head', 'Waiting for you'));
+  going.push(...goes.map((a) => askRow(a, a === here)));
+  if (going.length) rows.push(el('div', 'ask-head', 'Going on now'), ...going); // nothing is needed from anyone for these
   if (rest.length) rows.push(...(rows.length ? [el('div', 'ask-head', 'Everything you asked')] : []), ...rest.map((a) => askRow(a, a === here)));
   if (!rows.length) rows.push(el('div', 'work-none', 'What you ask is kept here from the moment you send it, with everything that comes of it.'));
   const at = list.scrollTop, focus = list.contains(document.activeElement) ? [...list.querySelectorAll('button')].indexOf(document.activeElement) : -1;

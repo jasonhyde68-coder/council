@@ -115,6 +115,11 @@ test('who is behind the step decides what comes next, not a detail they differ o
   const next = (synthesis, more = {}) => prepareNextAction(review('Correct the date in the notes.', { results, ...more, synthesis: { conflicts, ...synthesis } }));
   assert.equal(next({}).type, 'reconvene', 'an older answer never said who is behind the step');
   assert.equal(next({ against_step: ['Codex'] }).type, 'reconvene');
+  // With most of them behind it, a yes is there right away, and who is against it is said
+  const three = { results: [...results, { provider: 'gemini', seatLabel: 'Gemini', parsed: { verdict: 'ok' } }] }, most = next({ against_step: ['Codex'] }, three);
+  assert.deepEqual([most.type, most.askAgain], ['do_work', true]);
+  assert.match(most.why, /^Codex would do something else first\.$/);
+  assert.equal(next({ against_step: ['Codex', 'Gemini'] }, three).type, 'reconvene', 'most of them are not behind it');
   const agreed = next({ against_step: [] });
   assert.deepEqual([agreed.type, agreed.askAgain], ['do_work', true]);
   assert.match(agreed.why, /^Everyone who answered is behind this step\. They still differ on "How to word the date"\.$/);

@@ -80,7 +80,8 @@ function setUpFork() {
   b.addEventListener('click', () => { if (listFrom?.spot === b && listOpen()) { looks.card = null; folderList.hidePopover(); } }, true);
   // Its member stands out with it, like at a stage
   const near = (on) => { flow.pick = on ? forkAt()[0]?.i ?? -1 : -1; lightThread(); };
-  b.addEventListener('pointerenter', () => near(true));
-  b.addEventListener('pointerleave', () => near(false));
+  let soon = 0;
+  b.addEventListener('pointerenter', () => { soon = onceAtRest(() => near(true), 120); });
+  b.addEventListener('pointerleave', () => { clearTimeout(soon); near(false); });
 }
 `;

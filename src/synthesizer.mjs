@@ -952,8 +952,9 @@ export function prepareNextAction(run, context = {}) {
     };
   }
 
-  // 3. They do not agree on what to do — bounded Round-2 reconvene
-  if (canAskAgain && (!doFirst || !against || against.length > 0)) {
+  // 3. No side has most of them behind it — bounded Round-2 reconvene. With most of them behind the step it can be approved
+  // right away, and whoever would do something else stays beside it: nobody has to go round again to get to a yes.
+  if (canAskAgain && (!doFirst || !against || against.length * 2 >= responded)) {
     return {
       type: 'reconvene',
       executable: true,
@@ -1332,8 +1333,10 @@ function recordJudgeUsage(provider, res, systemPrompt, payload) {
   }
 }
 
-// A real two-answer comparison took 29s (2026-12-24), so the old 30s limits threw away work already paid for.
-const COMPARE_TIME_MS = 90_000;
+// A real two-answer comparison took 29s (2026-12-24), so the old 30s limits threw away work already paid for. On 2026-12-30 the first
+// one asked used up all 90s that everyone shared, and nobody else got a turn. Now each has its own time inside a longer whole.
+const COMPARE_TIME_MS = 180_000;
+const COMPARE_EACH_MS = 60_000;
 
 /** Tries one model after another, starting with those that just answered: one that stalled would only stall again. */
 async function callAuthorizedSynthesizer(
@@ -1356,7 +1359,7 @@ async function callAuthorizedSynthesizer(
   for (const id of order) {
     if (!customCallers && getActiveCooldown(id)) continue;
     const attemptCtrl = new AbortController();
-    const attemptTimer = setTimeout(() => attemptCtrl.abort(), COMPARE_TIME_MS);
+    const attemptTimer = setTimeout(() => attemptCtrl.abort(), COMPARE_EACH_MS);
     const onParentAbort = () => attemptCtrl.abort();
     if (signal) {
       if (signal.aborted) { clearTimeout(attemptTimer); break; }

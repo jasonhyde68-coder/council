@@ -69,7 +69,7 @@ function doingLog(p, rows, now, compareAt = 0) {
     log.push({ at: r.took, text: r.name + ({ complete: ' answered', cooldown: ' is at its limit' }[r.state] || ' did not answer'), small: r.state === 'complete' ? '' : r.note });
   }
   const at = rows.filter((r) => r.state === 'reviewing').map((r) => r.name);
-  if (at.length) log.push({ at: now - from, now: true, text: inWords(at) + (at.length > 1 ? ' are at it' : ' is at it'), small: at.length > 1 ? 'They say nothing more until they are done' : 'It says nothing more until it is done' });
+  if (at.length) log.push({ at: now - from, now: true, text: inWords(at) + (at.length > 1 ? ' are at it' : ' is at it'), small: '' });
   else if (p.compare) log.push({ at: (compareAt || now) - from, now: true, text: aiName(p.compare.by) + ' compares the ' + p.compare.answers + ' answers', small: 'It is not told whose they are' });
   else if (p.phase === 'synthesizing') log.push({ at: now - from, now: true, text: 'The answers are being put together' });
   return log;
@@ -125,7 +125,7 @@ function fillDoing(box, p, rows, log, ready) {
     more.append(who, ...(sent ? [went] : []));
   }
   body.append(list, more);
-  box.replaceChildren(head, body, el('p', 'doing-end', 'They work from what went along, and none of them changes anything on your computer. What an AI thinks on its way to an answer is not reported to Council.'));
+  box.replaceChildren(head, body, el('p', 'doing-end', 'They work from what went along, and none of them changes anything on your computer. What stands at a member while it works comes from its own app.'));
   if (ready) { const row = el('div', 'doing-go'), b = el('button', 'btn primary', 'Show it \u2192'); b.type = 'button'; b.onclick = (e) => { e.stopPropagation(); sizeDoing(''); live.ready?.(); }; row.append(b); box.append(row); }
   box.scrollTop = rest;
 }
@@ -165,14 +165,14 @@ function setUpDoing() {
   const mouse = (e) => e.pointerType === 'mouse';
   show.addEventListener('pointermove', (e) => { // a mouse that lies still when the line comes up under it opens nothing
     if (!mouse(e) || e.buttons || doing.size || doing.wait || !reallyMoved(e)) return;
-    doing.wait = setTimeout(() => { doing.wait = 0; sizeDoing('near'); }, 140);
+    doing.wait = onceAtRest(() => { doing.wait = 0; sizeDoing('near'); });
   });
   show.addEventListener('pointerleave', () => { clearTimeout(doing.wait); doing.wait = 0; });
   show.onclick = () => { if (doing.away) putDoingAway(false); sizeDoing('full'); };
   away.onclick = () => putDoingAway(true);
   box.addEventListener('click', (e) => { unfolded.at = [e.screenX, e.screenY]; }, true); // what lies under it when it is gone was not pointed at
   box.addEventListener('pointerenter', () => clearTimeout(doing.shut));
-  box.addEventListener('pointerleave', (e) => { if (mouse(e) && doing.size === 'near') doing.shut = setTimeout(() => { if (doing.size === 'near') sizeDoing(''); }, 220); });
+  box.addEventListener('pointerleave', (e) => { if (mouse(e) && doing.size === 'near') doing.shut = setTimeout(() => { if (doing.size === 'near') sizeDoing(''); }, LEAVE_MS); });
   box.addEventListener('click', () => { if (doing.size === 'near' && !String(getSelection?.() || '')) sizeDoing('full'); });
   document.addEventListener('pointerdown', (e) => { if (doing.size && !box.contains(e.target) && !pill.contains(e.target)) sizeDoing(''); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && doing.size) { e.stopPropagation(); e.preventDefault(); sizeDoing(''); } }, true);

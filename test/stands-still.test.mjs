@@ -59,7 +59,7 @@ test('after work there are two buttons at most, and the rest is behind the arrow
   assert.deepEqual(buttons({}, { lines: [file(3)] })[0], ['Keep it', 'Discard'], 'with every line on the page there is nothing more to open');
   assert.deepEqual(buttons({}, { lines: [file(9)] })[0], ['Keep it', 'More']);
   assert.deepEqual(buttons({}, { lines: [file(3, 40)] })[0], ['Keep it', 'More'], 'a file that was cut is not all of it');
-  assert.deepEqual(buttons({ look: { found: [{}] } }), [['Fix it →', 'More'], ['Keep it', 'All changes', 'Discard']]);
+  assert.deepEqual(buttons({ look: { found: [{}] } }), [['Fix it →', 'Keep it', 'More'], ['All changes', 'Discard']]);
   assert.deepEqual(buttons({ kept: true, copies: [] })[0], ['Next step →', 'More'], 'one step, and the rest behind the arrow');
   assert.deepEqual(buttons({ status: 'failed', canRetry: true })[0].length <= 2, true);
 });
@@ -72,7 +72,7 @@ test('work nobody checked says so, and asks to read it', () => {
 test('what opened for the mouse closes when it leaves, and the menu does so after a press in it too', () => {
   const waits = [], at = { activeElement: null };
   const { peekAt, peekLeaves, now } = runInNewContext(between(FOLDER_SPOT_JS, 'let peekPanel', 'document.addEventListener') + ';({ peekAt, peekLeaves, now: () => peekPanel })', {
-    setTimeout: (f) => waits.push(f), clearTimeout: (n) => { waits[n - 1] = null; }, document: at, CSS: { supports: () => true }, listOpen: () => false });
+    setTimeout: (f) => waits.push(f), clearTimeout: (n) => { waits[n - 1] = null; }, document: at, CSS: { supports: () => true }, listOpen: () => false, LEAVE_MS: 320 });
   const has = (...names) => ({ contains: (n) => names.includes(n) }), run = () => waits.splice(0).forEach((f) => f?.());
   let closed = 0;
   peekAt(has('button'), has('row'), () => closed++);

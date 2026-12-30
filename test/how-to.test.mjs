@@ -131,7 +131,7 @@ test('the tour sends nothing, gives back what was typed, and is offered once', (
   assert.match(page, /!tourTaken\(\) && !state\.recentRuns\?\.length/);
 });
 
-test('the motto is on the front page, word for word, in both views and at every size', () => {
+test('the motto is on the front page, word for word, in both views', () => {
   const motto = 'One invocation. Multiple minds. One direction.';
   assert.ok(page.includes(`<p class="motto">${motto}</p>`));
   assert.equal(PLAIN_WORDS[motto], undefined, 'Guided does not reword it');

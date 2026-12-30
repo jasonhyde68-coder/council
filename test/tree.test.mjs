@@ -62,6 +62,8 @@ test('what is longer than its room goes on by itself near its end, and only for 
   assert.equal(list.scrollTop, 0, 'a page that changed under a mouse that lies still does not count');
   move(395, { target: act }); run(20);
   assert.equal(list.scrollTop, 0, 'a button that does something stays under the mouse');
+  move(395); run(5); move(200); run(20);
+  assert.equal(list.scrollTop, 0, 'only crossing the edge scrolls nothing');
   move(395); run(20);
   const low = list.scrollTop;
   assert.ok(low > 20 && low < 200, 'at reading pace: ' + low);

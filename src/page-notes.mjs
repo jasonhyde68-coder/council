@@ -32,4 +32,5 @@ export function dropNote(at, councilHome = getCouncilHome()) {
   return pageNotes(councilHome);
 }
 
-export const notesScript = () => '<script>' + fs.readFileSync(new URL('./page-notes-button.js', import.meta.url), 'utf8') + '</script>';
+/** A practice copy has made-up members. It says so all the time, or somebody waits for a real answer there. */
+export const notesScript = (practice = false) => '<script>' + (practice ? 'window.madeUpMembers=true;' : '') + fs.readFileSync(new URL('./page-notes-button.js', import.meta.url), 'utf8') + '</script>';

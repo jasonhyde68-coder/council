@@ -716,8 +716,8 @@ document.getElementById('pairForm').onsubmit = async (e) => {
       if (args.work_only) {
         const work = await findWork(repo);
         // Without Git there are no changes to show, so the page says how much there is to read instead.
-        const files = listProjectFiles(repo).length;
-        return { structuredContent: { work, files, ...(work ? {} : { readable: files }) } };
+        const named = listProjectFiles(repo), files = named.length;
+        return { structuredContent: { work, files, ...(work ? {} : { readable: files }), ...(args.names ? { names: named.slice(0, 5000) } : {}) } };
       }
       const work = args.suggest ? await findWork(repo) : null;
       const about = [args.question, String(args.context_summary || '').split(WANTS_HEAD)[0]].filter(Boolean).join('\n');
@@ -1612,12 +1612,17 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         return { structuredContent: prepareReconvenePreview({ runId: args.run_id }) };
       }
       if (op === 'run') {
+        const stop = new AbortController(), owner = args.session_id || null, live = (more) => publishLive({ owner, workspacePath: loadSavedRun(args.run_id).workspacePath || '__general__', ...more });
+        if (owner) stops.set(owner, stop);
         const out = await executeReconvene({
           runId: args.run_id,
           approved: args.approved === true,
           customCallers: callers,
           detailLevel: 'plain', // the same words for everyone; what a developer wants besides them is under Details
-        });
+          stop: stop.signal,
+          onProgress: (prog) => live({ activity: 'reviewing', liveProgress: prog }),
+          onCompare: (compare) => { stops.delete(owner); live({ activity: 'synthesizing', liveProgress: { ...liveUiState.liveProgress, phase: 'synthesizing', compare } }); },
+        }).finally(() => { if (stops.get(owner) === stop) stops.delete(owner); live({ activity: 'idle', liveProgress: null }); });
         const totalSeats = (out.results?.length || 0) + (out.failures?.length || 0);
         const second = loadSavedRun(out.runId);
         const notLinked = addToIdeas(second.workspacePath || '__general__', { goalId: args.goal_id, after: args.run_id }, answered(out.runId, out.synthesis?.do_first));
@@ -2441,7 +2446,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         const opens = (req.url.match(/[?&]run=([\w-]{1,60})(?=&|$)/) || [])[1] || '';
         const bootstrap = `<script>window.__COUNCIL_STANDALONE__ = { token: ${JSON.stringify(sessionToken)}, opens: ${JSON.stringify(opens)}, browse: ${canBrowse(req)}, editors: ${JSON.stringify(atThisComputer(req) ? editors.map(({ id, name }) => ({ id, name })) : [])}, apps: ${JSON.stringify(atThisComputer(req) ? appsHere({ home: appsHome }) : null)}, app: ${JSON.stringify(offer(req)?.link || '')}, door: ${JSON.stringify(door.offered && atThisComputer(req) ? door.view() : null)} };</script>`;
         const html = rawHtml.replace('<script>', `${bootstrap}\n<script>`);
-        res.end(afterOpening(devMem.pageNotes && atThisComputer(req) ? html.replace(/<\/body>(?![\s\S]*<\/body>)/, () => notesScript() + '</body>') : html));
+        res.end(afterOpening(devMem.pageNotes && atThisComputer(req) ? html.replace(/<\/body>(?![\s\S]*<\/body>)/, () => notesScript(Boolean(standIns)) + '</body>') : html));
       } catch (err) {
         console.error('Council could not make its page:', err);
         res.end(OPENING_FAILED);

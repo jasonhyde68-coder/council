@@ -4,13 +4,17 @@
  */
 export const CONNECT_HTML = String.raw`<dialog id="connectDialog" class="guide-dialog connect-dialog" aria-labelledby="connectTitle">
   <div class="guide-head">
-    <h2 id="connectTitle">Use Council in your AI apps</h2>
+    <h2 id="connectTitle">Connect your AIs</h2>
     <button id="closeConnectBtn" type="button" class="btn ghost" style="padding:4px 8px;font-size:15px;" aria-label="Close">×</button>
   </div>
   <section aria-labelledby="connectHereTitle">
-    <h3 id="connectHereTitle">On this computer</h3>
+    <h3 id="connectHereTitle">Council in your apps</h3>
     <div id="connectApps" class="connect-apps"></div>
     <div class="connect-do"><p id="connectSays" class="sub" aria-live="polite"></p><button id="connectAllBtn" type="button" class="btn"></button></div>
+  </section>
+  <section aria-labelledby="connectKeyTitle">
+    <h3 id="connectKeyTitle">More AIs in your Council</h3>
+    <div id="connectKey"></div>
   </section>
   <section id="connectGpt" class="hidden" aria-labelledby="connectGptTitle">
     <h3 id="connectGptTitle">ChatGPT in the browser</h3>
@@ -27,7 +31,7 @@ export const CONNECT_HTML = String.raw`<dialog id="connectDialog" class="guide-d
 </dialog>`;
 
 export const CONNECT_CSS = String.raw`
-.one-screen dialog.connect-dialog[open]{height:fit-content;background:var(--card)}
+.one-screen dialog.connect-dialog[open]{height:fit-content;max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;background:var(--card)}
 .one-screen .connect-dialog section{padding:14px 18px 16px;border-top:1px solid var(--line)}
 .one-screen .connect-dialog h3{margin:0 0 10px;font-size:14px}
 .one-screen .connect-apps{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:12px}
@@ -40,6 +44,12 @@ export const CONNECT_CSS = String.raw`
 .one-screen .connect-do{display:flex;align-items:center;gap:16px;justify-content:space-between}
 .one-screen .connect-do p{margin:0;font-size:13px;line-height:1.5}
 .one-screen .connect-do .btn{flex:none}
+.one-screen .connect-dialog .pick-key{display:flex;flex-wrap:wrap;gap:8px}
+.one-screen .connect-dialog .pick-key p{flex:1 1 100%;margin:0;font-size:13px;line-height:1.5}
+.one-screen .connect-dialog .pick-key input{flex:1 1 220px;box-sizing:border-box;min-width:0;height:38px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);font:inherit;font-size:14px}
+.one-screen .connect-dialog .pick-key>span{align-self:center;color:var(--muted);font-size:13px}
+.one-screen .connect-dialog .pick-key .pick-said{color:var(--muted);font-size:12.5px}
+.one-screen .connect-dialog .pick-key .pick-said.no{color:var(--ink)}
 .one-screen .connect-next{display:flex;gap:6px;flex:none}
 .one-screen .connect-dialog #gptCode{flex:none;padding:6px 12px;border:1px solid var(--line);border-radius:10px;background:var(--paper);font:700 19px/1.2 ui-monospace,Consolas,monospace;letter-spacing:.08em;user-select:all}
 .one-screen .connect-dialog #gptCode.hidden{display:none}
@@ -49,6 +59,88 @@ export const CONNECT_CSS = String.raw`
 `;
 
 export const CONNECT_JS = String.raw`
+/** Where a key goes: into this space, and from here into Council's own file on this computer. It never comes back to the page. */
+function keyField({ words, kind = '', places, had = false, open, saved, removed }) {
+  const box = document.createElement('form'), p = document.createElement('p'), input = document.createElement('input'), save = document.createElement('button'), said = document.createElement('p');
+  box.className = 'pick-next pick-key';
+  p.textContent = words;
+  Object.assign(input, { type: 'password', autocomplete: 'off', spellcheck: false, maxLength: 500, placeholder: 'Paste your key here' });
+  input.setAttribute('aria-label', 'Your key');
+  input.setAttribute('data-1p-ignore', '');
+  input.setAttribute('data-lpignore', 'true');
+  save.className = 'main';
+  save.textContent = 'Save';
+  said.className = 'pick-said';
+  said.setAttribute('role', 'status');
+  const stays = 'It stays in a file on this computer. Only the company it belongs to gets it.';
+  said.textContent = stays;
+  const tell = (text) => { said.textContent = text; said.classList.toggle('no', text !== stays); };
+  input.oninput = () => tell(stays);
+  const busy = (on, word) => { for (const b of box.querySelectorAll('button')) b.disabled = on; input.readOnly = on; save.textContent = on ? word : 'Save'; };
+  const send = async (args, word) => {
+    busy(true, word);
+    const res = await callMcpTool('council_key', args);
+    if (!open()) return null;
+    busy(false);
+    if (!res.ok) { tell(res.error || 'That did not work. Try it once more.'); input.focus(); input.select(); return null; }
+    input.value = '';
+    const out = res.result.structuredContent;
+    state.providers = out.providers;
+    return out.key;
+  };
+  box.onsubmit = async (e) => {
+    e.preventDefault();
+    if (save.disabled) return;
+    if (!input.value.trim()) return input.focus();
+    const key = await send({ op: 'save', kind, key: input.value }, 'Checking…');
+    if (!key) return;
+    setToast(key.other ? 'Saved, but another ' + key.name + ' key is set on this computer, and that one goes first.' : key.checked ? key.name + ' accepts your key.' : 'Saved. ' + key.name + ' could not be asked about it just now.');
+    return saved(key);
+  };
+  box.append(p, input, save, said);
+  for (const [name, url] of places) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = name + ' ↗';
+    b.onclick = () => { window.open(url, '_blank', 'noopener'); input.focus(); };
+    box.append(b);
+  }
+  if (had) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = 'Remove this key';
+    b.onclick = async () => {
+      const key = await send({ op: 'remove', kind }, 'Save');
+      if (!key) return;
+      setToast(key.other ? 'This key is set somewhere else on this computer, so Council still finds it.' : 'Your ' + key.name + ' key is gone from this computer.');
+      removed(key);
+    };
+    box.append(b);
+  }
+  return { box, input };
+}
+const KEY_PLACE = 'https://openrouter.ai/settings/keys', KEY_WORDS = 'One space for a key from OpenRouter, Claude, ChatGPT or Gemini. Council sees whose it is. You pay per question.';
+const KEY_PLACES = [['OpenRouter', KEY_PLACE], ['Claude', 'https://platform.claude.com/settings/keys'], ['ChatGPT', 'https://platform.openai.com/api-keys'], ['Gemini', 'https://aistudio.google.com/apikey']];
+/** The same space for a key as at a member, here where everything gets connected. After it, that AI can take a seat. */
+function drawConnectKey(added = null) {
+  const place = document.getElementById('connectKey'), dialog = document.getElementById('connectDialog'), seat = Math.min(state.seats.length, 6);
+  const { box, input } = keyField({ words: KEY_WORDS, places: KEY_PLACES, open: () => dialog.open, saved: (key) => { renderAll(); drawConnectKey(key); }, removed() {} });
+  const go = (words, at, title) => {
+    const b = document.createElement('button');
+    Object.assign(b, { type: 'button', textContent: words, title, onclick: () => { dialog.close(); chooseChair(seat, at); } });
+    return b;
+  };
+  const from = document.createElement('span');
+  from.textContent = 'Get one at';
+  box.querySelector('.pick-said').after(from);
+  box.append(go('Groq, Vercel and others', 'address', SERVICES.map((s) => s.name).join(', ')));
+  if (added) box.querySelector('.main').after(go('Add ' + added.name + ' as a member', added.id, 'Choose its model'));
+  for (const b of box.querySelectorAll('button')) b.classList.add('btn');
+  if (added) { box.querySelector('.main').nextElementSibling.classList.add('primary'); document.getElementById('connectAllBtn').classList.remove('primary'); } // what was started comes first
+  place.replaceChildren(box);
+  if (added) box.querySelector('.main').nextElementSibling.focus();
+  return input;
+}
 // ---- Council in someone's other AI apps. Only the computer Council runs on can change them, so elsewhere none of this shows ----
 let myApps = standaloneCfg?.apps || null;
 let connecting = '';
@@ -211,6 +303,7 @@ function openConnect() {
   renderConnect();
   const dialog = document.getElementById('connectDialog');
   if (!dialog.open) dialog.showModal();
+  drawConnectKey();
   gptNote = '';
   renderGpt();
   dialog.querySelector('.btn.primary')?.focus();

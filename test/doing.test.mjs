@@ -15,7 +15,7 @@ test('the box tells what happened in the order it happened, and what goes on now
   assert.deepEqual(says(log), [
     '0:00 Your question went to Claude, Codex and Gemini at the same moment (2 files went along)',
     '0:05 Codex answered', '0:12 Claude answered',
-    '0:13 Gemini is at it (It says nothing more until it is done)',
+    '0:13 Gemini is at it',
   ]);
   assert.equal(log.at(-1).now, true);
 });

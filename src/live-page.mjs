@@ -4,7 +4,8 @@
  * for the person.
  *
  * - Each member has a stop of its own, and its thread ends there. Apart until everyone is done, then all of them run to the next step.
- * - A finding stands there only once that member has really answered. Before that it says that the member is still at it.
+ * - A finding stands there only once that member has really answered. Before that it says what the member is doing, as its own app
+ *   reports it, with its last thought under it. Pointing shows the thoughts before that one. Without reports it has the question, no more.
  * - Every row has its room from the start, so nothing somebody reads moves when another answer comes in. Rows open where they stand,
  *   and several can be open. When the next step is there while one is open, it waits for a press.
  * String.raw: no backticks or dollar-braces.
@@ -38,6 +39,13 @@ export const LIVE_CSS = String.raw`
 #flowPane .live-top>i{display:none}
 #flowPane .live-top>span{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;text-wrap:pretty;overflow-wrap:anywhere}
 #flowPane .live-top b{margin-right:8px;font-weight:650}
+#flowPane .live-row[data-state="reviewing"] .live-top>span{display:block}
+#flowPane .live-row[data-state="reviewing"] .live-top>span>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#flowPane .live-row[data-state="reviewing"] .live-top>span b{display:inline}
+#flowPane .live-top .live-thought{color:var(--muted);font-size:14px;line-height:20px}
+#flowPane .live-row[data-state="reviewing"] .live-top[aria-expanded="true"]>span>.live-thought{display:none}
+#flowPane .live-way{box-sizing:border-box;height:128px;margin-bottom:12px;padding-right:8px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+#flowPane .live-way p:not(:last-child){color:var(--muted)}
 #flowPane .live-row[data-state="complete"] .live-top{color:var(--ink)}
 #flowPane .live-row[data-state="complete"] .live-top b{color:var(--own)}
 #flowPane .live-top[aria-expanded]::after{content:'';width:6px;height:6px;margin:6px 3px 0;border-right:1.6px solid;border-bottom:1.6px solid;opacity:.7;transform:rotate(45deg);transition:transform .2s cubic-bezier(.23,1,.32,1)}
@@ -78,17 +86,33 @@ function liveNumber(i) {
   const seats = state.seats || [], asked = onlyThese()?.map((m) => m.chair) || seats.map((_, n) => n), same = asked.filter((n) => seats[n]?.provider === seats[i]?.provider);
   return same.length > 1 && same.includes(i) ? ' #' + (same.indexOf(i) + 1) : '';
 }
+/** Before anyone is asked, two of the same AI are told apart the same way. */
+function tableNumber(i) {
+  const same = (state.seats || []).map((s, n) => [s.provider, n]).filter(([p]) => p === state.seats[i]?.provider);
+  return same.length > 1 ? ' #' + (same.findIndex(([, n]) => n === i) + 1) : '';
+}
+/** In a later round only those who answered are asked, so the place comes from where each one sat. */
+function chairAsked(s, k) {
+  const seats = state.seats || [], n = Number(String(s.seatKey || '').match(/-(\d+)$/)?.[1]) - 1, fits = (i) => seats[i]?.provider === s.provider;
+  return fits(n) ? n : fits(k) ? k : Math.max(k, seats.findIndex((x, i) => fits(i)));
+}
+/** What a member is doing, in words, for each thing its app reports. */
+const LIVE_DOING = { started: 'has started', thinking: 'is thinking', looking: 'is looking at a file', retrying: 'waits for its own company, which is busy',
+  assumes: 'checks what it takes for granted', case_against: 'argues the other side', verdict: 'forms its answer', key_points: 'writes down its main points', bugs_or_risks: 'looks for what could go wrong',
+  recommended_action: 'picks the next step', my_case: 'makes its case for that step', fine_touch: 'adds one small detail', missing_context: 'notes what it could not check', confidence: 'says how sure it is', other: 'writes its answer' };
 /** Everyone who was asked, in the order they stand in, with what is really known of each right now. */
 function liveRows() {
   const seats = state.seats || [], only = onlyThese(), order = seatRows(seats.length, 0).at;
   return (state.liveProgress?.seats || []).map((s, k) => {
-    const i = only ? only[k]?.chair ?? k : k, seat = seats[i], known = seat?.provider === s.provider, label = known ? formatChairLabels(seat) : { providerLabel: ownName(s.label || aiName(s.provider)) };
+    const i = only ? only[k]?.chair ?? k : roundHere() ? chairAsked(s, k) : k, seat = seats[i], known = seat?.provider === s.provider, label = known ? formatChairLabels(seat) : { providerLabel: ownName(s.label || aiName(s.provider)) };
+    const doing = s.status === 'reviewing' && s.doing, way = doing?.way || [];
     const p = s.said || {}, found = s.status === 'complete' && inRoom(cleanPoint(p.step || p.why), 60);
     return { i, told: s, state: s.status, name: label.providerLabel + (known ? liveNumber(i) : ''), said: p,
-      text: found || { complete: 'has answered', cooldown: 'is at its limit', failed: 'did not answer' }[s.status] || 'is still at it', opens: Boolean(found && (p.why || p.against)) };
+      text: found || { complete: 'has answered', cooldown: 'is at its limit', failed: 'did not answer' }[s.status] || LIVE_DOING[doing?.part] || 'has your question', thought: doing?.words || '', way, opens: Boolean(found ? p.why || p.against : way.length) };
   }).sort((a, b) => (order[a.i] ?? a.i) - (order[b.i] ?? b.i));
 }
 function liveFold(row) {
+  if (row.way.length) { const list = el('div', 'live-way'); list.append(...row.way.map((t) => el('p', '', t))); return [list]; }
   const p = row.said, why = inRoom(cleanPoint(p.step ? p.why : ''), 90);
   return [why && foldText(why, '', 'Why'), p.against && foldText(inRoom(cleanPoint(p.against), 60), 'muted', 'What speaks against that'), p.open && foldText(cleanPoint(p.open), 'muted', 'Not checked')].filter(Boolean);
 }
@@ -97,7 +121,7 @@ const howFar = (rows) => { const n = rows.length, done = rows.filter((r) => r.st
 function liveSays(rows, at) {
   // Asked in the chat, nobody counts the seconds here
   const secs = waiting.size && document.getElementById('chamberElapsed').textContent.match(/^\d+/)?.[0], calm = (secs ? ' \u00b7 ' + secs + 's' : '') + ' \u00b7 Nothing needed from you';
-  const says = { answers: howFar(rows), next: 'Comes when everyone has answered' }, by = state.liveProgress?.compare;
+  const says = { answers: (roundHere()?.second ? 'Second round \u00b7 ' : '') + howFar(rows), next: 'Comes when everyone has answered' }, by = state.liveProgress?.compare;
   if (live.ready) says.next = 'Your next step is ready.';
   else if (at === 'next') says.next = by ? aiName(by.by) + ' compares the ' + by.answers + ' answers, without their names' : 'The answers are being put together';
   return { ...says, calm: live.ready ? '' : calm };
@@ -144,7 +168,7 @@ function livePane() {
         const b = el('button', 'btn' + (live.ready ? ' primary' : ' ghost'), press);
         b.type = 'button';
         b.onclick = live.ready ? () => live.ready?.() : () => stopAsk(b);
-        if (!live.ready) b.title = 'Back to your question. What they have used of your plans so far stays used.';
+        if (!live.ready) b.title = 'Back to your ' + (roundHere() ? 'answer' : 'question') + '. What they have used of your plans so far stays used.';
         now.append(b);
       }
     }
@@ -162,13 +186,16 @@ function liveRow(r) {
   return row;
 }
 function fillRow(row, r) {
-  const top = row.firstChild, words = top.children[1], fold = row.lastChild, key = JSON.stringify([r.state, r.text, r.said]), open = r.opens && (live.open.has(r.i) || live.peek.has(r.i));
+  const top = row.firstChild, words = top.children[1], fold = row.lastChild, key = JSON.stringify([r.state, r.text, r.said, r.way]), open = r.opens && (live.open.has(r.i) || live.peek.has(r.i));
   row.style.setProperty('--own', 'var(--ai-' + orbKind(state.seats[r.i]?.provider || '') + ')');
   if (row.dataset.key !== key) {
-    const came = row.dataset.state && row.dataset.state !== r.state;
+    const came = row.dataset.state && row.dataset.state !== r.state, was = words.querySelector('.live-thought')?.textContent, old = fold.querySelector('.live-way'), low = !old || old.scrollTop + old.clientHeight > old.scrollHeight - 30, stood = old?.scrollTop;
     Object.assign(row.dataset, { key, state: r.state });
-    words.replaceChildren(el('b', '', r.name), r.text);
+    if (r.state === 'reviewing') { const now = el('span', '', r.text); now.prepend(el('b', '', r.name)); words.replaceChildren(now, ...(r.thought ? [el('span', 'live-thought', r.thought)] : [])); }
+    else words.replaceChildren(el('b', '', r.name), r.text);
+    if (r.state === 'reviewing' && r.thought && r.thought !== was && !restsNow() && !document.hidden) words.lastChild.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
     top.disabled = !r.opens;
+    Object.assign(row, { low, stood });
     fold.replaceChildren(...(r.opens ? liveFold(r) : []));
     // The light runs down its thread first, and the words come up where it arrives
     if (came && !restsNow() && !document.hidden) words.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: r.state === 'complete' ? 620 : 0, fill: 'backwards', easing: 'ease-out' });
@@ -181,10 +208,15 @@ function fillRow(row, r) {
     };
   }
   if (r.opens) top.setAttribute('aria-expanded', String(open)); else top.removeAttribute('aria-expanded');
+  const shut = fold.hidden, list = fold.querySelector('.live-way');
   fold.hidden = !open;
+  if (list && open && (shut || !list.dataset.placed)) { list.scrollTop = shut || row.low !== false ? list.scrollHeight : row.stood; list.dataset.placed = '1'; } // the last thought is in sight, unless somebody went back to read
 }
 /** The question that is on its way now, when it was asked here. */
-const askGoing = () => [...waiting.values()].find((job) => job.kind === 'review' && jobIsHere(job) && !job.stopped);
+const askGoing = () => [...waiting.values()].find((job) => (job.kind === 'review' || goesRound(job)) && jobIsHere(job) && !job.stopped);
+/** Members are asked about an answer that is there already: a second round, or the same question with more files. */
+const goesRound = (job) => job.kind === 'round2' || (job.kind === 'step' && /reconvene$/.test(job.args?.action_type || ''));
+const roundHere = () => [...waiting.values()].find((job) => goesRound(job) && jobIsHere(job));
 async function stopAsk(b) {
   const job = askGoing();
   if (!job) return;
@@ -201,7 +233,7 @@ const reading = () => live.open.size + live.peek.size > 0 || doingOpen();
 function setUpLive() {
   const pane = flowEl('flowPane');
   let wait = 0, next = -1, shut = 0;
-  const leave = () => { clearTimeout(wait); next = -1; if (live.peek.size && !shut) shut = setTimeout(() => { shut = 0; live.peek.clear(); if (lineOpen()) renderAll(); }, 180); };
+  const leave = () => { clearTimeout(wait); next = -1; if (live.peek.size && !shut) shut = setTimeout(() => { shut = 0; live.peek.clear(); if (lineOpen()) renderAll(); }, LEAVE_MS); };
   document.addEventListener('pointermove', (e) => {
     if (e.pointerType !== 'mouse' || e.buttons || !lineOpen()) return;
     const row = e.target.closest?.('.live-row'), rows = e.target.closest?.('.live-rows');
@@ -209,16 +241,17 @@ function setUpLive() {
     clearTimeout(shut); shut = 0;
     if (!row || !reallyMoved(e)) return;
     const i = Number(row.dataset.by);
+    if (row.firstChild.disabled) { clearTimeout(wait); next = -1; return; } // nothing there yet. Once there is, the mouse is still on it
     if (i === next) return;
     clearTimeout(wait);
     next = i;
-    if (live.open.has(i) || live.peek.has(i) || row.firstChild.disabled) return;
-    wait = setTimeout(() => {
+    if (live.open.has(i) || live.peek.has(i)) return;
+    wait = onceAtRest(() => {
       if (!lineOpen() || !row.isConnected) return;
       live.peek.add(i);
       renderAll();
       if (!restsNow()) row.lastChild.animate([{ opacity: 0, transform: 'translateY(-4px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.23,1,.32,1)' });
-    }, 140);
+    });
   });
   pane.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') leave(); });
   document.addEventListener('wheel', (e) => { if (live.peek.size && !e.target.closest?.('.live-rows')) leave(); }, { passive: true });

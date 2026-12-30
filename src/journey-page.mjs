@@ -93,7 +93,7 @@ ${tones}
 .flow-tip{position:absolute;z-index:6;top:50%;left:calc(100% + 2px);width:max-content;max-width:290px;padding:9px 13px;text-align:left;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-size:13px;font-weight:400;line-height:18px;white-space:normal;opacity:0;visibility:hidden;transform:translate(-4px,-50%);transition:opacity .16s,transform .16s,visibility 0s .16s;pointer-events:none}
 .flow-stage:focus-visible .flow-tip{opacity:1;visibility:visible;transform:translate(0,-50%);transition-delay:0s}
 #flowPath.picked .flow-tip{opacity:0!important;visibility:hidden!important} /* it is open now: the sentence would only lie over it */
-@media (hover:hover){.flow-stage:hover{color:var(--ink)}.flow-stage:hover .flow-tip{opacity:1;visibility:visible;transform:translate(0,-50%);transition-delay:.12s,.12s,.12s}.flow-stage:not(:disabled):hover .flow-dot{border-color:var(--ink)}}
+@media (hover:hover){.flow-stage:hover{color:var(--ink)}.flow-stage:hover .flow-tip{opacity:1;visibility:visible;transform:translate(0,-50%);transition-delay:.24s,.24s,.24s}.flow-stage:not(:disabled):hover .flow-dot{border-color:var(--ink)}}
 /* Work that came back from the check */
 #flowBack{fill:none;stroke:var(--rose);stroke-width:1.8;stroke-linecap:round;opacity:0;transition:opacity .3s}
 #flowBack.on{opacity:.9}
@@ -423,7 +423,7 @@ function lightPath() {
 }
 function setUpPath() {
   const nav = flowEl('flowPath');
-  const near = (e) => { const id = e.type === 'pointerleave' || e.type === 'focusout' ? '' : e.target.closest?.('.flow-stage')?.dataset.stage || ''; if (id !== flow.near) { flow.near = id; nav.classList.remove('picked'); lightThread(); } };
+  const near = (e) => { const id = e.type === 'pointerleave' || e.type === 'focusout' ? '' : e.target.closest?.('.flow-stage')?.dataset.stage || ''; clearTimeout(flow.nears); const go = () => { if (id !== flow.near) { flow.near = id; nav.classList.remove('picked'); lightThread(); } }; if (e.type === 'pointerover') flow.nears = onceAtRest(go, 120); else go(); };
   ['pointerover', 'pointerleave', 'focusin', 'focusout'].forEach((when) => nav.addEventListener(when, near));
   // Beside the words is out of them: what is open folds up. A button somewhere else does its own work right away
   document.addEventListener('click', (e) => {
@@ -530,12 +530,15 @@ function stagePane(pane, r, id) {
   }
   // Done: what came of it, and what is still there
   if (flow.sure === r.runId) { by('On the separate copy'); head('Discard this work?'); return says('It is removed for good. Your project stays as it is.'); }
+  const last = closingBrief(r, pointGone).flatMap((g) => g.items), faults = last.filter((i) => i.act === 'look');
+  let told = false;
+  // Why the button says "Fix it" stands right above what was changed, so nobody has to scroll for the reason
+  const found = () => { if (told || !faults.length) return; told = true; const list = el('div', 'stage-list'); list.append(...faults.map((i) => foundRow(r, { what: i.text, where: i.where }))); pane.append(list); if (w.look.tried) says(w.look.tried); };
   if (at === 'later') { by('Not there yet'); head('What is still open is collected here'); }
   else if (w.kept) { by('In your project' + (d.commit ? ' \u00b7 ' + d.commit : '')); head(w.summary.changed); marks(); }
-  else if (at === 'you') { by(copyHere()?.runId === r.runId ? '' : 'Not in your project yet'); head(w.summary.changed); marks(); if (d.changedFiles?.length && w.copies?.length) pane.append(changesHere(r)); }
+  else if (at === 'you') { by(copyHere()?.runId === r.runId ? '' : 'Not in your project yet'); head(w.summary.changed); marks(); found(); if (d.changedFiles?.length && w.copies?.length) pane.append(changesHere(r)); }
   else { by(who); head(w.summary.changed); says(w.summary.proof); }
-  const last = closingBrief(r, pointGone).flatMap((g) => g.items), faults = last.filter((i) => i.act === 'look');
-  if (faults.length) { pane.append(el('p', 'find-what', 'A second look, by ' + w.look.name + ', found this:')); const list = el('div', 'stage-list'); list.append(...faults.map((i) => foundRow(r, { what: i.text, where: i.where }))); pane.append(list); if (w.look.tried) says(w.look.tried); }
+  if (faults.length && !told) { pane.append(el('p', 'find-what', 'A second look, by ' + w.look.name + ', found this:')); found(); }
   for (const i of last) if (i.act === 'changes' && !allWell(w)) pane.append(el('p', i.needed && !faults.length ? 'find-open' : 'find-what', i.text)); // why nothing is proven, once
   if (r.workProblem) says(r.workProblem);
   briefPane(pane, r, at);
@@ -661,14 +664,13 @@ function stageButtons(r, id) {
   const first = w.kept ? (leadNow() ? ['Next step \u2192', () => whatIsNext(r), 'primary', 'Your Lead says what comes next'] : [...ask, 'primary']) : w.next ? ['Go ahead \u2192', (b) => doNext(r, b), 'primary', w.nextWorker ? doesIt(w.nextWorker) : ''] : w.canRetry ? ['Try again \u2192', (b) => doNext(r, b), 'primary'] : w.copies?.length ? ['Keep it', settle('keep'), 'primary'] : [...ask, 'primary'];
   const rest = stageMore(r), more = rest.length > 1 || (w.kept && rest.length) ? ['More', openMore, 'more'] : rest.length && [...rest[0].slice(0, 2), 'plain'];
   // Something was found: having it put right comes first, and keeping it as it is stays possible
-  if (first[0] === 'Keep it' && w.look?.found?.length && nextOf(r).worker) return [['Fix it \u2192', (b) => doNext(r, b, true), 'primary', doesIt(nextOf(r).worker)], more];
+  if (first[0] === 'Keep it' && w.look?.found?.length && nextOf(r).worker) return [['Fix it \u2192', (b) => doNext(r, b, true), 'primary', doesIt(nextOf(r).worker)], ['Keep it', settle('keep'), '', 'It goes into your project as it is'], ['More', openMore, 'more']];
   return [first, more].filter(Array.isArray);
 }
 /** Everything at a stage that is not the next step, behind one arrow like everywhere else. */
 function stageMore(r) {
   const w = r.work || {}, copy = !w.kept && w.copies?.length, files = w.status === 'done' && w.details?.changedFiles?.length && w.copies?.length;
   return [
-    copy && w.status === 'done' && !w.canRetry && w.look?.found?.length && nextOf(r).worker && ['Keep it', async () => { await finishWork(r, 'keep', flowEl('flowDo')); flow.buttons = flow.shown = ''; flow.stage = null; renderAll(); }],
     files && !allHere(r) && ['All changes', () => openChanges(r)],
     (w.kept ? leadNow() : copy && !files) && ['Follow up', flowDid('playbackFollowUpBtn')],
     copy && ['Discard', () => { flow.sure = r.runId; flow.stage = { run: r.runId, id: 'done' }; flow.behind = ''; renderAll(); }],

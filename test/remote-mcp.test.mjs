@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import { startRemoteMcpGateway } from '../src/remote-mcp.mjs';
 import { renderInteractiveFlightCard } from '../src/card-ui.mjs';
 
@@ -87,6 +88,25 @@ test('Remote MCP gateway enforces Bearer auth, read-only default tool ceiling, a
     assert.equal(statusRes.status, 200);
     const contentText = statusRes.data?.result?.content?.[0]?.text || '';
     assert.match(contentText, /COUNCIL/i);
+  } finally {
+    await gw.close();
+  }
+});
+
+test('Remote MCP gateway answers 400 to an unreadable web address and keeps running', async () => {
+  const gw = await startRemoteMcpGateway({ port: 0 });
+  try {
+    // http.get sends the path exactly as written, with no token.
+    const status = await new Promise((resolve, reject) => {
+      http.get({ host: gw.host, port: gw.port, path: '//', agent: false }, (res) => {
+        res.resume();
+        resolve(res.statusCode);
+      }).on('error', reject);
+    });
+    assert.equal(status, 400);
+
+    const healthRes = await fetch(gw.healthUrl);
+    assert.equal(healthRes.status, 200);
   } finally {
     await gw.close();
   }

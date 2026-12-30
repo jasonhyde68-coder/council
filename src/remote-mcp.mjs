@@ -108,8 +108,15 @@ export async function startRemoteMcpGateway({
   const httpServer = http.createServer(async (req, res) => {
     setCorsHeaders(req, res, originSet);
 
-    const urlObj = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`);
-    const pathname = urlObj.pathname;
+    // This runs before the token check, so a bad address must never throw out of the handler.
+    let pathname;
+    try {
+      pathname = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`).pathname;
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: 'Bad request' }));
+      return;
+    }
 
     if (req.method === 'OPTIONS') {
       res.writeHead(204);

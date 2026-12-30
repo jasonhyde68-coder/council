@@ -16,6 +16,9 @@ import { DEMO_CSS, DEMO_JS } from './folder-demo.mjs';
 import { ASKS_CSS, ASKS_JS } from './asks-page.mjs';
 import { BANDS_CSS, BANDS_JS } from './bands-page.mjs';
 import { GROW_JS } from './grow-page.mjs';
+import { LOOK_CSS, LOOK_JS } from './look-page.mjs';
+import { CLOSER_CSS, CLOSER_JS } from './closer-page.mjs';
+import { REMARK_CSS, REMARK_JS } from './remark-page.mjs';
 import { CARDS_CSS, CARDS_JS } from './cards-page.mjs';
 import { TRAIL_JS } from './trail-page.mjs';
 import { FOLDER_SPOT_CSS, FOLDER_SPOT_JS } from './folder-spot.mjs';
@@ -41,6 +44,10 @@ import { CARRY_ORBS_CSS, CARRY_ORBS_JS } from './carry-orbs.mjs';
 import { SEAT_VERDICTS_CSS, SEAT_VERDICTS_JS } from './seat-verdicts.mjs';
 import { FINDS_CSS, FINDS_JS } from './finds-page.mjs';
 import { JOURNEY_CSS, JOURNEY_JS } from './journey-page.mjs';
+import { DOING_CSS, DOING_JS } from './doing-page.mjs';
+import { TREE_CSS, TREE_JS } from './tree-page.mjs';
+import { MARKS_CSS, MARKS_JS } from './marks-page.mjs';
+import { FORK_CSS, FORK_JS } from './fork-page.mjs';
 import { LIVE_CSS, LIVE_JS } from './live-page.mjs';
 import { LENS_CSS, LENS_JS } from './lens-page.mjs';
 import { FLOW_CSS, FLOW_HTML, FLOW_JS, OFF_CSS, PANEL_CSS, strandsSvg } from './flow-page.mjs';
@@ -2102,7 +2109,7 @@ ${styleCss()}
 ${LEAD_CSS}
 ${CONNECT_CSS}
 ${SIGN_IN_CSS}
-${BUSY_LINE_CSS}${FOLDER_SPOT_CSS}${ASKS_CSS}${CARDS_CSS}${BANDS_CSS}
+${BUSY_LINE_CSS}${FOLDER_SPOT_CSS}${ASKS_CSS}${CARDS_CSS}${LOOK_CSS}${CLOSER_CSS}${REMARK_CSS}${FORK_CSS}${DOING_CSS}${TREE_CSS}${MARKS_CSS}${BANDS_CSS}
 .one-screen .to-connect #appPill{display:none}
 ${POLISH_SCALE_CSS}
 ${ORBS_TABLE_CSS}}
@@ -9133,6 +9140,13 @@ ${BUSY_LINE_JS}
 ${FOLDER_SPOT_JS}
 ${ASKS_JS}
 ${CARDS_JS}
+${LOOK_JS}
+${CLOSER_JS}
+${REMARK_JS}
+${FORK_JS}
+${DOING_JS}
+${TREE_JS}
+${MARKS_JS}
 ${TRAIL_JS}
 // ---- Ideas: say what you want ideas for, see a few side by side, save the one you like ----
 const ideaFolder = () => ({ scope: state.scope, repo_path: state.scope === 'general' ? undefined : (state.repoPath || undefined), session_id: sessionForFolder() });
@@ -10921,7 +10935,7 @@ function renderWork(r) {
 async function goAhead(r, row) {
   row.textContent = 'Starting…';
   await approveWork(r, resolveGuidedNextAction(r));
-  watchFromHome(r);
+  seeItDone(r);
   renderAll();
 }
 
@@ -10955,6 +10969,7 @@ function watchWork(runId) {
   const check = async () => {
     const res = await callMcpTool('council_work_status', { run_id: runId, look: true });
     const out = res.ok ? res.result?.structuredContent : null, w = out?.work;
+    if (w?.status === 'working' && state.review?.runId === runId && state.review.work) state.review.work.log = w.log; // the running list grows, and nothing else is drawn anew for it
     if (w) copySeen(runId, out);
     if (w?.status === 'working' && state.review?.runId === runId && JSON.stringify([w.trying, w.testing, w.copy, w.looking]) !== JSON.stringify([state.review.work?.trying, state.review.work?.testing, state.review.work?.copy, state.review.work?.looking])) {
       state.review.work = w; // from the work to the check, and which tests run
@@ -11039,7 +11054,7 @@ async function takeTheStep(r, btn) {
   if (action.type === 'your_step') return tellWhatHappened(r);
   if (action.type === 'do_work') {
     await approveWork(r, action);
-    watchFromHome(r);
+    seeItDone(r);
     return renderAll();
   }
   try {

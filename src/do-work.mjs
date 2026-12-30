@@ -26,7 +26,7 @@ const git = (cwd, ...args) =>
   execFileSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
 
 /** Runs a program to the end, or stops it and everything it started when time is up. */
-function runProgram(exe, args, { cwd, input = '', timeoutMs }) {
+function runProgram(exe, args, { cwd, input = '', timeoutMs, onLine = null }) {
   const windows = process.platform === 'win32';
   const shell = windows && !/\.exe$/i.test(exe) && exe !== 'git';
   const quote = (s) => (shell && /\s/.test(s) ? `"${s}"` : s);
@@ -42,7 +42,14 @@ function runProgram(exe, args, { cwd, input = '', timeoutMs }) {
       timedOut = true;
       endAll(child);
     }, timeoutMs);
-    child.stdout.on('data', (d) => { out = (out + d).slice(-200_000); });
+    let rest = '';
+    child.stdout.on('data', (d) => {
+      out = (out + d).slice(-200_000);
+      if (!onLine) return;
+      const lines = (rest + d).split('\n');
+      rest = lines.pop().slice(-2_000_000);
+      for (const line of lines) try { onLine(line); } catch { /* what is only shown never stops the work */ }
+    });
     child.stderr.on('data', (d) => { err = (err + d).slice(-20_000); });
     const finish = (code, extra = '') => { clearTimeout(timer); resolve({ code, out, err: err + extra, timedOut }); };
     child.on('error', (e) => finish(-1, e.message));
@@ -63,16 +70,31 @@ export function workerReady(provider) {
   return Boolean(provider === 'claude' ? findLocalClaudeExe() : provider === 'codex' ? findLocalCodexExe() : '');
 }
 
+/** Follows Claude's own report line by line, and names each file it really got to read. A try that failed does not count. */
+export function readsIn(tell) {
+  const asked = new Map();
+  return (line) => {
+    if (!line.includes('"tool_')) return;
+    for (const part of [JSON.parse(line).message?.content].flat()) {
+      if (part?.type === 'tool_use' && part.name === 'Read' && part.input?.file_path) asked.set(part.id, String(part.input.file_path));
+      else if (part?.type === 'tool_result' && asked.has(part.tool_use_id)) {
+        if (!part.is_error) tell(asked.get(part.tool_use_id));
+        asked.delete(part.tool_use_id);
+      }
+    }
+  };
+}
+
 /**
  * Starts the worker inside the separate copy. It can read and edit files there and nothing else: Claude gets no way to
  * run commands, and Codex is boxed in by its own sandbox. Neither can merge, push or publish.
  */
-async function runWorker(worker, { cwd, prompt, readOnly = false, timeoutMs = WORK_TIME_MS, pictures = [] }) {
+async function runWorker(worker, { cwd, prompt, readOnly = false, timeoutMs = WORK_TIME_MS, pictures = [], onRead = null }) {
   if (worker.provider === 'claude') {
     const res = await runProgram(findLocalClaudeExe(), [
       '-p', '--restricted', '--strict-mcp-config', '--no-session-persistence', '--permission-mode', 'acceptEdits',
       '--tools', readOnly ? 'Read,Glob,Grep' : 'Read,Edit,Write,Glob,Grep', '--model', worker.model, '--output-format', 'stream-json', '--verbose',
-    ], { cwd, input: prompt, timeoutMs });
+    ], { cwd, input: prompt, timeoutMs, onLine: onRead && readsIn(onRead) });
     const said = eachJson(res.out);
     noteClaudeUsage(said);
     const last = said.filter((m) => m.type === 'result').at(-1);
@@ -125,9 +147,20 @@ export function buildWorkPrompt(run, constraints = [], { step = run.synthesis?.d
     '- Only when the question and the step both ask for no more than a check: do it by reading, and change nothing. Say what you found in "decide", and put the fix in "next", so the owner can approve it with one click.',
     '',
     'WHEN YOU FINISH, reply with only this JSON. The reader does not write code: everyday words, no file names, no code words, no abbreviations, at most 25 words each.',
-    '{"changed": "what is different for the person using it now", "decide": "the one thing the owner must decide or do, or empty if nothing", "next": "the fix you found and could make in this project, starting with a verb, or empty if there is none"'
+    '{"changed": "what is different for the person using it now", "decide": "the one thing the owner must decide or do, or empty if nothing", "next": "the fix you found and could make in this project, starting with a verb, or empty if there is none", "files": {"path of a file you changed": "what that file is for"}'
       + (run.fixes?.length ? `, "already": [${run.fixes.length > 1 ? 'the numbers of what was already solved before you started' : '1 if it was already solved before you started, otherwise nothing'}]}` : '}'),
+    'In "files", name every file you changed by its exact path, and say what it is for in everyday words, at most 8 words each. That is the one place for file names.',
   ].join('\n'), true).text;
+}
+
+/** What each changed file is for, in the words of whoever changed it. Only files that really changed, so a made-up name gets nowhere. */
+export function filesAbout(told, changedFiles, before = {}) {
+  const said = told && typeof told === 'object' && !Array.isArray(told) ? told : {}, about = {};
+  for (const file of changedFiles) {
+    const words = plainLine(typeof said[file] === 'string' ? said[file] : before[file], 80).replace(/\.$/, '');
+    if (words) about[file] = words;
+  }
+  return about;
 }
 
 /** One short plain line: no markdown, no secrets, cut at a word. */
@@ -139,6 +172,12 @@ export function plainLine(text, max = 240) {
 const testScript = (json) => {
   try { return String(JSON.parse(json).scripts?.test || ''); } catch { return ''; }
 };
+
+/** The part of a long report worth reading: from its count and what failed on, or else its end. */
+export function whatTestsSaid(text) {
+  const failed = text.lastIndexOf('failing tests:'), count = failed < 0 ? -1 : text.lastIndexOf('\n\u2139 tests ', failed);
+  return count < 0 ? text.slice(-3000) : text.slice(count + 1).slice(0, 3000);
+}
 
 /** Runs the project's own tests in the copy. Council does this itself and never takes the worker's word for it. */
 async function runTests(dir, baseManifest, tell = () => {}) {
@@ -156,7 +195,7 @@ async function runTests(dir, baseManifest, tell = () => {}) {
   }
   tell('tests');
   const res = await runProgram('npm', ['test'], { cwd: dir, timeoutMs: TEST_TIME_MS });
-  return { state: res.code === 0 ? 'passed' : 'failed', output: `${res.out}\n${res.err}`.slice(-3000) };
+  return { state: res.code === 0 ? 'passed' : 'failed', output: whatTestsSaid(`${res.out}\n${res.err}`) };
 }
 
 /** The three lines. Only the first comes from the worker; the proof is always what Council saw itself. */
@@ -316,6 +355,17 @@ export function startApprovedWork({
 
   const work = { version: 1, runId: run.runId, status: 'working', worker: worker.name, by: worker.provider || '', step, check, copies: earlier?.copies || [], ...(tries.length ? { tries } : {}), ...(designGuideFor(run.question, step) ? { designGuide: true } : {}), startedAt: new Date().toISOString() };
   const save = (patch) => { Object.assign(work, patch); writeJsonAtomic(file, work); return work; };
+  // What was done so far, one entry for each step, so whoever waits can see it. It is only for looking at, so it never stops the work
+  const did = (id, more = {}) => {
+    const log = work.log || [], had = log.find((x) => x.id === id);
+    if (had) Object.assign(had, more); else work.log = [...log, { id, at: new Date().toISOString(), ...more }];
+    try { save({}); } catch { /* the next one brings it along */ }
+  };
+  const reads = (id, top) => (name) => {
+    const at = path.relative(top, path.resolve(top, name)).replaceAll('\\', '/'), files = work.log?.find((x) => x.id === id)?.files || [];
+    if (at && !at.startsWith('..') && !path.isAbsolute(at) && !files.includes(at) && files.length < 200) did(id, { files: [...files, at] });
+  };
+  if (look) work.then = look.by.name; // who looks it over when the tests are through
   active.add(file);
   save({});
 
@@ -336,6 +386,7 @@ export function startApprovedWork({
       save({ copies: [...work.copies, mine] });
       const base = git(top, 'rev-parse', 'HEAD').trim();
       save({ copy: { folder: top, base } });
+      did('copy');
       const dir = path.join(top, git(repoPath, 'rev-parse', '--show-prefix').trim());
       const leftOut = Boolean(git(repoPath, 'status', '--porcelain').trim());
 
@@ -343,7 +394,7 @@ export function startApprovedWork({
       let onTop = false;
       if (repairs.length) try { git(top, 'merge', '--ff-only', '-q', earlier.copies.at(-1).branch); onTop = true; } catch { /* the step is done once more, knowing what was wrong */ }
       const before = git(top, 'rev-parse', 'HEAD').trim();
-      const res = await doWork(worker, { cwd: dir, prompt: buildWorkPrompt(run, constraints, { step, earlier: check, wants, history: lately(dir), found: repairs, done: onTop }) });
+      const res = await doWork(worker, { cwd: dir, onRead: reads('read', top), prompt: buildWorkPrompt(run, constraints, { step, earlier: check, wants, history: lately(dir), found: repairs, done: onTop }) });
       if (res.timedOut) throw new Error(`${worker.name} ran out of time.`);
       if (res.code !== 0) throw new Error(`${worker.name} couldn't finish the work.`, { cause: res.err || res.out });
       let reply = {};
@@ -367,16 +418,19 @@ export function startApprovedWork({
         if (!saved) reason = `The work is in the folder but could not be saved on the branch: ${scanSecrets(commit.err || commit.out, true).text.trim().slice(-400)}`;
         let baseManifest = null;
         try { baseManifest = git(dir, 'show', `${base}:./package.json`); } catch { /* the project had none */ }
-        tests = await runTests(dir, baseManifest, (testing) => save({ testing }));
+        tests = await runTests(dir, baseManifest, (testing) => { save({ testing }); if (testing === 'tests') did('tests'); });
+        if (['passed', 'failed'].includes(tests.state)) did('tests', { ok: tests.state === 'passed', end: new Date().toISOString() });
         if (tests.state === 'failed' && saved) {
           // Only blame the change if the same tests passed without it
           git(top, 'checkout', '-q', '--force', '--detach', base);
-          const without = await runTests(dir, null, () => save({ testing: 'without' }));
+          const without = await runTests(dir, null, () => { save({ testing: 'without' }); did('without'); });
+          did('without', { ok: without.state === 'passed', end: new Date().toISOString() });
           git(top, 'checkout', '-q', '--force', branch);
           if (without.state !== 'passed') tests.state = 'already_failing';
         }
       }
       delete work.testing; // only while it runs
+      delete work.then;
       const brokeRule = changedFiles.some((f) => protectedPaths.some((rule) => matchesPathRule(f, rule)));
       const editedTests = changes.some((c) => c.removed !== '0' && TEST_FILE_RE.test(c.file));
       const already = (run.fixes || []).filter((f, i) => [reply.already].flat().map(Number).includes(i + 1)).map((f) => f.key);
@@ -403,6 +457,8 @@ export function startApprovedWork({
           : summarizeWork({ changedFiles, reply, tests, brokeRule, saved, editedTests, next }),
         details: {
           changedFiles,
+          marks: marksOf(git(top, 'diff', '--cached', '--name-status', '--no-renames', '-z', base).split('\0').filter(Boolean)),
+          about: filesAbout(reply.files, changedFiles, earlier?.details?.about),
           branch,
           folder: changedFiles.length > 0 ? top : '',
           tests: tests.state,
@@ -414,13 +470,14 @@ export function startApprovedWork({
         },
       });
       if (looks) {
-        const seen = await look.at({ worker: look.by, dir, top, base, changedFiles, run, step, constraints, wants, before: repairs, doWork, parse: parseJsonLoose });
+        const seen = await look.at({ worker: look.by, dir, top, base, changedFiles, run, step, constraints, wants, before: repairs, doWork: (who, job) => doWork(who, { ...job, onRead: reads('look', top) }), parse: parseJsonLoose });
         delete work.looking;
         save({ status: 'done', look: seen });
       }
       if (changedFiles.length === 0 && await removeUnused(repoPath, copy)) save({ copies: work.copies.filter((c) => c !== mine) });
     } catch (err) {
       delete work.testing;
+      delete work.then;
       delete work.looking;
       if (repairs.length) return await asItWas(copy, 'it did not finish');
       const kept = await removeUnused(repoPath, copy) ? '' : copy?.worktreePath || '';
@@ -598,6 +655,7 @@ export function keepWork({ runId, repoPath, constraints = [], runsDir = getDefau
       throw new Error("Your project has changed in the same places since, so this no longer fits. Discard it and approve the step again.");
     }
     if (fits !== 0) throw new Error('Adding this safely needs a newer version of Git.');
+    const from = git(repoPath, 'rev-parse', 'HEAD').trim();
     // The tests ran on exactly this version only if neither side has moved since
     const tested = has('merge-base', '--is-ancestor', 'HEAD', copy.branch)
       && (!copy.commit || git(repoPath, 'rev-parse', copy.branch).trim() === copy.commit);
@@ -622,6 +680,7 @@ export function keepWork({ runId, repoPath, constraints = [], runsDir = getDefau
     work.copies = left;
     Object.assign(work.details, {
       commit: git(repoPath, 'rev-parse', '--short', 'HEAD').trim(),
+      from,
       testedAsKept: tested,
       branch: copy.baseBranch || '',
       folder: left[0]?.folder || '',
@@ -643,6 +702,25 @@ export function workChanges({ runId, repoPath, runsDir = getDefaultRunsDir() }) 
   if (!copy || work.status !== 'done' || !work.details?.changedFiles?.length) throw new Error('There is no finished work to look at here.');
   const base = git(repoPath, 'merge-base', 'HEAD', copy.branch).trim();
   return filesOf(git(repoPath, '-c', 'core.quotepath=off', 'diff', '--no-color', '--no-ext-diff', '--no-renames', '-U2', base, copy.branch));
+}
+
+/** What is different in one file since a version: as it is on the disk now, or in a later version. */
+export function changesIn(folder, base, file, to = '') {
+  const diff = (...args) => git(folder, '-c', 'core.quotepath=off', 'diff', '--no-color', '--no-ext-diff', '--no-renames', '-U2', ...args);
+  const known = filesOf(diff(base, ...(to ? [to] : []), '--', `:(top,literal)${file}`));
+  if (known.length || to) return known;
+  // A new file Git does not know yet. It has to be one Git would take, so nothing else on the disk can be read this way
+  if (!git(folder, 'ls-files', '-z', '--others', '--exclude-standard', '--', `:(top,literal)${file}`).split('\0').includes(file)) return [];
+  const at = path.join(folder, file), text = fs.lstatSync(at).isFile() && fs.statSync(at).size < 400_000 ? fs.readFileSync(at, 'utf8') : '';
+  const lines = text.includes('\0') ? [] : scanSecrets(text, true).text.replace(/\n$/, '').split(/\r?\n/);
+  return [{ file, state: 'new', added: lines.length, removed: 0, lines: lines.slice(0, 400).map((t) => ({ kind: 'added', text: t.slice(0, 600) })), cut: Math.max(0, lines.length - 400) }];
+}
+
+/** What `git diff --name-status -z` says: a letter, then a name. */
+export function marksOf(list) {
+  const marks = {};
+  for (let i = 0; i + 1 < list.length; i += 2) marks[list[i + 1]] = { A: 'new', D: 'gone' }[list[i][0]] || 'changed';
+  return marks;
 }
 
 /** A change as Git writes it, file by file for the page. Anything that looks like a secret is hidden, and a very long file is cut. */

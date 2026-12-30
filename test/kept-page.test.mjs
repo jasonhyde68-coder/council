@@ -32,7 +32,7 @@ function app(left = {}, { developer = false, state: more = {}, tool = async () =
   const state = { view: 'start', askMode: 'review', activity: 'idle', objective: '', seats: [], left: { waiting: [], earlier: [], needed: [], wants: [], you: [], away: [], sessions: [], ...left }, ...more };
   const api = runInNewContext(LEAD_JS + ASKS_JS + '\n({ renderYourWork, renderNeeded, renderSessionPage, drawAsks, drawLast, askOf, asksOpen, bringUp, keptThing, pointRow, awayRow, pointNow, fixPoints, doneIn, nameFixButton, ticked, openWork, openNeeded, AWAY_WORDS, POINT_WORDS })', {
     doesIt: (w) => w.name + ' does it.', flow: {}, flowEl: (id) => (nodes[id] ??= makeEl()), memberFace: () => '', renderRailAndRecent() {}, miniPath: () => null, opensOn: () => (lines.on ? { view: 'start', tablePlayback: true } : null),
-    state, standaloneCfg: {}, ownName: (name) => name, say: (words, plain) => (developer ? words : plain ?? words), document: { getElementById: (id) => (nodes[id] ??= makeEl()), createElement: makeEl },
+    lookInto: (b) => b, state, standaloneCfg: {}, ownName: (name) => name, say: (words, plain) => (developer ? words : plain ?? words), document: { getElementById: (id) => (nodes[id] ??= makeEl()), createElement: makeEl },
     callMcpTool: async (name, args) => { sent.push([name, args]); return tool(name, args); }, setToast: (t) => sent.push(['toast', t]), renderAll() {}, toggleRail() {}, currentFolder: () => 'x', folderLoading: false, folderRevision: 0, persistTabState() {}, refreshWork() {}, ideaFolder: () => ({}), sessionForFolder: () => '',
     isIdle: () => true, selectFolder: (...a) => opened.push(a), openHistoricalRun: (id) => opened.push([id]), scrollArea() {}, layoutScreen() {}, watchWork: (id) => opened.push(['watch', id]), sessionStorage: { getItem: () => JSON.stringify({ id: 'visit-1', seen: Date.now() }), setItem() {} },
     AIS: { claude: 'Claude' }, reviewPage: '', setTimeout() {}, clearTimeout() {}, previousRecommendation: () => '', leadSeat: () => null, wordRailButton() {}, onPlan: () => true, checkInDue, ideaFolder: () => ({ repo_path: 'x' }),
@@ -130,6 +130,10 @@ test('several that are ticked go together, and a refusal says why and changes no
   assert.equal(ok.sent[0][1].worker_id, 'sonnet');
   assert.deepEqual(ok.opened, [['watch', 'fix-1']]);
   assert.equal(ok.ticked.size, 0);
+  assert.deepEqual(ok.sent.filter(([name]) => name === 'council_open_run').map(([, a]) => a.run_id), ['fix-1'], 'the work comes up by itself');
+  const gone = app(left, { tool: async () => { gone.state.view = 'review'; return { ok: true, result: { structuredContent: { runId: 'fix-2' } } }; } });
+  await gone.fixPoints(['a'], sonnet, null);
+  assert.ok(!gone.sent.some(([name]) => name === 'council_open_run'), 'nobody is pulled away from where they went meanwhile');
   const no = app(left, { tool: async () => ({ ok: true, result: { structuredContent: { blocker: 'Sonnet is out for today.', worker: { id: 'codex', name: 'Codex', provider: 'codex' } } } }) });
   await no.fixPoints(['a'], sonnet, null);
   assert.deepEqual(no.sent.at(-1), ['toast', 'Sonnet is out for today.']);

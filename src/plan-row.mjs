@@ -277,7 +277,8 @@ function fillBubble() {
   el.className = (health.tone || '') + ' open';
   el.style.setProperty('--orb-tint', ORB_COLORS[index === 0 && !whole ? 'lead' : orbKind(seat.provider)]);
   const chair = formatChairLabels(seat);
-  const who = nameless(at) ? [line('who', whole ? chair.providerLabel : chair.providerLabel + ' · ' + chair.modelLabel)] : [];
+  const hidden = at.querySelector?.('.flow-model[data-unsure]'); // not on the page once an ask is under way, so it is said here
+  const who = hidden && !hidden.getClientRects().length ? [line('who', hidden.title)] : nameless(at) ? [line('who', whole ? chair.providerLabel : chair.providerLabel + ' · ' + chair.modelLabel)] : [];
   const moves = index > 0 && !whole && at.matches('.flow-seat') && ['ask', 'ideas'].includes(flow.mode) ? [line('about moves', 'Drag it onto the Lead to swap them')] : [];
   el.replaceChildren(...who, line('state', health.words), ...health.details, ...(about.length ? [line('about', about.join(' · '))] : []), ...moves);
 }

@@ -21,11 +21,14 @@ test('a window never changes its size by itself', () => {
 
 test('an arrow opens for the mouse, a press keeps it open, and the next press closes it', () => {
   let open = false, focused = 0;
+  const stopped = [];
   const spot = { isConnected: true, currentCSSZoom: 1 }, other = { isConnected: true, currentCSSZoom: 1 }, peek = { on: false };
-  const folderList = { matches: () => open, showPopover() { open = true; }, hidePopover() { open = false; peek.on = false; }, querySelector: () => ({ focus: () => focused++ }), style: {} };
+  const folderList = { matches: () => open, showPopover() { open = true; }, hidePopover() { open = false; peek.on = false; }, querySelector: () => ({ focus: () => focused++ }), style: {}, dataset: {} };
   const js = between(FOLDER_SPOT_JS, 'function openList(', '\n}\n') + '\n}';
-  const openList = runInNewContext('let listFrom = null;' + js + ';openList', { folderList, peek, placeList() {}, seeFolder() {}, setTimeout, requestAnimationFrame() {} });
+  const openList = runInNewContext('let listFrom = null;' + js + ';openList', { folderList, peek, placeList() {}, seeFolder() {}, setTimeout, clearTimeout: (n) => stopped.push(n), requestAnimationFrame() {} });
+  peek.shut = 7; // the mouse came straight from another button, whose list was about to close
   openList(spot, () => {}, true);
+  assert.deepEqual([stopped, peek.shut], [[7], 0], 'and that closing does not take this one along');
   assert.deepEqual([open, peek.on, focused], [true, true, 0], 'pointing opens it and takes nobody out of the box they type in');
   openList(spot, () => {});
   assert.deepEqual([open, peek.on], [true, false], 'the press does not close what the mouse had opened');
@@ -69,7 +72,7 @@ test('work nobody checked says so, and asks to read it', () => {
 test('the menu opens for the mouse like every arrow, and a press or using it keeps it open', () => {
   const waits = [];
   const { peekAt, peekLeaves, now } = runInNewContext(between(FOLDER_SPOT_JS, 'let peekPanel', 'document.addEventListener') + ';({ peekAt, peekLeaves, now: () => peekPanel })', {
-    setTimeout: (f) => waits.push(f), clearTimeout: (n) => { waits[n - 1] = null; }, document: { activeElement: null } });
+    setTimeout: (f) => waits.push(f), clearTimeout: (n) => { waits[n - 1] = null; }, document: { activeElement: null }, listOpen: () => false });
   const has = (...names) => ({ contains: (n) => names.includes(n) }), run = () => waits.splice(0).forEach((f) => f?.());
   let closed = 0;
   peekAt(has('button'), has('row'), () => closed++);

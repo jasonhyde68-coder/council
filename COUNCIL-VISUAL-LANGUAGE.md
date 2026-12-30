@@ -26,8 +26,14 @@ about working with them stays.
 | Amber with ! | This deserves a look, and it goes on | An error |
 | Yellow number | So many things need the person: members at the menu button, work at "Your work" | How many things are new |
 | Red with ✕ | This went wrong, right here | Somebody disagreeing with the step gets ✕ at the name as well, but never on a stage |
-| Fork in the line, in the color of a member (not built yet) | That member found another way, at this stage. It stands still and waits for nobody | That something is wrong |
-| One tab at the side | The cards of this ask that were open, there to be opened again as they were | Something new, or something that waits |
+| Fork in the line at Answers, in the color of a member and with its name | That member would have gone another way than the step that was taken. It stands still and waits for nobody | That something is wrong, or that the other way is better |
+| Small line with a time, while members answer | The last thing that really happened. Pointing at it shows all of it | A promise, or a guess at how long it takes |
+| One tab at the side | The cards of this ask that were open, there to be opened again as they were. Yellow: one of them waits for the person | Something new |
+| Tree under a folder | Every file in it, as Git knows it. Filled dot in the color of a member: changed by it. Ring: read by it. Crossed out: deleted | How good the change is, or that nobody read a file without a ring |
+| Thick line inside the tree | This file is in hand right now, or was just before | How important it is |
+| Eye in the color of a member | It looked at the finished work and found nothing wrong | Proof. Only the checkmark is that |
+| A picture that grows under the mouse | A closer look at a page that was open before. Nothing happens in it until a click makes it the real page | The page itself, or something new |
+| Yellow rim on a card | This one waits for the person, and the card says for what. It goes once that is decided | A warning, or something new |
 | Tinted band under the step | One result: green agrees, rose would do something else, amber only one saw it. Its member's thread runs into it when it opens | An error, or something to fix |
 | Small arrow | There is more behind this. Pointing shows it, a press keeps it | A way to another page |
 | Italic serif | The person's own words, everywhere | Anything an AI or Council says. The one exception is the small motto in the header |

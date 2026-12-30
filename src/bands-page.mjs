@@ -278,7 +278,7 @@ function setUpBands() {
   seats.addEventListener('pointerover', (e) => { const i = [...seats.children].indexOf(e.target.closest?.('.flow-seat:not(.free)')); if (mouse(e) && flow.mode === 'answer' && i >= 0) { const id = bandOf(i); if (id) unfoldSoon(id, 200); } });
   // On the way to the buttons nothing folds away, or they would move just when somebody wants to press one
   for (const part of [flowEl('flowSay'), seats]) part.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') unfoldSoon('', 180); });
-  growsOutOf(folderList, () => listFrom?.spot);
+  growsOutOf(folderList, () => listFrom?.spot, tuckLook);
   document.addEventListener('click', (e) => { if (unfolded.id && unfolded.pinned && !box.contains(e.target) && document.contains(e.target)) unfold(''); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && unfolded.id && !document.querySelector('dialog[open]')) unfold(''); });
 }

@@ -58,6 +58,7 @@ It works with the AI plans or keys someone already has, even with just one. It i
 | Change how answers become one step | The rules above, 1, 4 and 6 | `src/synthesizer.mjs`, `src/put-together.mjs`, `src/reconvene.mjs` |
 | Change the talk with the Lead | | `src/lead-chat.mjs`, `src/lead-page.mjs` |
 | Change how a step gets done or looked at | [SECURITY.md](SECURITY.md) | `src/do-work.mjs`, `src/second-look.mjs` |
+| Change the tree of files, or how the check is shown | | `src/work-tree.mjs`, `src/tree-page.mjs`, `src/marks-page.mjs` |
 | Change what is left of a plan | | `src/plan-usage.mjs`, `src/plan-row.mjs` |
 | Change how Council sits in an editor or AI app | | `src/server.mjs`, `src/setup.mjs`, `src/connect-page.mjs` |
 | Change what may be read or sent | [SECURITY.md](SECURITY.md) | `src/context.mjs`, `src/workspace.mjs` |
@@ -72,7 +73,7 @@ Never write or show these as if they work today:
 
 - Eight members. It is seven.
 - Proof that a ready-made lens makes answers better. They can be used, but none was measured.
-- The next question worth asking, and the fork in the line of stages that shows it. In COUNCIL-DIRECTION.md.
+- The next question worth asking. In COUNCIL-DIRECTION.md. The fork in the line of stages is there, and shows only a member that would have done something else.
 - Installers to download.
 
 ## Before an agent starts

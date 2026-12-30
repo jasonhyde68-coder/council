@@ -869,7 +869,7 @@ server.registerTool(
   'council_open_panel',
   {
     description:
-      'Open Council beside this chat. Call it when the user asks for the sidebar, or when council_open_table says this app can show it.',
+      'Show Council in this app, while the chat goes on. Call it when the user asks for the sidebar, or when council_open_table says this app can show it.',
     inputSchema: {
       repo_path: z.string().optional().describe('Optional workspace path within authorized boundary.'),
       working_on: z.string().trim().max(160).optional().describe('What the user is working on in this chat, in one short everyday line, so Council opens where they are. Leave it out when nothing is going on yet. Never a secret. It only shows there: no member gets it.'),
@@ -889,14 +889,16 @@ server.registerTool(
     });
     const providers = checkProviderStatus();
     return {
-      content: [{ type: 'text', text: 'Council is open beside this chat.' }, guideForTheChat(firstVisit())],
-      structuredContent: buildAppStructuredContent(state, providers, { seats: chosenSeats(loadDeveloperMemory(), providers, state) }),
+      content: [{ type: 'text', text: 'Council is open, and the user sees it. The app decides whether it stands inside this chat or beside it, so do not say where.' }, guideForTheChat(firstVisit())],
+      structuredContent: { ...buildAppStructuredContent(state, providers, { seats: chosenSeats(loadDeveloperMemory(), providers, state) }), ...(hasSidePane() ? { besideAt: Date.now() } : {}) },
     };
   }
 );
 
 const guideForTheChat = (first) => ({ type: 'text', text: chatGuide({ first }), annotations: { audience: ['assistant'] } });
-/** Whether the AI app says it can show Council beside the chat. */
+/** Claude Code calls its side pane "fullscreen", and there the panel may go to it by itself. Elsewhere that word can mean the whole screen, over the chat. */
+const hasSidePane = () => /^claude-code/i.test(server.server.getClientVersion?.()?.name || '');
+/** Whether the AI app says it can show Council together with the chat. */
 const showsPanels = () => Boolean(server.server.getClientCapabilities?.()?.extensions?.['io.modelcontextprotocol/ui']);
 
 server.registerTool(
@@ -934,7 +936,7 @@ if (!remoteDefaultGeneral) {
     },
     async ({ window: own = false, run_id: run = '', setup = false } = {}) => {
       if (!own && showsPanels()) {
-        return { content: [{ type: 'text', text: 'Nothing has opened yet. This app can show Council beside the chat, so the user can keep talking here: call council_open_panel now, with working_on when something is going on in this chat.' }] };
+        return { content: [{ type: 'text', text: 'Nothing has opened yet. This app can show Council itself, so the user can keep talking here: call council_open_panel now, with working_on when something is going on in this chat.' }] };
       }
       const { url } = await openTable({ lead: mcpHostIde?.provider || '', run, setup });
       const isNew = firstVisit();

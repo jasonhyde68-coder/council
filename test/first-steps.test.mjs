@@ -106,16 +106,30 @@ test('the sidebar fills the editor where that is allowed, and opens the window w
   const code = FLOW_JS.slice(FLOW_JS.indexOf('const panelIsFull = '), FLOW_JS.indexOf('async function openSetUp()'));
   const panel = (hostContext, answer = { ok: true, result: { mode: 'fullscreen' } }) => {
     const did = [], button = { setAttribute() {}, removeAttribute() {}, getAttribute: () => null }, state = { review: { runId: 'r-1', question: 'Euros?', doFirst: 'Show euros' } };
-    const api = new Function('hostContext', 'hostCapabilities', 'state', 'askHost', 'callMcpTool', 'flowEl', 'tellEditor', 'setToast', 'inEditor', 'isIdle', 'consensus', code + 'toldChat = ""; return { growPanel, drawPanelSize, tellChat }')(
+    const api = new Function('hostContext', 'hostCapabilities', 'state', 'askHost', 'callMcpTool', 'flowEl', 'tellEditor', 'setToast', 'inEditor', 'isIdle', 'consensus', code + 'toldChat = ""; return { growPanel, goBeside, drawPanelSize, tellChat }')(
       hostContext, { updateModelContext: {} }, state, async (method, params) => { did.push([method, params]); return answer; }, async (name, args) => { did.push([name, args]); return { ok: true }; }, () => button, () => {}, () => {}, true, () => true, () => false);
     return { ...api, did, button, hostContext, state };
   };
   const can = panel({ displayMode: 'inline', availableDisplayModes: ['inline', 'fullscreen'] });
   can.drawPanelSize();
-  assert.equal(can.button.title, 'Full screen');
+  assert.equal(can.button.title, 'More room');
   await can.growPanel();
   assert.deepEqual(can.did, [['ui/request-display-mode', { mode: 'fullscreen' }]]);
-  assert.equal(can.button.title, 'Back beside the chat');
+  assert.equal(can.button.title, 'Back into the chat');
+  const both = { displayMode: 'inline', availableDisplayModes: ['inline', 'fullscreen'] };
+  const fresh = panel({ ...both });
+  await fresh.goBeside(Date.now());
+  await fresh.growPanel(); // back into the chat, by hand
+  await fresh.goBeside(Date.now());
+  assert.deepEqual(fresh.did.map(([, p]) => p.mode), ['fullscreen', 'inline'], 'it goes beside the chat by itself once, and never against the person');
+  for (const [context, at] of [[both, Date.now() - 60000], [both, undefined], [{ displayMode: 'inline', availableDisplayModes: ['inline'] }, Date.now()]]) {
+    const stays = panel({ ...context });
+    await stays.goBeside(at);
+    assert.deepEqual(stays.did, [], 'an old chat, another app, or no place for it: nothing moves');
+  }
+  const refused = panel({ ...both }, { ok: true, result: { mode: 'inline' } });
+  await refused.goBeside(Date.now());
+  assert.equal(refused.button.title, 'More room', 'a no leaves it in the chat, with the button still there');
   const cannot = panel({});
   cannot.drawPanelSize();
   assert.equal(cannot.button.title, 'Open in its own window');

@@ -9857,6 +9857,7 @@ window.addEventListener('message', (event) => {
     if (inEditor && payload?.review) toldChat = payload.review.runId; // the chat got this one itself
     applyStructuredPayload(payload, { autoSwitchView: true });
     if (inEditor && state.review) answerOnLines();
+    if (inEditor) goBeside(payload?.besideAt);
     return;
   }
   const payload = msg.structuredContent;

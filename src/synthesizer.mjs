@@ -1497,6 +1497,8 @@ export function renderCompactCard({
       for (const p of c.positions) lines.push(`  - ${p.reviewer}: ${p.stance}`);
       if (c.settle_check) lines.push(`  - *What would settle it:* ${c.settle_check}`);
     }
+    const more = synthesis.conflicts.slice(4);
+    if (more.length) lines.push(`- And on: ${more.map((c) => c.topic).join('; ')}`);
     lines.push('');
   }
 

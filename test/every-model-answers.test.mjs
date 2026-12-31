@@ -166,8 +166,28 @@ test('an AI that stalls while comparing does not use up the turn of the next one
   const saved = synthesizeAndSave({ safeQuestion: 'q', manifest: { repoPath: runsDir, estimatedTokens: 10, diffMode: 'none', diffHunks: 0, includedFiles: [] },
     results: [review('gemini'), review('codex')], failures: [], totalDurationMs: 1, allowedProviders: ['gemini', 'codex'], customCallers: { gemini: stuck, codex: does }, workspacePath: runsDir, runsDir });
   await flush();
-  t.mock.timers.tick(60_000);
+  t.mock.timers.tick(99_000); // Gemini needed 75s for a real one: work that is nearly done is not thrown away
+  await flush();
+  assert.deepEqual(tried, ['gemini']);
+  t.mock.timers.tick(1_000);
   const run = (await saved).run || (await saved);
   assert.deepEqual(tried, ['gemini', 'codex']);
   assert.match(JSON.stringify(run.judgeModel || run), /Codex \(mock\)/);
+});
+
+test('an AI that compares alone has all of the time, because nobody else is waiting for a turn', async (t) => {
+  const runsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'council-turns-'));
+  t.after(() => fs.rmSync(runsDir, { recursive: true, force: true }));
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let done, cut = false;
+  const review = (n) => ({ id: 'gemini', provider: 'gemini', seatLabel: 'Gemini #' + n, model: 'mock', parsed: { verdict: 'Yes', recommended_action: 'Do it', key_points: [], bugs_or_risks: [], missing_context: [] } });
+  const slow = (_p, { signal }) => new Promise((resolve) => { signal.addEventListener('abort', () => { cut = true; }); done = () => resolve({ provider: 'Gemini', model: 'mock', parsed: { do_first: 'Do it', agree: [], only_one: [], conflicts: [], missing_context: [] } }); });
+  const saved = synthesizeAndSave({ safeQuestion: 'q', manifest: { repoPath: runsDir, estimatedTokens: 10, diffMode: 'none', diffHunks: 0, includedFiles: [] },
+    results: [review(1), review(2)], failures: [], totalDurationMs: 1, allowedProviders: ['gemini'], customCallers: { gemini: slow }, workspacePath: runsDir, runsDir });
+  await flush();
+  t.mock.timers.tick(170_000);
+  assert.equal(cut, false);
+  done();
+  const run = (await saved).run || (await saved);
+  assert.match(JSON.stringify(run), /Gemini \(mock\)/);
 });

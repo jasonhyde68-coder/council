@@ -9,7 +9,7 @@ import { renderInteractiveFlightCard } from '../src/card-ui.mjs';
 import { checkQuote, indexSentCode } from '../src/code-check.mjs';
 import { buildContextPacket } from '../src/context.mjs';
 import { describeLimit, detectQuotaLimit, fanOutBlind, formatResetTime } from '../src/providers.mjs';
-import { renderDecisionBrief, shuffleWithLabels, synthesizeAndSave } from '../src/synthesizer.mjs';
+import { reconcileVerificationReport, renderDecisionBrief, shuffleWithLabels, synthesizeAndSave } from '../src/synthesizer.mjs';
 import { actualRunCost, currentPricing, estimateAskCost, normalizeUsage, priceFor } from '../src/usage.mjs';
 
 const tmp = (t, name) => {
@@ -325,6 +325,83 @@ test('repeats: a member\'s second serious finding is not taken for the first one
   }) });
   assert.deepEqual(saved.synthesis.agree[0].covers, ['F-01']);
   assert.deepEqual(saved.synthesis.only_one.map((o) => [o.id, o.putBack]), [['F-02', true]]);
+});
+
+test('lost warnings: two serious ones that open alike are two, however the comparison names one of them', async (t) => {
+  const twice = 'The checkout page in src/checkout.mjs charges the card twice when Pay is pressed again.', log = 'The checkout page in src/checkout.mjs stores the full card number in the log.';
+  const one = (s, point, ...of) => ({ reviewer: labelOf(s, 'charges the card'), severity: 'high', point, refs: of.map((text) => refOf(s, text)) });
+  const ways = {
+    'word for word': (s) => ({ only_one: [one(s, twice, 'charges the card')] }),
+    'word for word, pointing at nothing': (s) => ({ only_one: [one(s, twice)] }),
+    'pointing at both, saying one': (s) => ({ only_one: [one(s, twice, 'charges the card', 'full card number')] }),
+    'pointing at both, in its own words': (s) => ({ only_one: [one(s, 'Pressing Pay again charges the card twice', 'charges the card', 'full card number')] }),
+    'as something they agree on': (s) => ({ agree: [{ point: twice, reviewers: s.map((r) => r.label), refs: [refOf(s, 'charges the card')] }] }),
+    'as the reason they differ': (s) => ({ only_one: [one(s, twice, 'charges the card')], conflicts: [{ topic: 'The checkout page in src/checkout.mjs', positions: s.map((r) => ({ reviewer: r.label, stance: twice })) }] }),
+  };
+  for (const [name, answer] of Object.entries(ways)) {
+    const { saved } = await review(t, { results: [seat('Claude', { bugs_or_risks: [high(twice), high(log)] }), seat('Codex', {})], judge: (s) => ({ do_first: 'x', ...answer(s) }) });
+    assert.deepEqual(saved.synthesis.only_one.filter((o) => o.putBack).map((o) => [o.id, o.reviewer, o.point.includes(log)]), [['F-02', 'Claude', true]], name);
+    assert.ok(saved.card.includes(log), name + ', in the text for a chat');
+    assert.ok(saved.decisionBrief.topRisks.some((r) => r.point.includes(log)), name + ', on the page');
+  }
+});
+
+test('lost warnings: a number like F-01 in someone\'s own project hides nothing', async (t) => {
+  const issue = 'Backups are never tested, so a restore can fail.';
+  for (const said of ['Requirement F-01 (export to PDF) is met.', 'Invoice F-010 was paid.']) {
+    const { saved } = await review(t, { results: [seat('Claude', { bugs_or_risks: [high(issue)] }), seat('Codex', {})], judge: (s) => ({ do_first: 'x', agree: [{ point: said, reviewers: s.map((r) => r.label) }] }) });
+    assert.deepEqual(saved.synthesis.only_one.map((o) => [o.id, o.point.includes(issue)]), [['F-01', true]], said);
+  }
+});
+
+test('lost warnings: what is there word for word is not listed twice, short or with other marks', async (t) => {
+  for (const [issue, point] of [['No backups', 'No backups.'], ['Card numbers are written to the public log', 'Serious: card numbers are written to the public log!'], ['备份从未测试', '备份从未测试']]) {
+    const { saved } = await review(t, { results: [seat('Claude', { bugs_or_risks: [high(issue)] }), seat('Codex', { verdict: 'Codex is fine with it' })], judge: (s) => ({ do_first: 'x', only_one: [{ reviewer: labelOf(s, issue), severity: 'high', point }] }) });
+    assert.deepEqual(saved.synthesis.only_one.map((o) => [o.id, o.point]), [['F-01', point]], issue);
+  }
+});
+
+test('lost warnings: a sign, a number or one small word can be the whole difference', async (t) => {
+  const pairs = [
+    ['Alert missing for price < 5', 'Alert missing for price > 5'], ['Exports fail when balance is -10 dollars', 'Exports fail when balance is +10 dollars'],
+    ['Job fails for code A/B', 'Job fails for code A-B'], ['Sync fails for status == 2', 'Sync fails for status != 2'], ['Price < 5 sends no alert', 'Price > 5 sends no alert'],
+    ['Saving fails when the switch is on', 'Saving fails when the switch is off'], ['The export stops after 100 rows of orders', 'The export stops after 100 rows'],
+    ['The discount is applied to 5 million orders', 'The discount is applied to 5'], ['Sign in breaks for userId', 'Sign in breaks for userID'], ['Saving fails when the name is null', "Saving fails when the name is ''"],
+    ['userId is missing from the invoice', 'userID is missing from the invoice'], ['The export fails when !ready is set', 'The export fails when ready is set'],
+    ['Import fails when the value is "yes"', 'Import fails when the value is yes'], ['Export fails for getUser()', 'Export fails for getUsers()'],
+    ['Unshared decisions remain invisible', 'Unshared decisions block the full screen of the editor'],
+  ];
+  for (const [one, other] of pairs) for (const both of [false, true]) {
+    const { saved } = await review(t, { results: [seat('Claude', { bugs_or_risks: [high(one), high(other)] }), seat('Codex', {})], judge: (s) => ({
+      do_first: 'x', only_one: [{ reviewer: labelOf(s, one), severity: 'high', point: one, refs: s.flatMap((x) => x.review.bugs_or_risks || []).slice(0, both ? 2 : 1).map((b) => b.ref) }] }) });
+    assert.deepEqual(saved.synthesis.only_one.map((o) => o.point.replace('[src/pay.mjs] ', '')).sort(), [one, other].sort(), one + (both ? ', pointing at both' : ''));
+    const found = [one, other].map((issue, i) => ({ id: 'F-0' + (i + 1), reviewer: 'Claude', issue }));
+    assert.equal(reconcileVerificationReport({ requirements: [], independent_concerns: [{ reviewer: 'Claude', severity: 'high', concern: one }] }, [], found).independent_concerns.length, 2, one + ', after the work');
+  }
+});
+
+test('lost warnings: one told in other words is not listed again only because another one is much like it', async (t) => {
+  const told = 'The export includes the private notes of customers', other = 'The export includes the private notes of customers who left', apartFrom = 'The export includes the private notes of employees';
+  for (const [second, both] of [[other, false], [other, true], [apartFrom, false], [apartFrom, true]]) {
+    const { saved } = await review(t, { results: [seat('Claude', { bugs_or_risks: [high(told), high(second)] }), seat('Codex', {})], judge: (s) => ({
+      do_first: 'x', only_one: [{ reviewer: labelOf(s, told), severity: 'high', point: 'Customers find their private notes in what is exported', refs: s.flatMap((x) => x.review.bugs_or_risks || []).slice(0, both ? 2 : 1).map((b) => b.ref) }] }) });
+    assert.deepEqual(saved.synthesis.only_one.filter((o) => o.putBack).map((o) => o.point.replace(/^\[.*?\] /, '')), [second], second + both);
+  }
+});
+
+test('lost warnings: a sentence that says the opposite does not cover it', async (t) => {
+  const issue = 'the export includes private notes';
+  const { saved } = await review(t, { results: [seat('Claude', { bugs_or_risks: [high(issue)] }), seat('Codex', {})], judge: (s) => ({ do_first: 'x', agree: [{ point: 'Nobody could show that the export includes private notes', reviewers: s.map((r) => r.label) }] }) });
+  assert.equal(saved.synthesis.only_one.filter((o) => o.putBack).length, 1);
+});
+
+test('lost warnings: the check of finished work keeps both as well, and trusts no invented number', () => {
+  const start = 'When a user signs out in one tab, ', high = ['the other tab keeps saving to the account.', 'unsent drafts are deleted without asking.'].map((end, i) => ({ id: 'F-0' + (i + 1), reviewer: 'Claude', issue: start + end, location: '' }));
+  const said = (...independent_concerns) => reconcileVerificationReport({ requirements: [], independent_concerns }, [], high).independent_concerns;
+  assert.deepEqual(said({ reviewer: 'Claude', severity: 'high', concern: high[0].issue }).map((c) => [c.id, c.concern]), high.map((h) => [h.id, h.issue]));
+  const kept = said({ id: 'F-01', reviewer: 'Codex', severity: 'low', concern: 'Requirement F-02 needs a better name' });
+  assert.deepEqual(kept.filter((c) => c.id).map((c) => [c.id, c.concern]), high.map((h) => [h.id, h.issue]));
+  assert.equal(kept.length, 3);
 });
 
 test('what Council puts back by itself is never said to be seen by only one', async (t) => {

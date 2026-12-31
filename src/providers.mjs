@@ -230,7 +230,11 @@ export function parseJsonLoose(raw) {
       try {
         return JSON.parse(body);
       } catch {
-        return JSON.parse(escapeLooseQuotes(body));
+        try {
+          return JSON.parse(escapeLooseQuotes(body));
+        } catch {
+          return JSON.parse(dropStrayMarks(escapeLooseQuotes(body, ENDS_BEFORE_A_MARK)));
+        }
       }
     }
     throw new Error('Model returned non-JSON output');
@@ -238,7 +242,7 @@ export function parseJsonLoose(raw) {
 }
 
 /** Models quoting code can forget to escape what's inside it, and one stray mark would lose the whole answer. */
-function escapeLooseQuotes(json) {
+function escapeLooseQuotes(json, endsHere = /^\s*(?:[:}\]]|,\s*(?:["{[\d-]|true|false|null))/) {
   let out = '';
   let inText = false;
   for (let i = 0; i < json.length; i++) {
@@ -251,7 +255,7 @@ function escapeLooseQuotes(json) {
       out += '"\\/bfnrtu'.includes(next) ? c + next : '\\\\' + next;
     } else if (c < ' ') {
       out += JSON.stringify(c).slice(1, -1);
-    } else if (c === '"' && !/^\s*(?:[:}\]]|,\s*(?:["{[\d-]|true|false|null))/.test(json.slice(i + 1, i + 200))) {
+    } else if (c === '"' && !endsHere.test(json.slice(i + 1, i + 200))) {
       out += '\\"';
     } else {
       if (c === '"') inText = false;
@@ -259,6 +263,33 @@ function escapeLooseQuotes(json) {
     }
   }
   return out;
+}
+
+/** The same, and also before a comma too many, and before a mark at the start of the next line, as in a list of changes. */
+const ENDS_BEFORE_A_MARK = /^\s*(?:[:}\]]|,\s*(?:["{[\]}\d-]|true|false|null)|,?[ \t]*\r?\n\s*[^\s\p{L}\d"]{1,3}\s*["{}\]])/u;
+const PARTS = /\s+|"(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|[\p{L}_]+|[{}[\],:]|[^\s"\p{L}\d{}[\],:]+/gu;
+const isText = (part) => part?.[0] === '"', isPlain = (part) => /^(?:-?\d|\p{L}|_)/u.test(part || '');
+
+/**
+ * One stray mark between two parts, or a comma too many or too few, would lose the whole answer. What stands inside the
+ * text is never touched, and nothing is guessed: a word outside the text, a mark at a number or an answer that stops
+ * halfway stays as it is, and so cannot be read.
+ */
+function dropStrayMarks(json) {
+  const parts = (json.match(PARTS) || []).filter((part) => part.trim());
+  const out = [];
+  parts.forEach((part, i) => {
+    if (!isText(part) && !isPlain(part) && !/^[{}[\],:]$/.test(part)) {
+      if (isPlain(parts[i - 1]) || isPlain(parts[i + 1])) out.push(part);
+      return;
+    }
+    const last = out.at(-1);
+    if (/^[}\]]$/.test(part) && last === ',') out.pop();
+    if (/^[{[]$/.test(part) && /^[}\]]$/.test(last || '')) out.push(',');
+    if (isText(part) && /^[}\]]$/.test(last || '')) out.push(',');
+    out.push(part);
+  });
+  return out.join(' ');
 }
 
 /** An app's reply as an answer. When it is not in the form Council asked for, what it said still goes along with the error. */

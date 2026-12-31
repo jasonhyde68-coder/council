@@ -408,8 +408,9 @@ export function creditCoveredFindings(synthesis, highFindings, refs = {}) {
   };
 }
 
+export const isSerious = (item) => Boolean(item?.id || item?.covers?.length || String(item?.severity).toLowerCase() === 'high');
 /** Keeps the first few items plus every serious one, however long the list is. */
-export const keepSerious = (items, limit) => items.filter((item, i) => i < limit || item?.id || item?.covers?.length || String(item?.severity).toLowerCase() === 'high');
+export const keepSerious = (items, limit) => items.filter((item, i) => i < limit || isSerious(item));
 
 /**
  * Puts back every serious finding the comparison does not cover. `putBack` means that nobody compared it: others may
@@ -816,16 +817,25 @@ export function computeActionCertainty(run = {}) {
     };
   }
 
-  const quorumPts = Math.round((responded / Math.max(1, totalSeats)) * 45);
-  let agreementPts = 10;
-  if (comparison !== 'not_compared') {
-    const base = agreements.length > 0 ? 32 : 20;
-    const bonus = open === 0 ? 8 : 0;
-    const penalty = open * 10;
-    agreementPts = Math.max(5, base + bonus - penalty);
+  // Nobody laid the answers side by side, so nothing is known about who agrees, and the step is one member's own advice
+  if (comparison === 'not_compared') {
+    return {
+      pct: prov.summaryOnly ? 18 : 25,
+      band: 'low',
+      singleVoice: false,
+      label: 'Answers not compared',
+      responded,
+      totalSeats,
+      shortReason: `${responded} of ${totalSeats} seated members responded, answers could not be cross-compared, ${prov.summaryOnly ? 'without reading source files' : 'after inspecting your code'}.`,
+      whyMissing,
+    };
   }
+
+  const quorumPts = Math.round((responded / Math.max(1, totalSeats)) * 45);
+  const base = agreements.length > 0 ? 32 : 20;
+  const agreementPts = Math.max(5, base + (open === 0 ? 8 : 0) - open * 10);
   const evidencePts = prov.summaryOnly ? 5 : 15;
-  const hasOpenDisagreement = comparison !== 'not_compared' && open > 0;
+  const hasOpenDisagreement = open > 0;
   const rawPct = Math.max(15, Math.min(96, quorumPts + agreementPts + evidencePts));
   const pct = hasOpenDisagreement ? Math.min(rawPct, 72) : rawPct;
   const band = (!hasOpenDisagreement && pct >= 78) ? 'high' : pct >= 55 ? 'medium' : 'low';
@@ -838,9 +848,7 @@ export function computeActionCertainty(run = {}) {
         : 'Low certainty — split or partial';
 
   const parts = [`${responded} of ${totalSeats} seated members responded`];
-  if (comparison === 'not_compared') {
-    parts.push('answers could not be cross-compared');
-  } else if (conflicts.length > 0) {
+  if (conflicts.length > 0) {
     parts.push(`${conflicts.length} open ${conflicts.length === 1 ? 'disagreement remains' : 'disagreements remain'}`);
   } else if (agreements.length > 0 && !against) {
     parts.push('with aligned reasoning');

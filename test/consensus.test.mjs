@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { isConsensus, loadSavedRun, renderCompactCard } from '../src/synthesizer.mjs';
+import { againstStep, computeActionCertainty, isConsensus, loadSavedRun, renderCompactCard } from '../src/synthesizer.mjs';
 import { readFinds, tweakStep, withAdded } from '../src/finds.mjs';
 import { appWith } from './helpers/stand-ins.mjs';
 
@@ -28,6 +28,36 @@ test('it is a consensus only when several answered and nobody would do something
   // Said in a chat as well, although no conflict was listed
   assert.match(renderCompactCard(split.run), /Would do something else first: /);
   assert.doesNotMatch(renderCompactCard(all.run), /Would do something else first/);
+});
+
+test('one member\u2019s own idea is never called a consensus, also when nobody is named as against it', () => {
+  // As it was on 31 December 2026: three members, three different steps, and the comparison named nobody as against the chosen one
+  const own = {
+    'Claude #1': 'Build the next question worth asking, as one quiet line under the next step.',
+    'Claude #2': 'Walk the whole newcomer path on a clean machine, then fix the setup instructions.',
+    'Claude #3': 'Add a local tally of whether the advice worked, per kind of question.',
+  };
+  const results = Object.entries(own).map(([seatLabel, recommended_action]) => ({ seatLabel, parsed: { recommended_action } }));
+  const run = (synthesis, more = {}) => ({ results, failures: [], judgeModel: 'mock', manifest: { estimatedTokens: 10, includedFiles: [] }, synthesis: { do_first: 'Build the next question worth asking.', against_step: [], agree: [], only_one: [], conflicts: [], ...synthesis }, ...more });
+  const from = (...reviewers) => ({ step_from: [{ part: 'Build the next question worth asking', reviewers }] });
+  const alone = run(from('Claude #1')), card = renderCompactCard(alone);
+  assert.equal(isConsensus(alone), false);
+  assert.deepEqual(againstStep(alone), ['Claude #2', 'Claude #3']);
+  assert.match(card, /\*\*Next step:\*\*/);
+  assert.match(card, /Would do something else first: Claude #2, Claude #3/);
+  assert.doesNotMatch(card, /Consensus|Everyone is behind/);
+  assert.match(computeActionCertainty(alone).label, /No consensus/);
+
+  assert.equal(isConsensus(run(from('Claude #1', 'Claude #2', 'Claude #3'))), true, 'all of them proposed it');
+  assert.deepEqual(againstStep(run({ ...from('Claude #1', 'Claude #2', 'Claude #3'), against_step: ['Claude #2'] })), ['Claude #2'], 'being named as against it counts most');
+  const same = results.map((r) => (r.seatLabel === 'Claude #3' ? r : { ...r, parsed: { recommended_action: own['Claude #1'] } }));
+  assert.deepEqual(againstStep(run(from('Claude #1'), { results: same })), ['Claude #3'], 'whoever says the same in nearly the same words is behind it, named or not');
+  const silent = results.map((r) => (r.seatLabel === 'Claude #1' ? r : { ...r, parsed: { verdict: 'Fine' } }));
+  for (const [why, r] of Object.entries({ 'no step of their own': run(from('Claude #1'), { results: silent }), 'nobody said whose it was': run({}), 'it came from no member': run(from()) })) {
+    assert.equal(againstStep(r), null, why);
+    assert.equal(isConsensus(r), false, why);
+    assert.doesNotMatch(renderCompactCard(r), /Consensus|Everyone is behind|something else/, why);
+  }
 });
 
 test('the words of the decision can be changed, and what the members came to stays', async (t) => {

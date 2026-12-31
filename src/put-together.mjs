@@ -15,6 +15,8 @@ function shared(text, stems) {
   const own = [...wordStems(text)];
   return own.length ? own.filter((w) => stems.has(w)).length / own.length : 0;
 }
+/** Most of the step stands in what a member would do itself. Only good for a yes: the same step can be put in other words. */
+export const sameStep = (step, own) => shared(step, wordStems(own)) >= 0.5;
 const allWords = (parsed = {}) => [parsed.verdict, parsed.recommended_action, parsed.my_case, parsed.case_against, ...(parsed.key_points || []), ...(parsed.bugs_or_risks || []).flatMap((b) => [b?.location, b?.issue, b?.check])].filter(Boolean).join(' ');
 
 /**

@@ -4,7 +4,7 @@ import { designGuideFor, withGuide } from './design-taste.mjs';
 import { askCost, buildSeatSystemPrompt, fanOutBlind, reviewWithoutProject } from './providers.mjs';
 import { isExcludedPath, loadCouncilIgnore, scanSecrets } from './context.mjs';
 import { writeJsonAtomic } from './workspace.mjs';
-import { explainMiss, isSerious, keepSerious, loadSavedRun, renderDecisionBrief, restoreLabels, synthesizeAndSave } from './synthesizer.mjs';
+import { againstStep, explainMiss, isSerious, keepSerious, loadSavedRun, renderDecisionBrief, restoreLabels, synthesizeAndSave } from './synthesizer.mjs';
 
 const ANON_LABELS = ['Reviewer A', 'Reviewer B', 'Reviewer C', 'Reviewer D', 'Reviewer E', 'Reviewer F', 'Reviewer G'];
 
@@ -514,7 +514,7 @@ async function saveSecondRound({ parent, preview, results, failures, totalDurati
   const missed = failures.map((f) => f.label || f.id);
   blackboard.plain = plainSecondRound({ blackboard, synthesis: saved.synthesis, compared: saved.decisionBrief.comparison === 'compared', missed });
   // Someone who was against the first step and is missing now has not come round to anything
-  const notHeard = (parent.synthesis?.against_step || []).filter((name) => missed.includes(name));
+  const notHeard = (againstStep(parent) || []).filter((name) => missed.includes(name));
   if (notHeard.length) blackboard.plain.notHeard = notHeard;
 
   // Stamp influencedRound + blackboard atomically onto saved run.json and blackboard.json

@@ -41,7 +41,7 @@ test('answers nobody compared are never called a consensus, whatever else is kno
       assert.match(said.shortReason, /could not be cross-compared/);
     }
   }
-  assert.equal(computeActionCertainty(run(3, { judgeModel: 'mock', synthesis: { agree: [{ point: 'a' }], conflicts: [], against_step: [] } })).label, 'Strong consensus', 'compared answers stay as they were');
+  assert.equal(computeActionCertainty(run(3, { judgeModel: 'mock', synthesis: { agree: [{ point: 'a' }], conflicts: [], do_first: 'a', against_step: [], step_from: [{ part: 'a', reviewers: ['M0', 'M1', 'M2'] }] } })).label, 'Strong consensus', 'compared answers stay as they were');
 });
 
 test('the second round hears which points are serious, shared ones and those of one member', () => {

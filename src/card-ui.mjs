@@ -4782,11 +4782,11 @@ function renderReviewView() {
         : single
           ? 'Single voice — no consensus'
           : hasOpenDisagreement
-            ? (band === 'medium' ? 'Moderate consensus — open disagreement' : 'Low certainty — split or partial')
+            ? (band === 'medium' ? 'Moderate agreement — open disagreement' : 'Low certainty — split or partial')
             : band === 'high'
-              ? 'Strong consensus'
+              ? 'Strong agreement'
               : band === 'medium'
-                ? 'Moderate consensus'
+                ? 'Moderate agreement'
                 : 'Low certainty — split or partial',
       shortReason: single
         ? 'Only ' + resp + ' of ' + Math.max(1, tot) + ' seated members responded. Treat this as one opinion, not council consensus.'

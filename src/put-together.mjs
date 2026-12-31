@@ -6,7 +6,7 @@
  * held against what the members really wrote.
  */
 import { scanSecrets } from './context.mjs';
-import { wordStems } from './synthesizer.mjs';
+import { apart, wordStems } from './synthesizer.mjs';
 
 const nameOf = (r) => r?.seatLabel || r?.provider || '';
 const plain = (text) => String(text || '').toLowerCase().replace(/\s+/g, ' ').replace(/[\s.,;:!]+$/, '').trim();
@@ -47,12 +47,17 @@ export function notUsed({ synthesis = {}, results = [], refs = {} }) {
   const kept = [
     synthesis.do_first, synthesis.deliverable, synthesis.case_against?.point, ...items.map((i) => i.point),
     ...(synthesis.conflicts || []).flatMap((c) => [c.topic, ...(c.positions || []).map((p) => p.stance)]),
-  ].map(wordStems);
+  ].filter(Boolean);
+  // Two points can open alike and still be two. Then only what sets each apart is held against the other
+  const tells = (said, text) => {
+    const [mine, other] = [apart(text, said, true), apart(said, text, true)];
+    return mine?.length && other?.length ? shared(mine.join(' '), wordStems(other.join(' '))) >= 0.5 : shared(text, wordStems(said)) >= 0.5;
+  };
   return results.flatMap((r) => {
     const own = [];
     const add = (kind, point) => {
       const text = String(point || '').trim();
-      if (!text || credited.has(point) || [...kept, ...own.map((o) => wordStems(o.point))].some((stems) => shared(text, stems) >= 0.5)) return;
+      if (!text || credited.has(point) || [...kept, ...own.map((o) => o.point)].some((said) => tells(said, text))) return;
       own.push({ reviewer: nameOf(r), kind, point: text });
     };
     add('step', r.parsed?.recommended_action);

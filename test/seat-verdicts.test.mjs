@@ -38,6 +38,13 @@ test('what the outcome left out is listed, and what it kept is not', () => {
   ]);
 });
 
+test('a point that only opens like one that was kept is still listed as left out', () => {
+  const start = 'On the checkout page every returning customer ', risk = (issue) => ({ issue, severity: 'low' });
+  const one = { provider: 'Claude', parsed: { bugs_or_risks: [risk(start + 'pays twice.'), risk(start + 'loses the address.'), risk('Alert missing for price < 5'), risk('Alert missing for price > 5'), risk('Visitors on a phone cannot see the total.')] } };
+  const left = notUsed({ synthesis: { do_first: 'Fix the button.', only_one: [{ reviewer: 'Claude', point: start + 'pays twice.' }, { reviewer: 'Claude', point: 'Alert missing for price < 5' }, { reviewer: 'Claude', point: 'Visitors on a phone cannot see the total, because the button covers it completely.' }] }, results: [one] });
+  assert.deepEqual(left.map((n) => n.point), [start + 'loses the address.', 'Alert missing for price > 5']);
+});
+
 test('small touches never reach the one who compares, and "none" is not a touch', () => {
   assert.deepEqual(touchesOf(results), [{ reviewer: 'Claude #1', point: 'Line the prices up on the comma.' }]);
   assert.equal('fine_touch' in forComparing(euro.parsed), false);

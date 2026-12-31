@@ -319,6 +319,44 @@ const COMMON_WORDS = new Set(['that', 'this', 'with', 'from', 'when', 'then', 't
 export const wordStems = (text) =>
   new Set((String(text || '').toLowerCase().match(/\p{L}{4,}/gu) || []).filter((w) => !COMMON_WORDS.has(w)).map((w) => w.slice(0, 5)));
 
+/** The words of a text with every sign in them, because "< 5" and "> 5" are two different faults. Only the mark that ends a word goes. */
+const partsOf = (text) => String(text || '').normalize('NFC').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").split(/\s+/u).filter((raw) => raw && !/^[–—]$/.test(raw))
+  .map((raw) => ({ raw, word: raw.replace(/^\*\*|\*\*$/g, '').replace(/[.,;:!?…。，；：！？]+(["'`)]*)$/u, '$1') || raw }));
+const lowerFirst = (word) => word.charAt(0).toLowerCase() + word.slice(1);
+/**
+ * True when someone's whole finding stands in this text, as a sentence of its own. How it begins proves nothing, and neither does
+ * finding it inside a longer sentence, which can say the opposite.
+ */
+export function saysAll(text, finding) {
+  const all = partsOf(finding), said = partsOf(text);
+  return all.length > 0 && said.some((_, i) => i + all.length <= said.length
+    && (i === 0 || /[.:;!?…\]]["'”’)]*$/.test(said[i - 1].raw))
+    && (i + all.length === said.length || /[.;:!?…]["'”’)]*$/.test(said[i + all.length - 1].raw))
+    && all.every((p, j) => (j ? p.word === said[i + j].word : lowerFirst(p.word) === lowerFirst(said[i].word))));
+}
+/**
+ * What sets a text apart from another one that is much like it: the words and signs only this one has. Null when they are not alike.
+ * Alike means the same opening, or more than half of the longer one's words. The second only within one reviewer: from two people
+ * it is mostly the same point in other words.
+ */
+export function apart(text, other, openingOnly = false, always = false) {
+  const [a, b] = [text, other].map((t) => partsOf(t).map((p) => p.word.toLowerCase()));
+  let same = 0;
+  while (same < a.length && same < b.length && a[same] === b[same]) same++;
+  const own = a.filter((w) => !b.includes(w));
+  return always || same >= 3 || !openingOnly && a.length - own.length > Math.max(a.length, b.length) / 2 ? own : null;
+}
+/**
+ * True when what sets a finding apart from another one is in what was said. A longer word may stand there in another form, unless the
+ * other finding has that form too. Then, and for signs and numbers, it has to be there as it is.
+ */
+function hasWords(words, other, said) {
+  const taken = wordStems(other), own = [...wordStems(words.join(' '))].filter((w) => !taken.has(w));
+  const there = new Set(partsOf(said).map((p) => p.word.toLowerCase())), stems = wordStems(said);
+  const exact = own.length ? words.filter((w) => /[^\p{L}\p{M}]/u.test(w) && ![...wordStems(w)].some((x) => own.includes(x))) : words;
+  return exact.every((w) => there.has(w)) && own.filter((w) => stems.has(w)).length >= Math.min(2, own.length);
+}
+
 /**
  * Notes which serious findings the comparison already tells the user about, so they are not listed twice.
  * An item only counts when it points back at the finding, names the reviewer who made it, and shares
@@ -326,18 +364,33 @@ export const wordStems = (text) =>
  * three people's words. Anything less and the finding is put back in full: a repeat is better than a loss.
  */
 export function creditCoveredFindings(synthesis, highFindings, refs = {}) {
-  const findingFor = (ref, names) => {
+  const findingFor = (ref, names, pointed) => {
     const entry = refs[ref];
     if (!entry || !names.includes(entry.reviewer)) return null;
-    const high = highFindings.find((hf) => hf.reviewer === entry.reviewer && hf.issue === entry.risk?.issue);
-    return { id: high?.id, by: entry.reviewer, stems: wordStems(entry.risk?.issue) };
+    const issue = entry.risk?.issue;
+    const high = highFindings.find((hf) => hf.reviewer === entry.reviewer && hf.issue === issue);
+    // Next to a finding of the same reviewer that is much like it, only what sets it apart counts
+    const own = Object.entries(refs).filter(([, r]) => r.reviewer === entry.reviewer && r.risk?.issue !== issue)
+      .map(([id, r]) => ({ other: r.risk?.issue, pointedAt: pointed.includes(id) }));
+    return { id: high?.id, by: entry.reviewer, issue, own };
+  };
+  const tells = (said, { issue, own }) => {
+    if (saysAll(said, issue)) return true;
+    const stems = wordStems(issue), there = wordStems(said);
+    return [...stems].filter((w) => there.has(w)).length >= Math.min(2, stems.size || 2) && own.every(({ other, pointedAt }) => {
+      const whole = saysAll(said, other), words = apart(issue, other, false, whole); // also when the other one is told in full and they have little in common
+      if (!words || (words.length > 0 && hasWords(words, other, said))) return true;
+      // The other one has more to it, or was not pointed at: then this one is meant, unless the other one's words are there
+      const others = apart(other, issue, false, whole);
+      return !whole && (!words.length || !pointedAt) && !(others.length > 0 && hasWords(others, issue, said));
+    });
   };
   const credit = (item, names) => {
-    const said = [{ by: '', stems: wordStems(item.point) }];
+    const said = [{ by: '', issue: item.point }];
     const covers = [];
-    let left = (item.refs || []).map((ref) => findingFor(ref, names)).filter(Boolean);
+    let left = (item.refs || []).map((ref) => findingFor(ref, names, item.refs)).filter(Boolean);
     for (let found = left; found.length;) {
-      found = left.filter((f) => said.some((s) => s.by !== f.by && [...f.stems].filter((w) => s.stems.has(w)).length >= 2));
+      found = left.filter((f) => said.some((s) => s.by !== f.by && tells(s.issue, f)));
       left = left.filter((f) => !found.includes(f));
       covers.push(...found.map((f) => f.id).filter(Boolean));
       said.push(...found); // never through someone's own words: one reviewer's findings are different things
@@ -363,18 +416,17 @@ const keepSerious = (items, limit) => items.filter((item, i) => i < limit || ite
  * have said the same, so it is never shown as seen by only one.
  */
 export function enforceSynthesisIntegrity(synthesis, highFindings) {
-  const existingBlob = JSON.stringify({
-    agree: synthesis.agree,
-    conflicts: synthesis.conflicts,
-    only_one: synthesis.only_one,
-  }).toLowerCase();
-
-  const augmentedOnlyOne = [...synthesis.only_one];
+  const agree = synthesis.agree || [], conflicts = synthesis.conflicts || [];
+  const augmentedOnlyOne = [...(synthesis.only_one || [])];
   for (const hf of highFindings) {
-    const needle = hf.issue.toLowerCase().slice(0, 36);
-    const hasId = existingBlob.includes(hf.id.toLowerCase());
-    const hasText = needle.length >= 12 && existingBlob.includes(needle);
-    if (!hasId && !hasText) {
+    // A number counts only where Council itself put it. In a sentence it can be anything, like someone's own requirement F-01
+    if ([...augmentedOnlyOne, ...agree].some((item) => item.id === hf.id || item.covers?.includes(hf.id))) continue;
+    const told = augmentedOnlyOne.find((o) => o.reviewer === hf.reviewer && saysAll(o.point, hf.issue))
+      || agree.find((a) => a.reviewers?.includes(hf.reviewer) && saysAll(a.point, hf.issue));
+    if (told) {
+      if (!told.id && !agree.includes(told)) told.id = hf.id;
+      else told.covers = [...(told.covers || []), hf.id];
+    } else if (!conflicts.some((c) => (c.positions || []).some((p) => p.reviewer === hf.reviewer && saysAll(p.stance, hf.issue)))) {
       augmentedOnlyOne.unshift({
         id: hf.id,
         reviewer: hf.reviewer,
@@ -382,11 +434,6 @@ export function enforceSynthesisIntegrity(synthesis, highFindings) {
         point: `${hf.location ? `[${hf.location}] ` : ''}${hf.issue}`,
         putBack: true,
       });
-    } else if (!hasId) {
-      const match = augmentedOnlyOne.find((o) => o.point.toLowerCase().includes(needle));
-      if (match && !match.id) match.id = hf.id;
-      const shared = !match && synthesis.agree.find((a) => a.point.toLowerCase().includes(needle));
-      if (shared) shared.covers = [...(shared.covers || []), hf.id];
     }
   }
 
@@ -1334,9 +1381,10 @@ function recordJudgeUsage(provider, res, systemPrompt, payload) {
 }
 
 // A real two-answer comparison took 29s (2026-12-24), so the old 30s limits threw away work already paid for. On 2026-12-30 the first
-// one asked used up all 90s that everyone shared, and nobody else got a turn. Now each has its own time inside a longer whole.
+// one asked used up all 90s that everyone shared, and nobody else got a turn. Then 60s each cut Gemini off just before it was done: it
+// took 64 to 75s. So the first gets most of the time, the others were never that slow, and the last has all that is left.
 const COMPARE_TIME_MS = 180_000;
-const COMPARE_EACH_MS = 60_000;
+const COMPARE_TURNS_MS = [100_000, 50_000];
 
 /** Tries one model after another, starting with those that just answered: one that stalled would only stall again. */
 async function callAuthorizedSynthesizer(
@@ -1355,11 +1403,11 @@ async function callAuthorizedSynthesizer(
   const answered = (p) => results.some((r) => String(r.id || r.provider).toLowerCase() === p);
   const order = ['gemini', 'codex', 'claude']
     .filter((p) => allowedProviders.includes(p) && typeof callers[p] === 'function')
-    .sort((a, b) => answered(b) - answered(a));
-  for (const id of order) {
-    if (!customCallers && getActiveCooldown(id)) continue;
+    .sort((a, b) => answered(b) - answered(a))
+    .filter((p) => customCallers || !getActiveCooldown(p));
+  for (const [turn, id] of order.entries()) {
     const attemptCtrl = new AbortController();
-    const attemptTimer = setTimeout(() => attemptCtrl.abort(), COMPARE_EACH_MS);
+    const attemptTimer = setTimeout(() => attemptCtrl.abort(), order[turn + 1] ? COMPARE_TURNS_MS[turn] : COMPARE_TIME_MS);
     const onParentAbort = () => attemptCtrl.abort();
     if (signal) {
       if (signal.aborted) { clearTimeout(attemptTimer); break; }
@@ -2285,7 +2333,8 @@ export function reconcileVerificationReport(rawReport, originalRequirements, hig
 
   // Validate demonstrated_regressions: must have BOTH prior_behavior_evidence AND current_evidence
   const demonstratedRegressions = [];
-  const independentConcerns = [...(rawReport?.independent_concerns || [])];
+  // The verifier is never told the F-numbers, so any it writes are invented and could hide a real one
+  const independentConcerns = (rawReport?.independent_concerns || []).map(({ id, ...c }) => (id && !/^F-\d+$/i.test(id) ? { id, ...c } : c));
 
   for (const reg of rawReport?.demonstrated_regressions || []) {
     const prior = String(reg?.prior_behavior_evidence || '').trim();
@@ -2306,9 +2355,10 @@ export function reconcileVerificationReport(rawReport, originalRequirements, hig
   }
 
   // Guarantee all traceable [F-xx] HIGH findings appear in independent_concerns
-  const concernsBlob = JSON.stringify(independentConcerns).toLowerCase();
   for (const hf of highFindings) {
-    if (!concernsBlob.includes(hf.id.toLowerCase()) && !concernsBlob.includes(hf.issue.toLowerCase().slice(0, 32))) {
+    const told = independentConcerns.findIndex((c) => c.reviewer === hf.reviewer && saysAll(c.concern, hf.issue));
+    if (told >= 0) independentConcerns[told] = { ...independentConcerns[told], id: hf.id };
+    else {
       independentConcerns.push({
         id: hf.id,
         reviewer: hf.reviewer,

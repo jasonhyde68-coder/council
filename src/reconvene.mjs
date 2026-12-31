@@ -4,7 +4,7 @@ import { designGuideFor, withGuide } from './design-taste.mjs';
 import { askCost, buildSeatSystemPrompt, fanOutBlind, reviewWithoutProject } from './providers.mjs';
 import { isExcludedPath, loadCouncilIgnore, scanSecrets } from './context.mjs';
 import { writeJsonAtomic } from './workspace.mjs';
-import { explainMiss, loadSavedRun, renderDecisionBrief, restoreLabels, synthesizeAndSave } from './synthesizer.mjs';
+import { explainMiss, keepSerious, loadSavedRun, renderDecisionBrief, restoreLabels, synthesizeAndSave } from './synthesizer.mjs';
 
 const ANON_LABELS = ['Reviewer A', 'Reviewer B', 'Reviewer C', 'Reviewer D', 'Reviewer E', 'Reviewer F', 'Reviewer G'];
 
@@ -123,8 +123,9 @@ function anonymizeReviewers(results) {
 
 export function buildTableBlackboard(run, nameToAnon, anonymize) {
   const syn = run?.synthesis || {};
-  const settled = (Array.isArray(syn.agree) ? syn.agree : [])
-    .slice(0, 5)
+  // Short, but no serious warning is left out: the ones Council put back stand at the end of the list
+  const found = keepSerious(Array.isArray(syn.only_one) ? syn.only_one : [], 5);
+  const settled = keepSerious(Array.isArray(syn.agree) ? syn.agree : [], 5)
     .map((a) => anonymize(a?.point || ''))
     .filter(Boolean);
 
@@ -137,8 +138,7 @@ export function buildTableBlackboard(run, nameToAnon, anonymize) {
     settleCheck: anonymize(c?.settle_check || c?.how_to_settle || ''),
   }));
 
-  const uniqueCatches = (Array.isArray(syn.only_one) ? syn.only_one : [])
-    .slice(0, 5)
+  const uniqueCatches = found
     .map((o) => ({
       reviewer: nameToAnon.get(String(o?.reviewer || '').toLowerCase()) || 'A reviewer',
       severity: String(o?.severity || 'medium').toLowerCase(),
@@ -154,7 +154,7 @@ export function buildTableBlackboard(run, nameToAnon, anonymize) {
       c?.settle_check || c?.how_to_settle,
       ...(Array.isArray(c?.positions) ? c.positions : []).map((p) => p?.stance || p?.position),
     ]),
-    ...(Array.isArray(syn.only_one) ? syn.only_one : []).slice(0, 5).map((o) => o?.point),
+    ...found.map((o) => o?.point),
   ].map((t) => String(t || ''));
   const evidenceSlices = extractTargetedSlices(run?.workspacePath || '', sliceSourceTexts);
 

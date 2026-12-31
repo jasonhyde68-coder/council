@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { isConsensus, loadSavedRun } from '../src/synthesizer.mjs';
+import { isConsensus, loadSavedRun, renderCompactCard } from '../src/synthesizer.mjs';
 import { readFinds, tweakStep, withAdded } from '../src/finds.mjs';
 import { appWith } from './helpers/stand-ins.mjs';
 
@@ -25,6 +25,9 @@ test('it is a consensus only when several answered and nobody would do something
   assert.equal(isConsensus({ ...all.run, synthesis: { ...all.run.synthesis, against_step: undefined } }), false, 'nobody asked who was against it');
   const split = await start(t, (who) => who.slice(0, 1));
   assert.equal(isConsensus(split.run), false);
+  // Said in a chat as well, although no conflict was listed
+  assert.match(renderCompactCard(split.run), /Would do something else first: /);
+  assert.doesNotMatch(renderCompactCard(all.run), /Would do something else first/);
 });
 
 test('the words of the decision can be changed, and what the members came to stays', async (t) => {

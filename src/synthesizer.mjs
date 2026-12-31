@@ -408,8 +408,9 @@ export function creditCoveredFindings(synthesis, highFindings, refs = {}) {
   };
 }
 
+export const isSerious = (item) => Boolean(item?.id || item?.covers?.length || String(item?.severity).toLowerCase() === 'high');
 /** Keeps the first few items plus every serious one, however long the list is. */
-export const keepSerious = (items, limit) => items.filter((item, i) => i < limit || item?.id || item?.covers?.length || String(item?.severity).toLowerCase() === 'high');
+export const keepSerious = (items, limit) => items.filter((item, i) => i < limit || isSerious(item));
 
 /**
  * Puts back every serious finding the comparison does not cover. `putBack` means that nobody compared it: others may
@@ -1489,6 +1490,8 @@ export function renderCompactCard({
       for (const p of c.positions) lines.push(`  - ${p.reviewer}: ${p.stance}`);
       if (c.settle_check) lines.push(`  - *What would settle it:* ${c.settle_check}`);
     }
+    const more = synthesis.conflicts.slice(4);
+    if (more.length) lines.push(`- And on: ${more.map((c) => c.topic).join('; ')}`);
     lines.push('');
   }
 

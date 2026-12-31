@@ -1,3 +1,4 @@
+import { GLIDE_HTML, PEEK_HTML } from './glide-page.mjs';
 import { JOURNEY_HTML } from './journey-page.mjs';
 import { DEMO_HTML } from './folder-demo.mjs';
 import { DOING_HTML } from './doing-page.mjs';
@@ -20,6 +21,7 @@ import { TREE_HTML } from './tree-page.mjs';
 export const FLOW_HTML = `
     <section id="flow" aria-label="Council">
       <div id="flowStage">
+        ${GLIDE_HTML}
         <svg id="flowLines" aria-hidden="true"></svg>
         <div id="flowSeats" role="group" aria-label="Members"></div>
         <div id="flowGap" aria-hidden="true"></div>
@@ -38,6 +40,7 @@ export const FLOW_HTML = `
           <div id="flowBox"></div>
           <div id="flowDo"></div>
           <div id="flowDetails" role="region" aria-label="Details" tabindex="0"></div>
+          ${PEEK_HTML}
           <div id="flowFoot"><button id="flowLast" type="button" hidden></button></div>
         </div>
       </div>
@@ -1314,6 +1317,7 @@ function drawThreads(now) {
   dot.setAttribute('cy', on[1]);
   dot.classList.toggle('slides', left > 0);
   drawBack(zero);
+  drawGlide(zero);
   drawFork(zero);
   placeTree(zero);
   lightThread();

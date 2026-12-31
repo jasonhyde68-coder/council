@@ -394,7 +394,7 @@ function drawPath(mode) {
   const nav = flowEl('flowPath'), journey = journeyNow(mode), r = state.review, open = !journey ? '' : mode === 'work' ? journey.at : stageOpen(r);
   flow.journey = journey;
   flowEl('flow').classList.toggle('has-path', Boolean(journey));
-  if (!journey) { flow.path = ''; return nav.replaceChildren(); }
+  if (!journey) { flow.path = ''; setGlide(mode, '', {}); return nav.replaceChildren(); }
   if (mode !== 'work') flow.live = '';
   const says = journey.stages.map((s) => stageSays(s.id, s.state, r)), rows = journey.stages.map((s) => (mode === 'work' ? liveStage(s.id, s.state).rows.slice(0, 7) : stageRows(s.id, s.state, r)));
   const key = JSON.stringify([mode === 'work', flow.live, r?.runId, journey, says, rows]);
@@ -422,6 +422,7 @@ function drawPath(mode) {
     });
   }
   for (const b of nav.children) if (b.dataset.stage === open) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+  setGlide(mode, open, Object.fromEntries(journey.stages.map((s, i) => [s.id, { says: says[i], rows: rows[i] }])));
 }
 /** Pointing at a stage shows who took part, and pointing at a member shows where it did. */
 function lightPath() {
@@ -433,7 +434,7 @@ function lightPath() {
 }
 function setUpPath() {
   const nav = flowEl('flowPath');
-  const near = (e) => { const id = e.type === 'pointerleave' || e.type === 'focusout' ? '' : e.target.closest?.('.flow-stage')?.dataset.stage || ''; clearTimeout(flow.nears); const go = () => { if (id !== flow.near) { flow.near = id; nav.classList.remove('picked'); lightThread(); } }; if (e.type === 'pointerover') flow.nears = onceAtRest(go, 120); else go(); };
+  const near = (e) => { const id = e.type === 'pointerleave' || e.type === 'focusout' ? '' : e.target.closest?.('.flow-stage')?.dataset.stage || ''; clearTimeout(flow.nears); const go = () => { if (id !== flow.near) { flow.near = id; nav.classList.remove('picked'); lightThread(); glideNear(); } }; if (e.type === 'pointerover') flow.nears = onceAtRest(go, 120); else go(); };
   ['pointerover', 'pointerleave', 'focusin', 'focusout'].forEach((when) => nav.addEventListener(when, near));
   // Beside the words is out of them: what is open folds up. A button somewhere else does its own work right away
   document.addEventListener('click', (e) => {

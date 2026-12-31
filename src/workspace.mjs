@@ -743,6 +743,11 @@ const SINGLE_ACCOUNT_SEATS = {
     { id: 'gemini-redteam', provider: 'gemini', model: 'gemini-3.8-flash', reasoningEffort: 'medium', roleLens: 'red_team' },
     { id: 'gemini-minimalist', provider: 'gemini', model: 'gemini-3.5-flash-lite', reasoningEffort: 'low', roleLens: 'minimalist' },
   ],
+  grok: [
+    { id: 'grok-architect', provider: 'grok', model: 'grok-cli', reasoningEffort: 'high', roleLens: 'architect' },
+    { id: 'grok-redteam', provider: 'grok', model: 'grok-cli', reasoningEffort: 'medium', roleLens: 'red_team' },
+    { id: 'grok-minimalist', provider: 'grok', model: 'grok-cli', reasoningEffort: 'low', roleLens: 'minimalist' },
+  ],
   openrouter: [
     { id: 'or-architect', provider: 'openrouter', model: 'deepseek/deepseek-r1', reasoningEffort: 'high', roleLens: 'architect' },
     { id: 'or-redteam', provider: 'openrouter', model: 'x-ai/grok-4', reasoningEffort: 'medium', roleLens: 'red_team' },
@@ -781,7 +786,7 @@ export function buildAutoRoster(providers = {}, tier = 'balanced', options = {})
   const hostProvider = options?.hostProvider || null;
   const promoteHostOrchestrator = (list) => hostLeads(list, hostProvider);
   // What a plan covers comes first. Keys are charged per question, so they only sit down when there is no plan to use.
-  const core = ['claude', 'codex', 'gemini', 'openrouter'];
+  const core = ['claude', 'codex', 'gemini', 'grok', 'openrouter'];
   const how = accessTo(providers);
   const plans = core.filter((p) => how[p] === 'plan');
   const ready = plans.length ? plans : core.filter((p) => how[p] === 'key');

@@ -33,6 +33,7 @@ export const MODEL_PRICING_PER_1M = {
   'claude-cli': { input: 0, output: 0, billing: 'subscription' },
   'codex-cli': { input: 0, output: 0, billing: 'subscription' },
   'gemini-cli': { input: 0, output: 0, billing: 'subscription' },
+  'grok-cli': { input: 0, output: 0, billing: 'subscription' },
   'ollama:qwen2.5-coder:32b': { input: 0, output: 0, billing: 'local' },
 };
 
@@ -109,7 +110,8 @@ export function estimateSeatCostUsd(model, promptTokens = 2500, completionTokens
  */
 export function whoPays(model, provider, info = {}) {
   if (/^claude-cli:(?:claude-)?fable/i.test(model || '')) return /[ ](?:max|ultra)\b/i.test(info.planName || '') ? 'plan' : 'credits';
-  if (/^(?:claude|codex|gemini)-cli(?::|$)/i.test(model || '')) return 'plan';
+  if (/^(?:claude|codex|gemini|grok)-cli(?::|$)/i.test(model || '')) return 'plan';
+  if (provider === 'grok') return !model && info.billingType === 'plan' ? 'plan' : 'key'; // any other name is one of OpenRouter's
   if (!['claude', 'codex', 'gemini'].includes(provider) || info.billingType !== 'plan') return 'key';
   return !model || !info.apiAvailable ? 'plan' : 'key';
 }
@@ -147,7 +149,7 @@ export function estimateAskCost({ seats = [], packetTokens = 0, pricing = {}, co
   const onPlan = [];
   const onCredits = asked.filter((s) => s.onCredits).map((s) => s.provider);
   const add = (model, provider, tokens, plan = false) => {
-    const isPlanCli = plan || typeof model === 'string' && /^(?:claude|codex|gemini)-cli(?::|$)/i.test(model);
+    const isPlanCli = plan || typeof model === 'string' && /^(?:claude|codex|gemini|grok)-cli(?::|$)/i.test(model);
     const price = isPlanCli ? { input: 0, output: 0, billing: 'subscription' } : pricing[model];
     if (price && price.billing !== 'api') {
       if (price.billing === 'subscription' && !onPlan.includes(provider)) onPlan.push(provider);
@@ -160,7 +162,7 @@ export function estimateAskCost({ seats = [], packetTokens = 0, pricing = {}, co
   asked.filter((s) => !s.onCredits).forEach((s) => add(s.model, s.provider, shape(s.model), s.onPlan));
   const members = onPlan.length;
   if (asked.length >= 2) {
-    const judge = ['gemini', 'codex', 'claude'].find((p) => compareModels[p] && asked.some((s) => s.provider === p));
+    const judge = ['gemini', 'codex', 'claude', 'grok'].find((p) => compareModels[p] && asked.some((s) => s.provider === p));
     const model = compareModels[judge];
     if (model) {
       const t = shape(model);
@@ -188,7 +190,7 @@ export function currentPricing(now = new Date()) {
 }
 
 const isSubscriptionModel = (model) =>
-  /^(claude-cli|codex-cli|gemini-cli|cursor)(:|$)/i.test(String(model || '').trim());
+  /^(claude-cli|codex-cli|gemini-cli|grok-cli|cursor)(:|$)/i.test(String(model || '').trim());
 
 /** What a finished review really cost, from the token counts and charges the providers reported. */
 export function actualRunCost(results = [], judge = null, now = new Date()) {

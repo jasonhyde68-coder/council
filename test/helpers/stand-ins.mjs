@@ -6,7 +6,7 @@ const ready = (id) => ({ ready: true, cliAvailable: true, cliSignedIn: true, bil
  * Made-up members and a made-up worker for the real app: nothing leaves this computer. `sent` holds what each member was
  * given. Change `say` to change what they answer, and `say.work` to change what the worker does in its copy.
  */
-export function standIns(say = {}) {
+export function standIns(say = {}, ids = ['claude', 'codex', 'gemini']) {
   const sent = [];
   const member = (id) => async (text, opts) => {
     const job = /"council":/.test(opts.systemPrompt) ? 'lead' : /"directive_body":/.test(opts.systemPrompt) ? 'instructions' : /"do_first":/.test(opts.systemPrompt) ? 'compare' : 'review';
@@ -21,7 +21,6 @@ export function standIns(say = {}) {
     }[job];
     return { provider: id[0].toUpperCase() + id.slice(1), model: opts.modelOverride || `${id}-cli`, billing: 'subscription', usage: null, parsed: { ...usual, ...said } };
   };
-  const ids = ['claude', 'codex', 'gemini'];
   return {
     sent,
     say,

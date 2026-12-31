@@ -43,7 +43,7 @@ test('a plan pays only when the call really goes through the plan', () => {
   assert.equal(planPays('', 'claude', { billingType: 'api', apiAvailable: true }), false);
   assert.equal(planPays('deepseek/deepseek-r1', 'openrouter', { billingType: 'api' }), false);
   assert.deepEqual(defaultModels({ claude: planAndKey.claude, codex: { billingType: 'plan', model: 'ChatGPT app default' }, gemini: { billingType: 'api', model: 'gemini-4-neon (fallback: gemini-3.8-flash)' } }),
-    { claude: 'claude-cli', codex: 'codex-cli', gemini: 'gemini-4-neon' });
+    { claude: 'claude-cli', codex: 'codex-cli', gemini: 'gemini-4-neon', grok: '' });
 });
 
 test('the cost before sending: nothing on plans, and a real price as soon as a key is charged', () => {

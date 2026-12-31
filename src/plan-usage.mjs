@@ -173,7 +173,7 @@ export function endAll(child, { now = false } = {}) {
 /** How to start an app: on Windows some are small scripts that need a command window. */
 export function starting(exe) {
   const shell = process.platform === 'win32' && /\.(cmd|bat)$/i.test(exe);
-  return { program: shell ? `"${exe}"` : exe, options: { windowsHide: true, env: { ...process.env, COUNCIL_ACTIVE: '1' }, shell } };
+  return { program: shell ? `"${exe}"` : exe, options: { windowsHide: true, env: { ...process.env, COUNCIL_ACTIVE: '1', XAI_API_KEY: undefined }, shell } }; // with that key, Grok would say it is signed in without a plan
 }
 
 export function askAntigravity(exe, { args = ['usage'], background = false } = {}) {

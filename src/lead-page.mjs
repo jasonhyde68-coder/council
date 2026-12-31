@@ -1288,7 +1288,7 @@ let payingFor = false; // whether the list of plans to sign in to is open
 const tableUnset = () => Boolean(standaloneCfg ? !state.tableSet : inEditor && nobodyYet());
 const freePlaces = () => (tableUnset() ? 3 : sitting);
 const sofar = () => (state.recentRuns?.length || 0) + (state.left?.earlier?.length || 0);
-const AIS = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', openrouter: 'OpenRouter' };
+const AIS = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', grok: 'Grok', openrouter: 'OpenRouter' };
 const inWords = (list, last = ' and ') => (list.length < 2 ? list.join('') : list.slice(0, -1).join(', ') + last + list.at(-1));
 async function setMyTable(useKeys) {
   if (table === 'looking') return;
@@ -1350,7 +1350,7 @@ function tableSays() {
   if (!tableUnset() && table && table.at !== sofar()) { table = null; payingFor = false; }
   if (!table && !tableUnset()) return nothingYet() && !busyWith() ? ['Your Council is ready', say('Every member answers blind. You get one next step.', 'Each member answers on its own. You get one next step.'), firstSteps()] : null;
   if (payingFor || now === 'none') {
-    const open = ['claude', 'codex', 'gemini'].filter((id) => table.how[id] !== 'plan');
+    const open = ['claude', 'codex', 'gemini', 'grok'].filter((id) => table.how[id] !== 'plan');
     return [say('Connect a provider', 'Which of these do you already pay for?'),
       now === 'none' ? say('No signed-in CLI or key found on this machine.', 'Nothing is signed in on this computer yet. You sign in once, on its own page.') : say('Sign in to its CLI, or add a key.', 'You sign in once, on its own page.'),
       [...open.map((id) => [id === 'codex' ? 'ChatGPT' : AIS[id], signInFor(id)]), ['I have a key', signInFor('key')],

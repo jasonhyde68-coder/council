@@ -468,7 +468,7 @@ function orbsChanged(view) {
 }
 
 /** The color of each AI: in its badge, and in the light it throws on the rim. */
-const ORB_COLORS = { claude: '#d97757', codex: '#10a37f', gemini: '#7b7ceb', openrouter: '#e0659b', cursor: '#22c7d6', other: '#94a3b8', lead: '#eab308' };
+const ORB_COLORS = { claude: '#d97757', codex: '#10a37f', gemini: '#7b7ceb', grok: '#a3b83a', openrouter: '#e0659b', cursor: '#22c7d6', other: '#94a3b8', lead: '#eab308' };
 /**
  * The voice of each AI: how high its five bars stand, and the two colors they run between.
  * Council's own drawing. A company's logo may only be used with its permission.
@@ -477,6 +477,7 @@ const VOICES = {
   claude: [[11, 20, 26, 20, 11], '#f2b59e', '#d97757'],
   codex: [[10, 16, 22, 26, 15], '#7ae5c8', '#10a37f'],
   gemini: [[23, 11, 8, 11, 23], '#9b72cb', '#4285f4'],
+  grok: [[18, 26, 10, 26, 18], '#dbe89a', '#a3b83a'],
   openrouter: [[14, 24, 12, 24, 14], '#f7b5d0', '#e0659b'],
   cursor: [[13, 21, 16, 21, 13], '#9cf0f7', '#22c7d6'],
   other: [[12, 20, 14, 20, 12], '#d5dde8', '#94a3b8'],

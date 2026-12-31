@@ -58,6 +58,13 @@ export function readAntigravityModels(text) {
   return models.size ? { plan: '', models: [...models.values()] } : null;
 }
 
+/** `grok models` names them in a list, the usual one with a star. For somebody who is not signed in it lists others, and those say nothing. */
+export function readGrokModels(text) {
+  if (!/you are logged in/i.test(text || '')) return null;
+  const models = [...String(text).matchAll(/^\s*[*-] ([\w.:-]+)/gm)].map(([, id]) => ({ id: words(id, 80), name: words(id, 40).replace(/^grok-(?=\d)/, 'Grok ').replace(/-/g, ' '), about: '' }));
+  return models.length ? { plan: '', models, usual: String(text).match(/^\s*\* ([\w.:-]+)/m)?.[1] || null } : null;
+}
+
 /** OpenRouter's public price list, without the models that make pictures or sound. Prices are in USD per 1M tokens. */
 export function readOpenRouterModels(answer) {
   const models = (Array.isArray(answer?.data) ? answer.data : []).flatMap((m) => {
@@ -150,6 +157,14 @@ export function askAntigravityModels(exe, { args = ['models'], background = fals
   });
 }
 
+export function askGrokModels(exe, { args = ['models'], background = false } = {}) {
+  return new Promise((resolve, reject) => {
+    const { program, options } = starting(exe);
+    const child = execFile(program, args, { ...options, timeout: GIVE_UP_MS }, (err, stdout) => (err ? reject(err) : resolve(readGrokModels(stdout))));
+    if (background) letGo(child);
+  });
+}
+
 async function askOpenRouterFor(what, key, fetchImpl) {
   const res = await fetchImpl(`https://openrouter.ai/api/v1/${what}`, { headers: key ? { authorization: `Bearer ${key}` } : {}, signal: AbortSignal.timeout(GIVE_UP_MS) });
   return res.ok ? res.json() : null;
@@ -202,6 +217,7 @@ export function getPlanModels(now = new Date()) {
     claude: of('claude'),
     codex: of('codex'),
     gemini: of('gemini'),
+    grok: of('grok'),
     openrouter: { balance: describeBalance(saved.balance, now), planModels: openRouterPicks(saved.openrouter?.models) },
   };
 }
@@ -225,12 +241,13 @@ export function forgetPlanModels(id) {
   } catch { /* there was nothing saved */ }
 }
 /** Asks again what has grown old: names of models after an hour, OpenRouter's price list after a day, a balance after a minute. */
-export function refreshPlanModels({ claude, codex, gemini, openrouterKey } = {}, { background = false, afterAnswer = false, fetchImpl = fetch } = {}) {
+export function refreshPlanModels({ claude, codex, gemini, grok, openrouterKey } = {}, { background = false, afterAnswer = false, fetchImpl = fetch } = {}) {
   const saved = readSaved();
   const jobs = [
     ['claude', claude, HOUR, () => askClaudeModels(claude, { background })],
     ['codex', codex, HOUR, () => askCodexModels(codex, { background })],
     ['gemini', gemini, HOUR, () => askAntigravityModels(gemini, { background })],
+    ['grok', grok, HOUR, () => askGrokModels(grok, { background })],
     ['openrouter', openrouterKey, 24 * HOUR, async () => readOpenRouterModels(await askOpenRouterFor('models', '', fetchImpl))],
     ['balance', openrouterKey, afterAnswer ? 0 : 55_000, () => askOpenRouterBalance(openrouterKey, { fetchImpl })],
   ];

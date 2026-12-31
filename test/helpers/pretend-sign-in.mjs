@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const PAGES = { claude: 'https://claude.ai/oauth/authorize?made=up', codex: 'https://auth.openai.com/oauth/authorize?made=up', gemini: 'https://accounts.google.com/o/oauth2/auth?made=up' };
+const PAGES = { claude: 'https://claude.ai/oauth/authorize?made=up', codex: 'https://auth.openai.com/oauth/authorize?made=up', gemini: 'https://accounts.google.com/o/oauth2/auth?made=up', grok: 'https://auth.x.ai/oauth2/authorize?made=up' };
 const me = fileURLToPath(import.meta.url);
 
 /** These made-up apps, for Council and for a test that plays the person. */
@@ -37,6 +37,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === me) {
     if (id === 'claude') console.log(JSON.stringify({ loggedIn: Boolean(who), email: who || undefined }));
     else console.log(!who ? 'Not logged in' : id === 'codex' ? 'Logged in using ChatGPT' : `Signed in as ${who} (Google OAuth).`);
     process.exit(who ? 0 : 1);
+  }
+  if (command === 'models') { // Grok says it above its models, and ends well either way
+    console.log((account() ? 'You are logged in with grok.com.' : 'You are not authenticated.') + '\n\nDefault model: grok-4.7\n\nAvailable models:\n  * grok-4.7 (default)');
+    process.exit(0);
   }
   if (command === 'logout') { fs.rmSync(file('account'), { force: true }); process.exit(0); }
   if (id === 'gemini' && account()) { console.log(`Signed in as ${account()} (Google OAuth).`); process.exit(0); }

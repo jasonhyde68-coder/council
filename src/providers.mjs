@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFile, execFileSync, spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { describePlan, formatResetTime, getPlanUsage, getUsualModels, planIsOpenSince, readClaudeUsage, refreshPlanUsage, savePlanUsage } from './plan-usage.mjs';
 import { asksIn, designGuideFor, withGuide } from './design-taste.mjs';
@@ -590,7 +591,7 @@ export function clearProviderCooldown(providerId) {
 /** The model each provider uses when none is picked, which is also the one that compares the answers. */
 export function defaultModels(providers = checkProviderStatus()) {
   const pick = (p) => (planPays('', p, providers[p]) ? `${p}-cli` : String(providers[p]?.model || '').split(' ')[0]);
-  return { claude: pick('claude'), codex: pick('codex'), gemini: pick('gemini') };
+  return { claude: pick('claude'), codex: pick('codex'), gemini: pick('gemini'), grok: pick('grok') };
 }
 
 /** What a question will cost, before it is sent. The label says it in one line. */
@@ -611,9 +612,9 @@ export function askCost({ seats = null, selectedModels = [], providers = checkPr
 }
 export const describeAskCost = (options) => askCost(options).label;
 
-/** The app on this computer that someone signs in to, for Claude, Codex or Antigravity. */
+/** The app on this computer that someone signs in to, for Claude, Codex, Antigravity or Grok. */
 export function appToSignIn(id) {
-  const exe = { claude: findLocalClaudeExe, codex: findLocalCodexExe, gemini: findLocalAgyExe }[id]();
+  const exe = { claude: findLocalClaudeExe, codex: findLocalCodexExe, gemini: findLocalAgyExe, grok: findLocalGrokExe }[id]();
   return exe ? { exe } : null;
 }
 
@@ -671,11 +672,20 @@ function filesSaySignedIn(p) {
         fs.existsSync(path.join(home, '.gemini', 'google_accounts.json'))
       );
     }
+    if (p === 'grok') return fs.existsSync(path.join(grokHome(), 'auth.json')); // that it is there is enough: what is in it is never read
   } catch {
     return false;
   }
   return false;
 }
+
+/** Grok's own app. Its installer puts it in its own folder, which an app that was already open does not have on its PATH yet. */
+export function findLocalGrokExe() {
+  if (process.env.COUNCIL_GROK_BIN) return fs.existsSync(process.env.COUNCIL_GROK_BIN) ? process.env.COUNCIL_GROK_BIN : '';
+  const own = path.join(grokHome(), 'bin', process.platform === 'win32' ? 'grok.exe' : 'grok');
+  return fs.existsSync(own) ? own : findLocalCliOnPath('grok');
+}
+const grokHome = () => process.env.GROK_HOME || path.join(os.homedir(), '.grok');
 
 export function findCursorAgent() {
   const exe = process.env.COUNCIL_CURSOR_BIN || findLocalCliOnPath('cursor-agent');
@@ -694,7 +704,7 @@ export function askPlansWhatIsLeft({ afterAnswer = false, background = false } =
   return Promise.all([
     refreshPlanUsage({ gemini, codex }, { maxAgeMs: afterAnswer ? 0 : 55_000, background }),
     refreshPlanModels(
-      { gemini, codex, claude: uses('CLAUDE') && checkCliSignedIn('claude') && findLocalClaudeExe(), openrouterKey: resolveSecretKey(['OPENROUTER_API_KEY']) },
+      { gemini, codex, grok: checkCliSignedIn('grok') && findLocalGrokExe(), claude: uses('CLAUDE') && checkCliSignedIn('claude') && findLocalClaudeExe(), openrouterKey: resolveSecretKey(['OPENROUTER_API_KEY']) },
       { afterAnswer, background }
     ),
   ]);
@@ -702,6 +712,7 @@ export function askPlansWhatIsLeft({ afterAnswer = false, background = false } =
 
 export function checkProviderStatus() {
   const cursor = Boolean(findCursorAgent());
+  const grokExe = Boolean(findLocalGrokExe()), grokSignedIn = grokExe && checkCliSignedIn('grok');
   const service = ownService();
   const claudeKey = Boolean(resolveSecretKey(['ANTHROPIC_API_KEY']));
   const openrouterKey = Boolean(resolveSecretKey(['OPENROUTER_API_KEY']));
@@ -737,6 +748,7 @@ export function checkProviderStatus() {
     : null);
   const cdClaude = getActiveCooldown('claude') || usedUp('claude', claudeKey || openrouterKey);
   const cdCodex = getActiveCooldown('codex') || usedUp('codex', openaiKey);
+  const cdGrok = getActiveCooldown('grok');
   const cdGemini = getActiveCooldown('gemini') || usedUp('gemini', geminiKey);
   // Real numbers say more than a warning found in an app's messages.
   const warnClaude = plans.claude ? null : getActiveCliWarning('claude');
@@ -750,6 +762,23 @@ export function checkProviderStatus() {
       ready: cursor && !getActiveCooldown('cursor'), cliAvailable: cursor,
       transport: cursor ? 'Cursor Agent · check sign-in in Cursor' : 'Install cursor-agent',
       model: 'cursor:auto', billingType: 'unknown', billingLabel: 'Cursor usage',
+    },
+    // Only with its own plan. With a key, Grok is one of the models OpenRouter has.
+    grok: {
+      ready: grokSignedIn && !cdGrok,
+      cooldownUntil: cdGrok?.resetLabel || null,
+      limitNote: cdGrok ? describeLimit(cdGrok) : null,
+      planQuota: null, // its app cannot tell other programs yet what is left
+      usualModel: offers.grok.usual,
+      usualModelSource: 'Plan selection',
+      ...named('grok'),
+      cliAvailable: grokExe,
+      cliSignedIn: grokSignedIn,
+      apiAvailable: false,
+      billingType: grokExe ? 'plan' : 'none',
+      billingLabel: grokExe ? 'Plan (Grok CLI)' : 'Not configured',
+      transport: cdGrok ? `cooldown until ${cdGrok.resetLabel}` : grokExe ? 'Local Grok CLI (Plan)' : 'missing grok CLI',
+      model: 'grok-cli',
     },
     openrouter: {
       ready: openrouterKey && !getActiveCooldown('openrouter'), model: 'deepseek/deepseek-r1',
@@ -1018,7 +1047,7 @@ export function noteClaudeUsage(said, { usualModel = false } = {}) {
 const SWITCH_UNKNOWN = /unknown (option|flag|argument)|flag provided but not defined|unexpected argument/i;
 
 /** Runs an app in an empty folder and hands back everything it said. */
-function runApp(exe, args, { room, signal, input = '', name, onLine = null }) {
+function runApp(exe, args, { room, signal, input = '', name, onLine = null, env = {} }) {
   const shell = process.platform === 'win32' && /\.(cmd|bat)$/i.test(exe);
   const quote = (s) => (shell && (!s || /\s/.test(s)) ? `"${s}"` : s);
   return new Promise((resolve, reject) => {
@@ -1026,7 +1055,7 @@ function runApp(exe, args, { room, signal, input = '', name, onLine = null }) {
       cwd: room,
       windowsHide: true,
       shell,
-      env: { ...process.env, COUNCIL_ACTIVE: '1' },
+      env: { ...process.env, COUNCIL_ACTIVE: '1', ...env },
     });
     const onAbort = () => { child.kill(); reject(new Error(`${name} timed out`)); };
     if (signal) signal.addEventListener('abort', onAbort, { once: true });
@@ -1483,6 +1512,58 @@ export async function callGemini(
   throw new Error(`Gemini failed: ${lastErr}`);
 }
 
+/** Grok takes over the settings, tools and memories of other apps by itself. A member gets none of that. An API key would be charged for each question, so the plan never sees one. */
+const GROK_ALONE = {
+  ...Object.fromEntries(['CLAUDE', 'CURSOR'].flatMap((app) => ['AGENTS', 'HOOKS', 'MCPS', 'RULES', 'SKILLS'].map((what) => [`GROK_${app}_${what}_ENABLED`, '0']))),
+  GROK_MEMORY: '0', GROK_SUBAGENTS: '0', GROK_WORKFLOWS: '0', XAI_API_KEY: undefined,
+  GROK_TURN_SUMMARY: '0', GROK_SESSION_RECAP: '0', // each would ask a model once more, for a list nobody looks at
+};
+/** It only reads what it is handed. The first line leaves it no tools at all; the rules after it hold if a later Grok has new ones. */
+const GROK_MAY_NOT = ['--tools', 'read_file', '--disallowed-tools', 'read_file,search_tool,use_tool',
+  ...['Bash', 'Edit', 'Write', 'Read', 'Grep', 'WebFetch', 'WebSearch', 'MCPTool', 'Task'].flatMap((what) => ['--deny', what])];
+
+async function callGrokCli(packetText, { signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, modelOverride, reasoningEffort, images = [], report = null } = {}) {
+  const exe = findLocalGrokExe();
+  if (!exe) throw new Error('The Grok app is not on this computer. Install it and sign in, or pick Grok under OpenRouter.');
+  if (images.length) throw new Error('Grok takes no pictures through Council yet.');
+  const asked = modelOverride?.startsWith('grok-cli:') ? modelName(modelOverride.slice('grok-cli:'.length).trim()) : '';
+  const effort = thinking(reasoningEffort).replace('max', 'xhigh'); // its own highest level
+  const room = fs.mkdtempSync(path.join(os.tmpdir(), 'council-grok-')), session = randomUUID();
+  let ran = false;
+  try {
+    fs.writeFileSync(path.join(room, 'instructions.txt'), systemPrompt, 'utf8');
+    const out = await runApp(exe, ['-p', '-', '--output-format', 'streaming-json', '--system-prompt-file', path.join(room, 'instructions.txt'),
+      ...GROK_MAY_NOT, '--disable-web-search', '--no-memory', '--no-subagents', '--no-plan', '--no-auto-update', '--verbatim',
+      '--permission-mode', 'dontAsk', '--session-id', session, ...(effort ? ['--effort', effort] : []), ...(asked ? ['--model', asked] : [])],
+    { room, signal, input: packetText, name: 'Grok CLI', onLine: readsAlong('grok', report), env: GROK_ALONE });
+    const said = eachJson(out.stdout), end = said.filter((m) => m.type === 'end').at(-1);
+    ran = Boolean(end);
+    const text = said.filter((m) => m.type === 'text').map((m) => m.data || '').join('').trim();
+    const wrong = said.filter((m) => m.type === 'error').at(-1)?.message || end?.error || (out.code || !end ? out.stderr.trim() || 'it stopped early' : '');
+    inspectCliOutputForWarnings('grok', out.stderr, wrong || text, Boolean(wrong), `${systemPrompt}\n\n${packetText}`);
+    if (/not (?:signed|logged) in|not authenticated/i.test(wrong)) {
+      noteSignedIn('grok', false);
+      throw new Error('Grok needs you to sign in again.');
+    }
+    if (SWITCH_UNKNOWN.test(wrong)) throw new Error('This Grok app is too old for Council. "grok update" in a terminal brings it up to date.');
+    if (wrong) throw new Error(`Grok CLI failed (${out.code}): ${String(wrong).slice(-240)}`);
+    // It says which models it used. One it does not list, or several at once, is not taken for the one that answered: then the name stays unconfirmed.
+    const used = Object.keys(end.modelUsage || {}), known = used.length === 1 && getPlanModels().grok.planModels.some((m) => m.id === used[0]);
+    const which = !used.length || used.includes(asked) ? asked : known ? used[0] : '', model = which ? `grok-cli:${which}` : 'grok-cli';
+    return { provider: 'Grok', model, rawText: text, parsed: readAnswer(text, { model, ranOut: end.stopReason === 'max_tokens', reason: end.stopReason }), usage: null, billing: 'subscription' };
+  } finally {
+    // It keeps every talk, and the question once more beside it, under the name of the folder. These were Council's, so they go, and nobody waits for that.
+    const kept = path.join(grokHome(), 'sessions', encodeURIComponent(room));
+    const gone = ran ? runApp(exe, ['sessions', 'delete', session], { room: os.tmpdir(), signal: AbortSignal.timeout(20_000), name: 'Grok CLI', env: GROK_ALONE }).catch(() => {}) : Promise.resolve();
+    gone.then(() => Promise.all([kept, room].map((dir) => fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 })))).catch(() => {}); // after a stop it can still have them open
+    try { fs.rmSync(room, { recursive: true, force: true }); } catch { /* the system clears its own temp folder */ }
+  }
+}
+/** A name with a maker in it, like x-ai/grok-4.7, is one of OpenRouter's and paid per question. Without one it is always the plan. */
+export async function callGrok(packetText, options = {}) {
+  return /\//.test(options.modelOverride || '') ? callOpenRouter(packetText, options) : callGrokCli(packetText, options);
+}
+
 export async function callCursor(packetText, {
   signal, systemPrompt = REVIEWER_SYSTEM_PROMPT, modelOverride = 'cursor:auto', images = [],
 } = {}) {
@@ -1659,7 +1740,7 @@ export async function fanOutBlind(
     custom: callCustom,
     openrouter: callOpenRouter,
     deepseek: callOpenRouter,
-    grok: callOpenRouter,
+    grok: callGrok,
     qwen: callOpenRouter,
   };
 

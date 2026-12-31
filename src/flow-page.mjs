@@ -68,8 +68,8 @@ export const STRANDS_CSS = String.raw`
 export const FLOW_CSS = String.raw`
 ${STRANDS_CSS}
 /* The colors of the AIs, for threads and signatures */
-.one-screen{--ai-claude:#d07a52;--ai-codex:#0f8f6e;--ai-gemini:#6a66d9;--ai-openrouter:#c2528a;--ai-cursor:#12899a;--ai-other:#6b7a90;--serif:Georgia,"Times New Roman",serif}
-.one-screen.dark{--ai-claude:#f0a17e;--ai-codex:#5fcaa8;--ai-gemini:#aaa7ff;--ai-openrouter:#f29ac4;--ai-cursor:#6fd6e2;--ai-other:#adb8c8}
+.one-screen{--ai-claude:#d07a52;--ai-codex:#0f8f6e;--ai-gemini:#6a66d9;--ai-grok:#71801c;--ai-openrouter:#c2528a;--ai-cursor:#12899a;--ai-other:#6b7a90;--serif:Georgia,"Times New Roman",serif}
+.one-screen.dark{--ai-claude:#f0a17e;--ai-codex:#5fcaa8;--ai-gemini:#aaa7ff;--ai-grok:#cbdc78;--ai-openrouter:#f29ac4;--ai-cursor:#6fd6e2;--ai-other:#adb8c8}
 .one-screen #flow{display:none}
 body.one-screen.flow-on main.workspace>#viewStart{display:none!important}
 body.one-screen.flow-on #mobileActionDock{display:none}
@@ -714,7 +714,7 @@ function leftWord([number, tone]) {
   return n;
 }
 /** The signature of an AI: one oval, turned round and round. The same one for the same AI, wherever it stands. */
-const SIGNS = { claude: [16, 5.6, 17, -13.5, 23, -12], codex: [16, 14.4, 21.6, -8.6, 54, -12], gemini: [16, 8.6, 20, -10, 0, 0], openrouter: [9, 4.2, 27, 0, 0, 0], cursor: [14, 11.5, 11.5, -17, 0, 0], other: [12, 7, 26, -3, 30, 0] };
+const SIGNS = { claude: [16, 5.6, 17, -13.5, 23, -12], codex: [16, 14.4, 21.6, -8.6, 54, -12], gemini: [16, 8.6, 20, -10, 0, 0], grok: [8, 14, 8, -18, 30, -18], openrouter: [9, 4.2, 27, 0, 0, 0], cursor: [14, 11.5, 11.5, -17, 0, 0], other: [12, 7, 26, -3, 30, 0] };
 function signature(kind, name = '') {
   const [n, rx, ry, out, tilt, about] = SIGNS[kind] || SIGNS.other;
   let ovals = '';

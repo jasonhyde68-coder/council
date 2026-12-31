@@ -120,7 +120,7 @@ function seatsOf(r) {
   const now = state.seats || [], all = everyoneAsked(r);
   const here = answersAtSeats(r, now);
   if (here.filter(Boolean).length === all.length) return r?.fromLead && r.work ? partOfLeadWork(r, now, here) : now;
-  const known = (text) => { const ai = String(text || '').toLowerCase().split(/[ #(:/-]/)[0]; return ['claude', 'codex', 'gemini', 'openrouter', 'cursor', 'custom'].includes(ai) ? ai : ''; };
+  const known = (text) => { const ai = String(text || '').toLowerCase().split(/[ #(:/-]/)[0]; return ['claude', 'codex', 'gemini', 'grok', 'openrouter', 'cursor', 'custom'].includes(ai) ? ai : ''; };
   const own = all.sort((a, b) => String(a.name).localeCompare(String(b.name))).map((a) => ({ provider: known(a.id) || known(a.name) || String(a.name).toLowerCase(), model: a.model || '', roleLens: a.lens || 'neutral', ...(a.place ? { id: a.place } : {}), then: true }));
   // The first one has the middle row, and the others come in turn above and below it
   const rows = own.map((_, i) => i), fromTop = [...rows.filter((i) => i % 2).reverse(), ...rows.filter((i) => i % 2 === 0)], seats = [];

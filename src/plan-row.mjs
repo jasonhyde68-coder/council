@@ -136,7 +136,7 @@ const backWords = (back) => back ? say('Reset ' + back, 'Back ' + atTime(back)) 
 /** Two members on one plan share what is left of it. */
 const samePlan = (a, b) => a.provider === b.provider && paidBy(a) === paidBy(b);
 
-const AI_ORDER = ['claude', 'codex', 'gemini', 'openrouter', 'cursor', 'custom'];
+const AI_ORDER = ['claude', 'codex', 'gemini', 'grok', 'openrouter', 'cursor', 'custom'];
 /** One name per plan with its number, always in the same order, so each number stays where it was. After them the AIs this computer has that do not sit at the table yet.
     Before there is a table, only who is signing in stands here. */
 function drawPlanRow(show) {
@@ -181,7 +181,7 @@ function drawPlanRow(show) {
     chip.setAttribute('aria-label', (at < 0 ? 'Add ' + name + ' as a member. ' : name + ': ') + (needs || !pq ? chip.lastChild.textContent || 'Plan' : planLeftWords(pq, true)));
     if (show) chip.dataset.plan = at < 0 ? seat.provider : String(at);
     // Signing in, and with another account, is all done here. Someone else who cannot answer, or is not there yet: their seat has the next step
-    const account = standaloneCfg && ['plan', 'credits'].includes(paidBy(seat)) && ['claude', 'codex', 'gemini'].includes(seat.provider) && state.providers?.[seat.provider]?.cliSignedIn;
+    const account = standaloneCfg && ['plan', 'credits'].includes(paidBy(seat)) && ['claude', 'codex', 'gemini', 'grok'].includes(seat.provider) && state.providers?.[seat.provider]?.cliSignedIn;
     chip.onclick = () => {
       if (at < 0) return chooseChair(state.seats.length, seat.provider);
       if (signIn) return pressSignIn(seat.provider);

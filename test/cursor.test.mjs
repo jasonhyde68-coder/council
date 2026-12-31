@@ -13,7 +13,7 @@ function box({ long = 300 } = {}) {
   const row = { lastChild: fold, contains: (n) => n === words || n === title };
   fold.parentElement = row;
   const unfolded = { id: 'a' };
-  const on = runInNewContext(code + ';({ unroll, wheeled })', { unfolded, bandRow: () => row, restsNow: () => true, unfold: (id) => { unfolded.id = id; }, Math });
+  const on = runInNewContext(code + ';({ unroll, wheeled })', { unfolded, clearTimeout, bandRow: () => row, restsNow: () => true, unfold: (id) => { unfolded.id = id; }, Math });
   let now = 1000;
   return { fold, unfolded, move: (y) => on.unroll({ clientY: y, target: words }),
     turn: (by, { later = 10, ...more } = {}) => on.wheeled({ deltaX: 0, deltaY: by, deltaMode: 0, target: words, timeStamp: now += later, ...more }) };
@@ -49,4 +49,11 @@ test('the wheel reads to the end first, and only a new turn closes the box', () 
   const zoom = box();
   zoom.turn(-50, { later: 1000, ctrlKey: true });
   assert.equal(zoom.unfolded.id, 'a', 'making the page bigger is no way of leaving');
+});
+
+test('a wheel that turns calls off what was about to open', () => {
+  const { unfolded, turn } = box();
+  Object.assign(unfolded, { id: '', next: 'a' });
+  turn(40);
+  assert.deepEqual([unfolded.id, unfolded.next], ['', '']);
 });

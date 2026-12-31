@@ -272,7 +272,7 @@ function followMouse(e) {
   const EDGE = 54, SLOW = 40, FAST = 360, list = e.target.closest?.('.btn') ? null : scrollsAround(e.target);
   if (list !== follow.list) { followStop(); follow.list = list; }
   if (!list) return;
-  const r = list.getBoundingClientRect(), edge = Math.min(EDGE, r.height / 4), low = edge - (r.bottom - e.clientY), high = edge - (e.clientY - r.top), deep = Math.max(low, high) / edge;
+  const r = list.getBoundingClientRect(), edge = list.id === 'flowBands' ? 9 : Math.min(EDGE, r.height / 4) /* the lowest card has to stay where it is while somebody points at it */, low = edge - (r.bottom - e.clientY), high = edge - (e.clientY - r.top), deep = Math.max(low, high) / edge;
   if (deep <= 0 || e.clientX > r.right - 14) return followStop(); // on the bar they scroll by hand
   follow.speed = (low > high ? 1 : -1) * (SLOW + (FAST - SLOW) * Math.min(1, deep) ** 2);
   if (follow.frame) return;

@@ -70,10 +70,10 @@ ${STRANDS_CSS}
 .one-screen #flow{display:none}
 body.one-screen.flow-on main.workspace>#viewStart{display:none!important}
 body.one-screen.flow-on #mobileActionDock{display:none}
-body.one-screen.flow-on .footer{border:0;background:none;backdrop-filter:none}
+body.one-screen.flow-on .footer{position:relative;box-sizing:border-box;height:10px;padding-block:0;border:0;background:none;backdrop-filter:none} /* a message comes and goes without moving the page */
 body.one-screen.flow-on .footer>div{display:none!important} /* the keys are under the question mark in the menu */
 body.one-screen .footer .toast{color:var(--muted);font-family:inherit;font-size:12.5px}
-body.one-screen.flow-on .footer .toast{margin:0 auto}
+body.one-screen.flow-on .footer .toast{position:absolute;left:18px;bottom:8px;max-width:calc(50vw - 120px);line-height:18px}
 body.one-screen.flow-on:has(#flowBands.opens) .footer .toast{visibility:hidden} /* an open band needs that room */
 body.one-screen.flow-on.went-wrong:has(#flowBands.opens) .footer .toast{visibility:visible;padding:6px 12px;border-radius:10px;background:var(--card);color:var(--ink);pointer-events:none}
 @media (max-width:480px){body.one-screen:has(#flow) header.topbar{padding-bottom:7px}}

@@ -18,9 +18,9 @@ export function memberChoices(provider, info = {}, catalog = [], price = () => '
   const covered = [];
   const extra = [];
   const more = [];
-  const plan = info.planName || { claude: 'Claude', codex: 'ChatGPT', gemini: 'Gemini' }[provider] || '';
+  const plan = info.planName || { claude: 'Claude', codex: 'ChatGPT', gemini: 'Gemini', grok: 'Grok' }[provider] || '';
 
-  if (['claude', 'codex', 'gemini'].includes(provider)) {
+  if (['claude', 'codex', 'gemini', 'grok'].includes(provider)) {
     const said = Array.isArray(info.planModels) ? info.planModels : [];
     const inApp = said.length
       ? said.map((m) => ({ value: app + ':' + m.id, also: m.also ? app + ':' + m.also : '', name: m.name, note: m.about, older: m.older }))

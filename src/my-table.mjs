@@ -12,7 +12,7 @@ export function accessTo(providers = {}) {
     if (p.cliAvailable && !p.cliSignedIn) return 'signin';
     return resting ? 'resting' : 'none';
   };
-  return Object.fromEntries(['claude', 'codex', 'gemini', 'openrouter'].map((id) => [id, how(providers[id])]));
+  return Object.fromEntries(['claude', 'codex', 'gemini', 'grok', 'openrouter'].map((id) => [id, how(providers[id])]));
 }
 
 /**

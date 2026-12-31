@@ -97,6 +97,11 @@ export const READ_LINE = {
     else if (item?.type === 'command_execution') report.doing('looking');
     else if (item?.type === 'agent_message') report.writes(item.text || '', { fresh: true });
   },
+  grok(m, report) {
+    if (m.type === 'thought') report.thinks(m.data || '');
+    else if (m.type === 'text') report.writes(m.data || '');
+    else if (m.type === 'tool_call') report.doing('looking');
+  },
   antigravity(m, report) {
     const s = m.event === 'step_update' ? m.step_update : null;
     if (s?.step_type === 'tool') report.doing('looking');

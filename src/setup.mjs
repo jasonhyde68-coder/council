@@ -291,7 +291,7 @@ export function setupWords({ providers = {}, apps = [], failed = [], added = '',
     none: ['○', 'not found on this computer'],
   };
   const line = ([mark, text], name) => `  ${mark} ${name.padEnd(12)} ${text}`;
-  const own = Object.entries({ claude: 'Claude', codex: 'Codex', gemini: 'Antigravity', openrouter: 'OpenRouter' })
+  const own = Object.entries({ claude: 'Claude', codex: 'Codex', gemini: 'Antigravity', grok: 'Grok', openrouter: 'OpenRouter' })
     .filter(([id]) => id !== 'openrouter' || how[id] !== 'none')
     .map(([id, name]) => line(how[id] === 'resting' ? ['○', `signed in, at its limit${providers[id]?.cooldownUntil ? ` until ${providers[id].cooldownUntil}` : ''}`] : words[how[id]], name));
   const inside = apps.map((app) => {

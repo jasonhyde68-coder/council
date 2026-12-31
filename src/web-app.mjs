@@ -2371,7 +2371,7 @@ document.getElementById('pairForm').onsubmit = async (e) => {
         const codexFound = lookForCodexApp(); // goes on while the project is looked up
         // Nobody starts with yesterday's numbers. An app that takes too long does not hold up the page: its number follows.
         const plansKnown = Promise.race([
-          Promise.all([codexFound.then(() => whatIsLeft({ background: true })).catch(() => {}), whoIsIn(['gemini'])]),
+          Promise.all([codexFound.then(() => whatIsLeft({ background: true })).catch(() => {}), whoIsIn(['gemini', 'grok'])]),
           new Promise((next) => setTimeout(next, PLANS_FIRST_MS).unref()),
         ]);
         const devMem = loadDeveloperMemory(councilHome);

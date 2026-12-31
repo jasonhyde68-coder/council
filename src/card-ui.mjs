@@ -95,6 +95,7 @@ export const MODEL_CATALOG = [
   { group: 'Gemini', provider: 'gemini', value: 'gemini-4-neon', label: 'Gemini 4 Neon (API · Flagship)', weight: 3 },
   { group: 'Gemini', provider: 'gemini', value: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (API · Balanced)', weight: 2 },
   { group: 'Gemini', provider: 'gemini', value: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (API · Fast)', weight: 1 },
+  { group: 'Grok', provider: 'grok', value: 'grok-cli', label: 'Grok Plan · Auto (Default)', weight: 2.5 },
   { group: 'OpenRouter', provider: 'openrouter', value: 'x-ai/grok-4.7', label: 'Grok 4.7 (OpenRouter)', weight: 2.5 },
   { group: 'OpenRouter', provider: 'openrouter', value: 'qwen/qwen4-max', label: 'Qwen4 Max (OpenRouter)', weight: 2 },
   { group: 'Local', provider: 'ollama', value: 'ollama:qwen2.5-coder:32b', label: 'Ollama Qwen 2.5 Coder (Local)', weight: 2 },
@@ -3562,7 +3563,7 @@ function creditLeft(seat) {
 }
 /** A plan that can take a member's place right now: its own, else one that is not at the table yet. */
 function planReady(seat) {
-  const free = ['claude', 'codex', 'gemini'].filter((p) => state.providers?.[p]?.cliSignedIn && state.providers[p].ready && !state.providers[p].cooldownUntil);
+  const free = ['claude', 'codex', 'gemini', 'grok'].filter((p) => state.providers?.[p]?.cliSignedIn && state.providers[p].ready && !state.providers[p].cooldownUntil);
   return free.includes(seat?.provider) ? seat.provider : free.find((p) => !state.seats.some((s) => s.provider === p)) || free[0];
 }
 /** Everyone who is paid from OpenRouter moves to a plan the person already has. */
@@ -5516,7 +5517,7 @@ function renderAll() {
   }
 
   const plansBtn = document.getElementById('useMyPlansBtn');
-  const cliMap = { claude: 'claude-cli', codex: 'codex-cli', gemini: 'gemini-cli' };
+  const cliMap = { claude: 'claude-cli', codex: 'codex-cli', gemini: 'gemini-cli', grok: 'grok-cli' };
   const ownPlan = (s) => { const p = String(s.provider || '').toLowerCase(); return cliMap[p] && state.providers?.[p]?.cliAvailable && paidBy(s) !== 'plan' ? cliMap[p] : ''; };
   plansBtn.classList.toggle('hidden', !state.seats.some(ownPlan));
   plansBtn.textContent = say('Use Plans for All Chairs ($0)');
@@ -6891,7 +6892,7 @@ function chooseChair(index, openAt, whenReady) {
     if (res.result?.structuredContent?.providers) state.providers = res.result.structuredContent.providers;
     if (whenReady && dialog.isConnected) {
       const info = state.providers;
-      if (key ? info[key]?.cliSignedIn : ['claude', 'codex', 'gemini', 'openrouter'].some((id) => info[id]?.apiAvailable || (id === 'openrouter' && info[id]?.ready))) {
+      if (key ? info[key]?.cliSignedIn : ['claude', 'codex', 'gemini', 'grok', 'openrouter'].some((id) => info[id]?.apiAvailable || (id === 'openrouter' && info[id]?.ready))) {
         dialog.close();
         return whenReady();
       }
@@ -7075,7 +7076,7 @@ function chooseChair(index, openAt, whenReady) {
     const back = whenReady ? ['Cancel', () => dialog.close()] : [say('← All connections'), menu];
     const other = [say('Pick another provider', 'Choose another AI'), menu];
     const again = ['Check again', () => checkAgain(key, label)];
-    const own = ['claude', 'codex', 'gemini'].includes(key);
+    const own = ['claude', 'codex', 'gemini', 'grok'].includes(key);
     const money = state.providers?.openrouter?.balance;
     const leave = (...more) => (!mine ? foot(back, ...more) : foot(
       ['Done', () => dialog.close(), !dialog.querySelector('.pick-next .main')],
@@ -7222,7 +7223,7 @@ function chooseChair(index, openAt, whenReady) {
       if (typeof layoutScreen === 'function') layoutScreen();
     };
   }
-  const names = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', cursor: 'Cursor', openrouter: 'OpenRouter', custom: say('Custom or local model') };
+  const names = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', openrouter: 'OpenRouter', custom: say('Custom or local model') };
   function menu() {
     start(current?'Change member':'Add a member');
     const groups = { plan: [], key: [], none: [] };
@@ -7284,7 +7285,7 @@ function formatChairLabels(seat, gave) {
   const usual = !seat?.then && (!picked || picked === id + '-cli') && onPlan(seat) ? state.providers?.[id]?.usualModel : '';
   const heard = id === 'custom' && gave && !gave.failed;
   const rawModel = usual ? id + '-cli:' + usual : (heard && gave.answeredBy) || picked;
-  const provMap = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', cursor: 'Cursor', openrouter: 'OpenRouter', custom: gave?.service || state.providers?.custom?.name || say('Custom'), ollama: 'Local' };
+  const provMap = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', openrouter: 'OpenRouter', custom: gave?.service || state.providers?.custom?.name || say('Custom'), ollama: 'Local' };
   if (id === 'gemini' && onPlan(seat)) provMap.gemini = ownName('Gemini');
   const providerLabel = provMap[id] || (id ? id[0].toUpperCase() + id.slice(1) : 'Seat');
   const catalogMatch = (state.catalog || []).find((c) => c.value === rawModel);
@@ -7310,7 +7311,7 @@ function formatChairLabels(seat, gave) {
     }
   } else if (rawModel) {
     modelLabel = rawModel
-      .replace(/^(?:claude|codex|gemini)-cli:?/i, '')
+      .replace(/^(?:claude|codex|gemini|grok)-cli:?/i, '')
       .replace(/^(?:cursor|ollama):/i, '')
       .split('/').pop()
       .trim();
@@ -7772,7 +7773,7 @@ function tickTableBanter() {
     clues.push(say('Click + Add context to share your current git changes in ' + repo + '.', 'We can look at your files and pictures too.'));
   }
   const provs = state.providers || {};
-  const unsignedCli = ['claude', 'gemini', 'codex'].find((p) => provs[p]?.cliAvailable && !provs[p]?.cliSignedIn);
+  const unsignedCli = ['claude', 'gemini', 'codex', 'grok'].find((p) => provs[p]?.cliAvailable && !provs[p]?.cliSignedIn);
   if (unsignedCli) {
     const pName = unsignedCli[0].toUpperCase() + unsignedCli.slice(1);
     clues.push(say('Sign in to ' + pName + ' in Models & Seats to run that chair at $0.', 'With a ' + pName + ' plan, ' + pName + ' answers cost nothing extra.'));
@@ -8082,7 +8083,7 @@ function memberHealth(seat) {
   const rl = u.rateLimit && typeof u.rateLimit.pctRemaining === 'number' ? u.rateLimit : null;
   const inCooldown = Boolean(info.cooldownUntil || pq?.backAtIso);
   const isPlanSeat = onPlan(seat);
-  const isApi = !isPlanSeat && (['claude', 'codex', 'gemini'].includes(id) || u.billing !== 'subscription');
+  const isApi = !isPlanSeat && (['claude', 'codex', 'gemini', 'grok'].includes(id) || u.billing !== 'subscription');
   const spendPct = isApi && softCapUsd > 0 ? Math.min(100, Math.round(((u.costUsd || 0) / softCapUsd) * 100)) : 0;
   const signIn = isPlanSeat && info.cliAvailable && info.cliSignedIn === false;
 
@@ -10635,7 +10636,7 @@ function renderReviewTelemetry(r) {
   }
   const modelNames = seats
     .map((s) => {
-      const m = String(s?.model || s?.provider || '').replace(/^(?:claude|codex|gemini)-cli:?/i, '').split('/').pop().trim();
+      const m = String(s?.model || s?.provider || '').replace(/^(?:claude|codex|gemini|grok)-cli:?/i, '').split('/').pop().trim();
       return m || s?.provider || '';
     })
     .filter(Boolean);
@@ -11135,7 +11136,7 @@ function memberName(m) { return ownName(String(m.seat || 'A member').replace(/^[
 /** Someone ready to answer in place of a member who can't, preferably a model not heard from yet. */
 function standIn(r, m) {
   const heard = (r.rawSeats || []).map((s) => String(s.id || '').split('-')[0]);
-  const ready = [['claude', 'Claude'], ['codex', 'Codex'], ['gemini', 'Gemini']]
+  const ready = [['claude', 'Claude'], ['codex', 'Codex'], ['gemini', 'Gemini'], ['grok', 'Grok']]
     .filter(([id]) => id !== m.provider && state.providers?.[id]?.ready && !state.providers[id].cooldownUntil);
   return ready.find(([id]) => !heard.includes(id)) || ready[0] || null;
 }
@@ -11176,7 +11177,7 @@ async function fixMiss(r, m, other) {
     return chooseChair(at < 0 ? state.seats.length : at, 'address');
   }
   if (m.fix === 'signin') {
-    const how = ['claude', 'codex', 'gemini'].includes(m.provider) ? await signInTo(m.provider, state.providers?.[m.provider]?.cliSignedIn ? { another: true, again: true } : {}) : 'missing';
+    const how = ['claude', 'codex', 'gemini', 'grok'].includes(m.provider) ? await signInTo(m.provider, state.providers?.[m.provider]?.cliSignedIn ? { another: true, again: true } : {}) : 'missing';
     if (how === 'done') askNext();
     if (how !== 'missing') return;
     openModelsConfigurator(m.provider, { forceOpen: true });

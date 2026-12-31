@@ -1,5 +1,5 @@
 /**
- * Signing in to Claude, Codex or Antigravity: Council starts the app's own sign-in without a window, the app opens its
+ * Signing in to Claude, Codex, Antigravity or Grok: Council starts the app's own sign-in without a window, the app opens its
  * maker's page in the browser, and the end of that command says it is done. Whether an old sign-in exists says nothing,
  * because someone may be changing accounts. Council never sees a password. A page may show a code instead of coming
  * back; that code goes straight to the app and is kept nowhere.
@@ -32,6 +32,8 @@ const APPS = {
   codex: { signsOut: true, login: ['login'], status: ['login', 'status'], who: () => '', hosts: ['auth.openai.com'] }, // it does not say which account
   // Someone who is signed in to Antigravity has to be signed out before another account can sign in.
   gemini: { signsOut: true, login: ['login'], status: ['login', '--status'], logout: ['logout'], who: (said) => said.match(/signed in as (\S+)/i)?.[1] || '', hosts: ['accounts.google.com', 'antigravity.google'] },
+  // It has no question of its own for this, but its list of models begins with it. Somebody with only a key has no plan.
+  grok: { signsOut: true, login: ['login'], status: ['models'], isIn: (said) => /you are logged in/i.test(said) && !/api.?key/i.test(said), who: () => '', hosts: ['auth.x.ai', 'accounts.x.ai', 'grok.com'] },
 };
 export const canSignIn = (id) => Object.hasOwn(APPS, id);
 
@@ -85,7 +87,8 @@ export function signInDesk({ find, signedIn = () => {}, giveUpMs = GIVE_UP_MS, l
     const timer = setTimeout(() => { late = true; endAll(child); }, answerMs);
     const code = await child.over;
     clearTimeout(timer);
-    return { yes: late || child.stopped || code === null || code < 0 ? null : code === 0, who: code === 0 ? APPS[id].who(said) : '', saysNo: /not (?:signed|logged) in|"loggedIn":\s*false/i.test(said) };
+    const { who, isIn = () => true } = APPS[id], yes = code === 0 && isIn(said);
+    return { yes: late || child.stopped || code === null || code < 0 ? null : yes, who: yes ? who(said) : '', saysNo: /not (?:signed|logged) in|not authenticated|"loggedIn":\s*false/i.test(said) };
   }
 
   const view = (job) => ({ state: job.state, rev: job.rev, page: job.page, code: job.code, wrongCode: job.wrongCode });
@@ -154,7 +157,7 @@ export function signInDesk({ find, signedIn = () => {}, giveUpMs = GIVE_UP_MS, l
   return {
     /** Opens the maker's page. A second press starts over, so that the page opens again. `check` only asks the app how it stands. */
     async start(id, { another = false, check = false, attempt } = {}) {
-      if (!canSignIn(id)) throw new Error('Council can only sign in to Claude, Codex and Antigravity.');
+      if (!canSignIn(id)) throw new Error('Council can only sign in to Claude, Codex, Antigravity and Grok.');
       if (!find(id)) return { state: 'missing', rev: 0 };
       const old = jobs.get(id);
       const job = { attempt, state: 'waiting', rev: 1, page: '', code: false, wrongCode: false, sentCode: false, child: null, stuck: false, waiting: [], over: null };

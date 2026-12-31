@@ -74,7 +74,7 @@ function firstSignIn() {
   const asked = [...signing.values()].find((job) => job.state === 'first');
   if (asked && (!calm || !waits(asked.id))) asked.end('replaced');
   if (!standaloneCfg || !signFirst || !calm || signing.size || document.querySelector('dialog[open]')) return;
-  const id = ['claude', 'codex', 'gemini'].find(waits);
+  const id = ['claude', 'codex', 'gemini', 'grok'].find(waits);
   if (id) signInTo(id, { first: true });
 }
 /** A press on the name of an AI, or on "Sign in" at a member. details: what is known about its plan, for who is signed in. */
@@ -97,12 +97,13 @@ async function copySetUp(id) {
     claude: 'npm install -g @anthropic-ai/claude-code',
     codex: 'npm install -g @openai/codex',
     gemini: windows ? 'irm https://antigravity.google/cli/install.ps1 | iex' : 'curl -fsSL https://antigravity.google/cli/install.sh | bash',
+    grok: windows ? 'irm https://x.ai/cli/install.ps1 | iex' : 'curl -fsSL https://x.ai/cli/install.sh | bash',
   }[id]);
   const name = memberName({ seat: id });
   setToast(say('Copied the install command for ' + name + '.', 'Copied. This command, in a terminal window, sets up ' + name + '.'));
 }
 /** These sign the last account out before their page opens. */
-const signsOutFirst = (id) => ['codex', 'gemini'].includes(id);
+const signsOutFirst = (id) => ['codex', 'gemini', 'grok'].includes(id);
 /**
  * Signs in to one AI. Hands back how it ended: 'done', 'cancelled', 'missing' when its app is not here, or 'replaced'.
  * another: someone is signed in already. again: that sign-in was refused, so it is about the same account.

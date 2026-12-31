@@ -29,7 +29,7 @@ function apps(t, options = {}) {
   return { ...them, desk, heard, until, page: (id) => until(id, (now) => now.page) };
 }
 
-for (const id of ['claude', 'codex', 'gemini']) {
+for (const id of ['claude', 'codex', 'gemini', 'grok']) {
   test(`${id}: one press, sign in on the page, and it is ready`, async (t) => {
     const it = apps(t);
     assert.equal((await it.desk.start(id)).state, 'waiting');

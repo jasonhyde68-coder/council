@@ -24,11 +24,11 @@ const atLimit = { ...claude, ready: false, cooldownUntil: '6:40 PM' };
 const models = (roster) => roster.seats.map((s) => s.model);
 
 test('Council tells a plan, a key, a plan at its limit, a sign-in that is missing and nothing at all apart', () => {
-  assert.deepEqual(accessTo({ claude, codex: signedOut, gemini: key, openrouter: none }), { claude: 'plan', codex: 'signin', gemini: 'key', openrouter: 'none' });
+  assert.deepEqual(accessTo({ claude, codex: signedOut, gemini: key, openrouter: none }), { claude: 'plan', codex: 'signin', gemini: 'key', grok: 'none', openrouter: 'none' });
   assert.equal(accessTo({ claude: atLimit }).claude, 'resting');
   assert.equal(accessTo({ codex: { ...codex, planQuota: { backAtIso: '2026-12-27T10:00:00Z' } } }).codex, 'resting');
   assert.equal(accessTo({ codex: { ...signedOut, apiAvailable: true } }).codex, 'key', 'an app nobody signed in to does not hide a key');
-  assert.deepEqual(Object.values(accessTo()), ['none', 'none', 'none', 'none']);
+  assert.deepEqual(Object.values(accessTo()), ['none', 'none', 'none', 'none', 'none']);
 });
 
 test('someone with plans and keys starts on the plans, never on what is charged per question', () => {
@@ -112,7 +112,7 @@ test('the first visit has one thing to do, and every result has its next step', 
   const keys = says(findTable({ openrouter: key })).tableSays();
   assert.match(keys[1], /a question costs about \$0\.03/);
   assert.deepEqual([...labels(keys)], ['Use my key', 'I pay for a plan']);
-  assert.deepEqual([...labels(says(findTable({})).tableSays())], ['Claude', 'ChatGPT', 'Gemini', 'I have a key']);
+  assert.deepEqual([...labels(says(findTable({})).tableSays())], ['Claude', 'ChatGPT', 'Gemini', 'Grok', 'I have a key']);
   assert.match(says(findTable({ claude: atLimit }), { providers: { claude: atLimit } }).tableSays()[1], /Claude is back at 6:40 PM/);
   assert.equal(says(three, { objective: 'Is this safe?' }).tableSays(), null, 'it makes room for a question');
   assert.equal(says(null, { tableSet: true }).tableSays(), null, 'someone who has a table is not asked to set one');

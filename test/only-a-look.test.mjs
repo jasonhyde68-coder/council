@@ -59,6 +59,6 @@ test('a real usage limit is still seen, with its own time and not the one in the
 test('every app is checked against what it was sent', () => {
   assert.equal(ownWords('one\r\n  two  \nthree', 'two', undefined), 'one\nthree');
   const calls = fs.readFileSync(new URL('../src/providers.mjs', import.meta.url), 'utf8').match(/^ +inspectCliOutputForWarnings\(.*\);$/gm);
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 4);
   for (const line of calls) assert.match(line, /(fullPrompt|packetText\}`)\);$/);
 });

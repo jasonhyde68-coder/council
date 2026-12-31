@@ -2,7 +2,7 @@
 
 **One invocation. Multiple minds. One direction.**
 
-You ask once. Several AIs (Claude, Codex, Gemini and others) answer, and none of them sees what the others say. Council puts the answers together into **one next step**, and shows who agrees, who does not, and what only one of them saw. One press gets that step done in a separate copy of your project, and you decide whether to keep it.
+You ask once. Several AIs (Claude, Codex, Gemini, Grok and others) answer, and none of them sees what the others say. Council puts the answers together into **one next step**, and shows who agrees, who does not, and what only one of them saw. One press gets that step done in a separate copy of your project, and you decide whether to keep it.
 
 It runs on your own computer, with the AI plans or keys you already have. Use it as an app, inside your code editor or AI app, or from the command line.
 

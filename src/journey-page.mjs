@@ -239,7 +239,7 @@ const failedTries = (w) => (w?.tries || []).filter((t) => t.tests === 'failed' |
 const fixesNow = (w) => (w?.status === 'working' && w.tries?.at(-1)?.found ? w.tries.at(-1) : null);
 const PROVED = 'Your project\u2019s own tests pass';
 // ---- What Council really knows about a stage. A stage it knows nothing about says so, and nothing here is made up to fill it ----
-const AI_NAMES = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', openrouter: 'OpenRouter' };
+const AI_NAMES = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', grok: 'Grok', openrouter: 'OpenRouter' };
 const aiName = (id) => AI_NAMES[id] || 'One of them';
 /** While members answer: what goes on in a stage, or what it waits for. */
 function liveStage(id, at) {

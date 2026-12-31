@@ -7,7 +7,7 @@ import { scanSecrets } from './context.mjs';
 import { designGuideFor, withGuide } from './design-taste.mjs';
 import { snapshotLens } from './lenses.mjs';
 import { attachCodeChecks, CHECK_LEGEND } from './code-check.mjs';
-import { callClaude, callCodex, callGemini, getActiveCooldown, parseJsonLoose } from './providers.mjs';
+import { callClaude, callCodex, callGemini, callGrok, getActiveCooldown, parseJsonLoose } from './providers.mjs';
 import { actualRunCost, normalizeUsage, recordProviderUsage } from './usage.mjs';
 import { detectTaskTopic, pickTopicModels, TIER_MODELS_BY_PROVIDER } from './model-intel.mjs';
 import { whoAnswered, whoSaid } from './own-service.mjs';
@@ -1422,14 +1422,15 @@ async function callAuthorizedSynthesizer(
   onTry = null
 ) {
   if (!Array.isArray(allowedProviders) || allowedProviders.length === 0) return null;
-  const callers = customCallers || { gemini: callGemini, codex: callCodex, claude: callClaude };
+  const callers = customCallers || { gemini: callGemini, codex: callCodex, claude: callClaude, grok: callGrok };
   // A quick question gets a quick comparison too
   const quick = results.length > 0 && results.every((r) => r.reasoningEffort === 'low');
   const answered = (p) => results.some((r) => String(r.id || r.provider).toLowerCase() === p);
-  const order = ['gemini', 'codex', 'claude']
+  const order = ['gemini', 'codex', 'claude', 'grok']
     .filter((p) => allowedProviders.includes(p) && typeof callers[p] === 'function')
     .sort((a, b) => answered(b) - answered(a))
-    .filter((p) => customCallers || !getActiveCooldown(p));
+    .filter((p) => customCallers || !getActiveCooldown(p))
+    .slice(0, COMPARE_TURNS_MS.length + 1); // there is no time for a fourth
   for (const [turn, id] of order.entries()) {
     const attemptCtrl = new AbortController();
     const attemptTimer = setTimeout(() => attemptCtrl.abort(), order[turn + 1] ? COMPARE_TURNS_MS[turn] : COMPARE_TIME_MS);

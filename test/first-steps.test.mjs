@@ -64,7 +64,7 @@ test('the setup asks each app itself who is signed in, and never opens a sign-in
   const said = {};
   await askWhoIsSignedIn({ find: (id) => ({ exe: process.execPath, before: [pretend, id, log] }), signedIn: (id, yes) => { said[id] = yes; } });
   assert.deepEqual(said, { claude: false, gemini: true }, 'an app that does not know the question said nothing about it');
-  assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n').sort(), ['claude auth status', 'codex login status', 'gemini login --status']);
+  assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n').sort(), ['claude auth status', 'codex login status', 'gemini login --status', 'grok models']);
 });
 
 test('the AI app Council is called from leads, whoever was chosen before, and nobody is added for it', () => {

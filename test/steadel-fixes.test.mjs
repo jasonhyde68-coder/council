@@ -83,7 +83,7 @@ test('the page says who agrees on the step, and only calls it a disagreement whe
 test('everyone behind the step, a detail open: the yes comes first, and asking again is still there', async (t) => {
   const repo = farm('agree');
   const positions = [{ reviewer: 'Reviewer A', stance: 'short' }, { reviewer: 'Reviewer B', stance: 'long' }];
-  const say = { compare: { do_first: 'Correct HANDOFF.md.', step_by: 'member', against_step: [], conflicts: [{ topic: 'How long it should be', positions }] } };
+  const say = { compare: { do_first: 'Correct HANDOFF.md.', step_by: 'member', against_step: [], step_from: [{ part: 'Correct HANDOFF.md', reviewers: ['Reviewer A', 'Reviewer B'] }], conflicts: [{ topic: 'How long it should be', positions }] } };
   const { call, sent } = await appWith(t, { repo, home: path.join(own, 'agree-home'), say });
   const { review } = await call('council_ask', { question: 'Correct my notes', seats, diff_mode: 'none', files: ['HANDOFF.md'], kept_back: [] });
   assert.deepEqual([review.decisionBrief.nextAction.type, review.decisionBrief.nextAction.askAgain, [...review.decisionBrief.againstStep]], ['do_work', true, []]);

@@ -12,7 +12,7 @@ import { actualRunCost, normalizeUsage, recordProviderUsage } from './usage.mjs'
 import { detectTaskTopic, pickTopicModels, TIER_MODELS_BY_PROVIDER } from './model-intel.mjs';
 import { whoAnswered, whoSaid } from './own-service.mjs';
 import { getPlanModels } from './plan-models.mjs';
-import { forComparing, heldStep, notUsed, openQuestions, stepParts, touchesOf } from './put-together.mjs';
+import { forComparing, heldStep, notUsed, openQuestions, sameStep, stepParts, touchesOf } from './put-together.mjs';
 
 const DEFAULT_RUNS_DIR = path.join(os.homedir(), '.council', 'runs');
 
@@ -681,16 +681,28 @@ function soleAdviser(run) {
 
 /**
  * Who would do something else than the recommended step. Differing on a detail is not the same as being against the step.
- * Null when the comparison did not say, as in answers from before this was asked.
+ * The comparison may name nobody because the steps could all be done, one after the other. That is not taken for a yes: whoever is
+ * not among those the step came from, and has another step of their own, would do that first.
+ * Null when it is not known, as in answers from before this was asked.
  */
 export function againstStep(run) {
-  const said = run?.synthesis?.against_step;
+  const { against_step: said, step_from: from, do_first: step } = run?.synthesis || {};
   if (comparisonState(run) !== 'compared' || !Array.isArray(said)) return null;
-  return namesOf(run?.results).filter((name) => said.includes(name));
+  const proposed = new Set((Array.isArray(from) ? from : []).flatMap((p) => p?.reviewers || []));
+  let unknown = false;
+  const against = (run.results || []).filter((r) => {
+    const name = r.seatLabel || r.provider, own = r.parsed?.recommended_action;
+    if (said.includes(name)) return true;
+    if (proposed.has(name) || sameStep(step, own)) return false;
+    if (proposed.size && String(own || '').trim()) return true;
+    unknown = true;
+    return false;
+  }).map((r) => r.seatLabel || r.provider);
+  return against.length || !unknown ? [...new Set(against)] : null;
 }
 
 /**
- * Two or more members answered, their answers were compared, and nobody would do something else. Only then is it called a
+ * Two or more members answered, their answers were compared, and every one of them is behind the step. Only then is it called a
  * consensus decision. Members can still share a blind spot, so what speaks against it stands under it like always.
  */
 export const isConsensus = (run) => Boolean(run?.synthesis?.do_first) && (run.results || []).length > 1 && againstStep(run)?.length === 0;
@@ -839,12 +851,14 @@ export function computeActionCertainty(run = {}) {
   const rawPct = Math.max(15, Math.min(96, quorumPts + agreementPts + evidencePts));
   const pct = hasOpenDisagreement ? Math.min(rawPct, 72) : rawPct;
   const band = (!hasOpenDisagreement && pct >= 78) ? 'high' : pct >= 55 ? 'medium' : 'low';
+  // Only what isConsensus calls one is said to be one. Points they share are an agreement on those points, not on the step
+  const word = isConsensus(run) ? 'consensus' : 'agreement';
   const label = against ? `No consensus — ${against} of ${responded} would do something else` : hasOpenDisagreement
-    ? (band === 'medium' ? 'Moderate consensus — open disagreement' : 'Low certainty — split or partial')
+    ? (band === 'medium' ? `Moderate ${word} — open disagreement` : 'Low certainty — split or partial')
     : band === 'high'
-      ? 'Strong consensus'
+      ? `Strong ${word}`
       : band === 'medium'
-        ? 'Moderate consensus'
+        ? `Moderate ${word}`
         : 'Low certainty — split or partial';
 
   const parts = [`${responded} of ${totalSeats} seated members responded`];

@@ -62,7 +62,7 @@ function runLook(r) {
 function lookAct(r) {
   const w = r.work, next = w ? null : nextOf(r);
   if (!standaloneCfg || !isIdle() || state.chatAsk || !waitsAt({ runId: r.runId })) return null;
-  if (w?.status === 'done' && !w.kept && !w.canRetry && !w.next && w.copies?.length && !w.look?.found?.length) return ['Keep it', '', async (b, says) => { await finishWork(r, 'keep', says); }];
+  if (w?.status === 'done' && !w.kept && !w.canRetry && !w.next && w.copies?.length && !w.look?.found?.length && !unproven(w)) return ['Keep it', '', async (b, says) => { await finishWork(r, 'keep', says); }];
   if (next?.type === 'do_work' && next.executable !== false && next.worker) return ['Do it', doesIt(next.worker), (b) => startStep({ key: r.runId, worker: next.worker }, b)];
   return null;
 }

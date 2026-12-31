@@ -26,13 +26,21 @@ function checksOf(w) {
   const d = w?.details || {}, l = w?.look, out = [];
   if (w?.status !== 'done' || w.next || !d.changedFiles?.length) return out;
   const tests = d.brokeRule ? null : d.tests === 'passed' ? (d.editedTests ? ['flag', 'Tests rewritten', 'The tests pass, but this change rewrote or removed some of them'] : w.kept && d.testedAsKept === false ? ['open', 'Tests', 'They passed on the copy. Your project changed after that, so run them once more'] : ['proved', 'Tests', 'Your project\u2019s own tests pass'])
-    : { failed: ['bad', 'Tests fail', 'Your project\u2019s own tests fail with this change'], already_failing: ['open', 'Tests', 'They already failed before this change, so they prove nothing about it'], setup: ['open', 'Tests', 'They could not run: your project could not be set up'], rewired: ['open', 'Tests', 'This change altered how they run, so a pass would prove nothing'], text: ['open', 'Not tested', 'Only text changed, so the tests were not run'] }[d.tests] || ['open', 'No tests', 'No tests could check this'];
+    : { failed: ['bad', 'Tests fail', 'Your project\u2019s own tests fail with this change'], timeout: ['open', 'Tests didn\u2019t finish', 'Time ran out before they were through. That says nothing about the work'], already_failing: ['open', 'Tests failed before too', 'They already failed before this change, so they prove nothing about it'], setup: ['open', 'Tests couldn\u2019t run', 'They could not run: your project could not be set up'], rewired: ['open', 'Tests altered', 'This change altered how they run, so a pass would prove nothing'], text: ['open', 'Not tested', 'Only text changed, so the tests were not run'] }[d.tests] || ['open', 'No tests', 'No tests could check this'];
   if (tests) out.push({ id: 'tests', tone: tests[0], word: tests[1], head: tests[2], kind: 'Your computer', rows: d.tests === 'text' ? [['', 'None of your tests mention the file. You can still run them, under More.']] : d.tests === 'none' || !d.tests ? [] : [['', 'They ran on the separate copy, with this change in it. No AI was at work.']] });
   if (l?.name) {
     const n = l.found?.length || 0;
     out.push({ id: 'look', tone: l.problem ? 'open' : n ? 'flag' : 'seen', by: l.by || '', word: l.name, kind: l.name, head: l.problem || (n ? 'Found ' + (n === 1 ? 'something' : n + ' things') : 'Looked at the work and found nothing wrong'), rows: l.problem ? [] : [['', 'It did not do this work and was not told who did.' + (n ? '' : ' That is its opinion, no proof.')]] });
   }
   return out;
+}
+/** The tests could still say something, and have not yet. Then running them comes before keeping it. */
+const unproven = (w) => w?.status === 'done' && !w.kept && !w.canRetry && !w.next && Boolean(w.copies?.length) && ['timeout', 'already_failing', 'setup'].includes(w.details?.tests);
+/** What a second look had found and somebody has put right since. Whether it is really gone is what the next look says, never the one who did it. */
+function putRight(w) {
+  const was = (w?.tries || []).at(-1), l = w?.look;
+  if (!was?.found?.length || w.status !== 'done' || w.next || w.canRetry || l?.found?.length) return null;
+  return { found: was.found, by: was.foundBy, gone: Boolean(l && !l.problem) };
 }
 /** Whether every check there is came out well, so no sentence has to say more. */
 const allWell = (w) => { const all = checksOf(w); return all.some((c) => c.tone === 'proved') && all.every((c) => ['proved', 'seen'].includes(c.tone)); };

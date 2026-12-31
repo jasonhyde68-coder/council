@@ -804,7 +804,7 @@ function renderChangesPage() {
   const foot = el('div', 'idea-foot');
   const row = el('div', 'idea-actions');
   if (commit?.more) body.append(el('small', 'sub', 'And ' + commit.more + ' more files.'));
-  if (!commit && r.work?.status === 'done' && !r.work.canRetry && !r.work.kept) row.append(button('Keep it', ' primary', async () => { await back(); finishWork(r, 'keep', document.createElement('div')); }));
+  if (!commit && r.work?.status === 'done' && !r.work.canRetry && !r.work.kept) row.append(button('Keep it', unproven(r.work) ? '' : ' primary', async () => { await back(); finishWork(r, 'keep', document.createElement('div')); }));
   if (!commit && !hasFlow()) row.append(button('Go back', ' ghost', back));
   foot.append(row);
   foot.classList.toggle('hidden', !row.children.length);

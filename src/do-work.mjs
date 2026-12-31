@@ -5,7 +5,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { scanSecrets } from './context.mjs';
 import { designGuideFor, withGuide } from './design-taste.mjs';
 import { eachJson, findLocalClaudeExe, findLocalCodexExe, getActiveCooldown, noteClaudeUsage, parseJsonLoose } from './providers.mjs';
-import { deriveAuthorizationPolicy, getDefaultRunsDir, isSerious, keepSerious, recommendChecker, recommendWorker } from './synthesizer.mjs';
+import { deriveAuthorizationPolicy, getDefaultRunsDir, isSerious, keepSerious, listRecentRuns, recommendChecker, recommendWorker } from './synthesizer.mjs';
 import { splitPoint } from './still-needed.mjs';
 import { endAll } from './plan-usage.mjs';
 import { createTaskWorktree, gitSigner, matchesPathRule, writeJsonAtomic } from './workspace.mjs';
@@ -13,6 +13,8 @@ import { createTaskWorktree, gitSigner, matchesPathRule, writeJsonAtomic } from 
 const WORK_TIME_MS = 15 * 60_000;
 export const WORK_LIMIT_MIN = WORK_TIME_MS / 60_000;
 const TEST_TIME_MS = 10 * 60_000;
+/** Tests of a big project take long, and longer still when the computer is busy. So they get twenty minutes, and more when they are known to need it. */
+const testLimit = (usual) => Math.min(60, Math.max(20, Math.ceil((usual || 0) / 60_000) * 3)) * 60_000;
 const BUSY = 'Council is still busy with this work. Give it a moment, then try again.';
 const TEST_FILE_RE = /(?:^|\/)(?:tests?|__tests__|spec)\/|\.(?:test|spec)\.[a-z]+$/i;
 
@@ -184,8 +186,19 @@ export function whatTestsSaid(text) {
   return count < 0 ? text.slice(-3000) : text.slice(count + 1).slice(0, 3000);
 }
 
+/** How long this project's tests took before: the middle one of the last three times they ran to the end. 0 when they never did. */
+export function usualTestTime(repoPath, runsDir = getDefaultRunsDir()) {
+  const here = path.resolve(repoPath).toLowerCase(), took = [];
+  for (const r of listRecentRuns({ limit: 200, runsDir })) {
+    if (!r.workspacePath || path.resolve(r.workspacePath).toLowerCase() !== here) continue;
+    const t = readWork(r.runId, { runsDir })?.log?.find((x) => x.id === 'tests'), ms = t?.end && t.ok !== undefined && !t.timeout ? Date.parse(t.end) - Date.parse(t.at) : 0;
+    if (ms > 0 && took.push(ms) === 3) break;
+  }
+  return took.sort((a, b) => a - b)[Math.floor((took.length - 1) / 2)] || 0;
+}
+
 /** Runs the project's own tests in the copy. Council does this itself and never takes the worker's word for it. */
-async function runTests(dir, baseManifest, tell = () => {}) {
+async function runTests(dir, baseManifest, tell = () => {}, limit = testLimit()) {
   const file = path.join(dir, 'package.json');
   const manifest = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
   const script = testScript(manifest);
@@ -199,7 +212,8 @@ async function runTests(dir, baseManifest, tell = () => {}) {
     if (setup.code !== 0) return { state: 'setup', output: (setup.err || setup.out).slice(-3000) };
   }
   tell('tests');
-  const res = await runProgram('npm', ['test'], { cwd: dir, timeoutMs: TEST_TIME_MS });
+  const res = await runProgram('npm', ['test'], { cwd: dir, timeoutMs: limit });
+  if (res.timedOut) return { state: 'timeout' }; // it was stopped, and that says nothing about the work
   return { state: res.code === 0 ? 'passed' : 'failed', output: whatTestsSaid(`${res.out}\n${res.err}`) };
 }
 
@@ -213,7 +227,7 @@ function onlyText(top, files, script) {
 }
 
 /** Tries finished work out with the project's own tests, and when they fail, once more without the change. */
-async function tryOut({ repoPath, top, base, branch, files, saved = true, save, did, always = false }) {
+async function tryOut({ repoPath, top, base, branch, files, saved = true, save, did, always = false, limit = testLimit(save({}).usual) }) {
   const dir = path.join(top, git(repoPath, 'rev-parse', '--show-prefix').trim()), file = path.join(dir, 'package.json');
   const script = fs.existsSync(file) ? testScript(fs.readFileSync(file, 'utf8')) : '';
   if (!always && script && onlyText(top, files, script)) {
@@ -222,15 +236,15 @@ async function tryOut({ repoPath, top, base, branch, files, saved = true, save, 
   }
   let baseManifest = null;
   try { baseManifest = git(dir, 'show', `${base}:./package.json`); } catch { /* the project had none */ }
-  const tests = await runTests(dir, baseManifest, (testing) => { save({ testing }); if (testing === 'tests') did('tests'); });
-  if (['passed', 'failed'].includes(tests.state)) did('tests', { ok: tests.state === 'passed', end: new Date().toISOString() });
+  const tests = await runTests(dir, baseManifest, (testing) => { save({ testing }); if (testing === 'tests') did('tests'); }, limit);
+  if (['passed', 'failed', 'timeout'].includes(tests.state)) did('tests', { ok: tests.state === 'passed', ...(tests.state === 'timeout' ? { timeout: true } : {}), end: new Date().toISOString() });
   if (tests.state === 'failed' && saved) {
     // Only blame the change if the same tests passed without it
     git(top, 'checkout', '-q', '--force', '--detach', base);
-    const without = await runTests(dir, null, () => { save({ testing: 'without' }); did('without'); });
-    did('without', { ok: without.state === 'passed', end: new Date().toISOString() });
+    const without = await runTests(dir, null, () => { save({ testing: 'without' }); did('without'); }, limit);
+    did('without', { ok: without.state === 'passed', ...(['passed', 'failed'].includes(without.state) ? {} : { unknown: true }), end: new Date().toISOString() });
     git(top, 'checkout', '-q', '--force', branch);
-    if (without.state !== 'passed') tests.state = 'already_failing';
+    if (without.state === 'failed') tests.state = 'already_failing';
   }
   return tests;
 }
@@ -260,6 +274,7 @@ export function summarizeWork({ changedFiles, reply, tests, editedTests, brokeRu
       : "Your project's own tests all pass.",
     failed: "It doesn't work yet. Your project's tests fail with this change.",
     already_failing: "Not proven. Your project's tests were already failing before this change.",
+    timeout: "Not proven. Your project's tests didn't finish in time, so nobody knows yet whether they pass.",
     setup: "Not proven. Council couldn't set up your project to run its tests.",
     rewired: "Not proven. This change altered how your project's tests run.",
     none: 'Not proven. Council found no tests it can run in this project.',
@@ -373,7 +388,7 @@ const triedBefore = (w) => ({
  * the work that is there.
  */
 export function startApprovedWork({
-  run, repoPath, worker, constraints = [], wants = [], protectedPaths = [], runsDir = getDefaultRunsDir(), doWork = runWorker, onDone = () => {}, goOn = false, look = null, repair = false,
+  run, repoPath, worker, constraints = [], wants = [], protectedPaths = [], runsDir = getDefaultRunsDir(), doWork = runWorker, onDone = () => {}, goOn = false, look = null, repair = false, testTime = 0,
 }) {
   if (!deriveAuthorizationPolicy(constraints).allowCodeEdits) {
     throw new Error('This work is marked read-only, so nothing was handed over. Remove that rule first if you want changes made.');
@@ -407,6 +422,8 @@ export function startApprovedWork({
     if (at && !at.startsWith('..') && !path.isAbsolute(at) && !files.includes(at) && files.length < 200) did(id, { files: [...files, at] });
   };
   if (look) work.then = look.by.name; // who looks it over when the tests are through
+  const usual = usualTestTime(repoPath, runsDir);
+  if (usual) work.usual = usual;
   active.add(file);
   save({});
 
@@ -457,7 +474,7 @@ export function startApprovedWork({
         saved = commit.code === 0;
         mine.commit = git(top, 'rev-parse', 'HEAD').trim();
         if (!saved) reason = `The work is in the folder but could not be saved on the branch: ${scanSecrets(commit.err || commit.out, true).text.trim().slice(-400)}`;
-        tests = await tryOut({ repoPath, top, base, branch, files: changedFiles, saved, save, did });
+        tests = await tryOut({ repoPath, top, base, branch, files: changedFiles, saved, save, did, ...(testTime ? { limit: testTime } : {}) });
       }
       delete work.testing; // only while it runs
       delete work.then;
@@ -649,13 +666,15 @@ async function removeCopy(repoPath, { folder, branch }, { force }) {
 }
 
 /**
- * Runs the project's tests on finished work where Council left them out because only text changed. Returns at once; `done` settles
+ * Runs the project's tests on finished work where they have proven nothing yet: they were left out because only text changed, did
+ * not finish, could not be set up, or failed before as well. Returns at once; `done` settles
  * when what they said is saved. If they cannot be run after all, the work stays exactly as it was.
  */
+export const CAN_TEST_AGAIN = ['text', 'timeout', 'setup', 'already_failing'];
 export function testWork({ runId, repoPath, runsDir = getDefaultRunsDir() }) {
   const file = workFile(runId, runsDir), work = readWork(runId, { runsDir }), copy = work?.copies.at(-1);
   if (active.has(file) || work?.status === 'working') throw new Error(BUSY);
-  if (!copy || work.status !== 'done' || work.kept || work.details?.tests !== 'text') throw new Error('There is nothing here to run the tests on.');
+  if (!copy || work.status !== 'done' || work.kept || !CAN_TEST_AGAIN.includes(work.details?.tests)) throw new Error('There is nothing here to run the tests on.');
   if (!fs.existsSync(copy.folder)) throw new Error('The copy is no longer on this computer.');
   if (git(copy.folder, 'status', '--porcelain').trim() || git(copy.folder, 'branch', '--show-current').trim() !== copy.branch) throw new Error('Somebody changed the copy by hand, so the tests would not be about this work any more.');
   const earlier = structuredClone(work);
@@ -666,7 +685,7 @@ export function testWork({ runId, repoPath, runsDir = getDefaultRunsDir() }) {
     save({});
   };
   active.add(file);
-  save({ status: 'working', trying: true, again: true, startedAt: new Date().toISOString(), log: (work.log || []).filter((x) => x.id !== 'tests') });
+  save({ status: 'working', trying: true, again: true, startedAt: new Date().toISOString(), usual: usualTestTime(repoPath, runsDir) || undefined, log: (work.log || []).filter((x) => !['tests', 'without'].includes(x.id)) });
   const done = (async () => {
     try {
       const { changedFiles } = work.details, tests = await tryOut({ repoPath, top: copy.folder, base: work.copy.base, branch: copy.branch, files: changedFiles, save, did, always: true });

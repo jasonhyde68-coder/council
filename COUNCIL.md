@@ -26,7 +26,7 @@ It works with the AI plans or keys someone already has, even with just one. It i
 | Member | One AI in the Council, with its name and exact model. Up to seven, the Lead included |
 | Lead | The member someone talks things through with. It organizes and reports. It never decides who was right |
 | Next step | The one thing to do now. Every answer ends in it, with a button: approve it, or tweak its words first |
-| Consensus decision | What the next step is called when two or more members answered and none of them would do something else. Never said otherwise, and never as proof that it is right |
+| Consensus decision | What the next step is called when two or more members answered and none of them would do something else first. One member's own idea is not one, even when nobody speaks against it. Never said otherwise, and never as proof that it is right |
 | Review | One question put to all members at the same time, apart from each other |
 | The Weave | The members on the left, a thread from each, and the point where they meet. It says the same as the written answer: one at a glance, one by reading. If they differ, that is a mistake |
 | Second round | Members see each other's points, without names, and keep or change their view. At most one |

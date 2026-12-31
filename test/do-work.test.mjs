@@ -166,7 +166,7 @@ test('who is behind the step decides what comes next, not a detail they differ o
   assert.deepEqual([most.type, most.askAgain], ['do_work', true]);
   assert.match(most.why, /^Codex would do something else first\.$/);
   assert.equal(next({ against_step: ['Codex', 'Gemini'] }, three).type, 'reconvene', 'most of them are not behind it');
-  const agreed = next({ against_step: [] });
+  const agreed = next({ against_step: [], step_from: [{ part: 'Correct the date', reviewers: ['Claude', 'Codex'] }] });
   assert.deepEqual([agreed.type, agreed.askAgain], ['do_work', true]);
   assert.match(agreed.why, /^Everyone who answered is behind this step\. They still differ on "How to word the date"\.$/);
   assert.equal(next({ against_step: [], conflicts: [] }).askAgain, undefined);
@@ -295,7 +295,7 @@ test('the screen shows three lines, with everything technical under Details', as
     classList: { toggle(_, on) { this.off = on; } }, appendChild(n) { this.children.push(n); }, focus() {} });
   const box = make();
   const finished = { status: 'done', worker: 'Sonnet', summary: {}, copies: [{}] };
-  const page = (standaloneCfg) => runInNewContext(`${src};({ renderWork, workMessage })`, { document: { getElementById: () => box, createElement: make }, standaloneCfg, Set, setTimeout() {}, editedIn: () => 0, editorButtons: () => [],
+  const page = (standaloneCfg) => runInNewContext(`${src};({ renderWork, workMessage })`, { document: { getElementById: () => box, createElement: make }, standaloneCfg, unproven: () => false, Set, setTimeout() {}, editedIn: () => 0, editorButtons: () => [],
     ...pageWords(), state: {}, setToast() {}, renderAll() {}, currentFolder() {}, sessionForFolder() {}, thisVisit: () => 'visit-1', leadNow: () => ({ name: 'Sonnet' }), openChanges() {}, keptThing: () => null, whatIsNext() {},
     callMcpTool: async (_, args) => (args.choice ? { ok: false, error: 'Not now.' } : { ok: true, result: { structuredContent: { work: finished } } }) });
   const { renderWork, workMessage } = page(null);

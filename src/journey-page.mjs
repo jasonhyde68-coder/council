@@ -52,6 +52,7 @@ ${tones}
 #flowPane .work-steps .fresh{animation:stageComes .35s ease-out}
 #flow.tall .work-steps.live [data-state="done"] small{display:none} /* narrow: what goes on now has to stay in view */
 #flow.tall .find-what:has(+.work-steps.live[data-trying]){display:none}
+#flow:not(.tree-under) #pulse.in-list{display:none} /* the line of the tests says how long they take */
 #flow.tree-under .work-steps.live{display:none} /* the headline, the stage and the tree right above say it */
 .calm-mode #flowPane .work-steps :is(li,i){animation:none!important}
 @media (prefers-reduced-motion:reduce){#flowPane .work-steps :is(li,i){animation:none!important}}
@@ -69,7 +70,7 @@ ${tones}
 .flow-stage:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .flow-stage[aria-current]{color:var(--ink);font-weight:650}
 #flow:not(.tall) .stage-word[data-by]{position:relative}
-#flow:not(.tall) .stage-word[data-by]::after{content:attr(data-by);position:absolute;left:0;top:100%;font-size:12.5px;line-height:16px;font-weight:400;white-space:nowrap}
+#flow:not(.tall) .flow-stage:not([aria-current]) .stage-word[data-by]::after{content:attr(data-by);position:absolute;left:0;top:100%;font-size:12.5px;line-height:16px;font-weight:400;white-space:nowrap}
 .flow-stage:not([data-state="later"]){color:var(--ink)}
 /* The way itself: whole as far as it went, dotted where it has not been */
 .flow-stage:not(:first-child)::before{content:'';position:absolute;left:10px;bottom:calc(50% + 13px);height:calc(100% - 26px);border-left:1.5px solid color-mix(in srgb,var(--ink) 42%,transparent)}
@@ -274,7 +275,7 @@ function copyable(text) {
 }
 /** Which tests run now, in words. No thread leads to them, so it says who does run them. */
 const testingNow = (w) => w?.looking ? [w.looking.name + ' looks it over', 'It did not do it, and it is not told who did. It can only read.'] : ({ setup: ['Your computer sets up the copy', 'It installs what your project needs, only in the copy. No AI is at work.'], tests: ['Your computer runs the tests', 'Your project\u2019s own tests, on the copy with this change in it. No AI is at work.'],
-  without: ['The tests run without this change', 'Your computer runs them, no AI. That shows whether the change broke them, or whether they failed before.'] })[w?.testing] || ['Council looks at what changed', 'After that your project\u2019s own tests run on the copy.'];
+  without: ['The tests failed. Now once more, without this change', 'Your computer runs them, no AI. If they fail then too, this change did not break them.'] })[w?.testing] || ['Council looks at what changed', 'After that your project\u2019s own tests run on the copy.'];
 const ago = (ms) => (ms < 60000 ? '' : Math.floor(ms / 60000) + ' min');
 /**
  * The one line somebody can look away from: how long it has been, the last real sign of life, and whether they are needed.
@@ -283,7 +284,7 @@ const ago = (ms) => (ms < 60000 ? '' : Math.floor(ms / 60000) + ' min');
 function pulseOf(w, c, now = Date.now()) {
   const age = now - Date.parse(w.startedAt || ''), last = Math.max(0, ...(c ? [...c.files.values()] : [])), still = now - (last || Date.parse(w.startedAt || ''));
   const long = age >= 60000 ? ago(age) + ' so far' : ''; // nothing to read before there is something to say
-  if (w.trying) return { tone: 'waits', text: long };
+  if (w.trying) return { tone: 'waits', text: { tests: 1, without: 1 }[w.testing] ? testMins(w, (w.log || []).find((x) => x.id === w.testing), now) : long };
   if (still >= 180000) return { tone: 'quiet', text: long + ' \u00b7 No file has changed for ' + ago(still) + '. It is still running' + (c?.limit ? ', and Council stops it after ' + c.limit + ' min' : '') + '.' };
   return { tone: 'live', text: long };
 }
@@ -291,7 +292,11 @@ function pulseOf(w, c, now = Date.now()) {
  * What was done so far, what goes on now and what comes after, one line for each step. Only what Council knows: it made the copy,
  * it sees which files were read and written there, and it runs the tests itself.
  */
-function workSteps(w, c) {
+function testMins(w, step, now = Date.now()) {
+  const age = Math.floor((now - Date.parse(step?.at || '')) / 60000) || 0, usual = w.usual >= 45000 ? Math.max(1, Math.round(w.usual / 60000)) : 0;
+  return [age > 0 && age + ' min', usual && 'usually ' + usual + (age > 0 ? '' : ' min')].filter(Boolean).join(', ');
+}
+function workSteps(w, c, now = Date.now()) {
   const log = new Map((w.log || []).map((x) => [x.id, x])), on = w.status === 'working', d = w.details || {}, who = w.worker, rows = [];
   const names = (list) => { const short = [...new Set(list.map((f) => f.split('/').pop()))]; return short.slice(-3).reverse().join(', ') + (short.length > 3 ? ' and ' + (short.length - 3) + ' more' : ''); };
   const add = (state, text, small = '') => rows.push({ state, text, small }); // how long it has been stands once, under the list
@@ -305,9 +310,9 @@ function workSteps(w, c) {
     if (wrote.length) add(on && !w.trying ? 'now' : 'done', on && !w.trying ? (tree ? 'Changing files' : 'Changing files: ' + wrote.length + ' so far') : 'Changed ' + files(wrote.length), tree ? '' : names(wrote));
   }
   if (tests?.skipped) add('done', 'Only text changed, so no tests ran');
-  else if (tests?.end) add(tests.ok ? 'proved' : 'bad', tests.ok ? 'The tests passed' : 'The tests failed');
-  if (again?.end) add('done', again.ok ? 'Without this change they pass' : 'They fail without this change too');
-  if (on && w.trying && !w.looking && !again?.end && !(tests?.end && (tests.ok || tests.skipped || !w.testing))) add('now', { setup: 'Getting the copy ready', without: 'Running them without this change' }[w.testing] || 'Running the tests');
+  else if (tests?.end) add(tests.ok ? 'proved' : tests.timeout ? 'flag' : 'bad', tests.ok ? 'The tests passed' : tests.timeout ? 'The tests did not finish in time' : 'The tests failed');
+  if (again?.end) add('done', again.ok ? 'Without this change they pass' : again.unknown ? 'Without this change they did not finish' : 'They fail without this change too');
+  if (on && w.trying && !w.looking && !again?.end && !(tests?.end && (tests.ok || tests.skipped || tests.timeout || !w.testing))) add('now', { setup: 'Getting the copy ready', without: 'Once more without this change, to see if it broke them' }[w.testing] || 'Running the tests', w.testing === 'tests' ? testMins(w, tests, now) : w.testing === 'without' ? testMins(w, again, now) : '');
   else if (on && !w.trying) add('later', 'The tests');
   const seen = log.get('look')?.files || [];
   if (w.looking) add('now', 'A second look', seen.length ? files(seen.length) + ' read' + (tree ? '' : ': ' + names(seen)) : '');
@@ -346,6 +351,7 @@ function drawPulse() {
   const { tone, text } = pulseOf(w, copies.get(r.runId));
   if (line.textContent !== text) line.textContent = text;
   line.dataset.tone = tone;
+  line.classList.toggle('in-list', Boolean(w.trying && { tests: 1, without: 1 }[w.testing]));
 }
 /** The line in which the tests say what failed, in their own words. Nothing when no line says so. */
 const faultIn = (output) => { const all = String(output || '').split('\n').map((l) => l.trim()).filter((l) => l && !/^(npm|node:|at |> )/.test(l)), hit = all.find((l) => /^([x\u2716\u2715\u2717\u00D7]|not ok|fail)\b|^[\u2716\u2715\u2717\u00D7]|Error:/i.test(l)); return hit ? hit.replace(/^([x\u2716\u2715\u2717\u00D7]|not ok( \d+)?( -)?|fail(ed)?:?)\s+/i, '').slice(0, 140) : ''; };
@@ -387,7 +393,7 @@ function stageSays(id, at, r) {
   }
   if (id === 'next') return w ? 'You said yes to it' : 'Waits for your yes';
   if (id === 'work') return at === 'later' ? 'Starts with your yes. ' + who + ' then does it on a separate copy' : at === 'now' ? who + ' is doing it now' : at === 'bad' ? 'Stopped before it was finished' : at === 'you' ? (w.next ? 'Found one thing to fix' : 'Needs another try') : who + (n ? ' changed ' + fileWord(n) : ' did it');
-  if (id === 'check') return at === 'later' ? 'Starts when the work is done. Your project\u2019s own tests then run on the copy' : at === 'now' ? testingNow(w)[0] : at === 'bad' ? (w.check ? w.check.worker + ' found it' : 'Your project\u2019s own tests found it') : at === 'proved' ? PROVED + (failed ? '. They failed before' : '') : at === 'done' ? (n ? w.look.name + ' looked at it and found nothing wrong. ' + (d.tests === 'already_failing' ? 'The tests failed before this change too' : d.tests === 'text' ? 'Only text changed, so no tests ran' : 'No tests could check it') : 'There was nothing to check') : w.look?.found?.length ? w.look.name + ' found something' : fixesNow(w) ? fixesNow(w).foundBy + ' found something. It is being put right' : 'Not proven';
+  if (id === 'check') return at === 'later' ? 'Starts when the work is done. Your project\u2019s own tests then run on the copy' : at === 'now' ? testingNow(w)[0] : at === 'bad' ? (w.check ? w.check.worker + ' found it' : 'Your project\u2019s own tests found it') : at === 'proved' ? PROVED + (failed ? '. They failed before' : '') : at === 'done' ? (n ? w.look.name + ' looked at it and found nothing wrong. ' + (d.tests === 'timeout' ? 'The tests did not finish' : d.tests === 'already_failing' ? 'The tests failed before this change too' : d.tests === 'text' ? 'Only text changed, so no tests ran' : 'No tests could check it') : 'There was nothing to check') : w.look?.found?.length ? w.look.name + ' found something' : fixesNow(w) ? fixesNow(w).foundBy + ' found something. It is being put right' : 'Not proven';
   return at === 'later' ? 'What is still open is collected here' : at === 'you' ? 'Keep it or not' : at === 'proved' ? 'In your project, and proven' : w?.kept ? (at === 'done' ? 'In your project. ' + w.look.name + ' looked at it' : 'In your project, not proven') : 'Nothing had to change';
 }
 function drawPath(mode) {
@@ -416,7 +422,7 @@ function drawPath(mode) {
       // the same dot changes, so its color can go over
       b.lastChild.replaceChildren(says[i], ...(rows[i].length ? [factRows(rows[i])] : []));
       b.children[1].textContent = nameOfStage(journey.stages[i].id, r);
-      if (journey.stages[i].id === 'check' && journey.stages[i].state === 'now' && r?.work?.testing && !r.work.looking) b.children[1].dataset.by = 'Your computer'; else delete b.children[1].dataset.by;
+      if (journey.stages[i].id === 'check' && journey.stages[i].state === 'now' && r?.work?.testing && !r.work.looking) b.children[1].dataset.by = 'Computer'; else delete b.children[1].dataset.by;
       b.setAttribute('aria-label', nameOfStage(journey.stages[i].id, r) + ': ' + [says[i], ...rows[i].map(rowWords)].map((t) => t.replace(/\.$/, '')).join('. '));
       if (mode === 'work' && i === 0 && !state.holding) b.setAttribute('aria-expanded', String(flow.live === journey.stages[i].id)); else b.removeAttribute('aria-expanded');
     });
@@ -547,12 +553,20 @@ function stagePane(pane, r, id) {
   const found = () => { if (told || !faults.length) return; told = true; const list = el('div', 'stage-list'); list.append(...faults.map((i) => foundRow(r, { what: i.text, where: i.where }))); pane.append(list); if (w.look.tried) says(w.look.tried); };
   if (at === 'later') { by('Not there yet'); head('What is still open is collected here'); }
   else if (w.kept) { by('In your project' + (d.commit ? ' \u00b7 ' + d.commit : '')); head(w.summary.changed); marks(); }
-  else if (at === 'you') { by(copyHere()?.runId === r.runId ? '' : 'Not in your project yet'); head(w.summary.changed); marks(); found(); if (d.changedFiles?.length && w.copies?.length) pane.append(changesHere(r)); }
+  else if (at === 'you') { by(copyHere()?.runId === r.runId ? '' : 'Not in your project yet'); const right = putRight(w); head(right ? (right.found.length === 1 ? 'One problem ' : right.found.length + ' problems ') + (right.gone ? 'fixed' : 'worked on') : w.summary.changed); marks(); found(); if (right) rightList(pane, right, w.summary.changed); }
   else { by(who); head(w.summary.changed); says(w.summary.proof); }
   if (faults.length && !told) { pane.append(el('p', 'find-what', 'A second look, by ' + w.look.name + ', found this:')); found(); }
   for (const i of last) if (i.act === 'changes' && !allWell(w)) pane.append(el('p', i.needed && !faults.length ? 'find-open' : 'find-what', i.text)); // why nothing is proven, once
   if (r.workProblem) says(r.workProblem);
   briefPane(pane, r, at);
+  // The code comes last: first what it does, whether it holds, and what is asked of them
+  if (at === 'you' && d.changedFiles?.length && w.copies?.length) { const box = changesHere(r); if (box.children.length) { box.prepend(el('h4', '', 'The changed lines')); pane.append(box); } }
+}
+/** What was wrong and has been put right, each with one line, and then what the work does as a whole. */
+function rightList(pane, right, does) {
+  const list = el('div', 'stage-list');
+  list.append(el('h4', '', 'What was wrong'), ...right.found.map((text) => { const row = el('div', 'stage-row'); row.append(el('b', '', '\u00b7'), el('span', '', text)); return row; }));
+  pane.append(list, el('p', 'find-what', right.gone ? right.by + ' found ' + (right.found.length === 1 ? 'this' : 'these') + ', looked again and does not see ' + (right.found.length === 1 ? 'it' : 'them') + ' any more.' : 'Nobody has looked again to see whether ' + (right.found.length === 1 ? 'it is' : 'they are') + ' gone.'), el('p', 'find-what', does));
 }
 /** The changed lines themselves, right under what they do, so nobody has to go and look for them. */
 const linesHere = new Map(), MOST_LINES = 8, changedIn = (f) => f.lines.filter((l) => l.kind === 'added' || l.kind === 'removed');
@@ -686,7 +700,9 @@ function stageButtons(r, id) {
   const first = w.kept ? (leadNow() ? ['Next step \u2192', () => whatIsNext(r), 'primary', 'Your Lead says what comes next'] : [...ask, 'primary']) : w.next ? ['Go ahead \u2192', (b) => doNext(r, b), 'primary', w.nextWorker ? doesIt(w.nextWorker) : ''] : w.canRetry ? ['Try again \u2192', (b) => doNext(r, b), 'primary'] : w.copies?.length ? ['Keep it', settle('keep'), 'primary'] : [...ask, 'primary'];
   const rest = stageMore(r), more = rest.length > 1 || (w.kept && rest.length) ? ['More', openMore, 'more'] : rest.length && [...rest[0].slice(0, 2), 'plain'];
   // Something was found: having it put right comes first, and keeping it as it is stays possible
+  const again = ['Test again', () => testAnyway(r), 'primary', 'Your computer runs the tests. No AI is at work'];
   if (first[0] === 'Keep it' && w.look?.found?.length && nextOf(r).worker) return [['Fix it \u2192', (b) => doNext(r, b, true), 'primary', doesIt(nextOf(r).worker)], ['Keep it', settle('keep'), '', 'It goes into your project as it is'], ['More', openMore, 'more']];
+  if (first[0] === 'Keep it' && unproven(w)) return [again, ['Keep it', settle('keep'), '', 'It goes into your project without proof that it works'], more].filter(Array.isArray);
   return [first, more].filter(Array.isArray);
 }
 /** Everything at a stage that is not the next step, behind one arrow like everywhere else. */
@@ -695,6 +711,7 @@ function stageMore(r) {
   return [
     files && !allHere(r) && ['All changes', () => openChanges(r)],
     files && !w.kept && w.details.tests === 'text' && ['Run the tests', () => testAnyway(r)],
+    unproven(w) && w.look?.found?.length && ['Test again', () => testAnyway(r)],
     (w.kept ? leadNow() : copy && !files) && ['Follow up', flowDid('playbackFollowUpBtn')],
     copy && ['Discard', () => { flow.sure = r.runId; flow.stage = { run: r.runId, id: 'done' }; flow.behind = ''; renderAll(); }],
   ].filter(Array.isArray);

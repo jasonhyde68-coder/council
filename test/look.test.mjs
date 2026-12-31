@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runInNewContext } from 'node:vm';
 import { LOOK_JS } from '../src/look-page.mjs';
+import { MARKS_JS } from '../src/marks-page.mjs';
 
 /** The page around a quick look. The clock only moves when the test says so. */
 function page({ review = { runId: 'r1', doFirst: 'Show the price', question: 'Q' }, tool, waiting = false } = {}) {
@@ -17,7 +18,7 @@ function page({ review = { runId: 'r1', doFirst: 'Show the price', question: 'Q'
     openList(spot, draw) { if (open) folderList.hidePopover(); context.listFrom = { spot }; draw(); open = true; }, el: make, ownName: (n) => n, cardName: () => 'What is done', thoughtOf: (t) => t, everyoneAsked: () => [{ name: 'Codex', parsed: { recommended_action: 'Start with the price' } }, { name: 'Gemini' }], verdictOf: () => null,
     callMcpTool: async (name, args) => { asked.push(name); return tool ? tool(args) : { ok: true, result: { structuredContent: { review } } }; }, drawEdge() {}, keepCards() {}, edgeCards: () => context.cards.all, requestAnimationFrame: (f) => f(), flowEl: () => ({ hidden: false, classList: { add() {}, remove() {} }, firstChild: 'the edge' }),
   };
-  const api = runInNewContext(LOOK_JS + '\n({ lookInto, tuckLook })', context);
+  const api = runInNewContext(MARKS_JS.slice(MARKS_JS.indexOf('const unproven'), MARKS_JS.indexOf('/** What a second look')) + LOOK_JS + '\n({ lookInto, tuckLook })', context);
   return { ...api, pressed, act: () => folderList.kids.find((k) => k.look === 'look-do')?.kids[0], asked, button, context, cards: context.cards, says: () => folderList.kids.map(words).join(' | '), wait: (ms) => { now += ms; }, leave: () => folderList.hidePopover(), isOpen: () => open };
 }
 const settle = () => new Promise((next) => setImmediate(next));
@@ -90,7 +91,7 @@ test('what is clear can be decided on the card, and only by a press', async () =
 });
 
 test('what is not clear has no button on the card', async () => {
-  for (const work of [{ ...DONE, kept: true }, { ...DONE, canRetry: true }, { ...DONE, look: { found: [{ what: 'x' }] } }, { ...DONE, status: 'working' }, { ...DONE, copies: [] }]) assert.equal((await pointAt({ waiting: true, review: { runId: 'r1', work } })).act(), undefined);
+  for (const work of [{ ...DONE, kept: true }, { ...DONE, canRetry: true }, { ...DONE, look: { found: [{ what: 'x' }] } }, { ...DONE, status: 'working' }, { ...DONE, copies: [] }, { ...DONE, details: { ...DONE.details, tests: 'timeout' } }]) assert.equal((await pointAt({ waiting: true, review: { runId: 'r1', work } })).act(), undefined);
   assert.equal((await pointAt({ review: { runId: 'r1', work: DONE } })).act(), undefined, 'nothing is asked of them any more');
   assert.equal((await pointAt({ waiting: true, review: { runId: 'r1', next: { type: 'do_work', executable: false, worker: { name: 'Sonnet' } } } })).act(), undefined);
 });

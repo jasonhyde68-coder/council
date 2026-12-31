@@ -98,6 +98,7 @@ export function closingBrief(r, gone = () => false) {
     const seen = !look ? (d.tests === 'none' ? 'Nobody else looked at it either.' : '') : look.problem ? look.problem : clean && d.tests === 'passed' ? look.name + ' looked at it and found nothing wrong.' : ''; // its eye already says so next to a reason that nothing is proven
     const open = d.tests !== 'passed' ? {
       already_failing: 'Not proven: your tests already failed before this change.',
+      timeout: 'Not proven yet: time ran out. That says nothing against the work.',
       setup: 'Not proven: the tests could not be set up.',
       rewired: 'Not proven: this change altered how your tests run.',
       text: 'Only text changed, so no tests ran.',

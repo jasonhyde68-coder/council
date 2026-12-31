@@ -112,8 +112,11 @@ test('a member who would do something else is never counted as consensus, also w
   const both = computeActionCertainty(run(['Gemini'], [{ topic: 'Where', positions: [{ reviewer: 'Claude', stance: 'hall' }, { reviewer: 'Gemini', stance: 'garden' }] }]));
   assert.equal(both.label, cert.label);
   assert.equal(both.pct, cert.pct);
-  // Nobody against it, or an answer from before this was asked, stays as it was
-  for (const none of [[], null]) assert.equal(computeActionCertainty(run(none)).label, 'Strong consensus');
+  // All of them behind it is a consensus. An answer from before this was asked is not called one: nobody knows
+  const all = run([]);
+  all.synthesis.step_from = [{ part: 'Rent the hall', reviewers: ['Claude', 'Codex', 'Gemini'] }];
+  assert.equal(computeActionCertainty(all).label, 'Strong consensus');
+  assert.equal(computeActionCertainty(run(null)).label, 'Strong agreement');
   // Whoever does the work hears of it too
   const directive = { directive_body: 'Change one word on the page' };
   const calm = recommendExecutionModel(directive, { certaintyBand: 'high', synthesis: run([]).synthesis, against: [] });

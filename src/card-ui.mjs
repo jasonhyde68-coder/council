@@ -4782,11 +4782,11 @@ function renderReviewView() {
         : single
           ? 'Single voice — no consensus'
           : hasOpenDisagreement
-            ? (band === 'medium' ? 'Moderate consensus — open disagreement' : 'Low certainty — split or partial')
+            ? (band === 'medium' ? 'Moderate agreement — open disagreement' : 'Low certainty — split or partial')
             : band === 'high'
-              ? 'Strong consensus'
+              ? 'Strong agreement'
               : band === 'medium'
-                ? 'Moderate consensus'
+                ? 'Moderate agreement'
                 : 'Low certainty — split or partial',
       shortReason: single
         ? 'Only ' + resp + ' of ' + Math.max(1, tot) + ' seated members responded. Treat this as one opinion, not council consensus.'
@@ -10872,7 +10872,7 @@ function renderWork(r) {
       row.innerHTML = '';
       if (w.next) button('Go ahead →', 'primary', () => goAhead(r, row));
       else if (deadEnd) button('Follow up', 'primary', () => beginFollowUp());
-      else if (w.status === 'done' && !w.canRetry) button('Keep it', 'primary', () => finishWork(r, 'keep', row));
+      else if (w.status === 'done' && !w.canRetry) button('Keep it', unproven(w) ? '' : 'primary', () => finishWork(r, 'keep', row));
       if (copies && w.status === 'done' && w.details?.changedFiles?.length) button('See what changed', '', () => openChanges(r));
       return copies && button('Discard', 'ghost', () => {
         row.innerHTML = '';

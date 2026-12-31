@@ -151,7 +151,7 @@ export const PLAIN_WORDS = {
   'Finished': 'Answered',
   'Speaking…': 'Answering…',
   '⚠ Silent': '⚠ No answer',
-  '⚡ Objects': '⚡ Disagrees',
+  '⚡ Objects': '⚡ Would do something else',
 
   // Choosing members
   'Same Model × 3 (Blind Variance)': 'Ask one AI 3 times',

@@ -43,6 +43,7 @@ import { PLAN_ROW_CSS, PLAN_ROW_JS } from './plan-row.mjs';
 import { CARRY_ORBS_CSS, CARRY_ORBS_JS } from './carry-orbs.mjs';
 import { SEAT_VERDICTS_CSS, SEAT_VERDICTS_JS } from './seat-verdicts.mjs';
 import { FINDS_CSS, FINDS_JS } from './finds-page.mjs';
+import { GLIDE_CSS, GLIDE_JS } from './glide-page.mjs';
 import { JOURNEY_CSS, JOURNEY_JS } from './journey-page.mjs';
 import { DOING_CSS, DOING_JS } from './doing-page.mjs';
 import { TREE_CSS, TREE_JS } from './tree-page.mjs';
@@ -2129,7 +2130,7 @@ ${SMOOTH_CSS}
 ${LONG_TABLE_CSS}
 ${FLOW_CSS}${SLIM_BAR_CSS}${DEMO_CSS}
 ${FINDS_CSS}
-${JOURNEY_CSS}${LIVE_CSS}
+${JOURNEY_CSS}${LIVE_CSS}${GLIDE_CSS}
 ${LENS_CSS}
 ${AT_SLASH_CSS}
 ${PANEL_CSS}
@@ -9101,6 +9102,7 @@ ${FLOW_JS}
 ${BANDS_JS}
 ${GROW_JS}
 ${JOURNEY_JS}
+${GLIDE_JS}
 ${LIVE_JS}
 ${LENS_JS}
 ${AT_SLASH_JS}

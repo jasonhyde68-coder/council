@@ -37,10 +37,13 @@ export function partNow(json) {
 }
 const isTold = (path, part) => part in TOLD && (path.length < 3 ? !TOLD[part] || path.length === 1 : path.at(-1).key === TOLD[part]);
 
+/** Some begin by telling themselves what Council asked of them. That is no thought about the question. */
+const OWN_TASK = /blind technical Council|independent senior engineer/i;
+
 /** The last finished sentence or title in it, short and without marks. */
 export function lastThought(text) {
   const lines = String(text || '').replace(/[`*_#]+/g, '').match(/[^\n]+?(?:[.!?]+["')\]]*(?=\s)|\n)/g) || [];
-  const said = lines.map((l) => l.replace(/\s+/g, ' ').trim()).filter((l) => /\p{L}.*\p{L}/u.test(l)).at(-1) || '';
+  const said = lines.map((l) => l.replace(/\s+/g, ' ').trim()).filter((l) => /\p{L}.*\p{L}/u.test(l) && !OWN_TASK.test(l)).at(-1) || '';
   const safe = scanSecrets(said, true).text;
   return safe.length <= 180 ? safe : safe.slice(0, 180).replace(/\s+\S*$/, '') + '\u2026';
 }

@@ -17,6 +17,7 @@ const { memberChoices } = await import('../src/member-choices.mjs');
 const { accessTo } = await import('../src/my-table.mjs');
 const { buildAutoRoster } = await import('../src/workspace.mjs');
 const { explainMiss, synthesizeAndSave } = await import('../src/synthesizer.mjs');
+const { lastThought } = await import('../src/live-report.mjs');
 globalThis.whoPays = whoPays;
 
 const LIST = 'You are logged in with grok.com.\n\nDefault model: grok-4.7\n\nAvailable models:\n  * grok-4.7 (default)\n  - grok-4.5\n';
@@ -103,7 +104,7 @@ test('what Grok keeps of a question goes again, and only that', async () => {
   assert.deepEqual(fs.readdirSync(kept), [path.basename(theirs)], 'the talks of its owner stay');
 
   // Stopped halfway: the same, although Grok never got to its end
-  pretend(`const mine = ${JSON.stringify(kept)} + '/' + encodeURIComponent(process.cwd()); fs.mkdirSync(mine, { recursive: true }); fs.writeFileSync(mine + '/prompt_history.jsonl', input); process.chdir(mine); setTimeout(() => {}, 1500);`);
+  const starts2 = pretend(`const mine = ${JSON.stringify(kept)} + '/' + encodeURIComponent(process.cwd()); fs.mkdirSync(mine, { recursive: true }); fs.writeFileSync(mine + '/prompt_history.jsonl', input); process.chdir(mine); setTimeout(() => {}, 1500);`);
   const stop = new AbortController(), asking = callGrok('Euros or dollars?', { signal: stop.signal });
   for (let i = 0; i < 100 && fs.readdirSync(kept).length < 2; i++) await new Promise((r) => setTimeout(r, 100));
   assert.equal(fs.readdirSync(kept).length, 2);
@@ -111,6 +112,8 @@ test('what Grok keeps of a question goes again, and only that', async () => {
   await assert.rejects(asking);
   for (let i = 0; i < 100 && fs.readdirSync(kept).length > 1; i++) await new Promise((r) => setTimeout(r, 100));
   assert.deepEqual(fs.readdirSync(kept), [path.basename(theirs)]);
+  for (let i = 0; i < 50 && fs.existsSync(starts2()[0].cwd); i++) await new Promise((r) => setTimeout(r, 100));
+  assert.ok(!fs.existsSync(starts2()[0].cwd), 'and the folder it worked in');
 });
 
 test('while it answers, its own thoughts are told, and never its step', async () => {
@@ -119,6 +122,8 @@ test('while it answers, its own thoughts are told, and never its step', async ()
   assert.equal(fan.results[0].parsed.recommended_action, 'Show the price in euros');
   assert.ok(told.includes('They sell in Europe.'), JSON.stringify(told));
   assert.ok(!told.some((w) => /euros/.test(w)));
+  const task = 'The user wants me to act as an independent senior engineer on a blind technical Council and return JSON. ';
+  assert.deepEqual([lastThought(task), lastThought('They sell in Europe. ' + task)], ['', 'They sell in Europe.'], 'what Council told it to be is no thought about the question');
 });
 
 test('when it cannot answer it says why, in words with a way out', async () => {

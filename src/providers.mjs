@@ -1555,7 +1555,7 @@ async function callGrokCli(packetText, { signal, systemPrompt = REVIEWER_SYSTEM_
     // It keeps every talk, and the question once more beside it, under the name of the folder. These were Council's, so they go, and nobody waits for that.
     const kept = path.join(grokHome(), 'sessions', encodeURIComponent(room));
     const gone = ran ? runApp(exe, ['sessions', 'delete', session], { room: os.tmpdir(), signal: AbortSignal.timeout(20_000), name: 'Grok CLI', env: GROK_ALONE }).catch(() => {}) : Promise.resolve();
-    gone.then(() => fs.promises.rm(kept, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 })).catch(() => {}); // after a stop it can still have them open
+    gone.then(() => Promise.all([kept, room].map((dir) => fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 })))).catch(() => {}); // after a stop it can still have them open
     try { fs.rmSync(room, { recursive: true, force: true }); } catch { /* the system clears its own temp folder */ }
   }
 }

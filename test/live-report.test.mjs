@@ -59,15 +59,16 @@ test('each app is understood in its own form, and nothing strange gets in the wa
     [['started', ''], ['verdict', ''], ['looking', '']]);
 });
 
-test('news comes no faster than it can be read, the last thoughts stay, and nothing comes after the end', async () => {
+test('news comes no faster than it can be read, the last thoughts stay, and nothing comes after the end', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000000 }); // a clock of its own, so a busy computer changes nothing
   const got = [], r = liveReport((d) => got.push(d), { every: 40 });
   for (let i = 0; i < 20; i++) r.thinks(`Thought number ${'abcdefghijklmnopqrst'[i]}. `);
   assert.equal(got.length, 1);
-  await new Promise((done) => setTimeout(done, 70));
+  t.mock.timers.tick(41);
   assert.deepEqual([got.length, got[1].words, got[1].way], [2, 'Thought number t.', ['Thought number a.', 'Thought number t.']]);
   r.thinks('One more. ');
   r.end();
-  await new Promise((done) => setTimeout(done, 70));
+  t.mock.timers.tick(100);
   assert.equal(got.length, 2);
 });
 

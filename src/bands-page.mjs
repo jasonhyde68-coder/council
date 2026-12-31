@@ -9,7 +9,7 @@ export const BANDS_CSS = String.raw`
 #flow:not([data-mode="answer"]) #flowBands,#flow.tweaking #flowBands{display:none}
 #flowBands:is(.opens:not(.rolls),.moves){overflow:visible;-webkit-mask:none;mask:none}
 #flowBands.opens.rolls{overflow:hidden auto;overscroll-behavior:contain}
-#flowBands .flow-band{--of:var(--muted);flex:none;box-sizing:border-box;width:100%;border-radius:11px;background:color-mix(in srgb,var(--of) 15%,transparent);color:var(--ink);font-size:14.5px;line-height:20px;transition:background-color .16s}
+#flowBands .flow-band{--of:var(--muted);position:relative;flex:none;box-sizing:border-box;width:100%;border-radius:11px;background:color-mix(in srgb,var(--of) 15%,transparent);color:var(--ink);font-size:14.5px;line-height:20px;transition:background-color .16s}
 #flowBands .flow-band:is(.open,:hover,:focus-within){background:color-mix(in srgb,var(--of) 24%,transparent)}
 #flowBands .band-top{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:0 10px;align-items:baseline;box-sizing:border-box;width:100%;padding:9px 14px;border:0;border-radius:11px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
 #flowBands .band-top>i{color:var(--of);font-style:normal;font-weight:700}
@@ -17,7 +17,7 @@ export const BANDS_CSS = String.raw`
 #flowBands .band-top span span{display:block;opacity:.86;text-wrap:pretty}
 #flowBands .flow-band.open:not(.keeps) .band-top span span{display:none}
 #flowBands .band-top::after{content:'\2192';color:var(--of);opacity:.8}
-#flowBands .band-top[aria-expanded]::after{content:'';align-self:center;width:6px;height:6px;margin-right:3px;border-right:1.6px solid;border-bottom:1.6px solid;transform:translateY(-2px) rotate(45deg);transition:transform .2s cubic-bezier(.23,1,.32,1)}
+#flowBands .band-top[aria-expanded]::after{content:'';align-self:start;width:6px;height:6px;margin:5px 3px 0 0;border-right:1.6px solid;border-bottom:1.6px solid;transform:translateY(-2px) rotate(45deg);transition:transform .2s cubic-bezier(.23,1,.32,1)}
 #flowBands .band-top[aria-expanded="true"]::after{transform:translateY(2px) rotate(225deg)}
 #flowBands .band-top:disabled{cursor:default}
 #flowBands .band-top:disabled::after{content:''}
@@ -26,7 +26,9 @@ export const BANDS_CSS = String.raw`
 #flowBands.opens.tight:not(.rolls) .flow-band.open~.flow-band .band-top span span{display:none}
 #flowBands.opens.tight:not(.rolls) .flow-band.open~.flow-band .band-top{padding-block:5px}
 #flowBands .band-fold[hidden]{display:none}
+#flowBands .band-fold.leaves{display:block;position:absolute;top:100%;left:0;width:100%;border-radius:0 0 11px 11px;background:color-mix(in srgb,var(--of) 15%,transparent);pointer-events:none} /* what it said goes with it while it folds, so there is never a hole */
 #flowBands .band-fold[data-more="below"]{-webkit-mask-image:linear-gradient(#000 calc(100% - 26px),rgb(0 0 0 / .2));mask-image:linear-gradient(#000 calc(100% - 26px),rgb(0 0 0 / .2))}
+#flow.gives #flowSub{display:none} /* narrow and low: while a card is open, the line above it makes room, and the buttons stay */
 #flowBands .band-fold p{margin:0 0 6px;text-wrap:pretty}
 #flowBands .band-fold .muted{color:var(--muted);font-size:13px;line-height:18px}
 #flowBands .band-by{display:grid;grid-template-columns:26px minmax(0,1fr);gap:0 8px;padding:5px 0}
@@ -134,19 +136,25 @@ function foldFind(r, x, o) {
   const seen = findSeen(o, r)[2];
   return [seen && foldText(seen, 'muted'), foldGo(...findButtons(r, o).filter((b) => b[0] !== 'More'), ['All it said', () => readSeat(x.a.name)])].filter(Boolean);
 }
-const unfolded = { xy: null, id: '', pinned: false, wait: 0, next: '', max: '', at: null, shut: null };
+const unfolded = { xy: null, y: 0, home: 0, id: '', pinned: false, wait: 0, next: '', max: '', at: null, shut: null };
 const bandRow = (id) => [...flowEl('flowBands').children].find((n) => n.dataset.id === id);
 /** How far something still is from its place while it slides there. Where it stands is always without that. */
 const slideOf = (n) => (parseFloat(getComputedStyle(n).translate?.split(' ')[1]) || 0) * (n.currentCSSZoom || 1);
 /** It opens downwards from where it stands, so what someone points at never moves away. Only without room under it does the page make some, and the buttons stay in sight. */
 function unfold(id, { pin = false, still = false, who = -1 } = {}) {
   if (!still) { clearTimeout(unfolded.wait); unfolded.next = ''; } // drawing the page again never takes back what someone points at
-  const box = flowEl('flowBands'), say = flowEl('flowSay'), doing = flowEl('flowDo'), row = id ? bandRow(id) : null, was = unfolded.id;
+  const box = flowEl('flowBands'), say = flowEl('flowSay'), doing = [...say.children].filter((n) => n.offsetHeight).at(-1), row = id ? bandRow(id) : null, was = unfolded.id;
   if (id && !row?.unfolds) return;
   unfolded.pinned = Boolean(id && (pin || (unfolded.pinned && id === was)));
   if (id === was && !still) return;
-  const top = (n) => n.getBoundingClientRect().top, moves = [...say.children, ...box.children].filter((n) => n !== box && n.offsetHeight), from = moves.map(top);
+  const top = (n) => n.getBoundingClientRect().top, moves = [...say.children, ...box.children].filter((n) => n !== box && n.offsetHeight), from = moves.map(top), high = moves.map((n) => n.offsetHeight), left = was && bandRow(was)?.lastChild, stood = left?.offsetHeight || 0, read = left?.scrollTop || 0;
+  for (const n of box.querySelectorAll('.leaves')) n.classList.remove('leaves');
   if (!was) unfolded.max = box.style.maxHeight;
+  if (!still) {
+    if (!was) unfolded.home = box.scrollTop;
+    const at = box.getBoundingClientRect(), [x, y] = unfolded.xy || [0, 0];
+    unfolded.y = who < 0 && x > at.left && x < at.right && y > at.top && y < at.bottom ? y : 0; // where the mouse is, so that it stays on what it opened
+  }
   const kept = id && was && !still ? box.offsetHeight : 0; // from one band to the next, the buttons do not jump back in between
   box.style.minHeight = '';
   unfolded.id = id;
@@ -160,6 +168,7 @@ function unfold(id, { pin = false, still = false, who = -1 } = {}) {
     if (open && !fold.childElementCount) fold.append(...n.unfolds());
   }
   box.classList.remove('opens', 'tight', 'rolls');
+  flowEl('flow').classList.remove('gives');
   rolling.box = null;
   say.style.translate = '';
   box.style.maxHeight = unfolded.max;
@@ -194,27 +203,53 @@ function unfold(id, { pin = false, still = false, who = -1 } = {}) {
     showMore({ el: fold });
     say.style.translate = '0 ' + up / zoom + 'px';
   }
+  else if (was && !still) {
+    // Folded, the list stands where it stood before anything opened. Only as far as the one that was open stays in sight
+    const last = bandRow(was), at = last ? last.offsetTop - box.firstElementChild.offsetTop : 0;
+    const [least, most] = [at, at + (last?.offsetHeight || 0) - box.clientHeight].sort((a, b) => a - b);
+    box.scrollTop = Math.max(least, Math.min(most, unfolded.home));
+    box.dispatchEvent(new Event('scroll'));
+  }
   flow.said = row || null;
   lightThread();
   if (still || restsNow()) return;
-  moves.forEach((n, i) => { const by = from[i] - top(n); if (n.offsetHeight && Math.abs(by) > .5) n.animate([{ translate: '0 ' + by + 'px' }, { translate: '0 0' }], { duration: 230, easing: 'cubic-bezier(.23,1,.32,1)' }); });
+  // Everything moves together: a card grows by as much as the ones after it move, and what it said goes away with it
+  const how = { duration: 230, easing: 'cubic-bezier(.23,1,.32,1)' }, zoom = say.currentCSSZoom || 1, folds = left && left.hidden ? left : null;
+  moves.forEach((n, i) => {
+    if (!n.offsetHeight || !high[i]) return;
+    const by = (from[i] - top(n)) / zoom, more = n.unfolds ? n.offsetHeight - high[i] : 0, cut = (px) => 'inset(0 0 ' + px + 'px 0 round 11px)';
+    if (Math.abs(by) > .5 || Math.abs(more) > .5) n.animate([{ translate: '0 ' + by + 'px', ...(more ? { clipPath: cut(more) } : {}) }, { translate: '0 0', ...(more ? { clipPath: cut(0) } : {}) }], how);
+  });
+  if (folds) {
+    folds.style.maxHeight = stood + 'px';
+    folds.classList.add('leaves');
+    folds.scrollTop = read;
+    folds.animate([{ opacity: 1 }, { opacity: 0 }], { ...how, easing: 'ease-in' }).finished.then(() => folds.classList.remove('leaves'), () => {});
+  }
   row?.lastChild.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: 'ease-out' });
 }
 /** Too many bands for the window even so: then the bands scroll in their own room. The open one stays under the mouse as far as it can, and is whole or scrolls inside. */
 function rollIn(row, { stood, zoom, roof, floor, room, full, start }) {
-  const box = flowEl('flowBands'), fold = row.lastChild, parts = [...flowEl('flowSay').children].filter((n) => n.offsetHeight), at = (n, side) => n.getBoundingClientRect()[side] - slideOf(n), peek = row.nextElementSibling ? 32 : 0; // the next one looks out from under it, so nobody takes it for the last
+  const box = flowEl('flowBands'), fold = row.lastChild, parts = () => [...flowEl('flowSay').children].filter((n) => n.offsetHeight), at = (n, side) => n.getBoundingClientRect()[side] - slideOf(n);
+  let peek = row.nextElementSibling ? 32 : 0; // the next one looks out from under it, so nobody takes it for the last
   box.classList.add('rolls');
+  const gives = flowEl('flow').matches('.tall') && room < 120, freed = gives ? flowEl('flowSub').offsetHeight + (parseFloat(getComputedStyle(flowEl('flowSay')).rowGap) || 0) : 0;
+  flowEl('flow').classList.toggle('gives', gives);
   box.style.minHeight = fold.style.maxHeight = '';
   box.style.maxHeight = '200px';
-  const ends = () => [Math.min(...parts.map((n) => at(n, 'top'))), at(flowEl('flowDo'), 'bottom')];
+  const ends = () => [Math.min(...parts().map((n) => at(n, 'top'))), Math.max(...parts().map((n) => at(n, 'bottom')))];
   let [first, last] = ends();
   // As high as the list was, so the buttons stay where they are. Higher only when there was no more in it, as far as the open one needs it and the window has it
-  box.style.maxHeight = Math.min(Math.max(120, box.offsetHeight + (floor - roof - (last - first)) / zoom), full ? Math.max(room, 130) : Math.max(room, row.offsetHeight + peek)) + 'px';
+  box.style.maxHeight = Math.min(Math.max(Math.min(room, 120), box.offsetHeight + (floor - roof - (last - first)) / zoom), gives ? room + freed : full ? Math.max(room, 130) : Math.max(room, row.offsetHeight + peek)) + 'px';
   const high = box.clientHeight;
+  if (high - peek - row.firstChild.offsetHeight < 60) peek = 0; // with so little room the open one comes first, title and all
   if (row.offsetHeight + peek > high) fold.style.maxHeight = Math.max(60, high - peek - row.firstChild.offsetHeight) + 'px';
   [first, last] = ends();
   const up = Math.max(roof - first, Math.min(start - first, floor - last)), from = row.offsetTop - box.firstElementChild.offsetTop;
   box.scrollTop = Math.max(from + row.offsetHeight + peek - high, Math.min(from, from - (stood - at(box, 'top') - up) / zoom));
+  // The mouse stays on the one it opened. On the next one, its next move would open that
+  const off = unfolded.y ? unfolded.y + 6 * zoom - at(row, 'bottom') - up : 0;
+  if (off > 0) box.scrollTop -= off / zoom;
   box.dispatchEvent(new Event('scroll')); // drawing the page again keeps this place
   return up;
 }
@@ -233,20 +268,25 @@ function unroll(e) {
   if (y > was && y > start) rolling.to = now + (most - now) * (was < start ? Math.min(1, (y - start) / (end - start)) : part);
   else if (y < was && y < end) rolling.to = now - now * (was > end ? Math.min(1, (end - y) / (end - start)) : part);
   if (restsNow()) fold.scrollTop = rolling.to;
-  else if (!rolling.run) rolling.run = requestAnimationFrame(rollOn);
+  else if (!rolling.run) { rolling.time = 0; rolling.run = requestAnimationFrame(rollOn); }
 }
-function rollOn() {
+function rollOn(time) {
+  const gone = Math.min(40, time - (rolling.time || time - 16)); // as fast on every screen
+  rolling.time = time;
   const fold = rolling.box, by = fold ? rolling.to - fold.scrollTop : 0;
   rolling.run = 0;
   if (Math.abs(by) < 1) return;
   const was = fold.scrollTop;
-  fold.scrollTop = was + (Math.abs(by) < 4 ? by : by * .22);
+  fold.scrollTop = was + (Math.abs(by) < 4 ? by : by * (1 - Math.exp(-gone / 65)));
   if (fold.scrollTop !== was) rolling.run = requestAnimationFrame(rollOn);
 }
 /** Turning the wheel where the open box has nothing more to show is going away from it. One turn never does both: read to the end, and close. */
 const turned = { at: 0, reads: false };
 function wheeled(e) {
-  if (!unfolded.id || e.ctrlKey || Math.abs(e.deltaY) < Math.abs(e.deltaX) || e.target.closest?.('dialog,[popover]')) return;
+  if (e.ctrlKey || !e.deltaY || Math.abs(e.deltaY) < Math.abs(e.deltaX) || e.target.closest?.('dialog,[popover]')) return;
+  if (unfolded.next) { clearTimeout(unfolded.wait); unfolded.next = ''; } // who turns the wheel is not pointing at anything
+  unfolded.shut = [e.screenX, e.screenY];
+  if (!unfolded.id) return;
   const row = bandRow(unfolded.id), fold = row.lastChild, fresh = e.timeStamp - turned.at > 220;
   turned.at = e.timeStamp;
   const more = row.contains(e.target) && (e.deltaY > 0 ? fold.scrollHeight - fold.clientHeight - fold.scrollTop > 1 : fold.scrollTop > 1);
@@ -255,7 +295,6 @@ function wheeled(e) {
   if (more && !fold.contains(e.target)) fold.scrollTop += e.deltaY * (e.deltaMode ? 20 : 1); // over its title as well
   if (turned.reads) return;
   unfold('');
-  unfolded.shut = [e.screenX, e.screenY];
 }
 const unfoldSoon = (id, after = 240, who = -1) => {
   if (id === unfolded.next && id) return;
@@ -329,9 +368,10 @@ function drawBands(mode) {
 function setUpBands() {
   const box = flowEl('flowBands'), seats = flowEl('flowSeats'), mouse = (e) => e.pointerType === 'mouse' && !e.buttons;
   box.addEventListener('pointermove', (e) => { if (mouse(e)) unroll(e); });
+  box.addEventListener('pointerdown', () => { rolling.box = null; clearTimeout(unfolded.wait); unfolded.next = ''; });
   document.addEventListener('wheel', wheeled, { passive: true });
   document.addEventListener('touchmove', (e) => { if (unfolded.id && !bandRow(unfolded.id)?.contains(e.target) && !e.target.closest?.('dialog')) unfold(''); }, { passive: true });
-  box.addEventListener('pointermove', (e) => { if (!mouse(e)) return; unfolded.xy = [e.clientX, e.clientY]; if (!reallyMoved(e)) return; const row = e.target.closest('.flow-band'); if (row?.unfolds) unfoldSoon(row.dataset.id); });
+  box.addEventListener('pointermove', (e) => { if (!mouse(e)) return; unfolded.xy = [e.clientX, e.clientY]; if (e.clientX >= box.getBoundingClientRect().right - 16 || !reallyMoved(e)) return; const row = e.target.closest('.flow-band'); if (row?.unfolds) unfoldSoon(row.dataset.id); });
   box.addEventListener('focusin', (e) => { if (e.target.matches('.band-top:focus-visible')) unfold(e.target.parentElement.dataset.id); });
   seats.addEventListener('pointerover', (e) => { const i = [...seats.children].indexOf(e.target.closest?.('.flow-seat:not(.free)')); if (mouse(e) && flow.mode === 'answer' && i >= 0) { const id = bandOf(i); if (id) unfoldSoon(id, 280, i); } });
   // On the way to the buttons nothing folds away, or they would move just when somebody wants to press one

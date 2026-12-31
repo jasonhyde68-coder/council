@@ -35,6 +35,7 @@ test('the line to look away from claims no more than Council can see', () => {
   assert.deepEqual(pulseOf(w, files(3.8), at + 4 * min), { tone: 'live', text: '4 min so far' });
   assert.deepEqual(pulseOf(w, files(1), at + 6 * min), { tone: 'quiet', text: '6 min so far · No file has changed for 5 min. It is still running, and Council stops it after 15 min.' });
   assert.match(pulseOf({ ...w, trying: true }, files(1), at + 9 * min).text, /^9 min so far$/, 'the list above it says what it waits for');
+  assert.equal(pulseOf({ ...w, trying: true, testing: 'tests', usual: 7 * min, log: [{ id: 'tests', at: '2026-01-01T10:05:00Z' }] }, files(1), at + 9 * min).text, '4 min, usually 7', 'a narrow window hides the list, so the time stands here');
 });
 
 test('a failed check names what failed in the words of the test, or names nothing', () => {
@@ -90,8 +91,13 @@ test('the running list says what was done, what goes on and what comes, and only
   assert.equal(list({ log: [copy, read] })[1], 'now | Reading: 2 files so far | b.mjs, a.mjs');
   assert.deepEqual(list({ log: [copy, read] }, c).slice(1, 3), ['done | Read 2 files | b.mjs, a.mjs', 'now | Changing files: 1 so far | a.mjs']);
   const tried = { trying: true, testing: 'tests' }, failed = { id: 'tests', at, end: at, ok: false };
-  assert.deepEqual(list({ ...tried, log: [copy, { id: 'tests', at }] }, c).slice(2), ['now | Running the tests', 'later | A second look, by Opus', 'later | You decide']);
-  assert.deepEqual(list({ trying: true, testing: 'without', log: [copy, failed, { id: 'without', at }] }, c).slice(2, 4), ['bad | The tests failed', 'now | Running them without this change']);
+  assert.deepEqual(list({ ...tried, log: [copy, { id: 'tests', at }] }, c).slice(2), ['now | Running the tests | 10 min', 'later | A second look, by Opus', 'later | You decide']);
+  const since = (ms, usual) => list({ ...tried, usual, log: [copy, { id: 'tests', at: new Date(now - ms).toISOString() }] }, c)[2];
+  assert.equal(since(5000, 7.2 * 60000), 'now | Running the tests | usually 7 min');
+  assert.equal(since(4.9 * 60000, 7.2 * 60000), 'now | Running the tests | 4 min, usually 7');
+  assert.equal(since(5000, 3000), 'now | Running the tests', 'nothing to say about tests that are over in a moment');
+  assert.deepEqual(list({ trying: true, log: [copy, { id: 'tests', at, end: at, ok: false, timeout: true }] }, c).slice(2), ['flag | The tests did not finish in time', 'later | A second look, by Opus', 'later | You decide'], 'time that ran out is not a fault');
+  assert.deepEqual(list({ trying: true, testing: 'without', log: [copy, failed, { id: 'without', at }] }, c).slice(2, 4), ['bad | The tests failed', 'now | Once more without this change, to see if it broke them | 10 min']);
   assert.deepEqual(list({ trying: true, log: [copy, { id: 'tests', at, end: at, skipped: true }] }, c).slice(2), ['done | Only text changed, so no tests ran', 'later | A second look, by Opus', 'later | You decide']);
   assert.ok(!list({ trying: true, testing: 'without', log: [copy, failed, { id: 'without', at, end: at, ok: true }] }, c).join().includes('second look'), 'nobody looks at what goes back anyway');
   assert.equal(list({ trying: true, looking: { name: 'Opus' }, log: [copy, { id: 'tests', at, end: at, ok: true }, { id: 'look', at, files: ['src/a.mjs'] }] }, c)[3], 'now | A second look | 1 file read: a.mjs');

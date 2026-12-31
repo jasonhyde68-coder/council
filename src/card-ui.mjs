@@ -10872,7 +10872,7 @@ function renderWork(r) {
       row.innerHTML = '';
       if (w.next) button('Go ahead →', 'primary', () => goAhead(r, row));
       else if (deadEnd) button('Follow up', 'primary', () => beginFollowUp());
-      else if (w.status === 'done' && !w.canRetry) button('Keep it', 'primary', () => finishWork(r, 'keep', row));
+      else if (w.status === 'done' && !w.canRetry) button('Keep it', unproven(w) ? '' : 'primary', () => finishWork(r, 'keep', row));
       if (copies && w.status === 'done' && w.details?.changedFiles?.length) button('See what changed', '', () => openChanges(r));
       return copies && button('Discard', 'ghost', () => {
         row.innerHTML = '';

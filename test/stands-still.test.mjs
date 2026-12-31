@@ -4,6 +4,7 @@ import { runInNewContext } from 'node:vm';
 import { SMOOTH_CSS } from '../src/smooth-motion.mjs';
 import { FOLDER_SPOT_JS } from '../src/folder-spot.mjs';
 import { JOURNEY_JS } from '../src/journey-page.mjs';
+import { MARKS_JS } from '../src/marks-page.mjs';
 import { FLOW_JS } from '../src/flow-page.mjs';
 import { BANDS_JS } from '../src/bands-page.mjs';
 import { DEMO_JS } from '../src/folder-demo.mjs';
@@ -46,7 +47,7 @@ test('everything with an arrow says how it opens, so they all act the same', () 
 
 /** The buttons after work, as the page makes them. */
 function buttons(work, { lines, worker = { name: 'Codex' }, lead = true } = {}) {
-  const js = between(JOURNEY_JS, 'const linesHere', 'function changesHere(') + between(JOURNEY_JS, 'const backToStep', '/** The line in small');
+  const js = between(MARKS_JS, 'const unproven', '/** What a second look') + between(JOURNEY_JS, 'const linesHere', 'function changesHere(') + between(JOURNEY_JS, 'const backToStep', '/** The line in small');
   const r = { runId: 'r', work: { status: 'done', copies: [{}], details: { changedFiles: ['a.js'] }, ...work } };
   const api = runInNewContext(js + ';({ stageButtons, stageMore, linesHere })', { flow: { sure: '' }, standaloneCfg: {}, stageOpen: () => 'done', leadNow: () => lead, nextOf: () => ({ worker }), doesIt: () => '', consensus: () => true, openMore() {}, flowDid: () => () => {} });
   if (lines) api.linesHere.set('r', lines);
@@ -60,6 +61,9 @@ test('after work there are two buttons at most, and the rest is behind the arrow
   assert.deepEqual(buttons({}, { lines: [file(9)] })[0], ['Keep it', 'More']);
   assert.deepEqual(buttons({}, { lines: [file(3, 40)] })[0], ['Keep it', 'More'], 'a file that was cut is not all of it');
   assert.deepEqual(buttons({ look: { found: [{}] } }), [['Fix it →', 'Keep it', 'More'], ['All changes', 'Discard']]);
+  for (const tests of ['timeout', 'already_failing', 'setup']) assert.deepEqual(buttons({ details: { changedFiles: ['a.js'], tests } })[0], ['Test again', 'Keep it', 'More'], 'nothing is proven yet, so keeping it is not the first thing: ' + tests);
+  for (const tests of ['passed', 'none', 'text']) assert.equal(buttons({ details: { changedFiles: ['a.js'], tests } })[0][0], 'Keep it', tests);
+  assert.deepEqual(buttons({ look: { found: [{}] }, details: { changedFiles: ['a.js'], tests: 'timeout' } }), [['Fix it →', 'Keep it', 'More'], ['All changes', 'Test again', 'Discard']]);
   assert.deepEqual(buttons({ kept: true, copies: [] })[0], ['Next step →', 'More'], 'one step, and the rest behind the arrow');
   assert.deepEqual(buttons({ status: 'failed', canRetry: true })[0].length <= 2, true);
 });

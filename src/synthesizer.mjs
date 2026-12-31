@@ -409,7 +409,7 @@ export function creditCoveredFindings(synthesis, highFindings, refs = {}) {
 }
 
 /** Keeps the first few items plus every serious one, however long the list is. */
-const keepSerious = (items, limit) => items.filter((item, i) => i < limit || item.id || item.covers?.length);
+export const keepSerious = (items, limit) => items.filter((item, i) => i < limit || item?.id || item?.covers?.length || String(item?.severity).toLowerCase() === 'high');
 
 /**
  * Puts back every serious finding the comparison does not cover. `putBack` means that nobody compared it: others may
@@ -778,6 +778,8 @@ export function computeActionCertainty(run = {}) {
   const conflicts = Array.isArray(syn.conflicts) ? syn.conflicts : [];
   const prov = run?.evidenceProvenance || buildEvidenceProvenance(run?.manifest || {});
   const comparison = comparisonState(run);
+  // Someone who would do something else is an open disagreement, also when the comparison listed no conflict
+  const against = againstStep(run)?.length || 0, open = conflicts.length || (against ? 1 : 0);
 
   const whyMissing = failures.map(explainMiss);
 
@@ -818,16 +820,16 @@ export function computeActionCertainty(run = {}) {
   let agreementPts = 10;
   if (comparison !== 'not_compared') {
     const base = agreements.length > 0 ? 32 : 20;
-    const bonus = conflicts.length === 0 ? 8 : 0;
-    const penalty = conflicts.length * 10;
+    const bonus = open === 0 ? 8 : 0;
+    const penalty = open * 10;
     agreementPts = Math.max(5, base + bonus - penalty);
   }
   const evidencePts = prov.summaryOnly ? 5 : 15;
-  const hasOpenDisagreement = comparison !== 'not_compared' && conflicts.length > 0;
+  const hasOpenDisagreement = comparison !== 'not_compared' && open > 0;
   const rawPct = Math.max(15, Math.min(96, quorumPts + agreementPts + evidencePts));
   const pct = hasOpenDisagreement ? Math.min(rawPct, 72) : rawPct;
   const band = (!hasOpenDisagreement && pct >= 78) ? 'high' : pct >= 55 ? 'medium' : 'low';
-  const label = hasOpenDisagreement
+  const label = against ? `No consensus — ${against} of ${responded} would do something else` : hasOpenDisagreement
     ? (band === 'medium' ? 'Moderate consensus — open disagreement' : 'Low certainty — split or partial')
     : band === 'high'
       ? 'Strong consensus'
@@ -840,9 +842,10 @@ export function computeActionCertainty(run = {}) {
     parts.push('answers could not be cross-compared');
   } else if (conflicts.length > 0) {
     parts.push(`${conflicts.length} open ${conflicts.length === 1 ? 'disagreement remains' : 'disagreements remain'}`);
-  } else if (agreements.length > 0) {
+  } else if (agreements.length > 0 && !against) {
     parts.push('with aligned reasoning');
   }
+  if (against) parts.push(`${against} of ${responded} would do something else`);
   parts.push(prov.summaryOnly ? 'without reading source files' : 'after inspecting your code');
 
   return {
@@ -1472,7 +1475,7 @@ export function renderCompactCard({
   if (synthesis.do_first) lines.push(`**${isConsensus({ results, judgeModel, synthesis }) ? 'Consensus decision' : 'Next step'}${adviser ? `, from ${adviser} alone` : ''}:** ${synthesis.do_first}`, '');
   if (held) lines.push(`**What ${held.by || 'the Lead'} suggested before:** ${held.text} *(no member was told)*`, '');
   const against = againstStep({ results, judgeModel, synthesis });
-  if (against && synthesis.conflicts.length > 0) lines.push(against.length ? `*Would do something else first: ${against.join(', ')}.*` : '*Everyone is behind this step. They differ on the points below.*', '');
+  if (against && (against.length || synthesis.conflicts.length)) lines.push(against.length ? `*Would do something else first: ${against.join(', ')}.*` : '*Everyone is behind this step. They differ on the points below.*', '');
   const caseAgainst = pickCaseAgainst(synthesis, results);
   lines.push(caseAgainst ? `**What could be wrong, says ${caseAgainst.reviewer}:** ${caseAgainst.point}` : '**What could be wrong:** no member named anything', '');
   if (synthesis.deliverable && String(synthesis.deliverable).trim()) {
@@ -1977,7 +1980,7 @@ export function recommendExecutionModel(directive = {}, context = {}) {
   if (directive.authorization_withheld) highRiskReasons.push('authorization withheld');
   if (directive.scope_expansion_detected) highRiskReasons.push('scope expansion detected');
 
-  const unresolvedCount = Math.max(unresolved.length, conflicts.length);
+  const unresolvedCount = Math.max(unresolved.length, conflicts.length, (context.against || []).length ? 1 : 0);
   if (unresolvedCount > 0) highRiskReasons.push(`${unresolvedCount} unresolved disagreement${unresolvedCount === 1 ? '' : 's'}`);
   if (certaintyBand === 'low') highRiskReasons.push('low review certainty');
 
@@ -2217,6 +2220,7 @@ export async function generateDirective({
   if (designGuide) directive.design_guide = designGuide; // whoever does the work reads it as well
   directive.execution_recommendation = recommendExecutionModel(directive, {
     synthesis: run.synthesis,
+    against: againstStep(run),
     protectedPaths,
     failedVerifyCount,
     readyProviders,

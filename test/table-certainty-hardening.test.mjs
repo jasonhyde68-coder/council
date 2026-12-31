@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { computeActionCertainty, renderDecisionBrief } from '../src/synthesizer.mjs';
+import { computeActionCertainty, recommendExecutionModel, renderDecisionBrief } from '../src/synthesizer.mjs';
 import { renderInteractiveFlightCard, renderMcpAppHtml, MODEL_CATALOG } from '../src/card-ui.mjs';
 import { checkProviderStatus } from '../src/providers.mjs';
 import { buildAutoRoster, detectHostIde } from '../src/workspace.mjs';
@@ -93,6 +93,33 @@ test('computeActionCertainty and page fallback never call an answer with an open
   const html = renderInteractiveFlightCard({ detailLevel: 'technical', snapshot: { repoName: 'council', branch: 'main', repoPath: process.cwd() } }, {}, []);
   assert.match(html, /const hasOpenDisagreement = conflictCount > 0;/);
   assert.match(html, /const pct = hasOpenDisagreement \? Math\.min\(rawPct, 72\) : rawPct;/);
+});
+
+test('a member who would do something else is never counted as consensus, also when no conflict is listed', () => {
+  const run = (against, conflicts = []) => ({
+    results: ['Claude', 'Codex', 'Gemini'].map((n) => ({ seatLabel: n, provider: n.toLowerCase(), parsed: { verdict: 'Rent the hall', case_against: 'It could rain' } })),
+    failures: [],
+    synthesis: { do_first: 'Rent the hall', agree: [{ point: 'The hall fits', reviewers: ['Claude', 'Codex'] }], conflicts, only_one: [], ...(against ? { against_step: against } : {}) },
+    evidenceProvenance: { summaryOnly: false, includedFilesCount: 3, diffHunks: 2 },
+  });
+  const cert = computeActionCertainty(run(['Gemini']));
+  assert.doesNotMatch(cert.label, /strong|moderate/i);
+  assert.match(cert.label, /^No consensus/);
+  assert.notEqual(cert.band, 'high');
+  assert.ok(cert.pct <= 72);
+  assert.match(cert.shortReason, /1 of 3 would do something else/);
+  // The same with a listed conflict, and nothing is counted twice
+  const both = computeActionCertainty(run(['Gemini'], [{ topic: 'Where', positions: [{ reviewer: 'Claude', stance: 'hall' }, { reviewer: 'Gemini', stance: 'garden' }] }]));
+  assert.equal(both.label, cert.label);
+  assert.equal(both.pct, cert.pct);
+  // Nobody against it, or an answer from before this was asked, stays as it was
+  for (const none of [[], null]) assert.equal(computeActionCertainty(run(none)).label, 'Strong consensus');
+  // Whoever does the work hears of it too
+  const directive = { directive_body: 'Change one word on the page' };
+  const calm = recommendExecutionModel(directive, { certaintyBand: 'high', synthesis: run([]).synthesis, against: [] });
+  const split = recommendExecutionModel(directive, { certaintyBand: 'high', synthesis: run(['Gemini']).synthesis, against: ['Gemini'] });
+  assert.equal(calm.tier, 'fast');
+  assert.equal(split.tier, 'flagship');
 });
 
 test('UI renders 7-chair Council Table, consensus-first hero, clickable Send, and live companion status', () => {

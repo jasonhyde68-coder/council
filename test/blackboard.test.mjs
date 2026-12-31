@@ -243,3 +243,23 @@ test('a second round says who has answered, and can be stopped with the first an
   await assert.rejects(going, /You stopped this question/);
   assert.equal(fs.readdirSync(runsDir).length, before, 'nothing was saved for it');
 });
+
+test('every serious warning reaches the second round, however long the list is', (t) => {
+  const { runId, runsDir } = firstRound(t);
+  const file = path.join(runsDir, runId, 'run.json'), run = JSON.parse(fs.readFileSync(file, 'utf8'));
+  // What Council puts back stands at the end of the list, so it was the first to be cut
+  run.synthesis.only_one = [
+    ...['one', 'two', 'three', 'four', 'five', 'six'].map((n) => ({ reviewer: 'Claude', severity: 'medium', point: `Ordinary point ${n}` })),
+    { reviewer: 'Claude', severity: 'high', point: 'The reset page has no limit on tries' },
+    { reviewer: 'Gemini', severity: 'high', id: 'F-02', putBack: true, point: 'Card numbers are written to the log' },
+  ];
+  run.synthesis.agree = [
+    ...['one', 'two', 'three', 'four', 'five', 'six'].map((n) => ({ reviewers: ['Claude', 'Gemini'], point: `Settled point ${n}` })),
+    { reviewers: ['Claude', 'Gemini'], covers: ['F-01'], point: 'The backups were never restored' },
+  ];
+  fs.writeFileSync(file, JSON.stringify(run));
+  const preview = prepareReconvenePreview({ runId, runsDir }), sent = JSON.stringify(preview);
+  assert.deepEqual(preview.blackboard.uniqueCatches.filter((o) => o.severity === 'high').map((o) => o.point), ['The reset page has no limit on tries', 'Card numbers are written to the log']);
+  for (const said of ['no limit on tries', 'written to the log', 'never restored', 'Ordinary point five', 'Settled point five']) assert.ok(sent.includes(said), said);
+  for (const cut of ['Ordinary point six', 'Settled point six']) assert.ok(!sent.includes(cut), 'what is not serious stays short');
+});

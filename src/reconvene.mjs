@@ -4,7 +4,7 @@ import { designGuideFor, withGuide } from './design-taste.mjs';
 import { askCost, buildSeatSystemPrompt, fanOutBlind, reviewWithoutProject } from './providers.mjs';
 import { isExcludedPath, loadCouncilIgnore, scanSecrets } from './context.mjs';
 import { writeJsonAtomic } from './workspace.mjs';
-import { explainMiss, keepSerious, loadSavedRun, renderDecisionBrief, restoreLabels, synthesizeAndSave } from './synthesizer.mjs';
+import { explainMiss, isSerious, keepSerious, loadSavedRun, renderDecisionBrief, restoreLabels, synthesizeAndSave } from './synthesizer.mjs';
 
 const ANON_LABELS = ['Reviewer A', 'Reviewer B', 'Reviewer C', 'Reviewer D', 'Reviewer E', 'Reviewer F', 'Reviewer G'];
 
@@ -125,9 +125,10 @@ export function buildTableBlackboard(run, nameToAnon, anonymize) {
   const syn = run?.synthesis || {};
   // Short, but no serious warning is left out: the ones Council put back stand at the end of the list
   const found = keepSerious(Array.isArray(syn.only_one) ? syn.only_one : [], 5);
-  const settled = keepSerious(Array.isArray(syn.agree) ? syn.agree : [], 5)
-    .map((a) => anonymize(a?.point || ''))
-    .filter(Boolean);
+  const shared = keepSerious(Array.isArray(syn.agree) ? syn.agree : [], 5)
+    .map((a) => ({ point: anonymize(a?.point || ''), serious: isSerious(a) }))
+    .filter((a) => a.point);
+  const settled = shared.map((a) => a.point);
 
   const clashes = (Array.isArray(syn.conflicts) ? syn.conflicts : []).map((c) => ({
     topic: anonymize(c?.topic || 'Split'),
@@ -163,11 +164,23 @@ export function buildTableBlackboard(run, nameToAnon, anonymize) {
     parentRunId: run?.runId || '',
     question: String(run?.question || ''),
     settled,
+    settledSerious: shared.flatMap((a, i) => (a.serious ? [i] : [])),
     clashes,
     uniqueCatches,
     evidenceSlices,
     deltas: [],
     tokenStats: { blackboardTokens: 0, estimatedFullResendTokens: 0, savedPct: 0 },
+  };
+}
+
+/** The points as members hear them in the second round, with what is serious marked as such. */
+export function secondRoundLines({ settled = [], settledSerious = [], uniqueCatches = [] }) {
+  const mark = (yes) => (yes ? ' (serious)' : '');
+  const line = (o, yes) => `[${o.reviewer}] ${o.point}${mark(yes)}`;
+  return {
+    settled: settled.map((s, i) => s + mark(settledSerious.includes(i))),
+    unique: uniqueCatches.filter((o) => !o.putBack).map((o) => line(o, o.severity === 'high')),
+    putBack: uniqueCatches.filter((o) => o.putBack).map((o) => line(o)),
   };
 }
 
@@ -249,16 +262,14 @@ export function prepareReconvenePreview({ runId, runsDir = undefined }) {
   const results = Array.isArray(run.results) ? run.results : [];
   const { nameToAnon, anonymize } = anonymizeReviewers(results);
   const blackboard = buildTableBlackboard(run, nameToAnon, anonymize);
-  const putBack = blackboard.uniqueCatches.filter((o) => o.putBack);
-  const unique = blackboard.uniqueCatches.filter((o) => !o.putBack);
-  const line = (o) => `- [${o.reviewer}] ${o.point}`;
+  const { settled, unique, putBack } = secondRoundLines(blackboard);
 
   const lines = [
     'ROUND-2 TABLE BLACKBOARD (INFLUENCED DELIBERATION — BLIND ROUND 1 PRESERVED):',
     `Original question: ${run.question || ''}`,
     '',
-    ...(blackboard.settled.length
-      ? ['LOCKED / SETTLED FACTS (do not re-argue):', ...blackboard.settled.map((s) => `- ${s}`), '']
+    ...(settled.length
+      ? ['LOCKED / SETTLED FACTS (do not re-argue):', ...settled.map((s) => `- ${s}`), '']
       : []),
     'OPEN CLASHES (anonymized):',
     ...(blackboard.clashes.length
@@ -271,8 +282,8 @@ export function prepareReconvenePreview({ runId, runsDir = undefined }) {
       : ['- (none)']),
     '',
     'UNIQUE CATCHES (anonymized):',
-    ...(unique.length ? unique.map(line) : ['- (none)']),
-    ...(putBack.length ? ['', 'SERIOUS, OTHERS MAY HAVE SAID IT TOO (anonymized):', ...putBack.map(line)] : []),
+    ...(unique.length ? unique.map((s) => `- ${s}`) : ['- (none)']),
+    ...(putBack.length ? ['', 'SERIOUS, OTHERS MAY HAVE SAID IT TOO (anonymized):', ...putBack.map((s) => `- ${s}`)] : []),
     ...(blackboard.evidenceSlices.length
       ? [
           '',
@@ -467,9 +478,9 @@ async function saveSecondRound({ parent, preview, results, failures, totalDurati
     })),
   };
   const before = [
-    ...settled.map((s) => `- Agreed: ${s}`),
+    ...secondRoundLines(preview.blackboard).settled.map((s) => `- Agreed: ${s}`),
     ...clashes.map((c) => `- Disputed: ${c.topic}${c.positions.length ? ` (${c.positions.map((p) => `${p.reviewer}: ${p.stance}`).join(' vs ')})` : ''}`),
-    ...uniqueCatches.map((o) => `- Raised by ${o.reviewer} alone: ${o.point}`),
+    ...uniqueCatches.map((o) => `- Raised by ${o.reviewer} alone: ${o.point}${o.severity === 'high' ? ' (serious)' : ''}`),
   ].join('\n');
 
   const saved = await synthesizeAndSave({
